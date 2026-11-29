@@ -7,11 +7,6 @@ name: Unity PC-Build
 
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/clever-carson-31326k]
-    paths:
-      - 'Unity/**'
-      - '.github/workflows/unity-pc-build.yml'
 
 permissions:
   contents: write
