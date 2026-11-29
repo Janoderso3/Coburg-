@@ -17,3 +17,7 @@
 *.VC.db
 .vs/
 .idea/
+
+# Von PcSetup erzeugte Texturen (werden bei jedem Build neu erzeugt)
+BauSandbox-PC/Assets/BauSandbox/Generated/
+BauSandbox-PC/Assets/BauSandbox/Generated.meta
