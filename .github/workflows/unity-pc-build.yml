@@ -1,0 +1,145 @@
+# Baut die Unity-PC-Version (HDRP) in der Cloud: Windows-Spiel + Linux-Testbuild mit automatischen Testfahrten.
+# Benötigt zwei Repository-Secrets (Settings → Secrets and variables → Actions):
+#   UNITY_EMAIL     E-Mail des Unity-Kontos
+#   UNITY_PASSWORD  Passwort des Unity-Kontos (kostenlose Personal-Lizenz genügt)
+# Die Lizenz wird nur für den Build aktiviert und am Ende wieder zurückgegeben.
+name: Unity PC-Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/clever-carson-31326k]
+    paths:
+      - 'Unity/**'
+      - '.github/workflows/unity-pc-build.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: unity-pc-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    env:
+      UNITY_VERSION: 6000.0.64f1
+      UNITY_CHANGESET: 5360b7cd7953
+      UNITY_DIR: /mnt/unity
+      PROJ: Unity/BauSandbox-PC
+    steps:
+      - name: Zugangsdaten prüfen
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -z "$UNITY_EMAIL" ] || [ -z "$UNITY_PASSWORD" ]; then
+            echo "::error::Die Secrets UNITY_EMAIL und UNITY_PASSWORD fehlen (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+
+      - name: Speicherplatz schaffen
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup || true
+          df -h / /mnt
+
+      - uses: actions/checkout@v4
+
+      - name: Pakete
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libarchive-tools cpio xvfb mesa-vulkan-drivers libvulkan1 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1 libglu1-mesa zip
+
+      - name: Unity ${{ env.UNITY_VERSION }} installieren
+        run: |
+          sudo mkdir -p "$UNITY_DIR" && sudo chown "$USER" "$UNITY_DIR"
+          curl -sSL --retry 5 "https://download.unity3d.com/download_unity/$UNITY_CHANGESET/LinuxEditorInstaller/Unity.tar.xz" | tar -xJ -C "$UNITY_DIR"
+          # Windows-Player (Mono): die Player-Dateien sind plattformunabhängig, das Paket gibt es nur als .pkg
+          curl -sSL --retry 5 -o /mnt/win.pkg "https://download.unity3d.com/download_unity/$UNITY_CHANGESET/MacEditorTargetInstaller/UnitySetup-Windows-Mono-Support-for-Editor-$UNITY_VERSION.pkg"
+          mkdir -p /mnt/winpkg && (cd /mnt/winpkg && bsdtar -xf /mnt/win.pkg)
+          PAYLOAD=$(find /mnt/winpkg -type f -name Payload | head -1)
+          W="$UNITY_DIR/Editor/Data/PlaybackEngines/WindowsStandaloneSupport"
+          mkdir -p "$W" && (cd "$W" && gzip -dc "$PAYLOAD" | cpio -idm --quiet)
+          rm -rf /mnt/winpkg /mnt/win.pkg
+          "$UNITY_DIR/Editor/Unity" -version
+          df -h / /mnt
+
+      - name: Lizenz aktivieren
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          "$UNITY_DIR/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client" --activate-ulf --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
+          ls -la ~/.local/share/unity3d/Unity/ || true
+
+      - name: Windows-Spiel bauen
+        run: |
+          set +e
+          xvfb-run -a "$UNITY_DIR/Editor/Unity" -batchmode -nographics -quit -projectPath "$PROJ" -executeMethod PcSetup.BuildWindows -logFile "$PWD/build-windows.log"
+          code=$?
+          grep -E "error CS|\[Bau-Sandbox\]|Build (succeeded|failed)|Exception|BuildResult|Error" build-windows.log | head -200
+          tail -60 build-windows.log
+          test -f "$PROJ/Builds/Windows/Bau-Sandbox.exe" || { echo "::error::Windows-Build fehlgeschlagen (Unity-Exitcode $code)"; exit 1; }
+
+      - name: Linux-Testbuild bauen
+        continue-on-error: true
+        run: |
+          xvfb-run -a "$UNITY_DIR/Editor/Unity" -batchmode -nographics -quit -projectPath "$PROJ" -executeMethod PcSetup.BuildLinux -logFile "$PWD/build-linux.log" || true
+          grep -E "error CS|\[Bau-Sandbox\]|Build (succeeded|failed)|Exception" build-linux.log | head -50
+          ls -la "$PROJ/Builds/Linux" || true
+
+      - name: Testfahrten mit Bildschirmfotos (Software-Vulkan)
+        continue-on-error: true
+        timeout-minutes: 120
+        run: |
+          mkdir -p BuildResults/shots
+          ICD=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          export VK_ICD_FILENAMES="$ICD"
+          for t in menu free dig crane wreck; do
+            timeout 1200 xvfb-run -a -s "-screen 0 1600x900x24" "$PROJ/Builds/Linux/Bau-Sandbox.x86_64" -screen-width 1600 -screen-height 900 -screen-fullscreen 0 -force-vulkan -bstest $t -bsout "$PWD/BuildResults/shots/$t" -logFile "$PWD/BuildResults/test-$t.log" || true
+            grep "\[TEST" "BuildResults/test-$t.log" | tail -40 || true
+          done
+
+      - name: Lizenz zurückgeben
+        if: always()
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -x "$UNITY_DIR/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client" ]; then
+            "$UNITY_DIR/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client" --return-ulf --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD" || true
+          fi
+
+      - name: Windows-Spiel packen
+        run: |
+          mkdir -p dist && cp -r "$PROJ/Builds/Windows" "dist/Bau-Sandbox"
+          (cd dist && zip -q -r ../Bau-Sandbox-Unity-Windows.zip Bau-Sandbox)
+          ls -la Bau-Sandbox-Unity-Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bau-Sandbox-Unity-Windows
+          path: Bau-Sandbox-Unity-Windows.zip
+          retention-days: 30
+
+      - name: Als GitHub-Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="unity-pc-${{ github.run_number }}"
+          gh release create "$TAG" Bau-Sandbox-Unity-Windows.zip --target "${{ github.sha }}" --prerelease \
+            --title "Bau-Sandbox Unity PC (HDRP) #${{ github.run_number }}" \
+            --notes "Windows-Spiel aus Unity 6 (HDRP). ZIP entpacken, Bau-Sandbox.exe starten."
+
+      - name: Protokolle und Bildschirmfotos ins Repository
+        if: always()
+        run: |
+          mkdir -p BuildResults
+          for f in build-windows.log build-linux.log; do [ -f "$f" ] && tail -c 400000 "$f" > "BuildResults/$f"; done
+          git config user.name "unity-build-bot"
+          git config user.email "unity-build-bot@users.noreply.github.com"
+          git add BuildResults
+          git commit -m "Unity-Build #${{ github.run_number }}: Protokolle und Bilder [skip ci]" || exit 0
+          for i in 1 2 3; do git pull --rebase origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && break; sleep 5; done
