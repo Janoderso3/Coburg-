@@ -10,6 +10,7 @@ namespace BauSandbox
         public enum State { Menu, Loading, Playing, Paused, Result }
         public State state = State.Menu;
         public static Game I;
+        public ControlInput? forcedInput;   // für automatische Tests
         public World world;
         public GameInput input;
         public CameraRig rig;
@@ -67,9 +68,20 @@ namespace BauSandbox
 
         void Start()
         {
+            // Automatischer Testlauf per Befehlszeile: -bstest dig -bsout ordner
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+                if (args[i] == "-bstest")
+                {
+                    var td = gameObject.AddComponent<TestDriver>();
+                    td.game = this;
+                    td.args = args;
+                    return;
+                }
             // Hintergrund für das Menü: freie Baustelle
             StartCoroutine(BuildWorld(Mission.All[Mission.All.Count - 1], true));
         }
+        public void ShowMenu() => StartCoroutine(BuildWorld(Mission.All[Mission.All.Count - 1], true));
 
         void EnsureSun()
         {
@@ -173,7 +185,7 @@ namespace BauSandbox
                 var v = Active;
                 if (v)
                 {
-                    v.input = input.state;
+                    v.input = forcedInput ?? input.state;
                     if (input.actionPressed) { var c = v.Controls(); if (c.buttons.Count > 0) v.OnButton(c.buttons[0].id); }
                 }
                 // Mission prüfen

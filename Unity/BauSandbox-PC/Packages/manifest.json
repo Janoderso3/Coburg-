@@ -13,6 +13,10 @@
     "com.unity.modules.ui": "1.0.0",
     "com.unity.modules.imageconversion": "1.0.0",
     "com.unity.modules.unitywebrequest": "1.0.0",
-    "com.unity.modules.vehicles": "1.0.0"
+    "com.unity.modules.vehicles": "1.0.0",
+    "com.unity.modules.nvidia": "1.0.0",
+    "com.unity.modules.amd": "1.0.0",
+    "com.unity.modules.animation": "1.0.0",
+    "com.unity.modules.video": "1.0.0"
   }
 }

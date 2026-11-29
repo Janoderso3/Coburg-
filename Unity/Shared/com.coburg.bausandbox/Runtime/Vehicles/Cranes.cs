@@ -186,7 +186,7 @@ namespace BauSandbox
             ApplyTransforms();
         }
 
-        Vector3 TrolleyWorld()
+        public Vector3 TrolleyWorld()
         {
             return transform.position + new Vector3(Mathf.Sin(slew) * r, H + 1 - 0.75f, Mathf.Cos(slew) * r);
         }
@@ -501,7 +501,7 @@ namespace BauSandbox
             rope.linearLimit = new SoftJointLimit { limit = ropeL };
         }
 
-        Vector3 BoomTip() { return boomT.TransformPoint(new Vector3(0, 0, BoomLen)); }
+        public Vector3 BoomTip() { return boomT.TransformPoint(new Vector3(0, 0, BoomLen)); }
 
         void ApplyJoints()
         {
