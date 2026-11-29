@@ -18,6 +18,12 @@ if not defined UNITY (
 )
 echo.
 echo Gefunden: !UNITY!
+rem HDRP-Version an die installierte Unity-Version anpassen (HDRP ist fest in den Editor eingebaut)
+for %%I in ("!UNITY!") do set "UDIR=%%~dpI"
+set "HDRPJSON=!UDIR!Data\Resources\PackageManager\BuiltInPackages\com.unity.render-pipelines.high-definition\package.json"
+if exist "!HDRPJSON!" (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$v=(Get-Content -Raw -LiteralPath '!HDRPJSON!' | ConvertFrom-Json).version; $m='%PROJ%\Packages\manifest.json'; $j=Get-Content -Raw -LiteralPath $m | ConvertFrom-Json; $j.dependencies.'com.unity.render-pipelines.high-definition'=$v; [IO.File]::WriteAllText($m, ($j | ConvertTo-Json -Depth 5)); Write-Host ('HDRP-Version: ' + $v)"
+)
 echo Baue die Bau-Sandbox ^(beim ersten Mal 20-60 Minuten, Unity uebersetzt alle HDRP-Shader^) ...
 echo Fortschritt steht in: %ROOT%build.log
 echo.
