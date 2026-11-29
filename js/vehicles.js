@@ -109,6 +109,12 @@ class Bucket {
         }
       }
     }
+    // Erdbrocken aufnehmen
+    if (room > 0.01 && speed > 0.05 && this.world.clods && this.world.clods.c.length) {
+      const mid = _v2.addVectors(this.tip, this.heel).multiplyScalar(0.5);
+      const got = this.world.clods.scoop(mid, this.width * 0.5, room);
+      if (got > 0) this.load += got;
+    }
     // Trümmer aufnehmen
     if (room > 0 && speed > 0.05 && B.debris.length) {
       const mid = _v2.addVectors(this.tip, this.heel).multiplyScalar(0.5);
@@ -169,6 +175,16 @@ class Bucket {
       const lipY = this.tip.y + this.openN.y * 0.1;
       const lipZ = this.tip.z + this.side.z * t + this.openN.z * 0.15;
       E.spawn(lipX, lipY, lipZ, this.vel.x * 0.5 + this.openN.x * 0.6 + (Math.random() - 0.5) * 0.3, Math.min(0, this.vel.y * 0.4), this.vel.z * 0.5 + this.openN.z * 0.6 + (Math.random() - 0.5) * 0.3, chunk, this.mat);
+    }
+    // ein Teil fällt als zusammenhängende Brocken heraus
+    this.clodAcc = (this.clodAcc || 0) + vol;
+    if (this.clodAcc > 0.3 && this.mat !== MAT.CONCRETE && this.world.clods) {
+      const cv = this.clodAcc * 0.3;
+      this.clodAcc = 0;
+      this.spillAcc -= cv;
+      const t = (Math.random() - 0.5) * this.width * 0.6;
+      this.world.clods.spawn(this.tip.x + this.side.x * t + this.openN.x * 0.25, this.tip.y + this.openN.y * 0.15, this.tip.z + this.side.z * t + this.openN.z * 0.25,
+        this.vel.x * 0.5 + this.openN.x * 0.8, Math.min(0, this.vel.y * 0.4), this.vel.z * 0.5 + this.openN.z * 0.8, cv, this.mat);
     }
     if (Math.random() < 0.3) this.world.audio.shot('soil', 0.8, 0.2);
   }
@@ -340,13 +356,21 @@ export class Vehicle {
     }
     // Spurrillen in der Grasnarbe
     const sp = Math.abs(moveF) + Math.abs(moveYaw) * this.hw;
+    const T = this.world.terrain;
+    // Auflast: schwere Maschine nahe einer Grubenkante lässt die Wand eher abbrechen
+    this.surchT = (this.surchT || 0) - dt;
+    if (this.surchT <= 0) {
+      this.surchT = 0.5;
+      T.surcharge(this.pos.x, this.pos.z, Math.max(this.hl, this.hw) + 1.0, 0.05 * (this.mass + this.payloadMass()) / 20);
+    }
     if (sp > 0.1 && Math.random() < 0.5) {
       const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-      const T = this.world.terrain;
+      // Bodendruck: Ketten verteilen die Last, Reifen drücken stärker ein (Spurrillen in losem Boden)
+      const pressure = (this.kind === 'tracked' ? 0.8 : 1.6) * (this.mass + this.payloadMass()) / 20 * Math.min(2, sp);
       for (const b of [this.hw, -this.hw]) {
         for (const a of [this.hl * 0.8, -this.hl * 0.8]) {
           const x = this.pos.x + s * a + c * b, z = this.pos.z + c * a - s * b;
-          T.addWear(x, z, this.kind === 'tracked' ? 0.35 : 0.3, 0.06 * sp * (this.mass / 15));
+          T.compact(x, z, this.kind === 'tracked' ? 0.35 : 0.3, pressure, dt * 2);
         }
       }
       if (sp > 1.5 && Math.random() < 0.15) this.world.effects.dust(this.pos.x - Math.sin(this.yaw) * this.hl, this.pos.y + 0.2, this.pos.z - Math.cos(this.yaw) * this.hl, 1, 0xa08d70, 1.0);
@@ -1174,7 +1198,9 @@ export class DumpTruck extends Truck {
         this.spillAcc -= chunk;
         const p = _v.set((Math.random() - 0.5) * 2.0, 0.25 + Math.random() * 0.3, -0.1).applyMatrix4(this.bedG.matrixWorld);
         const dir = this.forward;
-        this.world.soil.spawn(p.x, p.y, p.z, -dir.x * 1.2 + (Math.random() - 0.5) * 0.4, -0.3, -dir.z * 1.2 + (Math.random() - 0.5) * 0.4, chunk, this.cargoMat);
+        if (this.world.clods && this.cargoMat !== MAT.CONCRETE && Math.random() < 0.22) {
+          this.world.clods.spawn(p.x, p.y + 0.1, p.z, -dir.x * 1.4 + (Math.random() - 0.5) * 0.6, -0.2, -dir.z * 1.4 + (Math.random() - 0.5) * 0.6, chunk * (1.5 + Math.random() * 2.5), this.cargoMat);
+        } else this.world.soil.spawn(p.x, p.y, p.z, -dir.x * 1.2 + (Math.random() - 0.5) * 0.4, -0.3, -dir.z * 1.2 + (Math.random() - 0.5) * 0.4, chunk, this.cargoMat);
       }
       if (Math.random() < 0.2) this.world.audio.shot('soil', 1, 0.15);
       if (Math.random() < 0.1) this.world.effects.dust(this.pos.x - this.fwd.x * 5, this.pos.y + 0.5, this.pos.z - this.fwd.z * 5, 2, 0x9b8a70, 1.4);

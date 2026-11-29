@@ -39,8 +39,15 @@ export class Terrain {
     this.surf = new Uint8Array(n); // Oberflächenart des gewachsenen Bodens (0 Gras, 3 Schotter)
     this.wear = new Float32Array(n); // Abnutzung der Grasnarbe 0..1
     this.zone = new Uint8Array(n); // 1 = Deponie
-    this.tanLoose = Math.tan((34 * Math.PI) / 180); // Schüttwinkel loser Boden
-    this.tanNatural = Math.tan((72 * Math.PI) / 180); // gewachsener, bindiger Boden steht steil
+    this.tanLoose = Math.tan((34 * Math.PI) / 180); // Schüttwinkel loser Boden (trockener Sand/Erde)
+    this.tanNatural = Math.tan((78 * Math.PI) / 180); // Überhang: bricht sofort nach
+    this.bulking = 1.25; // gelöster Boden lockert um 25 % auf
+    this.stress = new Float32Array(n); // Spannung in steilen Wänden (0..1 → Bruch)
+    this.crit = new Float32Array(n); // je Zelle zufälliger kritischer Böschungswinkel (tan)
+    for (let k = 0; k < n; k++) this.crit[k] = Math.tan(((58 + Math.random() * 22) * Math.PI) / 180);
+    this.cand = new Set(); // Zellen, die auf Böschungsbruch geprüft werden
+    this.collapseT = 0;
+    this.onClod = null; // (x, y, z, vol, mat, dirX, dirZ) → abgebrochene Brocken
     this.dirty = null;
     this.relaxBox = null;
     this.scene = scene;
@@ -206,7 +213,9 @@ export class Terrain {
         const d = this.h[k] - y;
         if (d > 0.001) {
           list.push(k, d);
-          avail += d;
+          // Lockervolumen: loses Material 1:1, gewachsener Boden lockert auf
+          const fl = Math.min(this.fill[k], d);
+          avail += fl + (d - fl) * this.bulking;
         }
       }
     }
@@ -222,6 +231,8 @@ export class Terrain {
     out.vol = avail * f * this.area;
     out.mat = best;
     this.markDirty(i0, j0, i1, j1);
+    this.markRelax(i0, j0, i1, j1);
+    this.markCollapse(i0 - 2, j0 - 2, i1 + 2, j1 + 2);
     return out;
   }
 
@@ -233,9 +244,63 @@ export class Terrain {
       this.fill[k] = fl - fromFill;
     }
     const nat = d - fromFill;
-    if (nat > 0) mv[this.surf[k] === MAT.GRAVEL && this.h0[k] - (this.h[k] - fl) < 0.3 ? MAT.GRAVEL : MAT.SOIL] += nat;
+    if (nat > 0) mv[this.surf[k] === MAT.GRAVEL && this.h0[k] - (this.h[k] - fl) < 0.3 ? MAT.GRAVEL : MAT.SOIL] += nat * this.bulking;
     this.h[k] -= d;
     this.wear[k] = 1;
+    if (this.fill[k] < 0.001) this.fillMat[k] = 0;
+  }
+
+  // Ausgehobenes Volumen (gewachsener Boden unter der Ursprungshöhe) in einem Rechteck
+  excavatedRect(cx, cz, hw, hd, yaw = 0, maxDepth = 99) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const r = Math.sqrt(hw * hw + hd * hd);
+    const i0 = Math.max(1, Math.floor(this.gx(cx - r))), i1 = Math.min(this.N - 1, Math.ceil(this.gx(cx + r)));
+    const j0 = Math.max(1, Math.floor(this.gx(cz - r))), j1 = Math.min(this.N - 1, Math.ceil(this.gx(cz + r)));
+    let v = 0;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const dx = this.wx(i) - cx, dz = this.wx(j) - cz;
+        const lx = dx * c - dz * s, lz = dx * s + dz * c;
+        if (Math.abs(lx) > hw || Math.abs(lz) > hd) continue;
+        const k = j * this.V + i;
+        v += clamp(this.h0[k] - this.h[k], 0, maxDepth);
+      }
+    }
+    return v * this.area;
+  }
+
+  // Verdichtung: schwere Maschinen drücken loses Material zusammen (Spurrillen)
+  compact(x, z, r, pressure, dt) {
+    const [i0, i1, j0, j1] = this._range(x, z, r);
+    let any = false;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const dx = this.wx(i) - x, dz = this.wx(j) - z;
+        if (dx * dx + dz * dz > r * r) continue;
+        const k = j * this.V + i;
+        if (this.wear[k] < 1) { this.wear[k] = Math.min(1, this.wear[k] + pressure * dt * 0.6); any = true; }
+        const fl = this.fill[k];
+        if (fl < 0.02) continue;
+        // loses Material sackt um bis zu 12 % ein
+        const cmp = Math.min(fl * 0.12, pressure * dt * 0.05);
+        if (cmp <= 0.0005) continue;
+        this.fill[k] -= cmp; this.h[k] -= cmp; any = true;
+      }
+    }
+    if (any) { this.markDirty(i0, j0, i1, j1); this.markRelax(i0, j0, i1, j1); }
+  }
+
+  // Auflast an der Grubenkante (schwere Maschine) beschleunigt den Böschungsbruch
+  surcharge(x, z, r, amount) {
+    const [i0, i1, j0, j1] = this._range(x, z, r);
+    for (let j = j0; j <= j1; j += 2) {
+      for (let i = i0; i <= i1; i += 2) {
+        const k = j * this.V + i;
+        if (this.h0[k] - (this.h[k] - this.fill[k]) < -0.05) continue;
+        this.stress[k] += amount;
+        this.cand.add(k);
+      }
+    }
   }
 
   // Material ablegen, verteilt als flacher Hügel (Gaußglocke)
@@ -267,6 +332,7 @@ export class Terrain {
   }
 
   _add(k, dh, mat) {
+    if (this.zone[k] === 1) { this.disposed[mat] = (this.disposed[mat] || 0) + dh * this.area; return; }
     if (this.fill[k] < dh * 0.8 || !this.fillMat[k]) this.fillMat[k] = mat;
     this.fill[k] += dh;
     this.h[k] += dh;
@@ -334,6 +400,11 @@ export class Terrain {
     }
   }
 
+  markCollapse(i0, j0, i1, j1) {
+    i0 = Math.max(3, i0); j0 = Math.max(3, j0); i1 = Math.min(this.N - 3, i1); j1 = Math.min(this.N - 3, j1);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.cand.add(j * this.V + i);
+  }
+
   // Böschungsrutschung: loses Material rutscht, bis der Schüttwinkel erreicht ist
   relax(iterations = 2) {
     if (!this.relaxBox) return;
@@ -360,24 +431,25 @@ export class Terrain {
             const diag = q >= 8;
             const lim = diag ? limLd : limL;
             if (diff <= lim) continue;
-            let amt = (diff - lim) * 0.22;
+            // Sand fließt zügig: ~30 % des Überschusses je Schritt
+            let amt = (diff - lim) * 0.3;
             // loses Material rutscht; gewachsener Boden nur bei Überhang
             const limNat = diag ? limNd : limN;
             let movable = fill[k];
-            if (diff > limNat) movable += (diff - limNat) * 0.3;
+            if (diff > limNat) movable += (diff - limNat) * 0.35;
             if (amt > movable) amt = movable;
-            if (amt < 0.0005) continue;
+            if (amt < 0.0004) continue;
             const mt = this.fillMat[k] || 1;
-            fill[k] = Math.max(0, fill[k] - amt);
+            const fromFill = Math.min(fill[k], amt);
+            fill[k] -= fromFill;
             h[k] -= amt;
-            if (this.zone[n] === 1) {
-              // Deponie: Material wird abgefahren
-              this.disposed[mt] = (this.disposed[mt] || 0) + amt * this.area;
-            } else {
-              this._add(n, amt, mt);
-            }
+            if (fill[k] < 0.001) this.fillMat[k] = 0;
+            // nachbrechender gewachsener Boden lockert auf
+            this._add(n, fromFill + (amt - fromFill) * this.bulking, mt);
             if (i < ni0) ni0 = i; if (i > ni1) ni1 = i;
             if (j < nj0) nj0 = j; if (j > nj1) nj1 = j;
+            if (ni < ni0) ni0 = ni; if (ni > ni1) ni1 = ni;
+            if (nj < nj0) nj0 = nj; if (nj > nj1) nj1 = nj;
           }
         }
       }
@@ -388,6 +460,86 @@ export class Terrain {
       }
     }
     this.relaxBox = box;
+  }
+
+  // Böschungsbruch: steile Wände aus gewachsenem Boden bauen Spannung auf und brechen in Brocken ab
+  updateCollapse(dt) {
+    this.collapseT += dt;
+    if (this.collapseT < 0.2) return;
+    const step = this.collapseT;
+    this.collapseT = 0;
+    if (!this.cand.size) return;
+    const list = [...this.cand];
+    this.cand.clear();
+    const { V, h, fill, cell } = this;
+    const NB4 = [1, 0, -1, 0, 0, 1, 0, -1];
+    let events = 0;
+    for (const k of list) {
+      const i = k % V, j = (k / V) | 0;
+      if (i < 3 || j < 3 || i > this.N - 3 || j > this.N - 3) continue;
+      const natTop = h[k] - fill[k];
+      let worst = 0, wn = -1, wq = 0;
+      for (let q = 0; q < 8; q += 2) {
+        const n = (j + NB4[q + 1]) * V + (i + NB4[q]);
+        const d = natTop - h[n];
+        if (d > worst) { worst = d; wn = n; wq = q; }
+      }
+      const slope = worst / cell;
+      if (slope < 1.2) { this.stress[k] = Math.max(0, this.stress[k] - step); continue; }
+      // Wandhöhe: Abfall über ~1 m in Richtung des steilsten Nachbarn
+      let wall = worst;
+      for (let s2 = 2; s2 <= 4; s2++) {
+        const ii = i + NB4[wq] * s2, jj = j + NB4[wq + 1] * s2;
+        if (ii < 1 || jj < 1 || ii >= this.N || jj >= this.N) break;
+        wall = Math.max(wall, natTop - h[jj * V + ii]);
+      }
+      // Spannung wächst, je steiler und vor allem je höher die Wand ist
+      // (bindiger Boden: ~1 m hohe Wände stehen lange, ab ~2 m bricht es nach Sekunden nach)
+      const over = slope / this.crit[k];
+      const hf = Math.min(wall, 4) / 1.5;
+      this.stress[k] += step * (Math.max(0, over - 0.8) * 0.045 * hf * hf + (over > 1 ? 0.004 : 0));
+      if (this.stress[k] < 1 || events > 5) { this.cand.add(k); continue; }
+      this.stress[k] = 0;
+      events++;
+      this._failure(i, j, wn, Math.max(worst, wall * 0.7));
+    }
+  }
+
+  _failure(i, j, lowN, drop) {
+    const { V, h, fill, cell } = this;
+    const ni = lowN % V, nj = (lowN / V) | 0;
+    const di = i - ni, dj = j - nj; // hangaufwärts
+    const targetSlope = Math.tan(((48 + Math.random() * 12) * Math.PI) / 180);
+    const depthCells = clamp(Math.ceil(drop / (targetSlope * cell)), 1, 8);
+    const widthCells = 1 + ((Math.random() * 3) | 0);
+    const baseH = h[lowN];
+    let vol = 0, cx = 0, cy = 0, cz = 0, cnt = 0;
+    for (let s = 0; s < depthCells; s++) {
+      for (let w = -widthCells; w <= widthCells; w++) {
+        const ci = i + di * s + (dj !== 0 ? w : 0);
+        const cj = j + dj * s + (di !== 0 ? w : 0);
+        if (ci < 3 || cj < 3 || ci > this.N - 3 || cj > this.N - 3) continue;
+        const k = cj * V + ci;
+        const allowed = baseH + targetSlope * cell * (s + 1);
+        const natTop = h[k] - fill[k];
+        if (natTop <= allowed) continue;
+        const cut = natTop - allowed;
+        const total = cut + fill[k];
+        vol += cut * this.bulking + fill[k];
+        h[k] -= total;
+        fill[k] = 0; this.fillMat[k] = 0;
+        cx += this.wx(ci); cy += h[k] + total * 0.5; cz += this.wx(cj); cnt++;
+      }
+    }
+    if (vol <= 0 || !cnt) return;
+    vol *= this.area;
+    cx /= cnt; cy /= cnt; cz /= cnt;
+    this.markDirty(i - 10, j - 10, i + 10, j + 10);
+    this.markRelax(i - 10, j - 10, i + 10, j + 10);
+    this.markCollapse(i - 10, j - 10, i + 10, j + 10);
+    const dl = Math.hypot(di, dj) || 1;
+    if (this.onClod) this.onClod(cx, cy, cz, vol, MAT.SOIL, -di / dl, -dj / dl);
+    else this.deposit(this.wx(ni), this.wx(nj), vol, MAT.SOIL, 0.5);
   }
 
   // Deponie: loses Material in der Zone wird abtransportiert
@@ -537,6 +689,9 @@ export class Terrain {
       this.surf[k] = sf[k];
     }
     if (d.disp) this.disposed = d.disp;
+    this.stress.fill(0);
+    this.cand.clear();
+    this.relaxBox = null;
     this.updateRegion(0, 0, this.N, this.N);
     return true;
   }

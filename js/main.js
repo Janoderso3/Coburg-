@@ -1,7 +1,7 @@
 // Bau-Sandbox: Hauptprogramm (Welt, Kamera, Oberfläche, Spielschleife)
 import { clamp, lerp, damp, dampAngle, smoothstep, fbm, rng, col, noiseTexture, wrapAngle } from './util.js';
 import { Terrain, MAT, MAT_NAME } from './terrain.js';
-import { SoilParticles, Effects } from './effects.js';
+import { SoilParticles, Effects, Clods } from './effects.js';
 import { AudioSys } from './audio.js';
 import { initMaterials, MATS, PartBuilder, textTexture, mergeGeometries } from './models.js';
 import { BuildingSystem, ConstructionSite, DESIGNS, oldHouseBlueprint, oldGarageBlueprint, Blueprint } from './buildings.js';
@@ -72,6 +72,15 @@ const terrain = new Terrain(scene, 64, 0.25);
 world.terrain = terrain;
 world.effects = new Effects(world);
 world.soil = new SoilParticles(world);
+world.clods = new Clods(world);
+// Böschungsbruch: Keil bricht als Brocken ab, die den Hang hinunterrollen und zerfallen
+terrain.onClod = (x, y, z, vol, mat, dx, dz) => {
+  world.clods.burst(x, y, z, vol, mat, dx, dz, 1.2);
+  world.effects.dust(x, y, z, Math.min(6, 2 + Math.round(vol * 4)), 0x8a7458, 1.2);
+  world.audio.shot('soil', Math.min(1, 0.4 + vol), 0.15);
+  if (vol > 0.4) world.audio.shot('thud', Math.min(0.7, vol * 0.4), 0.3);
+  world.collapses = (world.collapses || 0) + 1;
+};
 const buildings = new BuildingSystem(world);
 world.buildings = buildings;
 
@@ -765,6 +774,7 @@ function loadGame(d) {
   crane.deserialize(d.crane);
   buildings.deserialize(d.b);
   world.soil.p.length = 0;
+  world.clods.clear();
   if (game.started) game.select(d.active || 0);
 }
 window.claude?.hot?.snapshot?.(() => (game.started ? snapshot() : {}));
@@ -901,9 +911,11 @@ function frame(now) {
     for (const v of CONTROLLABLE) v.update(h, v === active && !game.placing ? inp : null);
     buildings.update(h);
     world.soil.update(h);
+    world.clods.update(h);
     terrain.relax(s === steps - 1 ? 2 : 1);
   }
   world.effects.update(dt);
+  terrain.updateCollapse(dt);
   terrain.processZones(dt);
   terrain.flush();
   updateCamera(dt);

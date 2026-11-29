@@ -1,5 +1,5 @@
 // Partikel: fallendes Material (trägt echtes Volumen), Staub und Abgas
-import { softDotTexture, col } from './util.js';
+import { softDotTexture, col, clamp } from './util.js';
 import { MAT } from './terrain.js';
 
 const MAT_COLOR = {
@@ -185,5 +185,251 @@ export class Effects {
   }
   update(dt) {
     this.puffs.update(dt);
+  }
+}
+
+// ---------------- Erdbrocken ----------------
+// Abgebrochene Brocken (Böschungsbruch, Löffel, Mulde): fallen, prallen ab, rollen den Hang hinunter
+// und zerfallen dann zu losem Boden – oder zerspringen beim harten Aufprall.
+const CLOD_COLOR = {
+  [MAT.SOIL]: [0x5e432c, 0x6b4d33, 0x4f3a27, 0x7a5a3c],
+  [MAT.RUBBLE]: [0x8f8a84, 0xa09890, 0x9a5a44],
+  [MAT.GRAVEL]: [0x9d9a92, 0x8a877f],
+  [MAT.CONCRETE]: [0x9c9c98],
+};
+const _cq = new THREE.Quaternion(), _cv = new THREE.Vector3(), _cn = new THREE.Vector3(), _cs = new THREE.Vector3(), _cm = new THREE.Matrix4(), _cw = new THREE.Vector3();
+
+function rockGeometry(seed) {
+  const g = new THREE.IcosahedronGeometry(1, 1);
+  const pos = g.attributes.position;
+  const jit = new Map();
+  let s = seed;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < pos.count; i++) {
+    const key = `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
+    let f = jit.get(key);
+    if (f === undefined) { f = 0.72 + rnd() * 0.5; jit.set(key, f); }
+    pos.setXYZ(i, pos.getX(i) * f, pos.getY(i) * f * 0.85, pos.getZ(i) * f);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+export class Clods {
+  constructor(world, max = 120) {
+    this.world = world;
+    this.max = max;
+    this.meshes = [];
+    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    // drei Formen für Abwechslung
+    for (let m = 0; m < 3; m++) {
+      const mesh = new THREE.InstancedMesh(rockGeometry(7 + m * 31), mat, max);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      const c = new THREE.Color(1, 1, 1);
+      for (let i = 0; i < max; i++) mesh.setColorAt(i, c);
+      world.scene.add(mesh);
+      this.meshes.push(mesh);
+    }
+    this.c = [];
+    this.colorCache = {};
+    this.crushT = 0;
+    this.crumbled = 0; // Statistik
+  }
+
+  spawn(x, y, z, vx, vy, vz, vol, mat = MAT.SOIL) {
+    if (vol < 0.006) {
+      this.world.soil.spawn(x, y, z, vx, vy, vz, vol, mat);
+      return;
+    }
+    if (this.c.length >= this.max) this.crumble(this.c.shift(), false);
+    const r = Math.cbrt((vol * 3) / (4 * Math.PI)) * 1.08;
+    const cols = CLOD_COLOR[mat] || CLOD_COLOR[MAT.SOIL];
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6));
+    this.c.push({
+      x, y, z, vx, vy, vz, vol, mat, r, q,
+      wx: (Math.random() - 0.5) * 4, wy: (Math.random() - 0.5) * 4, wz: (Math.random() - 0.5) * 4,
+      sx: 0.85 + Math.random() * 0.35, sy: 0.75 + Math.random() * 0.3, sz: 0.85 + Math.random() * 0.35,
+      rest: 0, life: 0, ground: false, shape: (Math.random() * 3) | 0, col: cols[(Math.random() * cols.length) | 0],
+      hold: 1.6 + Math.random() * 2.5,
+    });
+  }
+
+  // Volumen auf mehrere Brocken verteilen (z. B. Böschungsbruch)
+  burst(x, y, z, vol, mat, dirX = 0, dirZ = 0, speed = 1) {
+    // ein Viertel zerfällt sofort zu Krümeln
+    const crumbs = vol * 0.25;
+    let rest = vol - crumbs;
+    const n = clamp(Math.round(rest / 0.07), 1, 9);
+    for (let i = 0; i < n; i++) {
+      const v = i === n - 1 ? rest : rest * (0.4 + Math.random() * 1.2) / (n - i);
+      rest -= v;
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.4 + Math.random()) * speed;
+      this.spawn(x + Math.cos(a) * 0.3, y + Math.random() * 0.3, z + Math.sin(a) * 0.3,
+        dirX * sp + Math.cos(a) * 0.4, 0.2 + Math.random() * 0.6, dirZ * sp + Math.sin(a) * 0.4, Math.max(0, v), mat);
+    }
+    const k = Math.min(14, Math.max(3, Math.round(crumbs / 0.02)));
+    for (let i = 0; i < k; i++) {
+      this.world.soil.spawn(x + (Math.random() - 0.5) * 0.8, y + Math.random() * 0.4, z + (Math.random() - 0.5) * 0.8,
+        dirX * speed * 0.8 + (Math.random() - 0.5), Math.random() * 0.5, dirZ * speed * 0.8 + (Math.random() - 0.5), crumbs / k, mat);
+    }
+  }
+
+  // Brocken zerfällt: Volumen wird zu losem Boden (sichtbar als Krümel)
+  crumble(o, visible = true) {
+    this.crumbled++;
+    const T = this.world.terrain;
+    if (!visible || o.vol < 0.03) {
+      if (T.inside(o.x, o.z, 0.6)) T.deposit(o.x, o.z, o.vol, o.mat, Math.max(0.3, o.r * 1.3));
+      return;
+    }
+    const n = Math.min(8, 3 + Math.round(o.vol / 0.04));
+    for (let i = 0; i < n; i++) {
+      this.world.soil.spawn(o.x + (Math.random() - 0.5) * o.r * 1.4, o.y + Math.random() * o.r * 0.5, o.z + (Math.random() - 0.5) * o.r * 1.4,
+        o.vx * 0.3 + (Math.random() - 0.5) * 0.7, Math.random() * 0.4, o.vz * 0.3 + (Math.random() - 0.5) * 0.7, o.vol / n, o.mat);
+    }
+    if (o.vol > 0.05 && Math.random() < 0.5) this.world.effects.dust(o.x, o.y, o.z, 1, o.mat === MAT.SOIL ? 0x8a7458 : 0x9a9690, 0.8);
+  }
+
+  // harter Aufprall: Brocken zerspringt in kleinere
+  shatter(o, impact) {
+    const parts = 2 + ((Math.random() * 3) | 0);
+    const crumb = o.vol * 0.3;
+    let rest = o.vol - crumb;
+    for (let i = 0; i < parts; i++) {
+      const v = i === parts - 1 ? rest : rest * (0.5 + Math.random()) / (parts - i);
+      rest -= v;
+      const a = Math.random() * Math.PI * 2, sp = 0.3 + impact * 0.15 * Math.random();
+      this.spawn(o.x, o.y + o.r * 0.3, o.z, o.vx * 0.4 + Math.cos(a) * sp, Math.abs(o.vy) * 0.15 + 0.3, o.vz * 0.4 + Math.sin(a) * sp, v, o.mat);
+    }
+    for (let i = 0; i < 5; i++) {
+      this.world.soil.spawn(o.x, o.y, o.z, (Math.random() - 0.5) * 2, Math.random() * 1.2, (Math.random() - 0.5) * 2, crumb / 5, o.mat);
+    }
+    this.world.effects.dust(o.x, o.y, o.z, 2, o.mat === MAT.SOIL ? 0x8a7458 : 0x9a9690, 1.0);
+    this.world.audio.shot('soil', Math.min(1, impact / 6), 0.1);
+  }
+
+  // Löffel/Schaufel nimmt Brocken auf
+  scoop(c, r, room) {
+    let got = 0;
+    for (let i = 0; i < this.c.length && got < room; i++) {
+      const o = this.c[i];
+      const dx = o.x - c.x, dy = o.y - c.y, dz = o.z - c.z;
+      const rr = r + o.r;
+      if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+      if (o.vol > room * 1.5) continue;
+      got += o.vol;
+      this.c.splice(i, 1);
+      i--;
+    }
+    return got;
+  }
+
+  update(dt) {
+    const W = this.world, T = W.terrain;
+    const arr = this.c;
+    let n = 0;
+    this.crushT -= dt;
+    const checkCrush = this.crushT <= 0;
+    if (checkCrush) this.crushT = 0.2;
+    for (let i = 0; i < arr.length; i++) {
+      const o = arr[i];
+      o.life += dt;
+      o.vy -= 9.81 * dt;
+      o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
+      let gone = false;
+      if (!T.inside(o.x, o.z, 0.8)) { gone = true; }
+      // Auffangbehälter (Kippermulde)
+      if (!gone && o.vy < 0) {
+        for (let c = 0; c < W.catchers.length; c++) if (W.catchers[c].tryCatch(o)) { gone = true; break; }
+      }
+      if (!gone) {
+        const g = W.groundHeight(o.x, o.z, o.y + o.r);
+        const bottom = o.y - o.r * o.sy * 0.75;
+        o.ground = false;
+        if (bottom <= g) {
+          o.ground = true;
+          T.normal(o.x, o.z, _cn);
+          if (g > T.height(o.x, o.z) + 0.05) _cn.set(0, 1, 0); // auf Trümmern/Gebäuden
+          o.y += g - bottom;
+          const vn = o.vx * _cn.x + o.vy * _cn.y + o.vz * _cn.z;
+          if (vn < 0) {
+            const imp = -vn;
+            if (imp > 5.5 && o.vol > 0.025) { this.shatter(o, imp); gone = true; }
+            else {
+              const e = imp > 1.5 ? 0.25 : 0.05;
+              o.vx -= (1 + e) * vn * _cn.x; o.vy -= (1 + e) * vn * _cn.y; o.vz -= (1 + e) * vn * _cn.z;
+              if (imp > 2.2 && Math.random() < 0.5) W.audio.shot('soil', Math.min(0.8, imp / 8), 0.12);
+              if (imp > 2.5 && Math.random() < 0.4) W.effects.dust(o.x, g, o.z, 1, o.mat === MAT.SOIL ? 0x8a7458 : 0x9a9690, 0.6);
+            }
+          }
+          if (!gone) {
+            // Rollreibung: auf flachem Boden schnell zur Ruhe, an steilen Hängen rollen sie weiter
+            const steep = _cn.y < 0.83;
+            const fr = steep ? 1.2 : 5.5;
+            const sp = Math.hypot(o.vx, o.vz);
+            if (sp > 1e-4) {
+              const k = Math.max(0, 1 - (fr * dt) / sp);
+              o.vx *= k; o.vz *= k;
+            }
+            // Drehung passend zum Rollen
+            _cv.set(o.vx, o.vy, o.vz);
+            _cw.crossVectors(_cn, _cv).divideScalar(Math.max(0.05, o.r));
+            o.wx = _cw.x; o.wy = _cw.y; o.wz = _cw.z;
+            const speed = Math.hypot(o.vx, o.vy, o.vz);
+            if (speed < 0.3) o.rest += dt; else o.rest = 0;
+            // kleine Erschütterung durch rutschenden Boden
+            if (o.rest > o.hold || o.life > 20) { this.crumble(o); gone = true; }
+          }
+        }
+      }
+      // Maschinen überfahren Brocken und zerdrücken sie
+      if (!gone && checkCrush && o.ground) {
+        for (const v of W.vehicles) {
+          const f = v.footprint();
+          const c = Math.cos(v.yaw), s = Math.sin(v.yaw);
+          const dx = o.x - f.x, dz = o.z - f.z;
+          const lx = dx * c - dz * s, lz = dx * s + dz * c;
+          if (Math.abs(lx) < f.hw && Math.abs(lz) < f.hl && o.y < v.pos.y + 1.2) { this.crumble(o, false); gone = true; break; }
+        }
+      }
+      if (gone) continue;
+      // Drehung integrieren
+      const wl = Math.hypot(o.wx, o.wy, o.wz);
+      if (wl > 1e-4) {
+        _cq.setFromAxisAngle(_cw.set(o.wx / wl, o.wy / wl, o.wz / wl), wl * dt);
+        o.q.premultiply(_cq);
+      }
+      arr[n++] = o;
+    }
+    arr.length = n;
+    // Instanzen schreiben
+    const counts = [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const o = arr[i];
+      const m = this.meshes[o.shape];
+      const idx = counts[o.shape]++;
+      _cs.set(o.r * o.sx, o.r * o.sy, o.r * o.sz);
+      _cm.compose(_cv.set(o.x, o.y, o.z), o.q, _cs);
+      m.setMatrixAt(idx, _cm);
+      let lc = this.colorCache[o.col];
+      if (!lc) lc = this.colorCache[o.col] = col(o.col);
+      m.setColorAt(idx, lc);
+    }
+    for (let s = 0; s < 3; s++) {
+      const m = this.meshes[s];
+      m.count = counts[s];
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+  }
+
+  clear() {
+    this.c.length = 0;
+    for (const m of this.meshes) m.count = 0;
   }
 }
