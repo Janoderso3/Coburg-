@@ -8,7 +8,15 @@ Richtiges Spiel in Unity 6 mit Fahrzeugphysik (PhysX), sandartigem Boden, Statik
 | `BauSandbox-PC` | PC-Projekt mit **HDRP** (maximale Grafik: physikalischer Himmel, Volumenwolken, Nebel, SSAO, Spiegelungen, TAA) |
 | `BauSandbox-iPhone` | iPhone-Projekt mit **URP** (für Mobilgeräte optimiert, Touch-Joysticks) |
 
-## Bauen
+## Am schnellsten: Doppelklick auf `Bauen.bat`
+
+1. In Unity Hub unter **Installationen → Editor installieren** „Unity 6 LTS“ (6000.0.x) installieren.
+2. Im Ordner `Unity` doppelt auf **`Bauen.bat`** klicken. Das Skript findet Unity, richtet Grafik, Materialien, Gras und Szene ein, baut `BauSandbox-PC/Builds/Windows/Bau-Sandbox.exe` und startet das Spiel.
+   Beim ersten Mal dauert es 20–60 Minuten, weil Unity alle HDRP-Shader übersetzt. Bei einem Fehler steht alles in `build.log`.
+
+Grafikstufen im Spiel (Esc → Optionen): **Mittel**, **Hoch** (mit DLSS/FSR2-Hochskalierung) und **Ultra** (Standard: volle Auflösung, SSGI, Spiegelungen, weiche PCSS-Schatten 4096, Bildschirmraum-Schatten, Volumenwolken, volumetrischer Nebel).
+
+## Bauen von Hand
 
 Voraussetzung: Unity 6 LTS (6000.0.x) mit „Windows Build Support (IL2CPP)“ bzw. „iOS Build Support“.
 

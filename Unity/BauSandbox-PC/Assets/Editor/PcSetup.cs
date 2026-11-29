@@ -32,6 +32,7 @@ public static class PcSetup
         // Höhenbasiertes Überblenden der Bodenschichten (Steine/Krümel ragen aus der Erde)
         if (terrainMat.HasProperty("_EnableHeightBlend")) { terrainMat.SetFloat("_EnableHeightBlend", 1); terrainMat.EnableKeyword("_TERRAIN_BLEND_HEIGHT"); }
         if (terrainMat.HasProperty("_HeightTransition")) terrainMat.SetFloat("_HeightTransition", 0.15f);
+        if (terrainMat.HasProperty("_EnableInstancedPerPixelNormal")) terrainMat.SetFloat("_EnableInstancedPerPixelNormal", 1);
         HDMaterial.ValidateMaterial(terrainMat);
         AssetFactory.CreateGrass(lit, m => HDMaterial.ValidateMaterial(m));
         var dust = AssetFactory.CreateSimpleMaterial("dust", Shader.Find("HDRP/Unlit"));
