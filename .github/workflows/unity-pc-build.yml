@@ -32,8 +32,8 @@ jobs:
     steps:
       - name: Zugangsdaten prüfen
         env:
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL || vars.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD || vars.UNITY_PASSWORD }}
         run: |
           if [ -z "$UNITY_EMAIL" ] || [ -z "$UNITY_PASSWORD" ]; then
             echo "::error::Die Secrets UNITY_EMAIL und UNITY_PASSWORD fehlen (Settings → Secrets and variables → Actions)."
@@ -46,6 +46,7 @@ jobs:
           df -h / /mnt
 
       - uses: actions/checkout@v4
+        id: checkout
 
       - name: Pakete
         run: |
@@ -68,8 +69,8 @@ jobs:
 
       - name: Lizenz aktivieren
         env:
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL || vars.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD || vars.UNITY_PASSWORD }}
         run: |
           "$UNITY_DIR/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client" --activate-ulf --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
           ls -la ~/.local/share/unity3d/Unity/ || true
@@ -103,10 +104,10 @@ jobs:
           done
 
       - name: Lizenz zurückgeben
-        if: always()
+        if: always() && steps.checkout.outcome == 'success'
         env:
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL || vars.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD || vars.UNITY_PASSWORD }}
         run: |
           if [ -x "$UNITY_DIR/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client" ]; then
             "$UNITY_DIR/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client" --return-ulf --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD" || true
@@ -134,7 +135,7 @@ jobs:
             --notes "Windows-Spiel aus Unity 6 (HDRP). ZIP entpacken, Bau-Sandbox.exe starten."
 
       - name: Protokolle und Bildschirmfotos ins Repository
-        if: always()
+        if: always() && steps.checkout.outcome == 'success'
         run: |
           mkdir -p BuildResults
           for f in build-windows.log build-linux.log; do [ -f "$f" ] && tail -c 400000 "$f" > "BuildResults/$f"; done
