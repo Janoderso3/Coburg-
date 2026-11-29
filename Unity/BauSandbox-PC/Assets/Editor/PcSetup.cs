@@ -120,7 +120,9 @@ public static class PcSetup
         GraphicsSettings.defaultRenderPipeline = res[2];
         Safe("Grafikstufen", () => SetQualityLevels(res));
         // HDRP-Globaleinstellungen sicherstellen (sonst fehlen im Batch-Build Standard-Ressourcen)
-        var ensure = typeof(HDRenderPipelineGlobalSettings).GetMethod("Ensure", BindingFlags.NonPublic | BindingFlags.Static);
+        // Klasse ist in HDRP 17 nicht öffentlich: per Reflexion über den Typnamen
+        var gsType = typeof(HDRenderPipelineAsset).Assembly.GetType("UnityEngine.Rendering.HighDefinition.HDRenderPipelineGlobalSettings");
+        var ensure = gsType?.GetMethod("Ensure", BindingFlags.NonPublic | BindingFlags.Static);
         try { ensure?.Invoke(null, new object[] { true }); } catch (System.Exception e) { Debug.LogWarning("[Bau-Sandbox] HDRP-Globaleinstellungen: " + e.Message); }
         AssetDatabase.SaveAssets();
         return res;
