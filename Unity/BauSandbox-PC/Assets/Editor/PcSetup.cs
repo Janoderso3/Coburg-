@@ -34,7 +34,7 @@ public static class PcSetup
         if (terrainMat.HasProperty("_HeightTransition")) terrainMat.SetFloat("_HeightTransition", 0.15f);
         if (terrainMat.HasProperty("_EnableInstancedPerPixelNormal")) terrainMat.SetFloat("_EnableInstancedPerPixelNormal", 1);
         HDMaterial.ValidateMaterial(terrainMat);
-        AssetFactory.CreateGrass(lit, m => HDMaterial.ValidateMaterial(m));
+        Safe("Gras", () => AssetFactory.CreateGrass(lit, m => HDMaterial.ValidateMaterial(m)));
         var dust = AssetFactory.CreateSimpleMaterial("dust", Shader.Find("HDRP/Unlit"));
         dust.SetTexture("_UnlitColorMap", AssetFactory.DustTexture());
         dust.SetColor("_UnlitColor", Color.white);
@@ -52,6 +52,13 @@ public static class PcSetup
         PlayerSettings.runInBackground = true;
         AssetDatabase.SaveAssets();
         Debug.Log("[Bau-Sandbox] PC-Projekt eingerichtet: " + string.Join(", ", TierNames) + " (Standard: Ultra).");
+    }
+
+    /// <summary>Ein optionaler Schritt darf den Build nicht verhindern: Fehler werden protokolliert, es geht weiter.</summary>
+    static void Safe(string what, System.Action a)
+    {
+        try { a(); }
+        catch (System.Exception e) { Debug.LogWarning($"[Bau-Sandbox] Schritt '{what}' übersprungen: {e}"); }
     }
 
     [MenuItem("Bau-Sandbox/2  Windows-Spiel bauen", priority = 2)]
@@ -111,7 +118,7 @@ public static class PcSetup
             res[t] = a;
         }
         GraphicsSettings.defaultRenderPipeline = res[2];
-        SetQualityLevels(res);
+        Safe("Grafikstufen", () => SetQualityLevels(res));
         // HDRP-Globaleinstellungen sicherstellen (sonst fehlen im Batch-Build Standard-Ressourcen)
         var ensure = typeof(HDRenderPipelineGlobalSettings).GetMethod("Ensure", BindingFlags.NonPublic | BindingFlags.Static);
         try { ensure?.Invoke(null, new object[] { true }); } catch (System.Exception e) { Debug.LogWarning("[Bau-Sandbox] HDRP-Globaleinstellungen: " + e.Message); }
