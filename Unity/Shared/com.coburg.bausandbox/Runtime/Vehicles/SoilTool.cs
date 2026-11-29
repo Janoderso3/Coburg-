@@ -91,6 +91,17 @@ namespace BauSandbox
                     }
                     resist = Mathf.Clamp(depth * 1.4f, 0, 0.85f);
                 }
+                else if (vn.y > 0.35f)
+                {
+                    // Herausziehen: kaum Widerstand, kein Verdrängen (sonst wächst der Boden mit dem Löffel mit)
+                    resist = Mathf.Clamp(depth * 0.3f, 0, 0.3f);
+                }
+                else if (vn.y < -0.6f)
+                {
+                    // Löffelrücken drückt auf den Boden: blockiert, Maschine stemmt sich hoch
+                    resist = 0.85f;
+                    if (depth > 0.08f) blocked = true;
+                }
                 else
                 {
                     // seitliches Schieben: Boden wird verdrängt

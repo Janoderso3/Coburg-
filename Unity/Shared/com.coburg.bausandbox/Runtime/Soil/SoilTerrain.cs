@@ -13,6 +13,7 @@ namespace BauSandbox
         public SoilMat fillMat;
         public byte surf;        // 0 Gras, 3 Schotter, 5 Asphalt
         public byte zone;        // 1 Deponie
+        public bool noGrass;     // kein Bewuchs (Fundamente, Wege)
     }
 
     /// <summary>
@@ -65,7 +66,8 @@ namespace BauSandbox
             I = this;
             int n = Res * Res;
             h = new float[n]; h0 = new float[n]; fill = new float[n]; wear = new float[n]; stress = new float[n];
-            fillMat = new byte[n]; surf = new byte[n]; zone = new byte[n]; critAngle = new float[n];
+            fillMat = new byte[n];
+            grassMask = new byte[n]; surf = new byte[n]; zone = new byte[n]; critAngle = new float[n];
             for (int j = 0; j < Res; j++)
                 for (int i = 0; i < Res; i++)
                 {
@@ -77,6 +79,7 @@ namespace BauSandbox
                     fillMat[k] = (byte)g.fillMat;
                     surf[k] = g.surf;
                     zone[k] = g.zone;
+                    grassMask[k] = (byte)(g.noGrass || g.surf != 0 || g.zone != 0 || g.fill > 0.01f ? 0 : 1);
                     critAngle[k] = Mathf.Tan(Mathf.Lerp(58f, 80f, (float)rnd.NextDouble()) * Mathf.Deg2Rad);
                 }
             BuildTerrain();
@@ -107,6 +110,70 @@ namespace BauSandbox
             PushHeights(new RectInt(0, 0, Res, Res));
             PushAlpha(new RectInt(0, 0, Res - 1, Res - 1));
             data.SyncHeightmap();
+            SetupGrass();
+        }
+
+        // ---------------- Gras (instanzierte Detail-Meshes) ----------------
+        byte[] grassMask;
+        bool grassOn;
+        RectInt? dirtyD;
+        float detailTimer;
+
+        void SetupGrass()
+        {
+            if (Application.isMobilePlatform) return;
+            var prefab = Resources.Load<GameObject>("BauSandbox/Grass");
+            if (!prefab) return;
+            grassOn = true;
+            data.SetDetailResolution(Res - 1, 32);
+            data.detailPrototypes = new[]
+            {
+                new DetailPrototype
+                {
+                    usePrototypeMesh = true,
+                    prototype = prefab,
+                    renderMode = DetailRenderMode.VertexLit,
+                    useInstancing = true,
+                    minWidth = 0.75f, maxWidth = 1.35f,
+                    minHeight = 0.6f, maxHeight = 1.4f,
+                    noiseSpread = 0.35f,
+                    healthyColor = new Color(0.95f, 1f, 0.9f),
+                    dryColor = new Color(0.9f, 0.85f, 0.62f),
+                },
+            };
+            terrain.detailObjectDistance = 75f;
+            terrain.detailObjectDensity = 1f;
+            PushDetail(new RectInt(0, 0, Res - 1, Res - 1));
+        }
+
+        static float Hash01(int i, int j)
+        {
+            uint h = (uint)(i * 73856093) ^ (uint)(j * 19349663);
+            h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+            return (h & 0xFFFF) / 65535f;
+        }
+
+        /// <summary>Gras wächst nur auf unberührter Grasnarbe – Aushub, Schüttung und Fahrspuren entfernen es.</summary>
+        void PushDetail(RectInt r)
+        {
+            if (!grassOn) return;
+            int A = Res - 1;
+            int x0 = Mathf.Clamp(r.xMin, 0, A - 1), y0 = Mathf.Clamp(r.yMin, 0, A - 1);
+            int x1 = Mathf.Clamp(r.xMax, 1, A), y1 = Mathf.Clamp(r.yMax, 1, A);
+            int w = x1 - x0, hh = y1 - y0;
+            if (w <= 0 || hh <= 0) return;
+            var arr = new int[hh, w];
+            for (int y = 0; y < hh; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = x0 + x, j = y0 + y, k = j * Res + i;
+                    if (grassMask[k] == 0 || surf[k] != 0 || wear[k] > 0.3f || fill[k] > 0.02f) continue;
+                    if (h0[k] - (h[k] - fill[k]) > 0.03f || h[k] - h0[k] > 0.05f) continue;
+                    // natürliche Verteilung: dichte Flecken und lichte Stellen
+                    float patch = 0.5f + 0.5f * Mathf.PerlinNoise(i * 0.035f + 3.1f, j * 0.035f + 7.7f);
+                    if (Hash01(i, j) < 0.62f * patch) arr[y, x] = 1;
+                }
+            data.SetDetailLayer(x0, y0, 0, arr);
         }
         const int Layers_Terrain = BauSandbox.Layers.Terrain;
 
@@ -605,6 +672,15 @@ namespace BauSandbox
                 var r = dirtyA.Value;
                 dirtyA = null;
                 PushAlpha(r);
+                if (grassOn) dirtyD = Union(dirtyD, r.xMin, r.yMin, r.xMax - 1, r.yMax - 1);
+            }
+            detailTimer += dt;
+            if (dirtyD.HasValue && detailTimer > 0.35f)
+            {
+                detailTimer = 0;
+                var r = dirtyD.Value;
+                dirtyD = null;
+                PushDetail(r);
             }
             syncTimer += dt;
             if (needSync && syncTimer > 0.1f)

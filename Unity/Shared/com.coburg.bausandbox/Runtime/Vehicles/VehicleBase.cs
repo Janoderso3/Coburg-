@@ -135,12 +135,13 @@ namespace BauSandbox
         protected void ComputeStability(float halfLen, float halfWidth)
         {
             if (!rb) return;
+            // Schwerpunkt entlang der Schwerkraft auf die Aufstandsebene projizieren (Neigung wirkt automatisch mit)
             var com = transform.InverseTransformPoint(rb.worldCenterOfMass);
+            var g = transform.InverseTransformDirection(Vector3.down);
+            if (g.y < -0.2f) com -= g * (com.y / g.y);
             float mx = halfWidth - Mathf.Abs(com.x), mz = halfLen - Mathf.Abs(com.z);
             float margin = Mathf.Min(mx / halfWidth, mz / halfLen);
-            // Neigung reduziert die Reserve
-            margin -= tiltDeg / 40f;
-            stability = Mathf.Clamp01(margin);
+            stability = Mathf.Clamp01(margin * 1.25f);
         }
 
         public virtual void ResetVehicle()

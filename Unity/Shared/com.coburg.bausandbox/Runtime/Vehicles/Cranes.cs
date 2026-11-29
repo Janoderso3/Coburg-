@@ -73,7 +73,7 @@ namespace BauSandbox
 
         void Build()
         {
-            displayName = "Turmdrehkran 40 m"; shortName = "Kran"; camDistance = 34f;
+            displayName = "Turmdrehkran 40 m"; shortName = "Kran"; camDistance = 26f;
             baseY = transform.position.y;
             var k = new MeshKit();
             k.Box("concrete", new Vector3(0, 0.4f, 0), new Vector3(5, 0.8f, 5), 0.05f);
@@ -344,10 +344,11 @@ namespace BauSandbox
 
         public override Vector3 CameraTarget()
         {
-            var hp = hook.position;
-            return new Vector3((hp.x * 2 + transform.position.x) / 3, hp.y + 2, (hp.z * 2 + transform.position.z) / 3);
+            var hp = load != null ? load.transform.position : hook.position;
+            return hp + Vector3.up * 1.5f;
         }
-        public override float CameraYaw() { return slew * Mathf.Rad2Deg; }
+        // schräg von der Seite auf Haken und Last, damit der Turm nicht im Bild steht
+        public override float CameraYaw() { return slew * Mathf.Rad2Deg + 63f; }
         public override float SpeedKmh => 0;
 
         public override void Cabin(out Vector3 pos, out Vector3 fwd)

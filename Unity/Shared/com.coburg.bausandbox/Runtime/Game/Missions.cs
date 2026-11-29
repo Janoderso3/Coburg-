@@ -126,6 +126,7 @@ namespace BauSandbox
                     w.soil.LevelRect(p, 2.3f, 3.8f, 0, st.mean, 3);
                     r.site = new ConstructionSite(w.buildings, "garage", p, 0);
                     r.site.poured = r.site.need;
+                    r.site.cureTime = 3f;
                 },
                 check = (w, r) =>
                 {

@@ -56,9 +56,9 @@ namespace BauSandbox
                         case TexKind.Grime:
                             {
                                 float n = F(u, v, 4, 5);
-                                float dirt = Mathf.Clamp01(F(u, v + 0.5f, 6, 4) * 2.5f + 0.2f);
-                                c = Color.Lerp(baseCol * (0.9f + n * 0.15f), new Color(0.3f, 0.24f, 0.17f), dirt * 0.45f);
-                                h = 0.5f + n * 0.2f; ro = 0.6f + dirt * 0.3f;
+                                float dirt = Mathf.Clamp01((F(u, v + 0.5f, 6, 4) - 0.12f) * 2.2f);
+                                c = Color.Lerp(baseCol * (0.95f + n * 0.08f), new Color(0.36f, 0.3f, 0.22f), dirt * 0.32f);
+                                h = 0.5f + n * 0.12f; ro = 0.55f + dirt * 0.3f;
                                 break;
                             }
                         case TexKind.Steel:

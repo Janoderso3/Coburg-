@@ -119,7 +119,7 @@ namespace BauSandbox
         public Vector3 pos;
         public float yaw;   // Grad
         public string stage = "planum";
-        public float dev = 9f, baseY, poured, need, cure;
+        public float dev = 9f, baseY, poured, need, cure, cureTime = 20f;
         public List<ElementDef> defs;
         public HashSet<int> placed = new HashSet<int>();
         public int tier;
@@ -247,7 +247,7 @@ namespace BauSandbox
                 if (f >= 1f)
                 {
                     stage = "haerten";
-                    cure = 20f;
+                    cure = cureTime;
                     Hud.Toast("Bodenplatte betoniert. Beton härtet aus (Zeitraffer) …", ToastKind.Ok);
                 }
             }
@@ -404,7 +404,7 @@ namespace BauSandbox
             {
                 case "planum": return ($"{design.name}: Baugrund planieren", $"Höhenabweichung ±{U.Fmt(dev, 2)} m (Ziel ≤ 0,15 m)", Mathf.Clamp01(1f - (dev - 0.15f) / 1.2f));
                 case "beton": return ($"{design.name}: Bodenplatte betonieren", $"{U.Fmt(poured)} / {U.Fmt(need)} m³ Beton", poured / need);
-                case "haerten": return ($"{design.name}: Beton härtet aus", $"noch {Mathf.CeilToInt(cure)} s (Zeitraffer)", 1f - cure / 20f);
+                case "haerten": return ($"{design.name}: Beton härtet aus", $"noch {Mathf.CeilToInt(cure)} s (Zeitraffer)", 1f - cure / Mathf.Max(1f, cureTime));
                 case "montage":
                     {
                         string next = "";

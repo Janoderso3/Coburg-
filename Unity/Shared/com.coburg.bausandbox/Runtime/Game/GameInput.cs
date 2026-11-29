@@ -160,8 +160,9 @@ namespace BauSandbox
         {
             target = v;
             dist = v ? v.camDistance : 14f;
-            pitch = v is TowerCrane ? 32f : 22f;
-            yawOff = 0; lookYaw = lookPitch = 0;
+            pitch = v is TowerCrane ? 32f : v is Excavator ? 27f : 22f;
+            yawOff = v is Excavator ? 28f : v is WreckingCrane ? 34f : 0f;
+            lookYaw = lookPitch = 0;
             init = false;
         }
 

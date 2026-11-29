@@ -323,8 +323,10 @@ namespace BauSandbox
 
         public override Vector3 CameraTarget()
         {
-            var f = upper.forward;
-            return transform.position + Flat(f).normalized * 2.5f + Vector3.up * 2.2f;
+            // zwischen Maschine und Löffel, damit Graben und Ausleger gut zu sehen sind
+            var b = transform.position + Vector3.up * 2.0f;
+            var t = tool.tip;
+            return Vector3.Lerp(b, new Vector3(t.x, Mathf.Max(t.y, transform.position.y) + 1f, t.z), 0.45f);
         }
 
         public override float CameraYaw() { return workMode ? upper.eulerAngles.y : transform.eulerAngles.y; }

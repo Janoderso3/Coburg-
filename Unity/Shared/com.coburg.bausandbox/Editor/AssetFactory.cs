@@ -136,6 +136,121 @@ namespace BauSandbox.EditorTools
             return m;
         }
 
+        /// <summary>
+        /// Grasbüschel für das Terrain: Halm-Textur mit Alpha, Mesh aus drei gekreuzten, leicht gebogenen Flächen,
+        /// Material mit Alpha-Clipping (beidseitig). Wird als Prefab unter Resources abgelegt.
+        /// </summary>
+        public static GameObject CreateGrass(Shader lit, Action<Material> finalize)
+        {
+            EnsureDir("Assets/Resources/BauSandbox");
+            EnsureDir(Root);
+            // --- Textur: Halme ---
+            const int S = 256;
+            var px = new Color[S * S];
+            for (int i = 0; i < px.Length; i++) px[i] = new Color(0.25f, 0.35f, 0.12f, 0f);
+            var rnd = new System.Random(5);
+            for (int b = 0; b < 90; b++)
+            {
+                float bx = (float)rnd.NextDouble() * S;
+                float height = (0.45f + 0.55f * (float)rnd.NextDouble()) * (S - 2);
+                float w0 = 2.5f + 3.5f * (float)rnd.NextDouble();
+                float bend = ((float)rnd.NextDouble() - 0.5f) * 40f;
+                float hue = (float)rnd.NextDouble();
+                var baseC = Color.Lerp(new Color(0.16f, 0.27f, 0.07f), new Color(0.24f, 0.33f, 0.1f), hue);
+                var tipC = Color.Lerp(new Color(0.5f, 0.6f, 0.22f), new Color(0.66f, 0.64f, 0.34f), hue * hue);
+                for (int y = 0; y < (int)height; y++)
+                {
+                    float t = y / height;
+                    float cx = bx + bend * t * t;
+                    float hw = w0 * (1f - t) * 0.5f + 0.4f;
+                    for (int x = (int)(cx - hw - 1); x <= (int)(cx + hw + 1); x++)
+                    {
+                        int xx = ((x % S) + S) % S;
+                        float d = Mathf.Abs(x + 0.5f - cx);
+                        float a = Mathf.Clamp01(hw + 0.5f - d);
+                        if (a <= 0) continue;
+                        int k = y * S + xx;
+                        var c = Color.Lerp(baseC, tipC, t) * (0.85f + 0.3f * (1f - d / (hw + 0.5f)));
+                        c.a = Mathf.Max(px[k].a, a);
+                        px[k] = c;
+                    }
+                }
+            }
+            var tex = SaveTex(px, S, "grass_blades", false, false);
+            string tp = AssetDatabase.GetAssetPath(tex);
+            var imp = (TextureImporter)AssetImporter.GetAtPath(tp);
+            imp.alphaIsTransparency = true;
+            imp.wrapMode = TextureWrapMode.Clamp;
+            imp.mipMapsPreserveCoverage = true;
+            imp.alphaTestReferenceValue = 0.45f;
+            imp.SaveAndReimport();
+            tex = AssetDatabase.LoadAssetAtPath<Texture2D>(tp);
+            // --- Mesh: drei gekreuzte Flächen, Normalen nach oben (weiches Licht wie bei Wiesen) ---
+            var verts = new System.Collections.Generic.List<Vector3>();
+            var uvs = new System.Collections.Generic.List<Vector2>();
+            var nrm = new System.Collections.Generic.List<Vector3>();
+            var tris = new System.Collections.Generic.List<int>();
+            const float W = 0.55f, H = 0.42f;
+            for (int q = 0; q < 3; q++)
+            {
+                float a = q * Mathf.PI / 3f + 0.3f;
+                var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                var lean = new Vector3(-dir.z, 0, dir.x) * 0.06f * (q - 1);
+                int b0 = verts.Count;
+                for (int r = 0; r <= 2; r++)
+                {
+                    float t = r / 2f;
+                    var off = lean * t * t + Vector3.up * H * t;
+                    verts.Add(-dir * W * 0.5f + off); uvs.Add(new Vector2(0, t));
+                    verts.Add(dir * W * 0.5f + off); uvs.Add(new Vector2(1, t));
+                    nrm.Add(Vector3.up); nrm.Add(Vector3.up);
+                }
+                for (int r = 0; r < 2; r++)
+                {
+                    int i0 = b0 + r * 2;
+                    tris.AddRange(new[] { i0, i0 + 2, i0 + 1, i0 + 1, i0 + 2, i0 + 3 });
+                }
+            }
+            string meshPath = Root + "/grass_mesh.asset";
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            if (!mesh) { mesh = new Mesh(); AssetDatabase.CreateAsset(mesh, meshPath); }
+            mesh.Clear();
+            mesh.SetVertices(verts); mesh.SetUVs(0, uvs); mesh.SetNormals(nrm); mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            mesh.RecalculateTangents();
+            EditorUtility.SetDirty(mesh);
+            // --- Material ---
+            var m = CreateSimpleMaterial("grass", lit);
+            m.enableInstancing = true;
+            bool hdrp = lit.name.StartsWith("HDRP");
+            SetT(m, hdrp ? "_BaseColorMap" : "_BaseMap", tex);
+            Set(m, "_BaseColor", Color.white);
+            SetF(m, "_Smoothness", 0.15f);
+            SetF(m, "_AlphaCutoffEnable", 1f);
+            SetF(m, "_AlphaClip", 1f);
+            SetF(m, "_AlphaCutoff", 0.45f);
+            SetF(m, "_Cutoff", 0.45f);
+            SetF(m, "_DoubleSidedEnable", 1f);
+            SetF(m, "_DoubleSidedNormalMode", 2f);
+            SetF(m, "_Cull", 0f);
+            SetF(m, "_CullMode", 0f);
+            m.EnableKeyword("_ALPHATEST_ON");
+            m.EnableKeyword("_DOUBLESIDED_ON");
+            finalize?.Invoke(m);
+            EditorUtility.SetDirty(m);
+            // --- Prefab ---
+            var go = new GameObject("Grass");
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = m;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = true;
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, "Assets/Resources/BauSandbox/Grass.prefab");
+            UnityEngine.Object.DestroyImmediate(go);
+            AssetDatabase.SaveAssets();
+            return prefab;
+        }
+
         public static Texture2D DustTexture()
         {
             var t = SoilFX.SoftDot();

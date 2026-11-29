@@ -60,9 +60,13 @@ namespace BauSandbox
                 h = Mathf.Lerp(h, y, w);
                 return d;
             };
-            pad(Layout.House.x, Layout.House.y, 6.5f, 5.8f, 4f, BaseHeight(Layout.House.x, Layout.House.y));
-            pad(Layout.Garage.x, Layout.Garage.y, 3f, 4.5f, 3f, BaseHeight(Layout.Garage.x, Layout.Garage.y));
-            pad(Layout.Crane.x, Layout.Crane.y, 3.5f, 3.5f, 3f, BaseHeight(Layout.Crane.x, Layout.Crane.y));
+            bool noGrass = false;
+            if (pad(Layout.House.x, Layout.House.y, 6.5f, 5.8f, 4f, BaseHeight(Layout.House.x, Layout.House.y)) < 0.3f) noGrass = true;
+            if (pad(Layout.Garage.x, Layout.Garage.y, 3f, 4.5f, 3f, BaseHeight(Layout.Garage.x, Layout.Garage.y)) < 0.3f) noGrass = true;
+            if (pad(Layout.Crane.x, Layout.Crane.y, 3.5f, 3.5f, 3f, BaseHeight(Layout.Crane.x, Layout.Crane.y)) < 0.3f) noGrass = true;
+            // Baucontainer, Paletten, Bauplatz-Absteckung
+            if (Box(x, z, 52, 19, 2.2f, 5.5f) < 0.2f || Box(x, z, -7.2f, 30, 3.6f, 0.8f) < 0.2f) noGrass = true;
+            if (Box(x, z, Layout.Plot.x, Layout.Plot.y, 6f, 6f) < 0.5f) noGrass = true;
             var Y = Layout.Yard;
             if (pad(Y.center.x, Y.center.y, Y.width / 2, Y.height / 2, 4f, BaseHeight(Y.center.x, Y.center.y)) < 0.01f) surf = 3;
             float roadD = Mathf.Abs(z - Layout.RoadZ);
@@ -82,7 +86,7 @@ namespace BauSandbox
                 fill = Layout.HeapH * Mathf.Pow(t, 1.1f) * (0.92f + 0.08f * U.Fbm(x, z, 1));
                 h += fill;
             }
-            return new SoilGen { h = h, fill = fill, fillMat = fill > 0 ? SoilMat.Soil : SoilMat.None, surf = surf, zone = zone };
+            return new SoilGen { h = h, fill = fill, fillMat = fill > 0 ? SoilMat.Soil : SoilMat.None, surf = surf, zone = zone, noGrass = noGrass };
         }
 
         // ---------------- Aufbau ----------------
