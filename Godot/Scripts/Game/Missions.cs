@@ -228,13 +228,13 @@ public class Mission
         {
             id = "a2", map = "autobahn", title = "2  Schlaglöcher flicken", vehicles = new[] { "Sprinter" },
             brief = "Flicke die vier markierten Schlaglöcher: Kaltasphalt einfüllen und mit der Rüttelplatte verdichten.",
-            tip = "Am Heck des Sprinters mit E Werkzeug holen. Kaltasphalt mit Linksklick ins Loch schütten, dann mit der Rüttelplatte darüber, bis es eben ist. Q legt das Werkzeug ab.",
+            tip = "Am Heck des Sprinters mit E Werkzeug holen. Kaltasphalt mit Linksklick ins Loch schütten – etwas überfüllen, beim Verdichten sackt er ein. Dann mit der Rüttelplatte darüber, bis alles fest ist. Q legt das Werkzeug ab.",
             threeStar = 420, twoStar = 720,
             setup = (w, r) =>
             {
                 var root = new Node3D { Name = "Schlagloecher" };
                 w.AddChild(root);
-                foreach (var h in World.AbHoles) w.Marker(new Rect2(h.X - 1.1f, h.Y - 1.1f, 2.2f, 2.2f), "Loch").Reparent(root);
+                foreach (var h in World.AbHoles) w.Marker(new Rect2(h.X - 1.1f, h.Y - 1.1f, 2.2f, 2.2f), "Loch", 0.06f).Reparent(root);
                 r.marker = root;
             },
             check = (w, r) =>

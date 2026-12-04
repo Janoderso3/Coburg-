@@ -58,7 +58,7 @@ public partial class TestDriver : Node
         switch (name)
         {
             case "menu":
-                game.BuildWorld(Mission.All[^1], true);
+                game.BuildWorld(Mission.Free(game.menuMap), true);
                 Add("Menü", 250, shot: "menu");
                 Add("Optionen", 40, begin: () => game.state = Game.State.Options, shot: "options");
                 break;
@@ -147,13 +147,13 @@ public partial class TestDriver : Node
                 {
                     var v = W.sprinter; var sp = v.ShelfPoint();
                     P.GlobalPosition = new Vector3(sp.X, W.soil.Height(sp.X, sp.Z) + 0.05f, sp.Z) - v.GlobalBasis.Z * 0.4f;
-                    P.yaw = v.CameraYaw() + MathF.PI; P.pitch = -0.2f;
+                    P.yaw = v.CameraYaw(); P.pitch = -0.2f;
                 }, shot: "foot_shelf");
                 Add("Werkzeug", 30, begin: () => { Log("Hinweis: " + P.hint); P.Interact(); Log("Werkzeug: " + Player.ToolName(P.tool)); });
                 Add("Schulter", 60, begin: () => game.rig.Cycle(), shot: "foot_3p");
                 Add("Ego", 10, begin: () => game.rig.Cycle());
                 Add("Loch", 60, begin: () => { Stand(new Vector3(14f - 1.3f, 0, 6.1f), MathF.PI / 2, -0.88f); P.SetTool(HandTool.ColdMix); Log($"Loch vorher {U.Fmt(HoleD(2), 3)} m"); }, shot: "foot_hole");
-                Add("Einfüllen", 420, auto: () => { if (stepTick % 30 == 1) P.TouchUse(); return In(); }, shot: "foot_fill");
+                Add("Einfüllen", 420, auto: () => { if (stepTick % 30 == 1) P.TouchUse(); return In(); }, shot: "foot_fill", until: () => HoleD(2) < -0.012f);
                 Add("Platte", 30, begin: () => { Stand(new Vector3(14f - 1.15f, 0, 6.1f), MathF.PI / 2, -0.3f); P.SetTool(HandTool.Plate); Log($"Loch gefüllt {U.Fmt(HoleD(2), 3)} m"); });
                 Add("Verdichten", 900, auto: () => { P.TouchUse(); float t = stepTick / 100f; return In(0.35f * MathF.Sin(t * 1.3f), 0.35f * MathF.Sin(t * 2.1f)); }, shot: "foot_plate");
                 Add("Ergebnis", 20, begin: () => Log($"Loch danach {U.Fmt(HoleD(2), 3)} m, Status {game.run?.status}"));
@@ -171,10 +171,12 @@ public partial class TestDriver : Node
                 game.StartMission(M("a3"));
                 Add("Setzen", 60, begin: () => { game.EnterVehicle(W.paver); W.paver.hopper = 6f; }, shot: "paver_start");
                 Add("Einbau", 1, begin: () => W.paver.OnButton("lay"));
-                Add("Fahren", 1000, In(0, 0.35f), shot: "paver_lay");
+                Add("Fahren", 1000, In(0, 1f), shot: "paver_lay");
                 Add("Walze", 1, begin: () => { game.EnterVehicle(W.roller); W.roller.OnButton("vib"); });
-                Add("Walzen", 900, In(0, 0.5f), shot: "paver_roll");
-                Add("Zurück", 900, In(0, -0.5f), shot: "paver_back");
+                Add("Walzen", 1200, In(0, 0.35f), shot: "paver_roll", until: () => W.roller.GlobalPosition.X < W.paver.GlobalPosition.X + 5.8f);
+                Add("Zurück", 600, In(0, -0.5f), shot: "paver_back", until: () => W.roller.GlobalPosition.X > 40f);
+                Add("Walzen 2", 1200, In(0, 0.35f), until: () => W.roller.GlobalPosition.X < W.paver.GlobalPosition.X + 5.8f);
+                Add("Zurück 2", 600, In(0, -0.5f), shot: "paver_done", until: () => W.roller.GlobalPosition.X > 40f);
                 break;
             case "hammer":
                 game.StartMission(Mission.Free("autobahn"));

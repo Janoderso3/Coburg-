@@ -234,7 +234,7 @@ public partial class Paver : VehicleBase, ISoilCatcher, ISoilReceiver
         parent.AddChild(p);
         p.GlobalTransform = new Transform3D(new Basis(Vector3.Up, yaw), pos);
         p.spawn = p.GlobalTransform;
-        p.tracks.Init(p, 2.0f, 3.2f, 0f, 0.9f, 6);
+        p.tracks.Init(p, 2.0f, 3.2f, 0f, 1.2f, 6);
         SoilFX.Catchers.Add(p);
         return p;
     }
@@ -385,7 +385,7 @@ public partial class Paver : VehicleBase, ISoilCatcher, ISoilReceiver
             augerSpin += dt * 6f;
         }
         auger.Rotation = new Vector3(augerSpin, 0, 0);
-        tracks.Step(inp.ly, inp.lx * 0.6f, dt, laying ? 0.35f : 1f);
+        tracks.Step(inp.ly, inp.lx * 0.6f, dt, laying ? 0.5f : 1f);
         float loadKg = hopper * 2000f;
         Mass = 19000f + loadKg;
         hydFlow = U.Clamp01(MathF.Abs(widthJ.vel) * 2f + (working ? 0.4f : 0f));
@@ -466,7 +466,7 @@ public partial class Roller : VehicleBase
         exhaust = Marker(this, "Auspuff", new Vector3(0.6f, 2.2f, AxR - 0.3f));
         AddBox(new Vector3(0, 1.45f, AxR + 0.4f), new Vector3(1.75f, 1.0f, 1.9f));
         AddBox(new Vector3(0, 1.3f, AxF - 0.1f), new Vector3(1.85f, 0.5f, 1.4f));
-        ws = new WheelSim { maxTorque = 900f, finalDrive = 8f, speedLimit = 3.2f, idle = 850, maxRpm = 2300, shiftUp = 99999f, shiftDown = 0f, maxSteerDeg = 18f, gears = new[] { 3.0f }, reverseGear = 3.0f, brakeForce = 30000f, mu = 0.75f };
+        ws = new WheelSim { hydrostatic = true, maxTorque = 900f, finalDrive = 8f, speedLimit = 3.2f, idle = 850, maxRpm = 2300, shiftUp = 99999f, shiftDown = 0f, maxSteerDeg = 18f, gears = new[] { 3.0f }, reverseGear = 3.0f, brakeForce = 30000f, mu = 0.75f };
         foreach (float z in new[] { AxF, AxR })
             foreach (float sx in new[] { -0.6f, 0.6f })
             {

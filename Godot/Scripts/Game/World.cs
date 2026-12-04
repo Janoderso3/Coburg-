@@ -374,7 +374,7 @@ public partial class World : Node3D
     }
 
     /// <summary>Markierte Fläche (z. B. Aushub-Zone) als halbtransparenter Rahmen.</summary>
-    public Node3D Marker(Rect2 r, string name)
+    public Node3D Marker(Rect2 r, string name, float wallH = 1.2f)
     {
         var k = new MeshKit();
         var c = r.GetCenter();
@@ -383,10 +383,11 @@ public partial class World : Node3D
         foreach (var (a, b) in new[] { (new Vector2(x0, z0), new Vector2(x1, z0)), (new Vector2(x1, z0), new Vector2(x1, z1)), (new Vector2(x1, z1), new Vector2(x0, z1)), (new Vector2(x0, z1), new Vector2(x0, z0)) })
         {
             var pa = new Vector3(a.X, y0, a.Y); var pb = new Vector3(b.X, y0, b.Y);
-            k.Box("zone", (pa + pb) * 0.5f + Vector3.Up * 0.6f, new Vector3(MathF.Abs(b.X - a.X) + 0.1f, 1.2f, MathF.Abs(b.Y - a.Y) + 0.1f));
+            float t = wallH < 0.5f ? 0.05f : 0.1f;
+            k.Box("zone", (pa + pb) * 0.5f + Vector3.Up * wallH * 0.5f, new Vector3(MathF.Abs(b.X - a.X) + t, wallH, MathF.Abs(b.Y - a.Y) + t));
         }
         foreach (var q in new[] { new Vector2(x0, z0), new Vector2(x1, z0), new Vector2(x0, z1), new Vector2(x1, z1) })
-            k.Cyl("marker_red", new Vector3(q.X, soil.Height(q.X, q.Y) + 0.6f, q.Y), 0.05f, 0.05f, 1.2f, 8, Quaternion.Identity);
+            k.Cyl("marker_red", new Vector3(q.X, soil.Height(q.X, q.Y) + MathF.Max(0.6f, wallH) * 0.5f, q.Y), 0.03f, 0.03f, MathF.Max(0.6f, wallH), 8, Quaternion.Identity);
         return k.Build(this, name, false);
     }
 

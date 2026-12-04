@@ -284,7 +284,9 @@ public partial class Player : CharacterBody3D
                     Aim(out var p, out _);
                     if (GlobalPosition.DistanceTo(p) > 3.2f) break;
                     // 25-kg-Sack Kaltasphalt (verarbeitbar wie Mischgut, muss verdichtet werden)
-                    for (int i = 0; i < 4; i++) SoilFX.I?.SpawnFalling(p + Vector3.Up * 0.6f + U.RandSphere() * 0.08f, Vector3.Down * 0.5f + U.RandSphere() * 0.3f, 0.0125f / 4f, SoilMat.HotMix, 0.06f);
+                    // Großteil direkt an der Zielstelle, ein paar Brocken fallen sichtbar aus dem Sack
+                    soil.Deposit(p.X, p.Z, 0.0105f, SoilMat.HotMix, 0.28f);
+                    for (int i = 0; i < 3; i++) SoilFX.I?.SpawnFalling(p + Vector3.Up * 0.6f + U.RandSphere() * 0.08f, Vector3.Down * 0.5f + U.RandSphere() * 0.3f, 0.002f / 3f, SoilMat.HotMix, 0.06f);
                     SoundFX.I?.Play("pour", p, 0.4f);
                 }
                 break;
@@ -328,7 +330,7 @@ public partial class Player : CharacterBody3D
                     running = true;
                     shake = 0.6f;
                     var p = GlobalPosition + fwd * 0.95f;
-                    soil.Compact(p, 0.32f, 1.2f, dt, 1f);
+                    soil.Compact(p, 0.36f, 1.2f, dt, 1f);
                     dustT -= dt;
                     if (dustT <= 0) { dustT = 0.2f; SoilFX.I?.Dust(new Vector3(p.X, soil.Height(p.X, p.Z) + 0.1f, p.Z), 1, new Color(0.55f, 0.5f, 0.45f), 0.35f); }
                 }

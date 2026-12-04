@@ -171,7 +171,7 @@ namespace BauSandbox
             return (float)v * Area;
         }
 
-        /// <summary>Zählt Zellen in einem Rechteck nach Zustand (für Aufträge auf der Autobahn).</summary>
+        /// <summary>Zählt Zellen in einem Rechteck nach Zustand (für Aufträge auf der Autobahn); mal <see cref="Area"/> = m².</summary>
         public void PaveStats(Vector3 c, float hw, float hd, out float intactOld, out float broken, out float fresh, out float total)
         {
             intactOld = broken = fresh = total = 0;
@@ -186,7 +186,6 @@ namespace BauSandbox
                     else if (pave[k] > 0.02f && milled[k] == 0) intactOld++;
                     else broken++;
                 }
-            float a = Area; intactOld *= a; broken *= a; fresh *= a; total *= a;
         }
 
         /// <summary>Gefräste Fläche (m²) in einem Rechteck: Rillen sichtbar oder Decke merklich dünner.</summary>
@@ -199,7 +198,7 @@ namespace BauSandbox
                 for (int i = i0; i <= i1; i++)
                 {
                     int k = j * Res + i;
-                    if (pave0[k] > 0.02f && (milled[k] == 1 || pave0[k] - pave[k] > 0.03f) && paveFresh[k] == 0) n++;
+                    if (pave0[k] > 0.02f && (milled[k] == 1 || (pave0[k] - pave[k] > 0.03f && pave[k] > 0.005f)) && paveFresh[k] == 0) n++;
                 }
             return n * Area;
         }
@@ -207,19 +206,23 @@ namespace BauSandbox
         /// <summary>Tiefe einer Mulde/eines Schlaglochs gegenüber dem Umfeld; hot = noch unverdichtetes Mischgut darin.</summary>
         public float HoleDepth(Vector3 c, float r, out bool hot)
         {
+            // mittlere Tiefe im Kern des Lochs (ohne den unregelmäßigen Rand) gegenüber dem Umfeld
             GridRange(c.X, c.Z, r * 2f, out int i0, out int i1, out int j0, out int j1);
-            float minIn = 1e9f, sumOut = 0; int nOut = 0; hot = false;
+            float sumIn = 0, sumOut = 0; int nIn = 0, nOut = 0, nR = 0, nHot = 0;
             for (int j = j0; j <= j1; j++)
                 for (int i = i0; i <= i1; i++)
                 {
                     float dx = Wx(i) - c.X, dz = Wx(j) - c.Z;
                     float d = MathF.Sqrt(dx * dx + dz * dz);
                     int k = j * Res + i;
-                    if (d <= r) { minIn = MathF.Min(minIn, h[k]); if (fillMat[k] == (byte)SoilMat.HotMix && fill[k] > 0.004f) hot = true; }
+                    if (d <= r) { nR++; if (fillMat[k] == (byte)SoilMat.HotMix && fill[k] > 0.004f) nHot++; }
+                    if (d <= r * 0.85f) { sumIn += h[k]; nIn++; }
                     else if (d > r * 1.4f && d <= r * 2f) { sumOut += h[k]; nOut++; }
                 }
-            if (nOut == 0 || minIn > 1e8f) return 0;
-            return sumOut / nOut - minIn;
+            // einzelne lose Krümel am Rand zählen nicht, die Fläche muss aber überwiegend fest sein
+            hot = nHot > Math.Max(1, (int)(nR * 0.12f));
+            if (nOut == 0 || nIn == 0) return 0;
+            return sumOut / nOut - sumIn / nIn;
         }
 
         // ---------------- Verformung ----------------
@@ -464,7 +467,7 @@ namespace BauSandbox
                     if (fillMat[k] == (byte)SoilMat.HotMix)
                     {
                         // Asphalt: ohne Walze nur Spurrillen, mit Walze/Platte Verdichtung zur fertigen Decke
-                        float rate = vib > 0 ? vib * dt * 0.55f : pressure * dt * 0.02f;
+                        float rate = vib > 0 ? vib * dt * 1.3f : pressure * dt * 0.02f;
                         comp[k] = MathF.Min(1f, comp[k] + rate);
                         if (comp[k] >= 0.999f)
                         {

@@ -138,6 +138,8 @@ public class WheelSim
     public int gear = 1;
     public float rpm = 650f, brakeForce = 30000f, maxSteerDeg = 36f, speedLimit = 13f, steerAngle, throttleOut, mu = 0.9f;
     public bool reversing, braking;
+    /// <summary>Hydrostat (Walze): Hebelstellung = Sollgeschwindigkeit statt Gaspedal.</summary>
+    public bool hydrostatic;
     float shiftTimer;
     PhysicsRayQueryParameters3D q;
 
@@ -169,7 +171,13 @@ public class WheelSim
         float drive = 0f, brake = 0f;
         if (wantFwd) { if (v < -0.4f) { brake = throttle; braking = true; } else { if (gear < 1) gear = 1; drive = throttle; } }
         else if (wantRev) { if (v > 0.4f) { brake = -throttle; braking = true; } else { gear = -1; drive = -throttle; } }
-        else brake = absV < 0.6f ? 0.8f : 0.05f;
+        else brake = absV < 0.6f ? 0.8f : (hydrostatic ? 0.5f : 0.05f);
+        if (hydrostatic && drive > 0f)
+        {
+            float target = MathF.Abs(throttle) * speedLimit;
+            drive = U.Clamp01((target - absV) * 1.2f + 0.15f);
+            if (absV > target + 0.2f) { drive = 0f; brake = MathF.Max(brake, U.Clamp01((absV - target) * 0.6f)); }
+        }
         reversing = gear == -1 && v < -0.05f;
         float ratio = gear == -1 ? reverseGear : gear >= 1 ? gears[gear - 1] : 0f;
         float wheelR = 0.5f;
