@@ -314,6 +314,9 @@ public partial class TowerCrane : VehicleBase
     public override float CameraYaw() => slew + 1.1f;
     public override float SpeedKmh => 0;
     public override void Cabin(out Vector3 pos, out Vector3 fwd) { pos = cabEye.GlobalPosition; fwd = (hook.GlobalPosition - pos).Normalized(); }
+    // Einstieg über die Leiter am Turmfuß
+    public override Vector3 EntryPoint() { var p = GlobalPosition + new Vector3(2.4f, 0, 0); return new Vector3(p.X, SoilTerrain.I?.Height(p.X, p.Z) ?? p.Y, p.Z); }
+    public override Vector3 ExitPoint() => EntryPoint() + Vector3.Up * 0.05f;
 
     public override List<(string, string, string)> HudLines()
     {

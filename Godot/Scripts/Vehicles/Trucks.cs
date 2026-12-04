@@ -84,6 +84,9 @@ public abstract partial class TruckBase : VehicleBase
 /// <summary>Kipper: Mulde mit Kipppunkt am Heck, Ladung als Volumen + Gewicht, Brocken rutschen physikalisch heraus.</summary>
 public partial class DumpTruck : TruckBase, ISoilCatcher, ISoilReceiver
 {
+    /// <summary>Verladepunkt der Asphalt-Mischanlage (Silo-Auslauf), null = keine Anlage auf der Karte.</summary>
+    public static Vector3? AsphaltPlant;
+    float plantMsgT;
     Node3D bed, gate;
     HydJoint bedJ;
     public float cargo, cap = 12f;
@@ -206,6 +209,23 @@ public partial class DumpTruck : TruckBase, ISoilCatcher, ISoilReceiver
         hydFlow = MathF.Abs(bedJ.vel) * 5f;
         DriveStep(dt, inp, hydFlow * 0.4f);
         if (engine != null) engine.hydFlow = hydFlow;
+        if (AsphaltPlant.HasValue && bedJ.pos < 0.05f)
+        {
+            var bc = bed.GlobalTransform * new Vector3(0, 0, L / 2);
+            var d = AsphaltPlant.Value - bc; d.Y = 0;
+            plantMsgT -= dt;
+            if (d.Length() < 2.2f && MathF.Abs(SpeedKmh) < 1.5f)
+            {
+                if (cargo > 0.2f && cargoMat != SoilMat.HotMix) { if (plantMsgT <= 0) { plantMsgT = 4f; Hud.Toast("Mulde erst leeren – Mischgut nur in eine saubere Mulde.", ToastKind.Warn); } }
+                else if (cargo < 6.5f)
+                {
+                    cargoMat = SoilMat.HotMix;
+                    cargo = MathF.Min(6.5f, cargo + 0.9f * dt);
+                    if (U.Rand() < 0.3f) SoilFX.I?.Smoke(AsphaltPlant.Value + Vector3.Down * 1.5f, Vector3.Up * 0.5f, 0.3f, 0f);
+                    if (plantMsgT <= 0) { plantMsgT = 6f; Hud.Toast("Mischanlage: Heißasphalt wird geladen …", ToastKind.Info); }
+                }
+            }
+        }
         if (cargo > 0 && bedJ.pos > 0.38f)
         {
             float flow = MathF.Min(cargo, cap * 0.32f * (bedJ.pos - 0.36f) * dt * 3f);
@@ -219,7 +239,7 @@ public partial class DumpTruck : TruckBase, ISoilCatcher, ISoilReceiver
                 var p = bt * new Vector3(U.Rand(-1f, 1f), U.Rand(0.25f, 0.55f), -0.1f);
                 SoilFX.I.SpawnFalling(p, -dir * 1.2f + U.RandSphere() * 0.3f + Vector3.Down * 0.3f, chunk, cargoMat);
             }
-            if (clodAcc > 0.5f && cargoMat != SoilMat.Concrete)
+            if (clodAcc > 0.5f && cargoMat != SoilMat.Concrete && cargoMat != SoilMat.HotMix && cargoMat != SoilMat.Millings)
             {
                 float cv = clodAcc * 0.2f; clodAcc = 0; spillAcc -= cv;
                 SoilFX.I.SpawnClod(bt * new Vector3(0, 0.5f, 0.3f), cv, cargoMat, -dir * 1.5f);

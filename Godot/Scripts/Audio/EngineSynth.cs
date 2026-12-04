@@ -73,8 +73,18 @@ public partial class EngineSynth : AudioStreamPlayer3D
         return (seed & 0xFFFF) / 32768f - 1f;
     }
 
+    float crankT; bool wasOn = true;
     public override void _Process(double delta)
     {
+        if (!on && wasOn) wasOn = false;
+        if (on && !wasOn) { wasOn = true; crankT = 0.7f; if (!Playing) { Play(); pb = (AudioStreamGeneratorPlayback)GetStreamPlayback(); } }
+        crankT = MathF.Max(0, crankT - (float)delta);
+        if (!on && smoothRpm < 30f && hissEnv < 0.001f && electric <= 0f)
+        {
+            if (Playing) Stop();
+            pb = null;
+            return;
+        }
         if (pb == null) return;
         int n = Math.Min(pb.GetFramesAvailable(), buf.Length);
         if (n <= 0) return;
@@ -87,7 +97,7 @@ public partial class EngineSynth : AudioStreamPlayer3D
     {
         float vol = volume;
         bool bp = beeper;
-        float targetRpm = on ? rpm : 0f;
+        float targetRpm = on ? (crankT > 0.25f ? 220f : rpm) : 0f;
 
             float dt = 1f / sr;
             for (int i = 0; i < n; i++)

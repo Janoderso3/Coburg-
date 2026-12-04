@@ -16,7 +16,9 @@ public partial class Game : Node3D
     public GameUI ui;
     public MissionRun run;
     public readonly List<VehicleBase> Selectable = new();
-    int active = -1;
+    public VehicleBase driving;          // Maschine, in der der Bauarbeiter gerade sitzt (null = zu Fuß)
+    public string menuMap = "baustelle";
+    public bool testing;
     float checkT;
     bool resultShown;
     int buildToken;
@@ -25,7 +27,8 @@ public partial class Game : Node3D
     WorldEnvironment we;
     Godot.Environment env;
     public ControlInput? forcedInput;   // für automatische Tests
-    public VehicleBase Active => active >= 0 && active < Selectable.Count ? Selectable[active] : null;
+    public VehicleBase Active => driving != null && IsInstanceValid(driving) ? driving : null;
+    public Player Player => world != null && world.player != null && IsInstanceValid(world.player) ? world.player : null;
 
     public override void _Ready()
     {
@@ -58,33 +61,25 @@ public partial class Game : Node3D
         ApplyQuality(Settings.Quality);
         if (Save.GetInt("fullscreen") == 1 && !OS.HasFeature("mobile")) SetFullscreen(true);
         Engine.MaxFps = 0;
+        menuMap = MapDef.All[Math.Clamp(Save.GetInt("map"), 0, MapDef.All.Count - 1)].id;
         foreach (var a in args)
             if (a.StartsWith("--test"))
             {
+                testing = true;
                 AddChild(new TestDriver { Name = "Test", game = this, args = args });
                 return;
             }
-        BuildWorld(Mission.All[^1], true);
+        BuildWorld(Mission.Free(menuMap), true);
     }
 
     // ---------------- Grafik ----------------
     void BuildEnvironment()
     {
-        var sky = new ProceduralSkyMaterial
-        {
-            SkyTopColor = new Color(0.22f, 0.42f, 0.78f),
-            SkyHorizonColor = new Color(0.66f, 0.74f, 0.84f),
-            SkyCurve = 0.12f,
-            GroundBottomColor = new Color(0.20f, 0.22f, 0.18f),
-            GroundHorizonColor = new Color(0.62f, 0.68f, 0.72f),
-            SunAngleMax = 30f,
-            SunCurve = 0.12f,
-            SkyEnergyMultiplier = 1.0f,
-        };
+        var sky = new ShaderMaterial { Shader = new Shader { Code = SkyShader } };
         env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
-            Sky = new Sky { SkyMaterial = sky, ProcessMode = Sky.ProcessModeEnum.Realtime, RadianceSize = Sky.RadianceSizeEnum.Size256 },
+            Sky = new Sky { SkyMaterial = sky, ProcessMode = Sky.ProcessModeEnum.Automatic, RadianceSize = Sky.RadianceSizeEnum.Size256 },
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
             AmbientLightSkyContribution = 1f,
             AmbientLightEnergy = 1f,
@@ -143,6 +138,45 @@ public partial class Game : Node3D
         AddChild(sun);
     }
 
+    /// <summary>Himmel: Verlauf, Sonne mit Halo und prozedurale Haufen-/Schleierwolken (statisch, damit die Reflexionen nicht ständig neu berechnet werden).</summary>
+    const string SkyShader = @"shader_type sky;
+uniform vec3 top_color : source_color = vec3(0.19, 0.39, 0.75);
+uniform vec3 horizon_color : source_color = vec3(0.68, 0.76, 0.86);
+uniform vec3 ground_color : source_color = vec3(0.22, 0.23, 0.2);
+uniform float cloud_cover = 0.46;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return s; }
+void sky() {
+    vec3 d = normalize(EYEDIR);
+    float h = d.y;
+    vec3 col = mix(horizon_color, top_color, pow(clamp(h, 0.0, 1.0), 0.5));
+    if (h < 0.0) col = mix(horizon_color * 0.92, ground_color, clamp(-h * 5.0, 0.0, 1.0));
+    vec3 sd = LIGHT0_DIRECTION;
+    float sdot = max(dot(d, sd), 0.0);
+    vec3 sunc = LIGHT0_ENABLED ? LIGHT0_COLOR * LIGHT0_ENERGY : vec3(1.0);
+    col += sunc * (pow(sdot, 8.0) * 0.18 + pow(sdot, 64.0) * 0.35);
+    if (!AT_CUBEMAP_PASS) col += sunc * smoothstep(0.99955, 0.99975, sdot) * 22.0;
+    if (h > 0.0) {
+        vec2 uv = d.xz / (h + 0.06) * 1.4;
+        vec2 q = uv * 0.85 + vec2(3.0, 1.0);
+        float c = fbm(q);
+        float cov = smoothstep(1.0 - cloud_cover, 1.0 - cloud_cover + 0.28, c);
+        float dens = smoothstep(1.0 - cloud_cover, 1.0, c);
+        float lit = clamp(1.0 - (fbm(q + sd.xz * 0.12) - c) * 6.0, 0.0, 1.0);
+        vec3 ccol = mix(vec3(0.56, 0.6, 0.67), vec3(1.0, 0.99, 0.97), lit * (1.0 - dens * 0.5));
+        ccol = ccol * (0.75 + 0.35 * sunc) + sunc * pow(sdot, 5.0) * 0.35 * (1.0 - dens);
+        float cirrus = smoothstep(0.55, 0.85, fbm(vec2(uv.x * 0.25, uv.y * 2.2) + 7.0)) * 0.25;
+        float fade = smoothstep(0.0, 0.16, h);
+        col = mix(col, ccol, clamp(cov * 0.95 + cirrus, 0.0, 1.0) * fade);
+    }
+    COLOR = col;
+}
+";
+
     public void ApplyQuality(int q)
     {
         q = Math.Clamp(q, 0, 3);
@@ -152,6 +186,11 @@ public partial class Game : Node3D
         env.SsilEnabled = q >= 2;
         env.GlowEnabled = q >= 1;
         env.SsrEnabled = q >= 3;
+        env.SdfgiEnabled = q >= 3 && !OS.HasFeature("mobile");
+        env.SdfgiUseOcclusion = true;
+        env.SdfgiCascades = 4;
+        env.SdfgiMinCellSize = 0.4f;
+        env.SdfgiEnergy = 0.8f;
         env.VolumetricFogEnabled = q >= 3;
         sun.DirectionalShadowMaxDistance = q == 0 ? 120 : q == 1 ? 200 : 300;
         sun.LightAngularDistance = q >= 2 ? 0.6f : 0f;
@@ -194,10 +233,11 @@ public partial class Game : Node3D
         state = State.Loading;
         GetTree().Paused = false;
         if (Active != null) { Active.isActive = false; }
+        driving = null;
         rig.SetTarget(null);
+        rig.player = null;
         rig.menuOrbit = true;
         Selectable.Clear();
-        active = -1;
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (world != null) { world.QueueFree(); world = null; }
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -205,11 +245,14 @@ public partial class Game : Node3D
         if (token != buildToken) return;
         world = new World();
         AddChild(world);
-        world.Build(m.house, m.garage, m.vehicles);
+        var map = MapDef.Get(m.map);
+        world.Build(map, m.house, m.garage);
+        rig.menuCam = map.menuCam;
         if (menu)
         {
             run = null;
             rig.menuOrbit = true;
+            world.player.SetDriving(true);
             state = State.Menu;
             return;
         }
@@ -219,6 +262,7 @@ public partial class Game : Node3D
             foreach (var v in world.vehicles)
                 if (v.shortName == name && !Selectable.Contains(v)) Selectable.Add(v);
         rig.menuOrbit = false;
+        rig.player = world.player;
         resultShown = false;
         checkT = 0.3f;
         Select(0);
@@ -227,7 +271,16 @@ public partial class Game : Node3D
     }
 
     public void StartMission(Mission m) => BuildWorld(m, false);
-    public void ToMenu() => BuildWorld(Mission.All[^1], true);
+    public void ToMenu() => BuildWorld(Mission.Free(menuMap), true);
+
+    /// <summary>Karte im Hauptmenü wählen (Hintergrund wird neu aufgebaut).</summary>
+    public void SetMenuMap(string id)
+    {
+        if (id == menuMap && world != null) return;
+        menuMap = id;
+        Save.Set("map", Math.Max(0, MapDef.All.FindIndex(m => m.id == id))); Save.Flush();
+        BuildWorld(Mission.Free(id), true);
+    }
 
     public void Pause()
     {
@@ -239,14 +292,46 @@ public partial class Game : Node3D
     public void Resume() { state = State.Playing; GetTree().Paused = false; }
     public void ContinueAfterResult() { state = State.Playing; GetTree().Paused = false; }
 
+    /// <summary>Direkt in eine Maschine der Mission setzen (Missionsstart, Tests).</summary>
     public void Select(int i)
     {
         if (Selectable.Count == 0) return;
-        i = Math.Clamp(i, 0, Selectable.Count - 1);
+        EnterVehicle(Selectable[Math.Clamp(i, 0, Selectable.Count - 1)]);
+    }
+
+    public void EnterVehicle(VehicleBase v)
+    {
+        if (v == null || !IsInstanceValid(v)) return;
         if (Active != null) { Active.isActive = false; Active.input = ControlInput.None; }
-        active = i;
-        Active.isActive = true;
-        rig.SetTarget(Active);
+        driving = v;
+        v.isActive = true;
+        var p = Player;
+        if (p != null) { p.SetDriving(true); p.GlobalPosition = v.EntryPoint(); }
+        rig.SetTarget(v);
+        SoundFX.I?.Play("clank", v.EntryPoint(), 0.25f);
+    }
+
+    public void ExitVehicle()
+    {
+        var v = Active; var p = Player;
+        if (v == null || p == null) return;
+        var ep = v.ExitPoint();
+        v.isActive = false; v.input = ControlInput.None;
+        driving = null;
+        p.GlobalPosition = ep;
+        p.Velocity = Vector3.Zero;
+        p.yaw = v.CameraYaw(); p.pitch = -0.08f;
+        p.SetDriving(false);
+        rig.SetTarget(null);
+        rig.player = p;
+        SoundFX.I?.Play("clank", ep, 0.25f);
+    }
+
+    void UpdateMouseCapture()
+    {
+        bool want = state == State.Playing && Active == null && Player != null && !input.touchMode && !testing && DisplayServer.WindowIsFocused();
+        var mode = want ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
+        if (Input.MouseMode != mode) Input.MouseMode = mode;
     }
 
     public override void _Input(InputEvent e)
@@ -256,9 +341,7 @@ public partial class Game : Node3D
         if (k.Keycode == Key.F12) { Screenshot(); return; }
         if (state == State.Playing || state == State.Result)
         {
-            if (k.Keycode >= Key.Key1 && k.Keycode <= Key.Key9) { int n = (int)(k.Keycode - Key.Key1); if (n < Selectable.Count) Select(n); }
-            else if (k.Keycode == Key.Tab) Select((active + 1) % Math.Max(1, Selectable.Count));
-            else if (k.Keycode == Key.C) rig.Cycle();
+            if (k.Keycode == Key.C) rig.Cycle();
             else if (k.Keycode == Key.Escape) { if (state == State.Result) ContinueAfterResult(); else Pause(); }
             else if (k.Keycode == Key.F1) ui.showHelp = !ui.showHelp;
             else if (k.Keycode == Key.R && Active != null && Active.tipped) Active.Recover();
@@ -286,15 +369,27 @@ public partial class Game : Node3D
     {
         float dt = (float)delta;
         input.Poll(dt);
+        if (forcedInput != null) input.state = forcedInput.Value;
         if (state == State.Playing || state == State.Result)
         {
             var v = Active;
-            if (v != null && IsInstanceValid(v))
+            var pl = Player;
+            if (v != null)
             {
-                v.input = forcedInput ?? input.state;
+                v.input = input.state;
                 var c = v.Controls();
                 if (input.actionPressed && c.buttons.Count > 0) v.OnButton(c.buttons[0].id);
                 if (input.action2Pressed && c.buttons.Count > 1) v.OnButton(c.buttons[1].id);
+                if (input.exitPressed && state == State.Playing) ExitVehicle();
+            }
+            else if (pl != null)
+            {
+                pl.Tick(dt, input, state == State.Playing);
+                if (state == State.Playing)
+                {
+                    if (input.exitPressed) { if (pl.nearVehicle != null) EnterVehicle(pl.nearVehicle); else if (pl.nearVan != null) pl.Interact(); }
+                    else if (input.interactPressed) { if (pl.nearVan != null) pl.Interact(); else if (pl.nearVehicle != null) EnterVehicle(pl.nearVehicle); }
+                }
             }
             if (run != null && state == State.Playing)
             {
@@ -317,6 +412,7 @@ public partial class Game : Node3D
                 }
             }
         }
+        UpdateMouseCapture();
         rig.Tick(dt, state == State.Playing || state == State.Result ? input : null);
     }
 }

@@ -24,9 +24,13 @@ public partial class Excavator : VehicleBase
     static readonly Vector3 aStickBase = new(0, 1.55f, 2.6f), aStickEnd = new(0, 0.5f, -0.55f);
     static readonly Vector3 aBuckBase = new(0, 0.45f, 0.5f), aBuckEnd = new(0, 0.42f, -0.1f);
 
-    public static Excavator Create(Node parent, Vector3 pos, float yaw)
+    public bool hammer, hammerOn;
+    float hammerT, hammerShake;
+    Node3D chisel;
+
+    public static Excavator Create(Node parent, Vector3 pos, float yaw, bool hammer = false)
     {
-        var e = new Excavator { Name = "Kettenbagger" };
+        var e = new Excavator { Name = hammer ? "Hammerbagger" : "Kettenbagger", hammer = hammer };
         e.Build();
         parent.AddChild(e);
         e.GlobalTransform = new Transform3D(new Basis(Vector3.Up, yaw), pos);
@@ -38,7 +42,7 @@ public partial class Excavator : VehicleBase
 
     void Build()
     {
-        displayName = "Kettenbagger 21 t"; shortName = "Bagger"; camDistance = 13f;
+        displayName = hammer ? "Kettenbagger mit Hydraulikhammer" : "Kettenbagger 21 t"; shortName = hammer ? "Hammer" : "Bagger"; camDistance = 13f;
         SetupBody(21000f, new Vector3(0, 0.9f, -0.3f), BoxInertia(21000f, 3f, 2.6f, 4.5f) * 1.4f);
         SetupEngine(6, 800, 2000, 92f, 340f);
         swing = new HydJoint(0, -1e6f, 1e6f, 0.75f, 0.9f);
@@ -122,6 +126,29 @@ public partial class Excavator : VehicleBase
         BeamTool(stickT, new Vector3(0, 0.25f, -0.6f), new Vector3(0, 0, 2.95f), 0.42f, 0.48f);
         bucketT = new Node3D { Name = "Löffel", Position = new Vector3(0, 0, 2.95f) }; stickT.AddChild(bucketT);
         float W = 1.1f;
+        if (hammer)
+        {
+            // Hydraulikhammer (ca. 1,5 t) mit Meißel statt Löffel
+            k.Box("paint_red", new Vector3(0, -0.15f, 0.55f), new Vector3(0.5f, 0.55f, 1.5f), Quaternion.FromEuler(new Vector3(1.2f, 0, 0)), 0.05f);
+            k.Box("dark_metal", new Vector3(0, 0.25f, 0.1f), new Vector3(0.55f, 0.35f, 0.5f), 0.04f);
+            k.Box("black_plastic", new Vector3(0, -0.12f, 0.6f), new Vector3(0.52f, 0.15f, 0.6f), Quaternion.FromEuler(new Vector3(1.2f, 0, 0)), 0.02f);
+            k.Build(bucketT, "Hammer");
+            chisel = new Node3D { Name = "Meissel" }; bucketT.AddChild(chisel);
+            var ck = new MeshKit();
+            ck.Cyl("steel", Vector3.Zero, 0.07f, 0.07f, 0.65f, 10, Quaternion.Identity);
+            ck.Cyl("steel", new Vector3(0, -0.4f, 0), 0.0f, 0.07f, 0.15f, 10, Quaternion.Identity);
+            ck.Build(chisel, "Meissel");
+            chisel.Rotation = new Vector3(1.2f + MathF.PI / 2 - MathF.PI, 0, 0);
+            chisel.Position = new Vector3(0, -0.45f, 1.25f);
+            ToolBody(bucketT, new Vector3(0, -0.15f, 0.55f), new Vector3(0.5f, 0.5f, 1.4f), new Basis(Vector3.Right, 1.2f));
+            tool = new SoilTool
+            {
+                t = bucketT, owner = this, cap = 0.0001f, width = 0.15f, power = 0f,
+                tipL = new Vector3(0, -0.72f, 1.55f), heelL = new Vector3(0, -0.2f, 1.0f),
+                openL = new Vector3(0, 1, 0), tipDirL = new Vector3(0, -0.93f, 0.37f).Normalized(),
+            };
+        }
+        else {
         k.ProfileX("paint_yellow_worn", new[] { new Vector2(-0.12f, -0.08f), new Vector2(-0.08f, 0.32f), new Vector2(0.25f, 0.68f), new Vector2(0.8f, 0.78f), new Vector2(1.22f, 0.48f), new Vector2(1.42f, 0.02f), new Vector2(1.48f, -0.16f), new Vector2(1.36f, -0.16f), new Vector2(1.2f, 0.36f), new Vector2(0.78f, 0.62f), new Vector2(0.3f, 0.55f), new Vector2(0.05f, 0.25f), new Vector2(0.0f, -0.08f) }, W);
         foreach (float sx in new[] { -W / 2, W / 2 })
             k.ProfileX("paint_yellow_worn", new[] { new Vector2(-0.15f, -0.1f), new Vector2(-0.1f, 0.35f), new Vector2(0.25f, 0.7f), new Vector2(0.8f, 0.8f), new Vector2(1.25f, 0.5f), new Vector2(1.48f, -0.18f), new Vector2(0.6f, -0.12f) }, 0.04f, sx);
@@ -141,6 +168,7 @@ public partial class Excavator : VehicleBase
             openL = new Vector3(0, -1, 0.15f).Normalized(), tipDirL = new Vector3(0, -0.45f, 1).Normalized(),
             content = cont, contentScale = new Vector3(0.5f, 0.42f, 0.6f),
         };
+        }
         cBoomL = new HydCylinder(this, 0.11f, 0.065f, 1.4f);
         cBoomR = new HydCylinder(this, 0.11f, 0.065f, 1.4f);
         cStick = new HydCylinder(this, 0.12f, 0.07f, 1.6f);
@@ -185,16 +213,23 @@ public partial class Excavator : VehicleBase
     {
         bool iso = Settings.Iso;
         var c = new ControlsInfo();
+        if (hammer) c.buttons.Add(("hammer", hammerOn ? "Hammer aus" : "Hammer an", "Meißel"));
         if (workMode) { c.lUp = "Stiel aus"; c.lDown = "Stiel ein"; c.lLeft = "Drehen L"; c.lRight = "Drehen R"; }
         else { c.lUp = "Vor"; c.lDown = "Zurück"; c.lLeft = "Links"; c.lRight = "Rechts"; }
         c.rUp = iso ? "Ausleger ab" : "Ausleger auf"; c.rDown = iso ? "Ausleger auf" : "Ausleger ab";
-        c.rLeft = "Löffel ein"; c.rRight = "Löffel aus";
+        c.rLeft = hammer ? "Hammer ein" : "Löffel ein"; c.rRight = hammer ? "Hammer aus" : "Löffel aus";
         c.buttons.Add(("mode", workMode ? "Fahren" : "Arbeiten", "Modus"));
         return c;
     }
 
     public override bool OnButton(string id)
     {
+        if (id == "hammer")
+        {
+            hammerOn = !hammerOn;
+            Hud.Toast(hammerOn ? "Hammer an: Meißel auf die Decke drücken (Ausleger ab)." : "Hammer aus.", ToastKind.Info);
+            return true;
+        }
         if (id != "mode") return false;
         workMode = !workMode;
         Hud.Toast(workMode ? "Arbeitsmodus: Oberwagen, Ausleger, Stiel, Löffel" : "Fahrmodus: Kettenfahrwerk", ToastKind.Info);
@@ -219,7 +254,9 @@ public partial class Excavator : VehicleBase
         buck.Step(bk, share * slow, dt);
         ApplyJoints();
         tool.ComputePoints(dt);
+        if (tool.power > 0) tool.curlHold = U.Smooth(1.55f, 2.15f, buck.pos) * 0.95f;
         bool tooDeep = tool.tip.Y < GlobalPosition.Y - 6.6f;
+        if (hammer) HammerStep(dt); else
         tool.Step(dt);
         bool blocked = tooDeep || tool.blocked || tool.WouldBlock();
         relief = U.Damp(relief, blocked ? 1f : 0f, 8f, dt);
@@ -243,6 +280,54 @@ public partial class Excavator : VehicleBase
         UpdateEngine(0.12f + hydFlow * 0.8f + drv * 0.6f + relief * 0.3f, tool.resist + relief * 0.8f + hydFlow * 0.3f + tracks.tractionUsed * 0.5f, dt);
         if (engine != null) engine.trackSpeed = MathF.Max(MathF.Abs(tracks.beltL), MathF.Abs(tracks.beltR));
         ComputeStability(2.2f, 1.5f);
+    }
+
+    void HammerStep(float dt)
+    {
+        var soil = SoilTerrain.I;
+        tool.resist = 0; tool.blocked = false; tool.cutRate = 0;
+        hammerShake = MathF.Max(0, hammerShake - dt * 5f);
+        if (soil == null) return;
+        var tip = tool.tip;
+        float g = soil.Height(tip.X, tip.Z);
+        float depth = g - tip.Y;
+        // Meißel dringt kaum ein: Maschine stützt sich ab
+        if (depth > 0.12f) { tool.blocked = true; tool.resist = 0.9f; }
+        else if (depth > -0.03f) tool.resist = 0.5f;
+        bool contact = depth > -0.04f;
+        bool wall = false;
+        if (Buildings.I != null)
+        {
+            var r = Buildings.I.ToolHit(tip, 0.22f, tool.vel, 0f, dt);
+            if (r.blocked) tool.blocked = true;
+            wall = r.hit > 0;
+        }
+        if (!hammerOn) return;
+        hammerT -= dt;
+        if (hammerT > 0) return;
+        hammerT = 0.11f;   // ca. 9 Schläge/s
+        if (wall && !contact)
+        {
+            Buildings.I.ToolHit(tip, 0.35f, Vector3.Down * 3f, 0f, 0.11f, 260f);
+            SoundFX.I?.Play("clank", tip, 0.8f, 0.05f);
+            hammerShake = 1f;
+        }
+        else if (contact)
+        {
+            hammerShake = 1f;
+            float broken = soil.BreakPavement(new Vector3(tip.X, g, tip.Z), 0.5f, 0.32f);
+            if (soil.PaveAt(tip.X, tip.Z) <= 0.005f && broken <= 0)
+            {
+                // Fels/Boden lockern
+                var r = soil.CutSegment(tip - Vector3.Right * 0.1f, tip + Vector3.Right * 0.1f, tip.Y - 0.08f, 0.25f, 0.01f);
+                if (r.vol > 0) soil.Deposit(tip.X + U.Rand(-0.3f, 0.3f), tip.Z + U.Rand(-0.3f, 0.3f), r.vol, r.mat, 0.35f);
+            }
+            if (broken > 0) { SoundFX.I?.Play("thud", tip, 0.8f, 0.2f); SoilFX.I?.SpawnClod(new Vector3(tip.X, g + 0.15f, tip.Z), MathF.Min(broken, 0.05f) * 0.3f, SoilMat.Asphalt, Vector3.Up * 1.2f); }
+            SoundFX.I?.Play("clank", tip, 0.75f, 0.05f);
+            SoilFX.I?.Dust(new Vector3(tip.X, g + 0.1f, tip.Z), 1, new Color(0.62f, 0.62f, 0.6f), 0.8f);
+            U.ImpulseAt(this, Vector3.Up * 900f, tip);
+        }
+        else SoundFX.I?.Play("clank", tip, 0.25f, 0.05f);   // Leerschlag
     }
 
     void UpdateCom()
@@ -283,6 +368,12 @@ public partial class Excavator : VehicleBase
     {
         float depth = tool.tip.Y - GlobalPosition.Y;
         string sub = tool.spillT > 0 && tool.load > 0.02f ? "verliert Material!" : tool.load > 0.02f ? MatName(tool.mat) : "leer";
+        if (hammer) return new()
+        {
+            ("Hammer", hammerOn ? "schlägt" : "aus", hammerOn ? "Meißel aufsetzen" : "Taste: Hammer an"),
+            ("Meißelspitze", (depth >= 0 ? "+" : "") + U.Fmt(depth, 2) + " m", "zur Standfläche"),
+            ("Hydraulik", relief > 0.5f ? "Druckbegrenzung" : $"{(int)(hydFlow * 100)} %", workMode ? "Arbeiten" : "Fahren"),
+        };
         return new()
         {
             ("Löffel", $"{U.Fmt(tool.load, 2)} / {U.Fmt(tool.cap)} m³", sub),
@@ -291,7 +382,11 @@ public partial class Excavator : VehicleBase
         };
     }
 
-    public static string MatName(SoilMat m) => m switch { SoilMat.Rubble => "Bauschutt", SoilMat.Gravel => "Schotter", SoilMat.Concrete => "Beton", _ => "Erde" };
+    public static string MatName(SoilMat m) => m switch
+    {
+        SoilMat.Rubble => "Bauschutt", SoilMat.Gravel => "Schotter", SoilMat.Concrete => "Beton",
+        SoilMat.Asphalt => "Asphaltschollen", SoilMat.Millings => "Fräsgut", SoilMat.HotMix => "Heißasphalt", _ => "Erde",
+    };
 }
 
 /// <summary>Blinkende Rundumleuchte.</summary>

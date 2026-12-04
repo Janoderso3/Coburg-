@@ -30,9 +30,12 @@ public partial class World : Node3D
     public Buildings buildings;
     public TowerCrane crane;
     public readonly List<VehicleBase> vehicles = new();
-    public Excavator excavator; public WheelLoader loader; public Dozer dozer; public DumpTruck truck; public MixerTruck mixer; public WreckingCrane wrecker;
+    public Excavator excavator, hammerEx; public WheelLoader loader; public Dozer dozer; public DumpTruck truck, truck2; public MixerTruck mixer; public WreckingCrane wrecker;
+    public ColdMill mill; public Paver paver; public Roller roller; public Sprinter sprinter;
+    public Player player;
+    public MapDef map;
     public Building oldHouse, oldGarage;
-    RectI depRect;
+    RectI depRect; bool hasDep;
     Node3D scenery;
     StaticBody3D obstacles;
     public static World I;
@@ -52,7 +55,7 @@ public partial class World : Node3D
         return h;
     }
 
-    public static SoilGen Gen(float x, float z)
+    public static SoilGen GenBaustelle(float x, float z)
     {
         float h = BaseHeight(x, z);
         byte surf = 0, zone = 0; float fill = 0;
@@ -71,6 +74,8 @@ public partial class World : Node3D
         float roadD = MathF.Abs(z - Layout.RoadZ);
         if (roadD < 4f && x > -58) { h = Mathf.Lerp(h, 0.05f, 1 - U.Smooth(2.5f, 4f, roadD)); if (roadD < 3f) surf = 3; }
         if (Pad(Layout.Plant.X, Layout.Plant.Y + 2, 7, 8, 4, 0.1f) < 0.01f) surf = 3;
+        if (Pad(-38.5f, 52f, 4.5f, 6.5f, 3, 0.1f) < 0.01f) surf = 3;   // Asphalt-Mischanlage
+        if (Pad(10f, 53f, 26f, 3.5f, 3, 0.1f) < 0.01f) surf = 3;       // Abstellfläche Straßenbaumaschinen
         var D = Layout.Dep; var dc = D.GetCenter();
         float dd = Box(x, z, dc.X, dc.Y, D.Size.X / 2, D.Size.Y / 2);
         float din = MathF.Min(MathF.Min(x - D.Position.X, D.End.X - x), MathF.Min(z - D.Position.Y, D.End.Y - z));
@@ -89,38 +94,56 @@ public partial class World : Node3D
     }
 
     // ---------------- Aufbau ----------------
-    public void Build(bool withHouse, bool withGarage, string[] vehicleSet)
+    public void Build(MapDef map, bool withHouse, bool withGarage)
     {
         I = this;
+        this.map = map;
         Name = "Welt";
         SoilFX.Catchers.Clear();
         soil = new SoilTerrain { Name = "Boden" };
         AddChild(soil);
-        soil.Init(Gen);
+        soil.Init(map.gen);
         fx = new SoilFX { Name = "Effekte" };
         AddChild(fx);
         soil.OnClod += (p, vol, mat) => fx.SpawnClod(p, vol, mat, Vector3.Down * 0.5f);
         buildings = new Buildings { Name = "Gebaeude" };
         AddChild(buildings);
-        depRect = soil.ToGridRect(Layout.Dep.Position.X, Layout.Dep.Position.Y, Layout.Dep.End.X, Layout.Dep.End.Y);
-        GameServices.Yard = Layout.Yard;
-        MixerTruck.PlantPos = new Vector3(Layout.Plant.X, 0, Layout.Plant.Y);
-        BuildScenery();
+        hasDep = map.dep.HasValue;
+        if (hasDep) { var d = map.dep.Value; depRect = soil.ToGridRect(d.Position.X, d.Position.Y, d.End.X, d.End.Y); }
+        GameServices.Yard = map.yard;
+        MixerTruck.PlantPos = new Vector3(map.concretePlant.X, 0, map.concretePlant.Y);
+        float ay = soil.Inside(map.asphaltPlant.X, map.asphaltPlant.Y) ? soil.Height(map.asphaltPlant.X, map.asphaltPlant.Y) : 0;
+        DumpTruck.AsphaltPlant = new Vector3(map.asphaltPlant.X, ay + 4.2f, map.asphaltPlant.Y);
+        scenery = new Node3D { Name = "Kulisse" };
+        AddChild(scenery);
+        obstacles = new StaticBody3D { Name = "Hindernisse", CollisionLayer = Layers.Building, CollisionMask = 0 };
+        scenery.AddChild(obstacles);
+        map.scenery(this);
         if (withHouse) oldHouse = PlaceOldAt(true, new Vector3(Layout.House.X, 0, Layout.House.Y), 0);
         if (withGarage) oldGarage = PlaceOldAt(false, new Vector3(Layout.Garage.X, 0, Layout.Garage.Y), 0);
-        crane = TowerCrane.Create(this, new Vector3(Layout.Crane.X, soil.Height(Layout.Crane.X, Layout.Crane.Y), Layout.Crane.Y));
+        crane = TowerCrane.Create(this, new Vector3(map.crane.X, soil.Height(map.crane.X, map.crane.Y), map.crane.Y));
         GameServices.Crane = crane;
-        var set = new HashSet<string>(vehicleSet);
-        float D2R = MathF.PI / 180f;
-        // Gierwinkel: Drehung um +Y, +Z wird auf (sin, 0, cos) abgebildet
-        if (set.Contains("Bagger")) Add(excavator = Excavator.Create(this, Spawn(8, 16), 40 * D2R));
-        if (set.Contains("Radlader")) Add(loader = WheelLoader.Create(this, Spawn(16, 0), 180 * D2R));
-        if (set.Contains("Raupe")) Add(dozer = Dozer.Create(this, Spawn(-18, -12), -100 * D2R));
-        if (set.Contains("Kipper")) Add(truck = DumpTruck.Create(this, Spawn(4, 31), -130 * D2R));
-        if (set.Contains("Mischer")) Add(mixer = MixerTruck.Create(this, Spawn(-36, Layout.RoadZ), 90 * D2R));
-        if (set.Contains("Kran")) vehicles.Add(crane);
-        if (set.Contains("Birne")) Add(wrecker = WreckingCrane.Create(this, Spawn(8, -26), 90 * D2R));
+        // Alle Maschinen auf jeder Karte
+        Vector3 S(string key) { var v = map.spawns[key]; return Spawn(v.X, v.Y); }
+        float Y(string key) => map.spawns[key].Z * MathF.PI / 180f;
+        Add(excavator = Excavator.Create(this, S("Bagger"), Y("Bagger")));
+        Add(hammerEx = Excavator.Create(this, S("Hammer"), Y("Hammer"), true));
+        Add(loader = WheelLoader.Create(this, S("Radlader"), Y("Radlader")));
+        Add(dozer = Dozer.Create(this, S("Raupe"), Y("Raupe")));
+        Add(truck = DumpTruck.Create(this, S("Kipper"), Y("Kipper")));
+        Add(truck2 = DumpTruck.Create(this, S("Kipper2"), Y("Kipper2")));
+        Add(mixer = MixerTruck.Create(this, S("Mischer"), Y("Mischer")));
+        vehicles.Add(crane);
+        Add(wrecker = WreckingCrane.Create(this, S("Birne"), Y("Birne")));
+        Add(mill = ColdMill.Create(this, S("Fräse"), Y("Fräse")));
+        Add(paver = Paver.Create(this, S("Fertiger"), Y("Fertiger")));
+        Add(roller = Roller.Create(this, S("Walze"), Y("Walze")));
+        Add(sprinter = Sprinter.Create(this, S("Sprinter"), Y("Sprinter")));
+        truck2.displayName = "Kipper-Lkw 3-Achser (2)"; truck2.shortName = "Kipper 2";
+        player = Player.Create(this, sprinter.ExitPoint(), 0);
     }
+
+    public VehicleBase ByName(string shortName) => vehicles.Find(v => v.shortName == shortName);
 
     Vector3 Spawn(float x, float z) => new(x, soil.Height(x, z) + 0.6f, z);
 
@@ -135,20 +158,15 @@ public partial class World : Node3D
 
     public override void _Process(double delta)
     {
-        if (soil != null) soil.ProcessZone(depRect, (float)delta);
+        if (soil != null && hasDep) soil.ProcessZone(depRect, (float)delta);
     }
 
     public float Disposed(SoilMat m) => soil != null ? soil.disposed[(int)m] : 0;
 
-    // ---------------- Kulisse ----------------
-    void BuildScenery()
+    // ---------------- gemeinsame Kulisse ----------------
+    /// <summary>Umland außerhalb des verformbaren Bodens (Wiese) mit Bodenebene.</summary>
+    public void OuterGround()
     {
-        scenery = new Node3D { Name = "Kulisse" };
-        AddChild(scenery);
-        obstacles = new StaticBody3D { Name = "Hindernisse", CollisionLayer = Layers.Building, CollisionMask = 0 };
-        scenery.AddChild(obstacles);
-        var k = new MeshKit();
-        // Umland (Ring um das Baufeld)
         var ok = new MeshKit();
         float R = 1400f, inner = 63.5f, gy = -0.03f;
         var dn = new Vector3(0, -10, 0);
@@ -161,6 +179,30 @@ public partial class World : Node3D
         var outerBody = new StaticBody3D { Name = "Umland", CollisionLayer = Layers.Terrain, CollisionMask = 0 };
         outerBody.AddChild(floor);
         scenery.AddChild(outerBody);
+    }
+
+    /// <summary>Waldsaum außerhalb des Baufelds (ringförmig, Lücken für Straßen).</summary>
+    public void TreeRing(int count, float rMin, float rMax, Func<float, float, bool> skip, int seed = 99, float conifers = 0.3f)
+    {
+        var r = new Rng(seed);
+        var tk = new TreeKit(seed);
+        int n = 0;
+        for (int i = 0; i < count; i++)
+        {
+            float a = r.Next() * MathF.PI * 2, d = rMin + r.Next() * (rMax - rMin);
+            float x = MathF.Cos(a) * d, z = MathF.Sin(a) * d;
+            if (skip != null && skip(x, z)) continue;
+            float s = 0.8f + r.Next() * 0.7f;
+            if (r.Next() < conifers) tk.Conifer(new Vector3(x, -0.05f, z), s); else tk.Deciduous(new Vector3(x, -0.05f, z), s);
+            if (++n % 120 == 0) { tk.Build(scenery); tk = new TreeKit(seed + n); }
+        }
+        tk.Build(scenery);
+    }
+
+    public void SceneryBaustelle()
+    {
+        var k = new MeshKit();
+        OuterGround();
         // Straße
         k.Box("asphalt", new Vector3(76, 0.0f, 0), new Vector3(10, 0.06f, 2000));
         k.Box("asphalt", new Vector3(69.5f, 0.0f, Layout.RoadZ), new Vector3(13, 0.05f, 7));
@@ -186,24 +228,8 @@ public partial class World : Node3D
             }
         k.Build(scenery, "Bauzaun");
         // Bäume
-        var r = new Rng(99);
-        var tk = new MeshKit();
-        for (int i = 0; i < 320; i++)
-        {
-            float a = r.Next() * MathF.PI * 2, d = 75 + r.Next() * 320;
-            float x = MathF.Cos(a) * d, z = MathF.Sin(a) * d;
-            if (MathF.Abs(x - 76) < 10) continue;
-            float s = 0.8f + r.Next() * 0.9f;
-            tk.Cyl("bark", new Vector3(x, 2f * s, z), 0.18f * s, 0.3f * s, 4f * s, 7, Quaternion.Identity, false);
-            int blobs = 3 + (int)(r.Next() * 3);
-            for (int b = 0; b < blobs; b++)
-            {
-                var c = new Vector3(x + (r.Next() - 0.5f) * 2.2f * s, (5f + r.Next() * 2.5f) * s, z + (r.Next() - 0.5f) * 2.2f * s);
-                tk.Sphere("leaves", c, (1.6f + r.Next()) * s, 8);
-            }
-            if (tk.VertexCount > 50000) tk.Build(scenery, "Baeume");
-        }
-        tk.Build(scenery, "Baeume");
+        TreeRing(300, 75, 395, (x, z) => MathF.Abs(x - 76) < 10);
+        var r = new Rng(98);
         // Nachbarhäuser
         var hk = new MeshKit();
         var houses = new[] { new Vector2(-110, -20), new Vector2(-116, 44), new Vector2(-100, 100), new Vector2(-24, 116), new Vector2(36, 120), new Vector2(120, -96), new Vector2(124, -30), new Vector2(128, 48), new Vector2(116, 116), new Vector2(-80, -116), new Vector2(-10, -120), new Vector2(56, -124), new Vector2(160, 20), new Vector2(170, -60), new Vector2(-170, 10) };
@@ -260,27 +286,15 @@ public partial class World : Node3D
             k.Box("brick", new Vector3(x, y + 0.55f, z), new Vector3(1.1f, 0.8f, 0.75f), 0.02f);
             AddStatic(new Vector3(x, y + 0.45f, z), new Vector3(1.2f, 0.9f, 0.8f));
         }
-        // Betonwerk: Silo auf Stützen, Lkw fährt darunter
-        var P = Layout.Plant; float py = T.Height(P.X, P.Y);
-        foreach (var (lx, lz) in new[] { (-2.6f, -2.2f), (2.6f, -2.2f), (-2.6f, 2.2f), (2.6f, 2.2f) })
-        {
-            k.Box("steel", new Vector3(P.X + lx, py + 2.7f, P.Y + lz), new Vector3(0.35f, 5.4f, 0.35f));
-            AddStatic(new Vector3(P.X + lx, py + 2.7f, P.Y + lz), new Vector3(0.4f, 5.4f, 0.4f));
-        }
-        k.Box("steel", new Vector3(P.X, py + 5.5f, P.Y), new Vector3(5.6f, 0.3f, 4.8f), 0.03f);
-        k.Cyl("silo", new Vector3(P.X, py + 9.6f, P.Y), 2.1f, 2.1f, 7.8f, 28, Quaternion.Identity);
-        k.Cyl("silo", new Vector3(P.X, py + 4.8f, P.Y), 0.4f, 2.1f, 1.8f, 28, Quaternion.Identity);
-        k.Cyl("dark_metal", new Vector3(P.X, py + 3.7f, P.Y), 0.3f, 0.3f, 1.0f, 12, Quaternion.Identity);
-        k.Box("paint_orange", new Vector3(P.X, py + 6.0f, P.Y + 2.45f), new Vector3(2.6f, 0.5f, 0.2f), 0.02f);
-        k.Box("concrete", new Vector3(P.X - 6, py + 3.4f, P.Y + 4), new Vector3(3.4f, 6.8f, 3.4f), 0.05f);
-        AddStatic(new Vector3(P.X - 6, py + 3.4f, P.Y + 4), new Vector3(3.4f, 6.8f, 3.4f));
+        ConcretePlant(k, Layout.Plant);
+        AsphaltPlant(k, MapDef.Get("baustelle").asphaltPlant);
         // Deponie: Legio-Betonblöcke
         var D = Layout.Dep;
         for (float x = D.Position.X + 0.8f; x < D.End.X; x += 1.65f) { float y = T.Height(x, D.End.Y + 1); k.Box("concrete", new Vector3(x, y + 0.4f, D.End.Y + 1), new Vector3(1.6f, 0.8f, 0.8f), 0.04f); AddStatic(new Vector3(x, y + 0.4f, D.End.Y + 1), new Vector3(1.6f, 0.8f, 0.8f)); }
         for (float z = D.Position.Y + 1; z < D.End.Y; z += 1.65f) { float y = T.Height(D.End.X + 1, z); k.Box("concrete", new Vector3(D.End.X + 1, y + 0.4f, z), new Vector3(0.8f, 0.8f, 1.6f), 0.04f); AddStatic(new Vector3(D.End.X + 1, y + 0.4f, z), new Vector3(0.8f, 0.8f, 1.6f)); }
         // Schild Deponie / Betonwerk
         Sign(k, new Vector3(D.Position.X - 1.5f, 0, D.Position.Y - 1.5f), "paint_red");
-        Sign(k, new Vector3(P.X + 5, 0, P.Y - 6), "paint_orange");
+        Sign(k, new Vector3(Layout.Plant.X + 5, 0, Layout.Plant.Y - 6), "paint_orange");
         // Lagerplatz-Begrenzung
         var Y = Layout.Yard;
         foreach (var c in new[] { Y.Position, new Vector2(Y.End.X, Y.Position.Y), new Vector2(Y.Position.X, Y.End.Y), Y.End })
@@ -300,6 +314,51 @@ public partial class World : Node3D
         k.Build(scenery, "Baustelleneinrichtung");
     }
 
+    /// <summary>Betonwerk: Silo auf Stützen, Fahrmischer fährt darunter.</summary>
+    public void ConcretePlant(MeshKit k, Vector2 P)
+    {
+        float py = soil.Inside(P.X, P.Y) ? soil.Height(P.X, P.Y) : 0;
+        foreach (var (lx, lz) in new[] { (-2.6f, -2.2f), (2.6f, -2.2f), (-2.6f, 2.2f), (2.6f, 2.2f) })
+        {
+            k.Box("steel", new Vector3(P.X + lx, py + 2.7f, P.Y + lz), new Vector3(0.35f, 5.4f, 0.35f));
+            AddStatic(new Vector3(P.X + lx, py + 2.7f, P.Y + lz), new Vector3(0.4f, 5.4f, 0.4f));
+        }
+        k.Box("steel", new Vector3(P.X, py + 5.5f, P.Y), new Vector3(5.6f, 0.3f, 4.8f), 0.03f);
+        k.Cyl("silo", new Vector3(P.X, py + 9.6f, P.Y), 2.1f, 2.1f, 7.8f, 28, Quaternion.Identity);
+        k.Cyl("silo", new Vector3(P.X, py + 4.8f, P.Y), 0.4f, 2.1f, 1.8f, 28, Quaternion.Identity);
+        k.Cyl("dark_metal", new Vector3(P.X, py + 3.7f, P.Y), 0.3f, 0.3f, 1.0f, 12, Quaternion.Identity);
+        k.Box("paint_orange", new Vector3(P.X, py + 6.0f, P.Y + 2.45f), new Vector3(2.6f, 0.5f, 0.2f), 0.02f);
+        k.Box("concrete", new Vector3(P.X - 6, py + 3.4f, P.Y + 4), new Vector3(3.4f, 6.8f, 3.4f), 0.05f);
+        AddStatic(new Vector3(P.X - 6, py + 3.4f, P.Y + 4), new Vector3(3.4f, 6.8f, 3.4f));
+    }
+
+    /// <summary>Asphalt-Mischanlage: Trockentrommel, Mischturm und Verladesilo; der Kipper fährt unter den Auslauf.</summary>
+    public void AsphaltPlant(MeshKit k, Vector2 P)
+    {
+        float py = soil.Inside(P.X, P.Y) ? soil.Height(P.X, P.Y) : 0;
+        foreach (var (lx, lz) in new[] { (-2.3f, -3.4f), (2.3f, -3.4f), (-2.3f, 3.4f), (2.3f, 3.4f) })
+        {
+            k.Box("paint_white", new Vector3(P.X + lx, py + 3.0f, P.Y + lz), new Vector3(0.4f, 6.0f, 0.4f));
+            AddStatic(new Vector3(P.X + lx, py + 3.0f, P.Y + lz), new Vector3(0.45f, 6.0f, 0.45f));
+        }
+        k.Box("dark_metal", new Vector3(P.X, py + 6.1f, P.Y), new Vector3(5.2f, 0.3f, 7.4f), 0.03f);
+        k.Box("paint_white", new Vector3(P.X, py + 9.0f, P.Y), new Vector3(4.6f, 5.6f, 6.6f), 0.08f);       // Verladesilo
+        k.Cyl("dark_metal", new Vector3(P.X, py + 5.3f, P.Y), 0.25f, 1.2f, 1.4f, 16, Quaternion.Identity);   // Auslauftrichter
+        k.Box("paint_red", new Vector3(P.X, py + 11.95f, P.Y), new Vector3(4.7f, 0.3f, 6.7f), 0.03f);
+        // Mischturm daneben mit Trockentrommel und Kamin
+        float tx = P.X - 7.5f;
+        k.Box("steel", new Vector3(tx, py + 7f, P.Y), new Vector3(3.4f, 14f, 3.4f), 0.05f);
+        AddStatic(new Vector3(tx, py + 7f, P.Y), new Vector3(3.4f, 14f, 3.4f));
+        k.Box("paint_white", new Vector3(tx, py + 14.5f, P.Y), new Vector3(3.8f, 1.2f, 3.8f), 0.05f);
+        k.Cyl("dark_metal", new Vector3(tx - 1.5f, py + 3.2f, P.Y + 7f), 1.2f, 1.2f, 9f, 20, Quaternion.FromEuler(new Vector3(MathF.PI / 2 - 0.08f, 0, 0)));
+        AddStatic(new Vector3(tx - 1.5f, py + 3.2f, P.Y + 7f), new Vector3(2.4f, 2.4f, 9f));
+        k.Cyl("steel", new Vector3(tx + 1.3f, py + 11f, P.Y - 2.6f), 0.45f, 0.5f, 22f, 14, Quaternion.Identity);
+        k.Beam("dark_metal", new Vector3(tx + 1.7f, py + 13f, P.Y), new Vector3(P.X - 2.3f, py + 11.5f, P.Y), 0.8f, 0.6f, Vector3.Up, 0.02f); // Elevator zum Silo
+        k.Box("paint_orange", new Vector3(P.X, py + 7.0f, P.Y - 3.35f), new Vector3(3.6f, 0.5f, 0.1f), 0.02f);
+        // Bodenmarkierung Verladeplatz
+        for (int i = 0; i < 2; i++) k.Box("paint_white", new Vector3(P.X + (i == 0 ? -1.7f : 1.7f), py + 0.03f, P.Y), new Vector3(0.15f, 0.02f, 7f));
+    }
+
     void Sign(MeshKit k, Vector3 p, string mat)
     {
         float y = soil.Height(p.X, p.Z);
@@ -309,7 +368,7 @@ public partial class World : Node3D
         k.Box("paint_white", new Vector3(p.X, y + 1.9f, p.Z + 0.03f), new Vector3(1.6f, 0.12f, 0.01f));
     }
 
-    void AddStatic(Vector3 c, Vector3 size)
+    public void AddStatic(Vector3 c, Vector3 size)
     {
         obstacles.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = c });
     }

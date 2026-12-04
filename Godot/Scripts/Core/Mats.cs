@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace BauSandbox;
 
-public enum TexKind { None, Paint, Grime, Brick, Plaster, Roof, Wood, Concrete, Tread, Track, Grass, Topsoil, Clay, Sand, Gravel, LooseSoil, Rubble, Asphalt, Leaves, Bark, Steel, Glass }
+public enum TexKind { None, Paint, Grime, Brick, Plaster, Roof, Wood, Concrete, Tread, Track, Grass, Topsoil, Clay, Sand, Gravel, LooseSoil, Rubble, Asphalt, AsphaltFresh, Milled, HotMix, Leaves, Bark, Steel, Glass }
 
 public class MatDef
 {
@@ -57,7 +57,23 @@ public static class Mats
         new("rubble_chunk", H("#9A958F"), 0f, 0.15f, TexKind.Rubble, 1f),
         new("gravel_chunk", H("#A5A29A"), 0f, 0.15f, TexKind.Gravel, 1f),
         new("concrete_wet", H("#8E8E8A"), 0f, 0.7f, TexKind.Concrete, 1f),
-        new("asphalt", H("#4A4A4C"), 0f, 0.2f, TexKind.Asphalt, 4f),
+        new("asphalt", H("#F2F2F2"), 0f, 0.2f, TexKind.Asphalt, 4f),
+        new("asphalt_fresh", H("#FFFFFF"), 0f, 0.3f, TexKind.AsphaltFresh, 3f),
+        new("asphalt_chunk", H("#FFFFFF"), 0f, 0.15f, TexKind.Asphalt, 0.6f),
+        new("millings", H("#FFFFFF"), 0f, 0.1f, TexKind.Milled, 0.6f),
+        new("hotmix", H("#FFFFFF"), 0f, 0.5f, TexKind.HotMix, 0.6f),
+        new("orange_van", H("#E8620F"), 0.25f, 0.6f, TexKind.Grime, 3f),
+        new("warn_red", H("#C41E1A"), 0.1f, 0.5f, TexKind.Paint, 1f),
+        new("aluminium", H("#B9BCBF"), 0.8f, 0.5f, TexKind.Steel, 1f),
+        new("blue_glow", H("#203CFF"), 0f, 0.8f, TexKind.None, 1f) { emission = H("#3050FF"), emissionEnergy = 2f },
+        new("skin", H("#D6A585"), 0f, 0.3f, TexKind.None, 1f),
+        new("workwear", H("#F07A12"), 0f, 0.2f, TexKind.Paint, 1f),
+        new("reflector", H("#D8DCD8"), 0.2f, 0.8f, TexKind.None, 1f) { emission = H("#AAAAAA"), emissionEnergy = 0.3f },
+        new("lane_white", H("#E8E8E2"), 0f, 0.3f, TexKind.Paint, 2f),
+        new("lane_yellow", H("#F0B414"), 0f, 0.3f, TexKind.Paint, 2f),
+        new("guardrail", H("#B4B8BA"), 0.9f, 0.55f, TexKind.Steel, 1f),
+        new("glare_green", H("#4E6E52"), 0.05f, 0.45f, TexKind.Grime, 2f),
+        new("noise_wall", H("#7D8A7A"), 0.3f, 0.4f, TexKind.Grime, 0.5f),
         new("outer_grass", H("#FFFFFF"), 0f, 0.1f, TexKind.Grass, 4f),
         new("bark", H("#4F3B2A"), 0f, 0.1f, TexKind.Bark, 1f),
         new("leaves", H("#3C6429"), 0f, 0.25f, TexKind.Leaves, 2f),

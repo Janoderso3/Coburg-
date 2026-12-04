@@ -29,7 +29,7 @@ public abstract partial class VehicleBase : RigidBody3D
     public float rpm = 750f, idleRpm = 750f, maxRpm = 2100f, engineLoad, hydFlow, relief;
     public Node3D exhaust, cabEye;
     public float tiltDeg, stability = 1f, hitWarning;
-    public bool tipped;
+    public bool tipped, keepEngine;
     public Transform3D spawn;
     public float camDistance = 13f, camHeight = 2.2f, cabinFov = 70f;
     float smokeT;
@@ -103,7 +103,9 @@ public abstract partial class VehicleBase : RigidBody3D
         if (engine != null)
         {
             engine.rpm = rpm; engine.load = engineLoad; engine.hydFlow = hydFlow; engine.relief = relief;
-            engine.volume = Settings.Volume * (isActive ? 1f : 0.5f);
+            // Motor läuft nur mit Fahrer (spart Rechenzeit, realistisch)
+            engine.on = isActive || keepEngine;
+            engine.volume = Settings.Volume;
         }
     }
 
@@ -152,6 +154,58 @@ public abstract partial class VehicleBase : RigidBody3D
         Hud.Toast($"{displayName} wurde geborgen und aufgerichtet.", ToastKind.Info);
     }
 
+    /// <summary>Einstiegspunkt (am Boden neben der Kabine).</summary>
+    public virtual Vector3 EntryPoint()
+    {
+        var c = cabEye != null ? cabEye.GlobalPosition : GlobalPosition;
+        var side = GlobalBasis.X * MathF.Sign((GlobalTransform.AffineInverse() * c).X + 0.001f);
+        var p = c + side * 1.1f;
+        float y = SoilTerrain.I != null && SoilTerrain.I.Inside(p.X, p.Z) ? SoilTerrain.I.Height(p.X, p.Z) : GlobalPosition.Y;
+        return new Vector3(p.X, y, p.Z);
+    }
+
+    /// <summary>Freier Platz zum Aussteigen: Kabinenseite, sonst andere Seite, hinten, vorne.</summary>
+    public virtual Vector3 ExitPoint()
+    {
+        var c = cabEye != null ? cabEye.GlobalPosition : GlobalPosition;
+        var lc = GlobalTransform.AffineInverse() * c;
+        float sx = MathF.Sign(lc.X + 0.001f);
+        var aabb = LocalBounds();
+        var cands = new[]
+        {
+            new Vector3(sx * (aabb.Size.X / 2 + 0.7f), 0, lc.Z), new Vector3(-sx * (aabb.Size.X / 2 + 0.7f), 0, lc.Z),
+            new Vector3(0, 0, aabb.Position.Z - 0.8f), new Vector3(0, 0, aabb.End.Z + 0.8f),
+        };
+        var space = GetWorld3D().DirectSpaceState;
+        var q = new PhysicsShapeQueryParameters3D { Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.6f }, CollisionMask = Layers.Vehicle | Layers.Building | Layers.Element };
+        foreach (var l in cands)
+        {
+            var w = GlobalTransform * new Vector3(l.X, 0, l.Z);
+            float y = SoilTerrain.I != null && SoilTerrain.I.Inside(w.X, w.Z) ? SoilTerrain.I.Height(w.X, w.Z) : 0f;
+            w.Y = y + 0.9f;
+            q.Transform = new Transform3D(Basis.Identity, w);
+            if (space.IntersectShape(q, 1).Count == 0) return new Vector3(w.X, y + 0.05f, w.Z);
+        }
+        var f = GlobalTransform * new Vector3(sx * (aabb.Size.X / 2 + 0.7f), 0, lc.Z);
+        return new Vector3(f.X, (SoilTerrain.I?.Height(f.X, f.Z) ?? 0f) + 0.3f, f.Z);
+    }
+
+    Aabb? bounds;
+    public Aabb LocalBounds()
+    {
+        if (bounds.HasValue) return bounds.Value;
+        var a = new Aabb(new Vector3(-1, 0, -1), new Vector3(2, 2, 2));
+        bool first = true;
+        foreach (var n in GetChildren())
+            if (n is CollisionShape3D cs && cs.Shape is BoxShape3D bs)
+            {
+                var b = new Aabb(cs.Position - bs.Size / 2, bs.Size);
+                a = first ? b : a.Merge(b); first = false;
+            }
+        bounds = a;
+        return a;
+    }
+
     public virtual void Cabin(out Vector3 pos, out Vector3 fwd)
     {
         var t = cabEye ?? (Node3D)this;
@@ -178,7 +232,10 @@ public class HydJoint
     public HydJoint(float start, float min, float max, float maxSpeed, float ramp) { pos = start; this.min = min; this.max = max; this.maxSpeed = maxSpeed; this.ramp = ramp; }
     public void Step(float cmd, float factor, float dt)
     {
-        vel = U.Approach(vel, cmd * maxSpeed * factor, ramp * dt);
+        // Proportionalventil: schnelles Ansprechen, Bremsen etwas weicher als Beschleunigen
+        float tgt = cmd * maxSpeed * factor;
+        float r = MathF.Abs(tgt) > MathF.Abs(vel) ? ramp * 2.4f : ramp * 3f;
+        vel = U.Approach(vel, tgt, r * dt);
         pos += vel * dt;
         if (pos < min) { pos = min; vel = 0; }
         if (pos > max) { pos = max; vel = 0; }

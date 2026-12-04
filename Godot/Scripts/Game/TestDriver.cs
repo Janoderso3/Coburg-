@@ -125,14 +125,104 @@ public partial class TestDriver : Node
                 Add("Ablassen", 300, begin: () => W.mixer.OnButton("pour"), shot: "mixer_pour");
                 break;
             case "free":
-                game.StartMission(Mission.All[^1]);
-                Add("Setzen", 120, shot: "free_bagger");
-                string[] names = { "radlader", "raupe", "kipper", "mischer", "kran", "birne" };
-                for (int i = 1; i < 7; i++) { int ii = i; Add("Wahl " + i, 90, begin: () => game.Select(ii), shot: "free_" + names[i - 1]); }
-                Add("Kabine", 60, begin: () => { game.Select(0); game.rig.Cycle(); }, shot: "free_cabin");
+                game.StartMission(Mission.Free("baustelle"));
+                Add("Setzen", 120, shot: "free_sprinter");
+                foreach (var nm in new[] { "Bagger", "Radlader", "Raupe", "Kipper", "Mischer", "Kran", "Birne", "Hammer", "Fräse", "Fertiger", "Walze" })
+                {
+                    var n2 = nm;
+                    Add("Wahl " + nm, 90, begin: () => game.EnterVehicle(W.ByName(n2)), shot: "free_" + n2.ToLower().Replace("ä", "ae"));
+                }
+                Add("Kabine", 60, begin: () => { game.EnterVehicle(W.excavator); game.rig.Cycle(); }, shot: "free_cabin");
+                break;
+            case "foot":
+                game.StartMission(M("a2"));
+                Add("Sprinter", 80, shot: "foot_van");
+                Add("Fahren", 300, In(0, 0.6f));
+                Add("Bremsen", 200, In(0, -1), shot: "foot_drive");
+                Add("Türen", 120, begin: () => W.sprinter.OnButton("doors"));
+                Add("Aussteigen", 60, begin: () => game.ExitVehicle(), shot: "foot_exit");
+                Add("Gehen", 150, In(0, 1));
+                Add("Umsehen", 80, In(0, 0, 1, 0));
+                Add("Zum Heck", 60, begin: () =>
+                {
+                    var v = W.sprinter; var sp = v.ShelfPoint();
+                    P.GlobalPosition = new Vector3(sp.X, W.soil.Height(sp.X, sp.Z) + 0.05f, sp.Z) - v.GlobalBasis.Z * 0.4f;
+                    P.yaw = v.CameraYaw() + MathF.PI; P.pitch = -0.2f;
+                }, shot: "foot_shelf");
+                Add("Werkzeug", 30, begin: () => { Log("Hinweis: " + P.hint); P.Interact(); Log("Werkzeug: " + Player.ToolName(P.tool)); });
+                Add("Schulter", 60, begin: () => game.rig.Cycle(), shot: "foot_3p");
+                Add("Ego", 10, begin: () => game.rig.Cycle());
+                Add("Loch", 60, begin: () => { Stand(new Vector3(14f - 1.3f, 0, 6.1f), MathF.PI / 2, -0.88f); P.SetTool(HandTool.ColdMix); Log($"Loch vorher {U.Fmt(HoleD(2), 3)} m"); }, shot: "foot_hole");
+                Add("Einfüllen", 420, auto: () => { if (stepTick % 30 == 1) P.TouchUse(); return In(); }, shot: "foot_fill");
+                Add("Platte", 30, begin: () => { Stand(new Vector3(14f - 1.15f, 0, 6.1f), MathF.PI / 2, -0.3f); P.SetTool(HandTool.Plate); Log($"Loch gefüllt {U.Fmt(HoleD(2), 3)} m"); });
+                Add("Verdichten", 900, auto: () => { P.TouchUse(); float t = stepTick / 100f; return In(0.35f * MathF.Sin(t * 1.3f), 0.35f * MathF.Sin(t * 2.1f)); }, shot: "foot_plate");
+                Add("Ergebnis", 20, begin: () => Log($"Loch danach {U.Fmt(HoleD(2), 3)} m, Status {game.run?.status}"));
+                break;
+            case "mill":
+                game.StartMission(M("a1"));
+                Add("Setzen", 80, shot: "mill_start");
+                Add("Walze an", 1, begin: () => W.mill.OnButton("drum"));
+                Add("Absenken", 220, In(0, 0, 0, -1));
+                Add("Fräsen", 800, In(0, 0.3f), shot: "mill_cut");
+                Add("Kabine", 60, begin: () => game.rig.Cycle(), shot: "mill_cabin");
+                Add("Frei", 60, begin: () => game.rig.Cycle(), shot: "mill_free");
+                break;
+            case "paver":
+                game.StartMission(M("a3"));
+                Add("Setzen", 60, begin: () => { game.EnterVehicle(W.paver); W.paver.hopper = 6f; }, shot: "paver_start");
+                Add("Einbau", 1, begin: () => W.paver.OnButton("lay"));
+                Add("Fahren", 1000, In(0, 0.35f), shot: "paver_lay");
+                Add("Walze", 1, begin: () => { game.EnterVehicle(W.roller); W.roller.OnButton("vib"); });
+                Add("Walzen", 900, In(0, 0.5f), shot: "paver_roll");
+                Add("Zurück", 900, In(0, -0.5f), shot: "paver_back");
+                break;
+            case "hammer":
+                game.StartMission(Mission.Free("autobahn"));
+                Add("Setzen", 30, begin: () =>
+                {
+                    var e = W.hammerEx; float y = W.soil.Height(0, 17.5f) + 0.6f;
+                    e.GlobalTransform = new Transform3D(new Basis(Vector3.Up, MathF.PI), new Vector3(0, y, 17.5f));
+                    e.LinearVelocity = Vector3.Zero; e.AngularVelocity = Vector3.Zero;
+                    game.EnterVehicle(e);
+                });
+                Add("Ruhe", 120, shot: "hammer_start");
+                Add("Ausleger ab", 260, In(0, 0, 0, -1), until: () => W.hammerEx.tool.resist > 0.05f);
+                Add("Hammer an", 1, begin: () => W.hammerEx.OnButton("hammer"));
+                Add("Meißeln", 500, In(0, 0, 0, -0.25f), shot: "hammer_hit");
+                Add("Verschieben", 300, In(0, -0.4f, 0, -0.15f));
+                Add("Meißeln 2", 400, In(0, 0, 0, -0.25f), shot: "hammer_end");
+                Add("Aus", 1, begin: () => W.hammerEx.OnButton("hammer"));
+                break;
+            case "autobahn":
+                game.StartMission(Mission.Free("autobahn"));
+                Add("Sprinter", 120, shot: "ab_start");
+                Add("Aussteigen", 60, begin: () => { game.ExitVehicle(); P.firstPerson = false; }, shot: "ab_3p");
+                Add("Fahrbahn", 60, begin: () => Stand(new Vector3(-10, 0, 14.5f), -MathF.PI / 2 + 0.5f, -0.12f), shot: "ab_road");
+                Add("Verkehr", 60, begin: () => Stand(new Vector3(20, 0, 3.2f), -MathF.PI / 2 - 0.9f, -0.05f), shot: "ab_traffic");
+                Add("Anlage", 60, begin: () => Stand(new Vector3(-40, 0, 40), -0.6f, 0.12f), shot: "ab_plant");
+                break;
+            case "natur":
+                game.StartMission(Mission.Free("natur"));
+                Add("Sprinter", 120, shot: "natur_start");
+                Add("Aussteigen", 60, begin: () => game.ExitVehicle(), shot: "natur_fp");
+                Add("Schulter", 60, begin: () => { P.firstPerson = false; }, shot: "natur_3p");
+                Add("Bagger", 90, begin: () => game.EnterVehicle(W.excavator), shot: "natur_bagger");
+                Add("Teich", 60, begin: () => { game.ExitVehicle(); P.firstPerson = true; Stand(new Vector3(22, 0, 1), MathF.PI, -0.12f); }, shot: "natur_pond");
+                Add("Wald", 60, begin: () => Stand(new Vector3(-6, 0, 12), MathF.PI + 0.7f, 0.05f), shot: "natur_forest");
                 break;
         }
     }
+
+    Player P => game.Player;
+
+    void Stand(Vector3 p, float yaw, float pitch)
+    {
+        P.GlobalPosition = new Vector3(p.X, W.soil.Height(p.X, p.Z) + 0.05f, p.Z);
+        P.Velocity = Vector3.Zero;
+        P.yaw = yaw; P.pitch = pitch;
+    }
+
+    float HoleD(int i) { var h = World.AbHoles[i]; return W.soil.HoleDepth(new Vector3(h.X, 0, h.Y), h.Z, out _); }
 
     // ---------------- Abrissbirne ----------------
     float WreckErr()
@@ -254,10 +344,15 @@ public partial class TestDriver : Node
             if (v is WheelLoader wl) extra = $"Schaufel {U.Fmt(wl.tool.load, 2)} m³";
             if (v is DumpTruck dt) extra = $"Ladung {U.Fmt(dt.cargo, 2)} m³";
             if (v is TowerCrane tc) extra = $"r {U.Fmt(tc.r)} slew {U.Fmt(tc.slew, 2)} L {U.Fmt(tc.L)} Haken {tc.hook.GlobalPosition} Last {(tc.load != null ? tc.load.GlobalPosition.ToString() : "-")}";
+            if (v is ColdMill cm) extra = $"Fräsfläche {U.Fmt(W.soil.MilledArea(new Vector3(0, 0, 9), 52, 5.8f), 1)} m², Band {U.Fmt(cm.buffer, 2)} m³, Kipper {U.Fmt(W.truck.cargo, 2)} m³";
+            if (v is Paver pv) { W.soil.PaveStats(new Vector3(0, 0, 9), 52, 5.8f, out _, out _, out float fr, out _); extra = $"Kübel {U.Fmt(pv.hopper, 2)} m³, eingebaut {U.Fmt(pv.laidArea, 1)} m², verdichtet neu {U.Fmt(fr * SoilTerrain.Area, 1)} m²"; }
+            if (v is Roller) { W.soil.PaveStats(new Vector3(0, 0, 9), 52, 5.8f, out _, out _, out float fr, out _); extra = $"verdichtet neu {U.Fmt(fr * SoilTerrain.Area, 1)} m²"; }
+            if (v is Excavator hx && hx.hammer) { W.soil.PaveStats(new Vector3(0, 0, 9), 52, 5.8f, out _, out float brk, out _, out _); extra += $", aufgebrochen {U.Fmt(brk * SoilTerrain.Area, 1)} m²"; }
             if (v is WreckingCrane wc) extra = $"Birne v {U.Fmt(wc.ball.LinearVelocity.Length())} m/s, Haus {W.oldHouse?.alive}/{W.oldHouse?.total}";
         }
         double fps = frames > 0 ? frames / Math.Max(1e-6, frameTimeAcc) : 0;
         frames = 0; frameTimeAcc = 0;
+        if (v == null && P != null) Log($"Zu Fuß pos {P.GlobalPosition.ToString("0.00")} yaw {U.Fmt(P.yaw, 2)} Werkzeug {Player.ToolName(P.tool)} Hinweis '{P.hint}' | {fps:0.0} fps | {game.run?.status}");
         if (v != null) Log($"{v.shortName} pos {v.GlobalPosition.ToString("0.0")} v {U.Fmt(v.SpeedKmh)} km/h kipp {U.Fmt(v.stability, 2)} rpm {Mathf.RoundToInt(v.rpm)} | {extra} | {fps:0.0} fps | {game.run?.status}");
     }
 

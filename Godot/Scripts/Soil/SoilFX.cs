@@ -94,6 +94,9 @@ public partial class SoilFX : Node3D
         SoilMat.Rubble => "rubble_chunk",
         SoilMat.Gravel => "gravel_chunk",
         SoilMat.Concrete => "concrete_wet",
+        SoilMat.Asphalt => "asphalt_chunk",
+        SoilMat.Millings => "millings",
+        SoilMat.HotMix => "hotmix",
         _ => "soil_chunk",
     };
 
@@ -102,6 +105,9 @@ public partial class SoilFX : Node3D
         SoilMat.Rubble => new Color(0.68f, 0.65f, 0.6f),
         SoilMat.Concrete => new Color(0.7f, 0.7f, 0.68f),
         SoilMat.Gravel => new Color(0.66f, 0.64f, 0.6f),
+        SoilMat.Asphalt => new Color(0.5f, 0.5f, 0.5f),
+        SoilMat.Millings => new Color(0.45f, 0.45f, 0.45f),
+        SoilMat.HotMix => new Color(0.55f, 0.55f, 0.58f),
         _ => new Color(0.58f, 0.5f, 0.4f),
     };
 
@@ -296,7 +302,10 @@ public partial class Clod : RigidBody3D, IScoopable
     {
         vol = v; mat = m; rest = 0; age = 0; active = true;
         float size = Math.Clamp(MathF.Pow(v, 1f / 3f) * 1.05f, 0.12f, 0.9f);
-        var sc = new Vector3(size * U.Rand(0.85f, 1.25f), size * U.Rand(0.6f, 0.9f), size * U.Rand(0.85f, 1.2f));
+        // Asphaltschollen sind flache Platten, Erdbrocken klumpig
+        float flat = m == SoilMat.Asphalt ? U.Rand(0.28f, 0.4f) : m == SoilMat.Rubble ? U.Rand(0.5f, 0.8f) : U.Rand(0.6f, 0.9f);
+        if (m == SoilMat.Asphalt) size *= 1.35f;
+        var sc = new Vector3(size * U.Rand(0.85f, 1.25f), size * flat, size * U.Rand(0.85f, 1.2f));
         mesh.Scale = sc;
         mesh.MaterialOverride = Mats.Get(SoilFX.MatKey(m));
         ((SphereShape3D)shape.Shape).Radius = MathF.Max(0.06f, size * 0.42f);
@@ -326,7 +335,9 @@ public partial class Clod : RigidBody3D, IScoopable
         float dt = (float)delta;
         age += dt;
         if (LinearVelocity.LengthSquared() < 0.04f && AngularVelocity.LengthSquared() < 0.2f) rest += dt; else rest = 0;
-        if (rest > 1.2f || age > 14f || GlobalPosition.Y < SoilTerrain.BaseY) Crumble(true);
+        // Brocken bleiben eine Weile liegen, bevor sie in den Boden übergehen (dort als Krümel sichtbar)
+        float restLife = mat == SoilMat.Asphalt ? 9f : mat == SoilMat.Rubble ? 6f : 3.5f;
+        if (rest > restLife || age > 30f || GlobalPosition.Y < SoilTerrain.BaseY) Crumble(true);
     }
 
     void OnHit(Node body)

@@ -211,25 +211,46 @@ public partial class GameUI : Control
     }
 
     // ---------------- Hauptmenü ----------------
+    Texture2D logoTex;
+
     void DrawMenu()
     {
         var sz = Size;
         float pad = 24 * s;
-        float colW = MathF.Min(sz.X, 560 * s);
-        DrawRect(new Rect2(0, 0, colW, sz.Y), new Color(0, 0, 0, 0.6f));
+        float colW = MathF.Min(sz.X, 580 * s);
+        DrawRect(new Rect2(0, 0, colW, sz.Y), new Color(0, 0, 0, 0.62f));
         Block(new Rect2(0, 0, colW, sz.Y));
-        float x = pad, y = pad;
-        for (int i = 0; i < 9; i++) DrawRect(new Rect2(x + i * 16 * s, y, 16 * s, 10 * s), i % 2 == 0 ? Accent : new Color(0.08f, 0.08f, 0.09f));
-        y += 22 * s;
-        Label(new Rect2(x, y, colW - 2 * pad, 64 * s), "Bau-Sandbox", 54, Colors.White, true);
-        y += 70 * s;
-        y += Wrap(new Rect2(x, y, colW - 2 * pad, 80 * s), "Graben, planieren, betonieren, Fertighäuser mit dem Kran montieren und Altbauten abreißen – mit Bodenmechanik, Statik und echter Fahrzeugphysik.", 16, Text) + 14 * s;
-        float bw = colW - 2 * pad, bh = 54 * s;
+        float x = pad, y = pad, bw = colW - 2 * pad;
+        // Logo: Foto, darunter „erstellt von Meister Jan" und klein „Beta"
+        logoTex ??= GD.Load<Texture2D>("res://Assets/logo.png");
+        float lw = MathF.Min(210 * s, bw * 0.42f), lh = lw / 1.6f;
+        if (logoTex != null) DrawTextureRect(logoTex, new Rect2(x, y, lw, lh), false);
+        float tx = x + lw + 18 * s, tw = bw - lw - 18 * s;
+        Label(new Rect2(tx, y + 4 * s, tw, 46 * s), "Bau-Sandbox", 38, Colors.White, true);
+        Label(new Rect2(tx, y + 54 * s, tw, 24 * s), "erstellt von Meister Jan", 17, Text);
+        var br = new Rect2(tx, y + 86 * s, 52 * s, 22 * s);
+        DrawRect(br, new Color(0.96f, 0.45f, 0.1f, 0.18f));
+        DrawRect(br, new Color(0.96f, 0.45f, 0.1f), false, 1.5f * s);
+        Label(br, "BETA", 12, new Color(1f, 0.6f, 0.3f), true, HorizontalAlignment.Center, true);
+        y += lh + 16 * s;
+        // Kartenwahl
+        float mw = (bw - 12 * s) / 3, mh = 46 * s;
+        for (int i = 0; i < MapDef.All.Count; i++)
+        {
+            var md = MapDef.All[i];
+            string lbl = md.id == "baustelle" ? "Baustelle" : md.id == "autobahn" ? "Autobahn" : "Natur";
+            Button(new Rect2(x + i * (mw + 6 * s), y, mw, mh), lbl, md.id == game.menuMap, () => game.SetMenuMap(md.id), 17);
+        }
+        y += mh + 10 * s;
+        var map = MapDef.Get(game.menuMap);
+        y += Wrap(new Rect2(x, y, bw, 70 * s), map.desc, 14, TextDim, false, 3) + 12 * s;
+        float bh = 54 * s;
         Label(new Rect2(x, y, bw, 28 * s), "Missionen", 19, Accent, true);
         y += 30 * s;
         float listTop = y, listBottom = sz.Y - bh - 2 * pad;
         var list = new List<Mission>();
-        foreach (var m in Mission.All) if (!m.sandbox) list.Add(m);
+        foreach (var m in Mission.All) if (!m.sandbox && m.map == game.menuMap) list.Add(m);
+        if (list.Count == 0) Wrap(new Rect2(x, y, bw, 60 * s), "Hier gibt es keine Aufträge – freies Bauen ohne Vorgaben. Starte mit „Freies Spiel“.", 15, Text);
         float rowH = bh + 8 * s, totalH = list.Count * rowH;
         float maxScroll = MathF.Max(0, totalH - (listBottom - listTop));
         if (game.input.wheelUI != 0) listScroll = Math.Clamp(listScroll - game.input.wheelUI * rowH * 0.6f, 0, maxScroll);
@@ -261,17 +282,17 @@ public partial class GameUI : Control
             DrawRect(new Rect2(x + bw + 6 * s, listTop + (trackH - th) * (listScroll / maxScroll), 4 * s, th), new Color(1, 1, 1, 0.3f));
         }
         y = sz.Y - bh - pad;
-        Button(new Rect2(x, y, bw * 0.5f - 6 * s, bh), "Freies Spiel", true, () => game.StartMission(Mission.All[^1]), 20);
+        Button(new Rect2(x, y, bw * 0.5f - 6 * s, bh), "Freies Spiel", true, () => game.StartMission(Mission.Free(game.menuMap)), 20);
         Button(new Rect2(x + bw * 0.5f + 6 * s, y, bw * 0.25f - 9 * s, bh), "Optionen", false, () => game.state = Game.State.Options);
         if (!OS.HasFeature("mobile")) Button(new Rect2(x + bw * 0.75f + 3 * s, y, bw * 0.25f - 3 * s, bh), "Beenden", false, () => GetTree().Quit());
         // Hinweis unten rechts
-        if (sz.X > colW + 300 * s)
+        if (sz.X > colW + 320 * s)
         {
-            var hr = new Rect2(sz.X - 380 * s - pad, sz.Y - 150 * s - pad, 380 * s, 150 * s);
+            var hr = new Rect2(sz.X - 420 * s - pad, sz.Y - 176 * s - pad, 420 * s, 176 * s);
             Panel(hr);
             Label(new Rect2(hr.Position.X + 14 * s, hr.Position.Y + 10 * s, hr.Size.X, 24 * s), "Steuerung am PC", 16, Accent, true);
-            Wrap(new Rect2(hr.Position.X + 14 * s, hr.Position.Y + 38 * s, hr.Size.X - 28 * s, 110 * s),
-                "WASD linker Hebel · IJKL / Pfeile rechter Hebel\nLeertaste/E Aktion · Q zweite Aktion · Shift feinfühlig\nMaus ziehen = Kamera · Rad = Zoom · C Kamera\n1–7 / Tab Maschine · R Bergen · Esc Pause · F11 Vollbild", 13, TextDim);
+            Wrap(new Rect2(hr.Position.X + 14 * s, hr.Position.Y + 38 * s, hr.Size.X - 28 * s, 136 * s),
+                "Zu Fuß: WASD gehen · Maus schauen · Shift rennen · Leertaste springen\nE Werkzeug aus dem Sprinter / Einsteigen · F Aussteigen\nLinksklick Werkzeug benutzen · Q ablegen\nMaschine: WASD linker, IJKL/Pfeile rechter Hebel · Leertaste/E, Q Aktionen\nC Kamera · R Bergen · Esc Pause · F11 Vollbild", 13, TextDim);
         }
     }
 
@@ -289,14 +310,18 @@ public partial class GameUI : Control
         var sz = Size;
         float pad = 10 * s;
         var veh = game.Active;
-        // Fahrzeugleiste
-        float bx = pad, by = pad, bw = 96 * s, bh = 48 * s;
-        for (int i = 0; i < game.Selectable.Count; i++)
+        // Status links oben: Maschine oder zu Fuß
+        float bx = pad, by = pad, bh = 48 * s;
+        var pl = game.Player;
         {
-            var v = game.Selectable[i]; int ii = i;
-            string lbl = $"{i + 1}  {v.shortName}";
-            float w = MathF.Max(bw, bold.GetStringSize(lbl, HorizontalAlignment.Left, -1, Fs(15)).X + 28 * s);
-            Button(new Rect2(bx, by, w, bh), lbl, v == veh, () => game.Select(ii), 15);
+            string lbl = veh != null ? veh.displayName : "Zu Fuß" + (pl != null && pl.tool != HandTool.None ? " · " + Player.ToolName(pl.tool) : "");
+            string sub = veh != null ? "F: Aussteigen" : "E: Werkzeug / Einsteigen";
+            float w = MathF.Max(170 * s, bold.GetStringSize(lbl, HorizontalAlignment.Left, -1, Fs(16)).X + 30 * s);
+            var r = new Rect2(bx, by, w, bh);
+            Panel(r);
+            Label(new Rect2(bx + 12 * s, by + 4 * s, w - 20 * s, 22 * s), lbl, 16, Colors.White, true);
+            Label(new Rect2(bx + 12 * s, by + 26 * s, w - 20 * s, 18 * s), sub, 12, TextDim);
+            if (veh != null && game.input.touchMode) Button(new Rect2(bx + w + 6 * s, by, 120 * s, bh), "Aussteigen", false, () => game.ExitVehicle(), 15);
             bx += w + 6 * s;
         }
         // Werkzeuge rechts oben
@@ -319,7 +344,7 @@ public partial class GameUI : Control
             DrawRect(new Rect2(mx + 14 * s, my + 66 * s, mw - 28 * s, 6 * s), new Color(1, 1, 1, 0.15f));
             DrawRect(new Rect2(mx + 14 * s, my + 66 * s, (mw - 28 * s) * U.Clamp01(run.progress), 6 * s), Accent);
         }
-        if (veh == null || !IsInstanceValid(veh)) return;
+        if (veh == null || !IsInstanceValid(veh)) { if (pl != null) DrawFootHud(pl); return; }
         // Messwerte unten Mitte
         var lines = veh.HudLines();
         int n = lines.Count + 2;
@@ -383,6 +408,65 @@ public partial class GameUI : Control
                 DrawRect(new Rect2(o, o, sz.X - 2 * o, sz.Y - 2 * o), c, false, bw2 / 6);
             }
             Label(new Rect2(0, sz.Y * 0.3f, sz.X, 40 * s), "KIPPGEFAHR", 30, new Color(1, 0.35f, 0.1f, 0.6f + a * 0.5f), true, HorizontalAlignment.Center);
+        }
+    }
+
+    /// <summary>Zu Fuß: Fadenkreuz, Interaktionshinweis, Werkzeug, Tastenhilfe.</summary>
+    void DrawFootHud(Player pl)
+    {
+        var sz = Size;
+        float pad = 10 * s;
+        var c = sz / 2;
+        if (pl.firstPerson || !game.input.touchMode)
+        {
+            DrawCircle(c, 2.6f * s, new Color(1, 1, 1, 0.85f));
+            DrawArc(c, 9 * s, 0, MathF.Tau, 32, new Color(1, 1, 1, 0.35f), 1.5f * s, true);
+        }
+        if (pl.hint != "")
+        {
+            float w = MathF.Min(sz.X - 40 * s, bold.GetStringSize(pl.hint, HorizontalAlignment.Left, -1, Fs(17)).X + 40 * s);
+            var r = new Rect2((sz.X - w) / 2, sz.Y * 0.62f, w, 40 * s);
+            Panel(r, sbDark, 0.85f);
+            Label(r, pl.hint, 17, Accent, true, HorizontalAlignment.Center, true);
+            if (game.input.touchMode)
+            {
+                var b = new Rect2(sz.X - pad - 170 * s, sz.Y * 0.5f, 170 * s, 58 * s);
+                Button(b, pl.nearVan != null ? "Werkzeug" : "Einsteigen", true, () => { if (pl.nearVan != null) pl.Interact(); else if (pl.nearVehicle != null) game.EnterVehicle(pl.nearVehicle); }, 17);
+            }
+        }
+        // Werkzeuganzeige unten Mitte
+        if (pl.tool != HandTool.None)
+        {
+            string use = pl.tool switch
+            {
+                HandTool.Shovel => pl.shovelLoad > 0.001f ? "Linksklick: werfen" : "Linksklick: Boden aufnehmen",
+                HandTool.ColdMix => "Linksklick: Kaltasphalt einfüllen",
+                HandTool.Breaker => "Linksklick halten: Asphalt aufbrechen",
+                HandTool.Saw => "Linksklick halten: Fuge schneiden",
+                HandTool.Plate => "Linksklick halten: verdichten",
+                _ => "",
+            };
+            var r = new Rect2(sz.X / 2 - 200 * s, sz.Y - 84 * s - pad, 400 * s, 74 * s);
+            Panel(r);
+            Label(new Rect2(r.Position.X + 14 * s, r.Position.Y + 8 * s, r.Size.X - 28 * s, 26 * s), Player.ToolName(pl.tool), 20, Colors.White, true, HorizontalAlignment.Center);
+            Label(new Rect2(r.Position.X + 14 * s, r.Position.Y + 40 * s, r.Size.X - 28 * s, 22 * s), use + " · Q ablegen", 13, TextDim, false, HorizontalAlignment.Center);
+            if (game.input.touchMode)
+            {
+                Button(new Rect2(sz.X - pad - 170 * s, sz.Y * 0.5f + 70 * s, 170 * s, 58 * s), "Benutzen", true, () => pl.TouchUse(), 17);
+            }
+        }
+        if (game.input.touchMode)
+        {
+            DrawStick(game.input.left, "vor", "zurück", "links", "rechts");
+            DrawStick(game.input.right, "hoch", "runter", "drehen", "drehen");
+        }
+        else if (showHelp || (game.run != null && game.run.time < 20f))
+        {
+            var hr = new Rect2(pad, sz.Y - 196 * s - pad, 330 * s, 186 * s);
+            Panel(hr);
+            float hy = hr.Position.Y + 10 * s, hx = hr.Position.X + 14 * s, hw = hr.Size.X - 28 * s;
+            Label(new Rect2(hx, hy, hw, 20 * s), "Zu Fuß", 15, Accent, true); hy += 24 * s;
+            Wrap(new Rect2(hx, hy, hw, 150 * s), "WASD gehen · Maus schauen\nShift rennen · Leertaste springen\nE: Werkzeug aus dem Sprinter-Heck / Einsteigen\nLinksklick: Werkzeug benutzen · Q: ablegen\nC: Ego / Schulter · F1: Hilfe", 13, Text);
         }
     }
 
@@ -470,9 +554,9 @@ public partial class GameUI : Control
         Label(new Rect2(x, y, w - 40 * s, 26 * s), $"Zeit {U.Time(run.time)}   (3 Sterne unter {Mathf.FloorToInt(run.m.threeStar / 60)} min)", 16, Text); y += 28 * s;
         if (run.penaltyNotes.Count > 0) Wrap(new Rect2(x, y, w - 44 * s, 40 * s), "Abzüge: " + string.Join(", ", run.penaltyNotes), 13, WarnC);
         float bw = (w - 50 * s) / 2, bh = 50 * s;
-        int idx = Mission.All.IndexOf(run.m);
-        bool hasNext = idx >= 0 && idx + 1 < Mission.All.Count && !Mission.All[idx + 1].sandbox;
-        if (hasNext) Button(new Rect2(x, r.End.Y - bh - 18 * s, bw, bh), "Nächste Mission", true, () => game.StartMission(Mission.All[idx + 1]));
+        var next = run.m.Next;
+        bool hasNext = next != null;
+        if (hasNext) Button(new Rect2(x, r.End.Y - bh - 18 * s, bw, bh), "Nächste Mission", true, () => game.StartMission(next));
         Button(new Rect2(hasNext ? x + bw + 6 * s : x, r.End.Y - bh - 18 * s, hasNext ? bw : w - 44 * s, bh), "Weiterspielen", false, () => game.ContinueAfterResult());
         Button(new Rect2(r.End.X - 140 * s, r.Position.Y + 16 * s, 120 * s, 40 * s), "Menü", false, () => game.ToMenu());
     }

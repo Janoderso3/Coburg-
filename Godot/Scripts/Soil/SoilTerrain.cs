@@ -4,23 +4,28 @@ using System.Collections.Generic;
 
 namespace BauSandbox
 {
-    public enum SoilMat : byte { None = 0, Soil = 1, Rubble = 2, Gravel = 3, Concrete = 4 }
+    /// <summary>Schüttgüter. Asphalt = Aufbruch (Schollen), Millings = Fräsgut, HotMix = heißes Asphaltmischgut.</summary>
+    public enum SoilMat : byte { None = 0, Soil = 1, Rubble = 2, Gravel = 3, Concrete = 4, Asphalt = 5, Millings = 6, HotMix = 7 }
 
     public struct SoilGen
     {
         public float h;          // Geländehöhe
         public float fill;       // davon loses Material obenauf
         public SoilMat fillMat;
-        public byte surf;        // 0 Gras, 3 Schotter, 5 Asphalt
+        public byte surf;        // 0 Gras, 3 Schotter, 5 Asphalt, 6 Waldboden, 7 Sand/Ufer
         public byte zone;        // 1 Deponie
+        public float pave;       // Dicke der gebundenen Asphaltdecke (Teil von h)
+        public float crack;      // Vorschädigung der Decke 0..1 (Schlaglöcher, Netzrisse)
+        public byte mark;        // Fahrbahnmarkierung: 1 weiß, 2 gelb (Baustelle)
     }
 
     /// <summary>
-    /// Verformbarer Boden auf Basis von Unity-Terrain.
+    /// Verformbarer Boden als Höhenfeld (25-cm-Raster).
     /// - Volumen bleibt erhalten (gewachsener Boden lockert beim Lösen um Faktor 1,25 auf)
     /// - loses Material rieselt wie Sand bis zum Schüttwinkel (ca. 34°)
     /// - gewachsener, bindiger Boden steht steil, bricht aber mit der Zeit in Brocken ab
     /// - Bodenhorizonte: Mutterboden, Lehm, Sand/Kies
+    /// - Asphaltdecke: hart, muss gebrochen, gesägt oder gefräst werden; heißes Mischgut wird erst durch Verdichten zur Decke
     /// </summary>
     public partial class SoilTerrain : Node3D
     {
@@ -32,13 +37,15 @@ namespace BauSandbox
         public const float BaseY = -16f;
         public const float Range = 48f;
         public const float Bulking = 1.25f;
+        public const float AsphaltBulking = 1.4f;
         public const float Area = Cell * Cell;
+        public const int MatCount = 8;
         public static bool LowLayerCount = false;
 
         TerrainChunks chunks;
-        public float[] h, h0, fill, wear, stress;
-        public byte[] fillMat, surf, zone;
-        public float[] disposed = new float[5];
+        public float[] h, h0, fill, wear, stress, pave, crack, comp, pave0;
+        public byte[] fillMat, surf, zone, paveFresh, milled, mark;
+        public float[] disposed = new float[MatCount];
         public float half = Size / 2f;
 
         public float tanLoose = MathF.Tan(34f * (MathF.PI / 180f));
@@ -47,16 +54,16 @@ namespace BauSandbox
         public float tanCritBase = MathF.Tan(62f * (MathF.PI / 180f));
 
         RectI? dirtyH, dirtyA, relaxBox;
-        float syncTimer, alphaTimer, collapseTimer;
-        bool needSync;
+        float collapseTimer;
         readonly HashSet<int> collapseCand = new HashSet<int>();
         readonly List<int> tmpList = new List<int>();
+        readonly List<float> tmpW = new List<float>();
         float[] critAngle; // pro Zelle zufälliger kritischer Böschungswinkel (tan)
         readonly System.Random rnd = new System.Random(77);
-        public int Layers => LowLayerCount ? 4 : 8;
 
         public event Action<Vector3, float, SoilMat> OnClod; // Brocken abgebrochen
         public float exposedFaces; // Statistik
+        public float pavedArea;    // fertig verdichteter neuer Asphalt (m²)
 
         // ---------------- Aufbau ----------------
         public void Init(Func<float, float, SoilGen> gen)
@@ -64,7 +71,8 @@ namespace BauSandbox
             I = this;
             int n = Res * Res;
             h = new float[n]; h0 = new float[n]; fill = new float[n]; wear = new float[n]; stress = new float[n];
-            fillMat = new byte[n]; surf = new byte[n]; zone = new byte[n]; critAngle = new float[n];
+            pave = new float[n]; crack = new float[n]; comp = new float[n]; pave0 = new float[n]; mark = new byte[n];
+            fillMat = new byte[n]; surf = new byte[n]; zone = new byte[n]; critAngle = new float[n]; paveFresh = new byte[n]; milled = new byte[n];
             for (int j = 0; j < Res; j++)
                 for (int i = 0; i < Res; i++)
                 {
@@ -76,6 +84,9 @@ namespace BauSandbox
                     fillMat[k] = (byte)g.fillMat;
                     surf[k] = g.surf;
                     zone[k] = g.zone;
+                    pave[k] = g.pave; pave0[k] = g.pave;
+                    crack[k] = g.crack;
+                    mark[k] = g.mark;
                     critAngle[k] = MathF.Tan(Mathf.Lerp(58f, 80f, (float)rnd.NextDouble()) * (MathF.PI / 180f));
                 }
             BuildTerrain();
@@ -93,6 +104,7 @@ namespace BauSandbox
         public float Wx(int i) => i * Cell - half;
         public int Idx(int i, int j) => j * Res + i;
         public bool Inside(float x, float z, float m = 0) => MathF.Abs(x) < half - m && MathF.Abs(z) < half - m;
+        public int CellAt(float x, float z) => Math.Clamp((int)MathF.Round(Gx(z)), 0, Res - 1) * Res + Math.Clamp((int)MathF.Round(Gx(x)), 0, Res - 1);
 
         public float Height(float x, float z)
         {
@@ -110,11 +122,9 @@ namespace BauSandbox
         }
 
         /// <summary>Lockermaterial-Dicke an der Stelle (für Fahrwiderstand/Einsinken).</summary>
-        public float LooseAt(float x, float z)
-        {
-            int i = Math.Clamp((int)MathF.Round(Gx(x)), 0, Res - 1), j = Math.Clamp((int)MathF.Round(Gx(z)), 0, Res - 1);
-            return fill[j * Res + i];
-        }
+        public float LooseAt(float x, float z) => fill[CellAt(x, z)];
+        public SoilMat LooseMatAt(float x, float z) => (SoilMat)fillMat[CellAt(x, z)];
+        public float PaveAt(float x, float z) => pave[CellAt(x, z)];
 
         public struct Stats { public float mean, min, max; public int count; }
         public Vector3 V3(float x, float y, float z) => new Vector3(x, y, z);
@@ -161,6 +171,57 @@ namespace BauSandbox
             return (float)v * Area;
         }
 
+        /// <summary>Zählt Zellen in einem Rechteck nach Zustand (für Aufträge auf der Autobahn).</summary>
+        public void PaveStats(Vector3 c, float hw, float hd, out float intactOld, out float broken, out float fresh, out float total)
+        {
+            intactOld = broken = fresh = total = 0;
+            int i0 = Math.Max(1, (int)MathF.Floor(Gx(c.X - hw))), i1 = Math.Min(Res - 2, (int)MathF.Ceiling(Gx(c.X + hw)));
+            int j0 = Math.Max(1, (int)MathF.Floor(Gx(c.Z - hd))), j1 = Math.Min(Res - 2, (int)MathF.Ceiling(Gx(c.Z + hd)));
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
+                {
+                    int k = j * Res + i;
+                    total++;
+                    if (pave[k] > 0.02f && paveFresh[k] == 1) fresh++;
+                    else if (pave[k] > 0.02f && milled[k] == 0) intactOld++;
+                    else broken++;
+                }
+            float a = Area; intactOld *= a; broken *= a; fresh *= a; total *= a;
+        }
+
+        /// <summary>Gefräste Fläche (m²) in einem Rechteck: Rillen sichtbar oder Decke merklich dünner.</summary>
+        public float MilledArea(Vector3 c, float hw, float hd)
+        {
+            int i0 = Math.Max(1, (int)MathF.Floor(Gx(c.X - hw))), i1 = Math.Min(Res - 2, (int)MathF.Ceiling(Gx(c.X + hw)));
+            int j0 = Math.Max(1, (int)MathF.Floor(Gx(c.Z - hd))), j1 = Math.Min(Res - 2, (int)MathF.Ceiling(Gx(c.Z + hd)));
+            int n = 0;
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
+                {
+                    int k = j * Res + i;
+                    if (pave0[k] > 0.02f && (milled[k] == 1 || pave0[k] - pave[k] > 0.03f) && paveFresh[k] == 0) n++;
+                }
+            return n * Area;
+        }
+
+        /// <summary>Tiefe einer Mulde/eines Schlaglochs gegenüber dem Umfeld; hot = noch unverdichtetes Mischgut darin.</summary>
+        public float HoleDepth(Vector3 c, float r, out bool hot)
+        {
+            GridRange(c.X, c.Z, r * 2f, out int i0, out int i1, out int j0, out int j1);
+            float minIn = 1e9f, sumOut = 0; int nOut = 0; hot = false;
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
+                {
+                    float dx = Wx(i) - c.X, dz = Wx(j) - c.Z;
+                    float d = MathF.Sqrt(dx * dx + dz * dz);
+                    int k = j * Res + i;
+                    if (d <= r) { minIn = MathF.Min(minIn, h[k]); if (fillMat[k] == (byte)SoilMat.HotMix && fill[k] > 0.004f) hot = true; }
+                    else if (d > r * 1.4f && d <= r * 2f) { sumOut += h[k]; nOut++; }
+                }
+            if (nOut == 0 || minIn > 1e8f) return 0;
+            return sumOut / nOut - minIn;
+        }
+
         // ---------------- Verformung ----------------
         void GridRange(float cx, float cz, float r, out int i0, out int i1, out int j0, out int j1)
         {
@@ -169,13 +230,28 @@ namespace BauSandbox
             j0 = Math.Max(m, (int)MathF.Floor(Gx(cz - r))); j1 = Math.Min(Res - 1 - m, (int)MathF.Ceiling(Gx(cz + r)));
         }
 
-        public struct CutResult { public float vol; public SoilMat mat; }
+        public struct CutResult { public float vol; public SoilMat mat; public float hard; }
+
+        /// <summary>Hat die (intakte) Decke an dieser Zelle eine freie Kante oder Risse, an denen ein Löffel ansetzen kann?</summary>
+        bool PaveRippable(int k)
+        {
+            if (crack[k] >= 0.6f) return true;
+            float top = h[k] - fill[k];
+            foreach (int o in new[] { 1, -1, Res, -Res })
+            {
+                int n = k + o;
+                if (n < 0 || n >= h.Length) continue;
+                if (pave[n] < 0.01f || h[n] - fill[n] < top - pave[k] * 0.5f || crack[n] >= 1f) return true;
+            }
+            return false;
+        }
 
         /// <summary>
         /// Schneidkante von a nach b bis Höhe y. maxVol begrenzt das gelöste (aufgelockerte) Volumen.
-        /// Rückgabe: gelöstes Lockervolumen.
+        /// mill = true: Fräswalze (schneidet auch intakte Decke, Asphalt wird zu Fräsgut).
+        /// Rückgabe: gelöstes Lockervolumen; hard = Anteil der Zellen mit unbezwingbarer Decke.
         /// </summary>
-        public CutResult CutSegment(Vector3 a, Vector3 b, float y, float halfThick, float maxVol)
+        public CutResult CutSegment(Vector3 a, Vector3 b, float y, float halfThick, float maxVol, bool mill = false)
         {
             var res = new CutResult { mat = SoilMat.Soil };
             if (maxVol <= 0) return res;
@@ -185,7 +261,7 @@ namespace BauSandbox
             float dx = b.X - a.X, dz = b.Z - a.Z;
             float l2 = Math.Max(1e-6f, dx * dx + dz * dz);
             tmpList.Clear();
-            float avail = 0;
+            float avail = 0; int hardCells = 0, cells = 0;
             for (int j = j0; j <= j1; j++)
                 for (int i = i0; i <= i1; i++)
                 {
@@ -196,27 +272,53 @@ namespace BauSandbox
                     int k = j * Res + i;
                     float d = h[k] - y;
                     if (d <= 0.001f) continue;
-                    tmpList.Add(k);
-                    // Lockervolumen: loser Anteil 1:1, gewachsener mit Auflockerung
+                    cells++;
                     float fl = Math.Min(fill[k], d);
-                    avail += fl + (d - fl) * Bulking;
+                    float nat = d - fl;
+                    if (!mill && nat > 0.005f && pave[k] > 0.005f && !PaveRippable(k))
+                    {
+                        // intakte Decke: nur das lose Material obenauf lässt sich abschieben
+                        hardCells++;
+                        if (fl > 0.001f) { tmpList.Add(k | (1 << 30)); avail += fl; }
+                        continue;
+                    }
+                    tmpList.Add(k);
+                    float pp = Math.Min(pave[k], nat);
+                    avail += fl + pp * AsphaltBulking + (nat - pp) * Bulking;
                 }
-            if (tmpList.Count == 0) return res;
+            res.hard = cells > 0 ? hardCells / (float)cells : 0;
+            if (tmpList.Count == 0 || avail <= 0) return res;
             float f = Math.Min(1f, maxVol / (avail * Area));
-            var mv = new float[5];
-            foreach (int k in tmpList)
+            Span<float> mv = stackalloc float[MatCount];
+            foreach (int kk in tmpList)
             {
+                bool onlyFill = (kk & (1 << 30)) != 0;
+                int k = kk & ~(1 << 30);
                 float d = (h[k] - y) * f;
+                if (onlyFill) d = Math.Min(d, fill[k] * f + 0.0001f);
                 float fl = Math.Min(fill[k], d);
                 if (fl > 0) { mv[Math.Max(1, (int)fillMat[k])] += fl; fill[k] -= fl; }
-                float nat = d - fl;
-                if (nat > 0) mv[(int)NaturalMatAt(k)] += nat * Bulking;
-                h[k] -= d;
+                float nat = onlyFill ? 0 : d - fl;
+                if (nat > 0)
+                {
+                    float pp = Math.Min(pave[k], nat);
+                    if (pp > 0)
+                    {
+                        mv[(int)(mill ? SoilMat.Millings : SoilMat.Asphalt)] += pp * AsphaltBulking;
+                        pave[k] -= pp;
+                        mark[k] = 0;
+                        if (mill && pave[k] > 0.01f) milled[k] = 1;
+                        if (pave[k] <= 0.01f) { h[k] -= pave[k]; pave[k] = 0; paveFresh[k] = 0; milled[k] = 0; if (surf[k] == 5) surf[k] = 3; }
+                    }
+                    float rest = nat - pp;
+                    if (rest > 0) mv[(int)NaturalMatAt(k)] += rest * Bulking;
+                }
+                h[k] -= onlyFill ? fl : d;
                 wear[k] = 1;
-                if (fill[k] < 0.001f) fillMat[k] = 0;
+                if (fill[k] < 0.001f) { fillMat[k] = 0; comp[k] = 0; }
             }
             int best = 1; float bv = -1;
-            for (int m = 1; m < 5; m++) if (mv[m] > bv) { bv = mv[m]; best = m; }
+            for (int m = 1; m < MatCount; m++) if (mv[m] > bv) { bv = mv[m]; best = m; }
             res.vol = avail * f * Area;
             res.mat = (SoilMat)best;
             MarkDirty(i0, j0, i1, j1);
@@ -227,8 +329,52 @@ namespace BauSandbox
 
         SoilMat NaturalMatAt(int k)
         {
-            if (surf[k] == 3 && h0[k] - (h[k] - fill[k]) < 0.35f) return SoilMat.Gravel;
+            float depth = h0[k] - (h[k] - fill[k]);
+            if ((surf[k] == 3 || surf[k] == 5) && depth < 0.75f) return SoilMat.Gravel; // Schotter-/Frostschutzschicht
             return SoilMat.Soil;
+        }
+
+        /// <summary>Hydraulikhammer / Schläge: zerbricht die Decke in Schollen. Rückgabe: gebrochenes Lockervolumen.</summary>
+        public float BreakPavement(Vector3 p, float r, float energy)
+        {
+            GridRange(p.X, p.Z, r, out int i0, out int i1, out int j0, out int j1);
+            float broken = 0;
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
+                {
+                    float dx = Wx(i) - p.X, dz = Wx(j) - p.Z;
+                    float d2 = dx * dx + dz * dz;
+                    if (d2 > r * r) continue;
+                    int k = j * Res + i;
+                    if (pave[k] <= 0.005f) continue;
+                    float w = 1f - MathF.Sqrt(d2) / r;
+                    crack[k] += energy * (0.35f + w);
+                    if (crack[k] < 1f) continue;
+                    // Decke bricht: wird zu losen Schollen (aufgelockert)
+                    float pv = pave[k];
+                    float add = pv * AsphaltBulking;
+                    pave[k] = 0; paveFresh[k] = 0; milled[k] = 0; mark[k] = 0;
+                    h[k] += add - pv;
+                    if (fill[k] < add * 0.8f || fillMat[k] == 0) fillMat[k] = (byte)SoilMat.Asphalt;
+                    fill[k] += add;
+                    if (surf[k] == 5) surf[k] = 3;
+                    broken += add;
+                }
+            if (broken > 0) { MarkDirty(i0, j0, i1, j1); MarkRelax(i0, j0, i1, j1); }
+            else MarkDirty(i0, j0, i1, j1);
+            return broken * Area;
+        }
+
+        /// <summary>Fugenschneider: Sägeschnitt durch die Decke (schmale Linie mit vollem Riss).</summary>
+        public bool SawCut(Vector3 p, float depthFrac)
+        {
+            int k = CellAt(p.X, p.Z);
+            if (pave[k] <= 0.005f) return false;
+            bool changed = crack[k] < 1f;
+            crack[k] = MathF.Max(crack[k], 1f);
+            int i = k % Res, j = k / Res;
+            MarkDirty(i - 1, j - 1, i + 1, j + 1);
+            return changed;
         }
 
         /// <summary>Lockeres Material ablegen (Gaußhügel).</summary>
@@ -237,8 +383,7 @@ namespace BauSandbox
             if (vol <= 0) return;
             GridRange(x, z, radius * 1.6f, out int i0, out int i1, out int j0, out int j1);
             float wsum = 0, s2 = radius * radius;
-            tmpList.Clear();
-            var ws = new List<float>();
+            tmpList.Clear(); tmpW.Clear();
             for (int j = j0; j <= j1; j++)
                 for (int i = i0; i <= i1; i++)
                 {
@@ -246,11 +391,11 @@ namespace BauSandbox
                     float d2 = dx * dx + dz * dz;
                     if (d2 > s2 * 2.56f) continue;
                     float w = MathF.Exp(-d2 / s2);
-                    tmpList.Add(j * Res + i); ws.Add(w); wsum += w;
+                    tmpList.Add(j * Res + i); tmpW.Add(w); wsum += w;
                 }
             if (wsum <= 0) return;
             float dh = vol / Area;
-            for (int q = 0; q < tmpList.Count; q++) Add(tmpList[q], dh * ws[q] / wsum, mat);
+            for (int q = 0; q < tmpList.Count; q++) Add(tmpList[q], dh * tmpW[q] / wsum, mat);
             MarkDirty(i0, j0, i1, j1);
             MarkRelax(i0, j0, i1, j1);
         }
@@ -258,31 +403,87 @@ namespace BauSandbox
         void Add(int k, float dh, SoilMat mat)
         {
             if (zone[k] == 1) { disposed[(int)mat] += dh * Area; return; }
-            if (fill[k] < dh * 0.8f || fillMat[k] == 0) fillMat[k] = (byte)mat;
+            if (fill[k] < dh * 0.8f || fillMat[k] == 0) { if (fillMat[k] != (byte)mat) comp[k] = 0; fillMat[k] = (byte)mat; }
             fill[k] += dh;
             h[k] += dh;
         }
 
-        /// <summary>Verdichtung/Spurrillen durch schwere Fahrzeuge auf losem Material.</summary>
-        public void Compact(Vector3 p, float r, float pressure, float dt)
+        /// <summary>
+        /// Bohle des Fertigers: legt heißes Mischgut entlang a-b bis zur Schichtdicke thick über der Unterlage ein.
+        /// Rückgabe: verbrauchtes Mischgut (m³).
+        /// </summary>
+        public float LayHotMix(Vector3 a, Vector3 b, float thick, float maxVol)
+        {
+            if (maxVol <= 0) return 0;
+            float dx = b.X - a.X, dz = b.Z - a.Z;
+            float l2 = Math.Max(1e-6f, dx * dx + dz * dz);
+            float r = MathF.Sqrt(l2) * 0.5f + Cell;
+            GridRange((a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f, r, out int i0, out int i1, out int j0, out int j1);
+            float used = 0, budget = maxVol / Area;
+            for (int j = j0; j <= j1 && used < budget; j++)
+                for (int i = i0; i <= i1 && used < budget; i++)
+                {
+                    float px = Wx(i), pz = Wx(j);
+                    float t = U.Clamp01(((px - a.X) * dx + (pz - a.Z) * dz) / l2);
+                    float qx = a.X + dx * t - px, qz = a.Z + dz * t - pz;
+                    if (qx * qx + qz * qz > Cell * Cell * 0.6f) continue;
+                    int k = j * Res + i;
+                    float baseH = fillMat[k] == (byte)SoilMat.HotMix ? h[k] - fill[k] : h[k];
+                    float target = baseH + thick * 1.2f; // 20 % Verdichtungsreserve
+                    float add = target - h[k];
+                    if (add <= 0.002f) continue;
+                    add = MathF.Min(add, budget - used);
+                    if (fillMat[k] != (byte)SoilMat.HotMix)
+                    {
+                        // vorhandenes Lockermaterial wird untergeschoben (zählt als Unterlage)
+                        fill[k] = 0; comp[k] = 0;
+                    }
+                    fillMat[k] = (byte)SoilMat.HotMix;
+                    fill[k] += add; h[k] += add; used += add;
+                    mark[k] = 0;
+                    wear[k] = 0;
+                }
+            if (used > 0) MarkDirty(i0, j0, i1, j1);
+            return used * Area;
+        }
+
+        /// <summary>Verdichtung/Spurrillen durch schwere Fahrzeuge auf losem Material. vib: Walze/Rüttelplatte (verdichtet Asphalt).</summary>
+        public void Compact(Vector3 p, float r, float pressure, float dt, float vib = 0f)
         {
             GridRange(p.X, p.Z, r, out int i0, out int i1, out int j0, out int j1);
-            bool any = false;
+            bool any = false, relax = false;
             for (int j = j0; j <= j1; j++)
                 for (int i = i0; i <= i1; i++)
                 {
                     float dx = Wx(i) - p.X, dz = Wx(j) - p.Z;
                     if (dx * dx + dz * dz > r * r) continue;
                     int k = j * Res + i;
-                    if (wear[k] < 1f) { wear[k] = Math.Min(1f, wear[k] + pressure * dt * 0.6f); any = true; }
+                    if (wear[k] < 1f && pave[k] <= 0.005f && fillMat[k] != (byte)SoilMat.HotMix) { wear[k] = Math.Min(1f, wear[k] + pressure * dt * 0.6f); any = true; }
                     float fl = fill[k];
-                    if (fl < 0.02f) continue;
-                    // loses Material sackt um bis zu 12 % ein (Verdichtung)
-                    float c = Math.Min(fl * 0.12f, pressure * dt * 0.05f);
+                    if (fl < 0.004f) continue;
+                    if (fillMat[k] == (byte)SoilMat.HotMix)
+                    {
+                        // Asphalt: ohne Walze nur Spurrillen, mit Walze/Platte Verdichtung zur fertigen Decke
+                        float rate = vib > 0 ? vib * dt * 0.55f : pressure * dt * 0.02f;
+                        comp[k] = MathF.Min(1f, comp[k] + rate);
+                        if (comp[k] >= 0.999f)
+                        {
+                            float thick = fl / 1.2f;
+                            h[k] -= fl - thick;
+                            pave[k] += thick; paveFresh[k] = 1; milled[k] = 0; crack[k] = 0; surf[k] = 5; mark[k] = 0;
+                            fill[k] = 0; fillMat[k] = 0; comp[k] = 0;
+                            pavedArea += Area;
+                            any = true;
+                        }
+                        continue;
+                    }
+                    // loses Material sackt um bis zu 12 % ein (Verdichtung), Rüttler stärker
+                    float c = Math.Min(fl * (vib > 0 ? 0.2f : 0.12f), pressure * dt * 0.05f + vib * dt * 0.08f);
                     if (c <= 0.0005f) continue;
-                    fill[k] -= c; h[k] -= c; h0[k] -= 0; any = true;
+                    fill[k] -= c; h[k] -= c; any = true; relax = true;
+                    if (vib > 0 && fill[k] < 0.03f) { fill[k] = 0; fillMat[k] = 0; }
                 }
-            if (any) { MarkDirty(i0, j0, i1, j1); MarkRelax(i0, j0, i1, j1); }
+            if (any) { MarkDirty(i0, j0, i1, j1); if (relax) MarkRelax(i0, j0, i1, j1); }
         }
 
         /// <summary>Auflast (z. B. Fahrzeug an der Grubenkante) beschleunigt Böschungsbruch.</summary>
@@ -293,6 +494,7 @@ namespace BauSandbox
                 for (int i = i0; i <= i1; i += 2)
                 {
                     int k = j * Res + i;
+                    if (pave[k] > 0.01f) continue;
                     if (h0[k] - (h[k] - fill[k]) < -0.05f) continue;
                     stress[k] += amount;
                     collapseCand.Add(k);
@@ -313,7 +515,7 @@ namespace BauSandbox
                     if (MathF.Abs(lx) > hw || MathF.Abs(lz) > hd) continue;
                     int k = j * Res + i;
                     removed += h[k] - y;
-                    h[k] = y; h0[k] = y; fill[k] = 0; fillMat[k] = 0; surf[k] = surface; wear[k] = 0;
+                    h[k] = y; h0[k] = y; fill[k] = 0; fillMat[k] = 0; surf[k] = surface; wear[k] = 0; pave[k] = 0; crack[k] = 0;
                 }
             MarkDirty(i0, j0, i1, j1);
             MarkRelax(i0 - 2, j0 - 2, i1 + 2, j1 + 2);
@@ -347,11 +549,23 @@ namespace BauSandbox
 
         // ---------------- Rieseln (Schüttwinkel) ----------------
         static readonly int[] NB = { 1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, -1, 1, -1, -1, 1 };
+
+        /// <summary>Schüttwinkel je Material: Asphaltschollen sperrig (steil), heißes Mischgut fließt kaum (zäh).</summary>
+        float LooseTan(byte m) => m switch
+        {
+            (byte)SoilMat.Asphalt => 1.0f,     // 45°
+            (byte)SoilMat.Rubble => 0.84f,     // 40°
+            (byte)SoilMat.Gravel => 0.70f,     // 35°
+            (byte)SoilMat.Millings => 0.75f,
+            (byte)SoilMat.HotMix => 0.9f,
+            (byte)SoilMat.Concrete => 0.12f,   // Frischbeton fließt breit
+            _ => tanLoose,
+        };
+
         public void Relax(int iterations)
         {
             if (!relaxBox.HasValue) return;
             float diag = Cell * MathF.Sqrt(2);
-            float limL = tanLoose * Cell, limLd = tanLoose * diag;
             float limN = tanNatural * Cell, limNd = tanNatural * diag;
             var box = relaxBox;
             for (int it = 0; it < iterations && box.HasValue; it++)
@@ -366,6 +580,8 @@ namespace BauSandbox
                     {
                         int i = odd ? b.xMax - 1 - (ii - b.xMin) : ii;
                         int k = j * Res + i;
+                        float tl = LooseTan(fillMat[k]);
+                        bool paved = pave[k] > 0.005f;
                         for (int q = 0; q < 16; q += 2)
                         {
                             int ni = i + NB[q], nj = j + NB[q + 1];
@@ -373,23 +589,23 @@ namespace BauSandbox
                             int n = nj * Res + ni;
                             float diff = h[k] - h[n];
                             bool dg = q >= 8;
-                            float lim = dg ? limLd : limL;
+                            float lim = tl * (dg ? diag : Cell);
                             if (diff <= lim) continue;
                             // Sand fließt zügig: ~30 % des Überschusses je Schritt
                             float amt = (diff - lim) * 0.3f;
                             float movable = fill[k];
                             float limNat = dg ? limNd : limN;
-                            if (diff > limNat) movable += (diff - limNat) * 0.35f; // Überhang bricht nach
+                            if (diff > limNat && !paved) movable += (diff - limNat) * 0.35f; // Überhang bricht nach (Decke hält)
                             if (amt > movable) amt = movable;
                             if (amt < 0.0004f) continue;
-                            var mt = fillMat[k] == 0 ? SoilMat.Soil : (SoilMat)fillMat[k];
+                            var mt = fillMat[k] == 0 ? NaturalMatAt(k) : (SoilMat)fillMat[k];
                             float fromFill = Math.Min(fill[k], amt);
                             fill[k] -= fromFill;
                             h[k] -= amt;
                             // gewachsener Anteil lockert auf
                             float natPart = amt - fromFill;
                             Add(n, fromFill + natPart * Bulking, mt);
-                            if (fill[k] < 0.001f) fillMat[k] = 0;
+                            if (fill[k] < 0.001f) { fillMat[k] = 0; comp[k] = 0; }
                             if (i < ni0) ni0 = i; if (i > ni1) ni1 = i;
                             if (j < nj0) nj0 = j; if (j > nj1) nj1 = j;
                             if (ni < ni0) ni0 = ni; if (ni > ni1) ni1 = ni;
@@ -423,6 +639,7 @@ namespace BauSandbox
             {
                 int i = k % Res, j = k / Res;
                 if (i < 3 || j < 3 || i > Res - 4 || j > Res - 4) continue;
+                if (pave[k] > 0.01f) continue; // gebundene Decke überbrückt
                 float natTop = h[k] - fill[k];
                 // steilster Abfall zu einem Nachbarn
                 float worst = 0; int wn = -1;
@@ -465,6 +682,7 @@ namespace BauSandbox
                     int cj = j + dj * s + (di != 0 ? w : 0);
                     if (ci < 3 || cj < 3 || ci > Res - 4 || cj > Res - 4) continue;
                     int k = cj * Res + ci;
+                    if (pave[k] > 0.01f) continue;
                     float allowed = baseH + targetSlope * Cell * (s + 1);
                     float natTop = h[k] - fill[k];
                     if (natTop <= allowed) continue;
@@ -488,39 +706,61 @@ namespace BauSandbox
         }
 
         // ---------------- Darstellung ----------------
-        readonly float[] wbuf = new float[8];
-        /// <summary>Gewichte der 8 Bodenschichten an einem Gitterpunkt.</summary>
+        public const int LayerCount = 12;
+        readonly float[] wbuf = new float[LayerCount];
+        /// <summary>Gewichte der 12 Bodenschichten an einem Gitterpunkt (siehe TerrainChunks.Layers).</summary>
         public float[] Weights(int k)
         {
-            for (int q = 0; q < 8; q++) wbuf[q] = 0;
+            for (int q = 0; q < LayerCount; q++) wbuf[q] = 0;
             float fl = fill[k];
             float natTop = h[k] - fl;
-            float depth = h0[k] - natTop;
-            if (depth > 0.03f)
+            if (pave[k] > 0.005f)
             {
-                if (surf[k] == 3 && depth < 0.3f) wbuf[4] = 1;
-                else if (depth < 0.3f) wbuf[1] = 1;
-                else if (depth < 0.55f) { float t = (depth - 0.3f) / 0.25f; wbuf[1] = 1 - t; wbuf[2] = t; }
-                else if (depth < 2.3f) wbuf[2] = 1;
-                else if (depth < 2.8f) { float t = (depth - 2.3f) / 0.5f; wbuf[2] = 1 - t; wbuf[3] = t; }
-                else wbuf[3] = 1;
+                // Asphaltdecke: neu (schwarz), gefräst (Rillen) oder alt (grau, rissig)
+                if (paveFresh[k] == 1 && milled[k] == 0) wbuf[9] = 1;
+                else if (milled[k] == 1) wbuf[10] = 1;
+                else wbuf[8] = 1;
             }
             else
             {
-                if (surf[k] == 3) wbuf[4] = 1;
-                else if (surf[k] == 5) wbuf[7] = 1;
+                float depth = h0[k] - natTop;
+                bool baseCourse = surf[k] == 3 || surf[k] == 5;
+                if (depth > 0.03f || (surf[k] == 5 && depth > -0.5f))
+                {
+                    if (baseCourse && depth < 0.75f) wbuf[4] = 1;
+                    else if (depth < 0.3f) wbuf[surf[k] == 7 ? 3 : 1] = 1;
+                    else if (depth < 0.55f) { float t = (depth - 0.3f) / 0.25f; wbuf[1] = 1 - t; wbuf[2] = t; }
+                    else if (depth < 2.3f) wbuf[2] = 1;
+                    else if (depth < 2.8f) { float t = (depth - 2.3f) / 0.5f; wbuf[2] = 1 - t; wbuf[3] = t; }
+                    else wbuf[3] = 1;
+                }
                 else
                 {
-                    float wr = wear[k];
-                    wbuf[0] = 1 - wr; wbuf[1] = wr;
-                    if (depth > 0) { float t = U.Clamp01(depth / 0.03f); wbuf[0] *= 1 - t; wbuf[1] = 1 - wbuf[0]; }
+                    if (surf[k] == 3) wbuf[4] = 1;
+                    else if (surf[k] == 7) wbuf[3] = 1;
+                    else
+                    {
+                        float wr = wear[k];
+                        int top = surf[k] == 6 ? 5 : 0; // Waldboden: Laub/Humus
+                        wbuf[top] = 1 - wr; wbuf[1] += wr;
+                        if (depth > 0) { float t = U.Clamp01(depth / 0.03f); wbuf[top] *= 1 - t; wbuf[1] = 1 - wbuf[top]; }
+                    }
                 }
             }
             if (fl > 0.003f)
             {
-                float t = U.Clamp01(fl / 0.06f);
-                for (int q = 0; q < 8; q++) wbuf[q] *= 1 - t;
-                int layer = fillMat[k] == (byte)SoilMat.Rubble ? 6 : fillMat[k] == (byte)SoilMat.Gravel ? 4 : fillMat[k] == (byte)SoilMat.Concrete ? 7 : 5;
+                float t = U.Clamp01(fl / 0.05f);
+                for (int q = 0; q < LayerCount; q++) wbuf[q] *= 1 - t;
+                int layer = fillMat[k] switch
+                {
+                    (byte)SoilMat.Rubble => 6,
+                    (byte)SoilMat.Gravel => 4,
+                    (byte)SoilMat.Concrete => 7,
+                    (byte)SoilMat.Asphalt => 10,
+                    (byte)SoilMat.Millings => 10,
+                    (byte)SoilMat.HotMix => 11,
+                    _ => 5,
+                };
                 wbuf[layer] += t;
             }
             return wbuf;
@@ -551,7 +791,7 @@ namespace BauSandbox
                 for (int i = zoneRect.xMin; i < zoneRect.xMax; i++)
                 {
                     int k = j * Res + i;
-                    if (zone[k] != 1 || fill[k] < 0.002f) continue;
+                    if (k < 0 || k >= zone.Length || zone[k] != 1 || fill[k] < 0.002f) continue;
                     float take = Math.Min(fill[k], fill[k] * rate + 0.0005f);
                     disposed[Math.Max(1, (int)fillMat[k])] += take * Area;
                     fill[k] -= take; h[k] -= take;

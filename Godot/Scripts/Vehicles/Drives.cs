@@ -11,12 +11,13 @@ namespace BauSandbox;
 public class TrackDrive
 {
     VehicleBase b;
-    public float gauge, length, contactY, maxSpeed, accel = 1.0f, mu = 0.75f, muLat = 0.65f, travel = 0.16f;
+    public float gauge, length, contactY, maxSpeed, accel = 2.4f, mu = 0.75f, muLat = 0.65f, travel = 0.16f;
     public int rollers = 6;
     public float beltL, beltR, distL, distR, slip, tractionUsed;
     public int grounded;
-    float k, c, compactT;
+    float k, c, compactT, kShear;
     Vector3[] pts;
+    float[] jLong, jLat; // Scherweg je Kontakt (Haftreibung: Kette krallt sich in den Boden)
     PhysicsRayQueryParameters3D q;
 
     public void Init(VehicleBase body, float gauge, float length, float contactY, float maxSpeed, int rollers = 6)
@@ -30,6 +31,9 @@ public class TrackDrive
             list.Add(new Vector3(sx, contactY + 0.22f, -length / 2 - 0.15f));
         }
         pts = list.ToArray();
+        jLong = new float[pts.Length]; jLat = new float[pts.Length];
+        // Schersteifigkeit so, dass die Maschine mit ca. 2 Hz an ihren Kontaktpunkten "hängt"
+        kShear = b.Mass * 160f / (rollers * 2);
         float perContact = b.Mass * 9.81f / (rollers * 2);
         k = perContact / 0.04f;
         c = 2f * 0.6f * MathF.Sqrt(k * b.Mass / (rollers * 2));
@@ -62,11 +66,11 @@ public class TrackDrive
             var origin = p + up * travel;
             q.From = origin; q.To = origin - up * (travel * 2f + 0.25f);
             var hit = space.IntersectRay(q);
-            if (hit.Count == 0) continue;
+            if (hit.Count == 0) { jLong[i] = jLat[i] = 0; continue; }
             var hp = (Vector3)hit["position"]; var n = (Vector3)hit["normal"];
             float dist = origin.DistanceTo(hp);
             float x = travel - dist;
-            if (x <= 0) continue;
+            if (x <= 0) { jLong[i] = jLat[i] = 0; continue; }
             grounded++;
             bool idler = (i % (rollers + 2)) >= rollers;
             var pv = b.LinearVelocity + b.AngularVelocity.Cross(hp - com);
@@ -82,12 +86,22 @@ public class TrackDrive
             float vLat = pv.Dot(l);
             float loose = soil != null ? U.Clamp01(soil.LooseAt(hp.X, hp.Z) * 4f) : 0f;
             float muL = mu * (1f - 0.25f * loose);
-            float fLong = -vLong * mShare / dt * 0.35f;
-            float fLat = -vLat * mShare / dt * 0.35f;
+            // Scherweg integrieren: Feder + Dämpfer, begrenzt durch μ·N (darüber rutscht die Kette und der Scherweg sättigt)
+            jLong[i] += vLong * dt; jLat[i] += vLat * dt;
+            float fLong = -vLong * mShare / dt * 0.3f - jLong[i] * kShear;
+            float fLat = -vLat * mShare / dt * 0.3f - jLat[i] * kShear;
             float maxL = muL * N, maxLat = muLat * N * (1f - 0.2f * loose);
             float aL = MathF.Abs(fLong);
-            if (aL > maxL) { fLong *= maxL / aL; slipSum += 1; }
-            if (MathF.Abs(fLat) > maxLat) fLat = MathF.Sign(fLat) * maxLat;
+            if (aL > maxL)
+            {
+                fLong *= maxL / aL; slipSum += 1;
+                jLong[i] = Math.Clamp(jLong[i], -maxL / kShear, maxL / kShear);
+            }
+            if (MathF.Abs(fLat) > maxLat)
+            {
+                fLat = MathF.Sign(fLat) * maxLat;
+                jLat[i] = Math.Clamp(jLat[i], -maxLat / kShear, maxLat / kShear);
+            }
             float vf = pv.Dot(f);
             float rr = -MathF.Sign(vf) * N * (0.03f + 0.15f * loose) * U.Clamp01(MathF.Abs(vf) * 4f);
             U.ForceAt(b, f * (fLong + rr) + l * fLat, hp);
@@ -114,6 +128,7 @@ public class WheelSim
     {
         public Vector3 local; public float r, travel, k, c; public bool steer, drive;
         public Node3D visual; public float spin, comp, lastComp; public bool grounded; public float steerSign = 1;
+        public float jLong, jLat; // Scherweg im Reifenlatsch (Haftreibung, kein Kriechen am Hang)
     }
 
     VehicleBase b;
@@ -148,7 +163,7 @@ public class WheelSim
         float absV = MathF.Abs(v);
         float steerLimit = maxSteerDeg * Mathf.Lerp(1f, 0.35f, U.Clamp01(absV / 12f));
         // rechts lenken = negative Gierrichtung (Godot: +X ist links)
-        steerAngle = U.Approach(steerAngle, -steerIn * steerLimit, 45f * dt);
+        steerAngle = U.Approach(steerAngle, -steerIn * steerLimit, 95f * dt);
         bool wantRev = throttle < -0.05f, wantFwd = throttle > 0.05f;
         braking = false;
         float drive = 0f, brake = 0f;
@@ -210,14 +225,26 @@ public class WheelSim
                 float fLong = w.drive ? wheelForce : 0f;
                 if (brake > 0) fLong += -vLong * mShare / dt * 0.5f * U.Clamp01(brake * brakeForce / (mShare * 9.81f));
                 fLong -= MathF.Sign(vLong) * N * (0.015f + 0.08f * loose) * U.Clamp01(MathF.Abs(vLong) * 3f);
-                float fLat = -vLat * mShare / dt * 0.45f;
+                // Haftung: Reifenlatsch als Feder (quer immer, längs beim Bremsen/Stillstand)
+                float kS = mShare * 220f;
+                w.jLat += vLat * dt;
+                float fLat = -vLat * mShare / dt * 0.4f - w.jLat * kS;
+                bool hold = brake > 0.3f && absV < 1.0f;
+                if (hold) { w.jLong += vLong * dt; fLong += -w.jLong * kS; } else w.jLong = 0;
                 // Reibkreis
                 float tot = MathF.Sqrt(fLong * fLong + fLat * fLat);
-                if (tot > maxF) { fLong *= maxF / tot; fLat *= maxF / tot; }
+                if (tot > maxF)
+                {
+                    fLong *= maxF / tot; fLat *= maxF / tot;
+                    float lim = maxF / kS;
+                    w.jLat = Math.Clamp(w.jLat, -lim, lim); w.jLong = Math.Clamp(w.jLong, -lim, lim);
+                }
+                // im Rollen baut sich der Querscherweg ab (Reifen läuft aus dem Latsch heraus)
+                w.jLat *= MathF.Max(0f, 1f - MathF.Abs(vLong) * dt / 0.4f);
                 U.ForceAt(b, f * fLong + l * fLat, hp);
                 w.spin += vLong / w.r * dt;
             }
-            else { w.comp = 0; w.lastComp = 0; if (w.drive && drive > 0) w.spin += 3f * dt; }
+            else { w.comp = 0; w.lastComp = 0; w.jLat = 0; w.jLong = 0; if (w.drive && drive > 0) w.spin += 3f * dt; }
             if (w.visual != null)
             {
                 float steerRad = w.steer ? Mathf.DegToRad(steerAngle) * w.steerSign : 0f;

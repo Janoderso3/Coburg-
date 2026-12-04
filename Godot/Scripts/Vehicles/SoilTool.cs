@@ -29,7 +29,16 @@ namespace BauSandbox
 
         public static float Density(SoilMat m)
         {
-            switch (m) { case SoilMat.Rubble: return 1.45f; case SoilMat.Gravel: return 1.75f; case SoilMat.Concrete: return 2.3f; default: return 1.6f; }
+            switch (m)
+            {
+                case SoilMat.Rubble: return 1.45f;
+                case SoilMat.Gravel: return 1.75f;
+                case SoilMat.Concrete: return 2.3f;
+                case SoilMat.Asphalt: return 1.6f;   // Schollen, aufgelockert
+                case SoilMat.Millings: return 1.55f;
+                case SoilMat.HotMix: return 2.0f;
+                default: return 1.6f;
+            }
         }
 
         public void ComputePoints(float dt)
@@ -44,7 +53,14 @@ namespace BauSandbox
             prevTip = tip; hasPrev = true;
         }
 
-        public float HoldFraction() { return U.Clamp01((openN.Y + 0.55f) / 0.9f); }
+        /// <summary>
+        /// Anteil des Nenninhalts, den der Löffel in der aktuellen Lage halten kann.
+        /// Öffnung waagrecht (openN.Y = 0) hält noch voll, erst deutlich nach unten geneigt rutscht es heraus.
+        /// </summary>
+        public float HoldFraction() { return MathF.Max(U.Clamp01((openN.Y + 0.7f) / 0.7f), curlHold); }
+        /// <summary>Vom Fahrzeug gesetzt: Löffel am Anschlag eingekippt, Inhalt liegt am Stiel an.</summary>
+        public float curlHold;
+        public float hardHit;
 
         public bool WouldBlock()
         {
@@ -64,7 +80,7 @@ namespace BauSandbox
         public void Step(float dt)
         {
             var T = SoilTerrain.I;
-            resist = 0; cutRate = 0; blocked = false;
+            resist = 0; cutRate = 0; blocked = false; hardHit = 0;
             spillT = MathF.Max(0, spillT - dt);
             float speed = vel.Length();
             float g = T.Height(tip.X, tip.Z);
@@ -83,6 +99,16 @@ namespace BauSandbox
                 {
                     float maxV = MathF.Min(room, 3.5f * cap * dt * Math.Clamp(into, 0.2f, 1f));
                     var r = T.CutSegment(a, b, tip.Y, thick, maxV);
+                    if (r.hard > 0.3f)
+                    {
+                        // intakte Asphaltdecke: Zähne finden keinen Halt, Schläge erzeugen Risse
+                        hardHit = r.hard;
+                        resist = 0.95f;
+                        if (depth > 0.06f) blocked = true;
+                        float e = dt * 0.9f * power / 140f * Math.Clamp(speed, 0.2f, 1.5f);
+                        if (T.BreakPavement(tip, width * 0.45f, e) > 0) SoundFX.I?.Play("thud", tip, 0.7f, 0.15f);
+                        if (U.Rand() < 0.06f) SoundFX.I?.Play("clank", tip, 0.5f, 0.2f);
+                    }
                     if (r.vol > 0)
                     {
                         if (load < 0.01f || r.vol > load * 0.25f) mat = r.mat;
@@ -90,7 +116,7 @@ namespace BauSandbox
                         cutRate = r.vol / dt;
                         if (U.Rand() < 0.12f) SoilFX.I.Dust(new Vector3(tip.X, g, tip.Z), 1, SoilFX.DustColor(r.mat), 0.6f);
                     }
-                    resist = Math.Clamp(depth * 1.4f, 0, 0.85f);
+                    resist = MathF.Max(resist, Math.Clamp(depth * 1.4f, 0, 0.85f));
                 }
                 else if (vn.Y > 0.35f)
                 {
@@ -146,9 +172,10 @@ namespace BauSandbox
             }
             // 4) Ausschütten bei Neigung
             float maxHold = cap * 1.15f * hold;
-            if (load > maxHold + 0.001f)
+            bool buried = depth > 0.12f;
+            if (load > maxHold + 0.001f && !buried)
             {
-                float flow = MathF.Min(load - maxHold, (0.6f + 2.8f * (1 - hold)) * cap * dt);
+                float flow = MathF.Min(load - maxHold, (0.35f + 2.6f * (1 - hold) * (1 - hold)) * cap * dt);
                 Spill(flow);
             }
             // 5) Inhalt darstellen
@@ -184,9 +211,10 @@ namespace BauSandbox
                 SoilFX.I.SpawnFalling(lip, v, chunk, mat);
             }
             // ein Teil fällt als zusammenhängende Brocken
-            if (clodAcc > 0.35f && mat != SoilMat.Concrete)
+            float clodThr = mat == SoilMat.Asphalt ? 0.12f : mat == SoilMat.Soil ? 0.22f : 0.35f;
+            if (clodAcc > clodThr && mat != SoilMat.Concrete && mat != SoilMat.HotMix && mat != SoilMat.Millings)
             {
-                float cv = clodAcc * 0.25f;
+                float cv = clodAcc * (mat == SoilMat.Asphalt ? 0.7f : mat == SoilMat.Soil ? 0.45f : 0.25f);
                 clodAcc = 0;
                 load -= 0; // Volumen ist im Spill enthalten: Brocken verringern die Krümel
                 spillAcc -= cv;

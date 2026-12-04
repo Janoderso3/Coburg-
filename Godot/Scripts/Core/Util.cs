@@ -14,6 +14,7 @@ public static class Layers
     public const uint Clod = 1 << 5;
     public const uint Element = 1 << 6;   // Fertigteile
     public const uint Hook = 1 << 7;      // Kranhaken, Abrissbirne
+    public const uint Player = 1 << 8;    // Bauarbeiter zu Fuß (Maschinen fahren nicht dagegen)
 
     public const uint Ground = Terrain | Building | Debris | Clod | Element;
     public const uint All = Terrain | Vehicle | Building | Debris | Clod | Element | Hook;

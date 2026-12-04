@@ -16,6 +16,11 @@ public partial class GameInput : Node
     public bool touchMode;
     public bool actionPressed, action2Pressed;
     bool actionAcc, action2Acc;
+    // zu Fuß: Umsehen (Maus gefangen), Springen, Werkzeug benutzen, Einsteigen
+    public Vector2 look; Vector2 lookAcc;
+    public bool jumpPressed, usePressed, useHeld, interactPressed, dropPressed, sprint, exitPressed;
+    bool jumpAcc, useAcc, interactAcc, dropAcc, mouseUse, exitAcc;
+    public bool Captured => Input.MouseMode == Input.MouseModeEnum.Captured;
     float wheelAcc;
     public Func<Vector2, bool> overUI;     // Treffer auf Bedienelemente
     public Action<Vector2> uiPress, uiRelease, uiMove;
@@ -108,6 +113,11 @@ public partial class GameInput : Node
                     if (OverUI(mb.Position)) wheelAcc += dir; else zoomAcc *= MathF.Exp(-dir * 0.12f * MathF.Max(1f, mb.Factor));
                     break;
                 }
+                if (Captured)
+                {
+                    if (mb.ButtonIndex == MouseButton.Left) { mouseUse = mb.Pressed; if (mb.Pressed) useAcc = true; }
+                    break;
+                }
                 if (mb.Pressed)
                 {
                     if (mb.ButtonIndex == MouseButton.Left && OverUI(mb.Position)) { mouseOnUI = true; uiPress?.Invoke(mb.Position); break; }
@@ -120,16 +130,22 @@ public partial class GameInput : Node
                 }
                 break;
             case InputEventMouseMotion mm:
+                if (Captured) { lookAcc += mm.Relative; break; }
                 if (mouseOnUI) uiMove?.Invoke(mm.Position);
                 else if (mouseOrbit) orbitAcc += mm.Relative;
                 break;
             case InputEventKey k when k.Pressed && !k.Echo:
                 if (k.Keycode is Key.Space or Key.E) actionAcc = true;
-                if (k.Keycode == Key.Q) action2Acc = true;
+                if (k.Keycode == Key.Q) { action2Acc = true; dropAcc = true; }
+                if (k.Keycode == Key.Space) jumpAcc = true;
+                if (k.Keycode is Key.F or Key.E) interactAcc = true;
+                if (k.Keycode == Key.F) exitAcc = true;
                 break;
             case InputEventJoypadButton jb when jb.Pressed:
-                if (jb.ButtonIndex == JoyButton.A) actionAcc = true;
-                if (jb.ButtonIndex == JoyButton.X) action2Acc = true;
+                if (jb.ButtonIndex == JoyButton.A) { actionAcc = true; jumpAcc = true; }
+                if (jb.ButtonIndex == JoyButton.X) { action2Acc = true; useAcc = true; }
+                if (jb.ButtonIndex == JoyButton.Y) { interactAcc = true; exitAcc = true; }
+                if (jb.ButtonIndex == JoyButton.B) dropAcc = true;
                 break;
         }
     }
@@ -143,8 +159,17 @@ public partial class GameInput : Node
         actionPressed = actionAcc; actionAcc = false;
         action2Pressed = action2Acc; action2Acc = false;
         wheelUI = wheelAcc; wheelAcc = 0;
+        look = lookAcc; lookAcc = Vector2.Zero;
+        jumpPressed = jumpAcc; jumpAcc = false;
+        usePressed = useAcc; useAcc = false;
+        interactPressed = interactAcc; interactAcc = false;
+        dropPressed = dropAcc; dropAcc = false;
+        exitPressed = exitAcc; exitAcc = false;
+        useHeld = mouseUse || (Input.GetConnectedJoypads().Count > 0 && (Input.IsJoyButtonPressed(0, JoyButton.X) || Input.GetJoyAxis(0, JoyAxis.TriggerRight) > 0.5f));
+        if (!Captured) mouseUse = false;
+        sprint = Input.IsKeyPressed(Godot.Key.Shift) || (Input.GetConnectedJoypads().Count > 0 && Input.IsJoyButtonPressed(0, JoyButton.LeftStick));
         // ---------- Tastatur ----------
-        float ramp = dt * 3.5f;
+        float ramp = dt * 8f;
         var kt = new Vector2(Key2(Godot.Key.D, Godot.Key.A), Key2(Godot.Key.W, Godot.Key.S));
         var kr = new Vector2(Key2(Godot.Key.L, Godot.Key.J) + Key2(Godot.Key.Right, Godot.Key.Left), Key2(Godot.Key.I, Godot.Key.K) + Key2(Godot.Key.Up, Godot.Key.Down));
         kb = kb.MoveToward(kt.LimitLength(1.4f), ramp);
@@ -191,7 +216,10 @@ public partial class CameraRig : Node
     bool init;
     float lookYaw, lookPitch;
     public bool menuOrbit;
+    public Player player;
+    public Vector3 menuCam = new(78, 30, 0.6f);   // Radius, Höhe, Startwinkel
     float menuT;
+    Vector3 shoulderPos; bool shoulderInit;
     const float D2R = MathF.PI / 180f;
 
     public void SetTarget(VehicleBase v)
@@ -206,26 +234,29 @@ public partial class CameraRig : Node
 
     public void Cycle()
     {
+        if (OnFoot) { player.firstPerson = !player.firstPerson; shoulderInit = false; return; }
         mode = mode == Mode.Follow ? Mode.Cabin : mode == Mode.Cabin ? Mode.Free : Mode.Follow;
         lookYaw = lookPitch = 0;
         if (mode == Mode.Free) yawFree = yawCur;
     }
 
-    public string ModeName => mode == Mode.Follow ? "Verfolgen" : mode == Mode.Cabin ? "Kabine" : "Frei";
+    bool OnFoot => (target == null || !IsInstanceValid(target)) && player != null && IsInstanceValid(player);
+    public string ModeName => OnFoot ? (player.firstPerson ? "Ego" : "Schulter") : mode == Mode.Follow ? "Verfolgen" : mode == Mode.Cabin ? "Kabine" : "Frei";
 
     public void Tick(float dt, GameInput inp)
     {
         if (cam == null) return;
-        if (menuOrbit || target == null || !IsInstanceValid(target))
+        if (menuOrbit || ((target == null || !IsInstanceValid(target)) && !OnFoot))
         {
             menuT += dt;
-            float a = menuT * 0.04f + 0.6f;
-            cam.GlobalPosition = new Vector3(MathF.Sin(a) * 78, 30, MathF.Cos(a) * 78);
-            cam.LookAt(new Vector3(0, 2, -4), Vector3.Up);
+            float a = menuT * 0.04f + menuCam.Z;
+            cam.GlobalPosition = new Vector3(MathF.Sin(a) * menuCam.X, menuCam.Y, MathF.Cos(a) * menuCam.X);
+            cam.LookAt(new Vector3(0, 2, 2), Vector3.Up);
             cam.Fov = 50;
             cam.Near = 0.1f;
             return;
         }
+        if (OnFoot) { PlayerCam(dt); return; }
         var o = inp != null ? inp.orbit : Vector2.Zero;
         float z = inp != null ? inp.zoom : 1f;
         float sens = 0.22f * D2R * (inp != null && inp.touchMode ? 0.6f : 1f);
@@ -244,14 +275,14 @@ public partial class CameraRig : Node
         cam.Fov = Mathf.Lerp(cam.Fov, 55f, MathF.Min(1, dt * 5));
         var tp = target.CameraTarget();
         if (!init) { smoothTarget = tp; yawCur = target.CameraYaw(); init = true; }
-        smoothTarget = new Vector3(U.Damp(smoothTarget.X, tp.X, 6, dt), U.Damp(smoothTarget.Y, tp.Y, 4, dt), U.Damp(smoothTarget.Z, tp.Z, 6, dt));
+        smoothTarget = new Vector3(U.Damp(smoothTarget.X, tp.X, 10, dt), U.Damp(smoothTarget.Y, tp.Y, 7, dt), U.Damp(smoothTarget.Z, tp.Z, 10, dt));
         dist = Math.Clamp(dist * z, 4f, target is TowerCrane ? 110f : 70f);
         pitch = Math.Clamp(pitch + o.Y * 0.22f * (inp != null && inp.touchMode ? 0.6f : 1f), 2f, 85f);
         if (mode == Mode.Free) { yawFree -= o.X * sens; yawCur = yawFree; }
         else
         {
             yawOff -= o.X * sens;
-            yawCur = U.DampAngle(yawCur, target.CameraYaw() + yawOff, 2.5f, dt);
+            yawCur = U.DampAngle(yawCur, target.CameraYaw() + yawOff, 5f, dt);
         }
         float pr = pitch * D2R;
         var dir = new Vector3(MathF.Sin(yawCur) * MathF.Cos(pr), -MathF.Sin(pr), MathF.Cos(yawCur) * MathF.Cos(pr));
@@ -265,5 +296,38 @@ public partial class CameraRig : Node
         else if (pos.Y < 0.8f) pos.Y = 0.8f;
         cam.GlobalPosition = pos;
         if ((smoothTarget - pos).LengthSquared() > 1e-4f) cam.LookAt(smoothTarget, Vector3.Up);
+    }
+
+    /// <summary>Zu Fuß: Ego-Sicht aus Kopfhöhe oder Schulterkamera mit Kollisionsprüfung.</summary>
+    void PlayerCam(float dt)
+    {
+        var p = player;
+        var fwd = new Vector3(MathF.Sin(p.yaw) * MathF.Cos(p.pitch), MathF.Sin(p.pitch), MathF.Cos(p.yaw) * MathF.Cos(p.pitch));
+        var head = p.HeadPos;
+        if (p.firstPerson)
+        {
+            cam.GlobalTransform = new Transform3D(Basis.LookingAt(fwd, Vector3.Up), head);
+            cam.Near = 0.04f;
+            cam.Fov = Mathf.Lerp(cam.Fov, 72f, MathF.Min(1, dt * 6));
+            shoulderInit = false;
+            return;
+        }
+        cam.Near = 0.06f;
+        cam.Fov = Mathf.Lerp(cam.Fov, 62f, MathF.Min(1, dt * 6));
+        var right = new Vector3(-MathF.Cos(p.yaw), 0, MathF.Sin(p.yaw));
+        var want = head - fwd * 3.0f + right * 0.6f + Vector3.Up * 0.25f;
+        var space = cam.GetWorld3D()?.DirectSpaceState;
+        if (space != null)
+        {
+            var q = PhysicsRayQueryParameters3D.Create(head, want, Layers.Terrain | Layers.Building | Layers.Vehicle);
+            var hit = space.IntersectRay(q);
+            if (hit.Count > 0) want = (Vector3)hit["position"] + (head - want).Normalized() * 0.25f;
+        }
+        var soil = SoilTerrain.I;
+        if (soil != null && soil.Inside(want.X, want.Z)) want.Y = MathF.Max(want.Y, soil.Height(want.X, want.Z) + 0.3f);
+        if (!shoulderInit) { shoulderPos = want; shoulderInit = true; }
+        shoulderPos = shoulderPos.Lerp(want, MathF.Min(1, dt * 14f));
+        cam.GlobalPosition = shoulderPos;
+        cam.LookAt(head + fwd * 6f, Vector3.Up);
     }
 }

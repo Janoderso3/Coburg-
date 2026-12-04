@@ -33,6 +33,26 @@ namespace BauSandbox
             return ((h ^ (h >> 16)) & 0xFFFF) / 65535f;
         }
 
+        /// <summary>Kachelbare Steinstruktur: 1 in der Steinmitte, 0 an den Fugen; tint je Stein.</summary>
+        static float Vor(float u, float v, float cells, int seed, out float tint)
+        {
+            int C = (int)cells;
+            float px = u * cells, py = v * cells;
+            int cx = (int)MathF.Floor(px), cy = (int)MathF.Floor(py);
+            float d1 = 9f, d2 = 9f; int bx = 0, by = 0;
+            for (int oy = -1; oy <= 1; oy++)
+                for (int ox = -1; ox <= 1; ox++)
+                {
+                    int gx = cx + ox, gy = cy + oy;
+                    int wx = ((gx % C) + C) % C, wy = ((gy % C) + C) % C;
+                    float sx = gx + Hash(wx, wy, seed), sy = gy + Hash(wx, wy, seed + 1);
+                    float d = (px - sx) * (px - sx) + (py - sy) * (py - sy);
+                    if (d < d1) { d2 = d1; d1 = d; bx = wx; by = wy; } else if (d < d2) d2 = d;
+                }
+            tint = Hash(bx, by, seed + 2);
+            return U.Clamp01((MathF.Sqrt(d2) - MathF.Sqrt(d1)) * 2.2f);
+        }
+
         public static Result Make(TexKind k, Color baseCol, int size)
         {
             var r = new Result { size = size, albedo = new Color[size * size], height = new float[size * size], rough = new float[size * size] };
@@ -199,10 +219,48 @@ namespace BauSandbox
                             }
                         case TexKind.Asphalt:
                             {
-                                float n = F(u, v, 16, 4);
-                                float g = Hash(x, y, 21);
-                                c = baseCol * (0.85f + n * 0.15f + (g > 0.9f ? 0.25f : 0f));
-                                h = 0.5f + n * 0.2f + (g > 0.9f ? 0.2f : 0f); ro = 0.85f;
+                                // alte Decke: ausgewaschenes Gestein in grauem Bindemittel, Flecken
+                                float n = F(u, v, 8, 5);
+                                float st = Vor(u, v, 40f, 21, out float tint);
+                                float stain = U.Clamp01((F(u + 0.4f, v, 3, 3) - 0.1f) * 2f);
+                                Color binder = new Color(0.30f, 0.30f, 0.31f) * (0.85f + n * 0.3f);
+                                Color stone = new Color(0.55f, 0.54f, 0.52f) * (0.75f + tint * 0.5f);
+                                if (tint > 0.85f) stone = new Color(0.62f, 0.52f, 0.45f);
+                                c = L(binder, stone, U.Clamp01(st * 2.4f - 0.6f));
+                                c = L(c, new Color(0.18f, 0.18f, 0.18f), stain * 0.3f);
+                                h = 0.35f + st * 0.45f + n * 0.15f; ro = 0.9f;
+                                break;
+                            }
+                        case TexKind.AsphaltFresh:
+                            {
+                                float n = F(u, v, 8, 4);
+                                float st = Vor(u, v, 56f, 23, out float tint);
+                                Color binder = new Color(0.10f, 0.10f, 0.105f) * (0.9f + n * 0.2f);
+                                Color stone = new Color(0.25f, 0.25f, 0.25f) * (0.7f + tint * 0.5f);
+                                c = L(binder, stone, U.Clamp01(st * 2f - 0.9f));
+                                h = 0.4f + st * 0.35f + n * 0.1f; ro = 0.55f + (1f - st) * 0.25f;
+                                break;
+                            }
+                        case TexKind.Milled:
+                            {
+                                // Fräsrillen quer zur Fahrtrichtung (Abstand ca. 1,5 cm bei Kachel 1,6 m)
+                                float groove = 0.5f + 0.5f * MathF.Sin(v * MathF.PI * 2f * 100f + F(u, v, 4, 2) * 2f);
+                                float n = F(u, v, 8, 4);
+                                float st = Vor(u, v, 48f, 25, out float tint);
+                                Color binder = new Color(0.22f, 0.22f, 0.225f) * (0.85f + n * 0.3f);
+                                Color stone = new Color(0.52f, 0.51f, 0.49f) * (0.7f + tint * 0.5f);
+                                c = L(binder, stone, U.Clamp01(st * 2.2f - 0.7f) * (0.5f + groove * 0.5f));
+                                c *= 0.75f + groove * 0.3f;
+                                h = groove * 0.55f + st * 0.3f + n * 0.1f; ro = 0.95f;
+                                break;
+                            }
+                        case TexKind.HotMix:
+                            {
+                                // heißes, lockeres Mischgut: schwarz, körnig, glänzende Bitumenhaut
+                                float st = Vor(u, v, 34f, 27, out float tint);
+                                float n = F(u, v, 10, 3);
+                                c = new Color(0.07f, 0.07f, 0.07f) * (0.8f + st * 0.9f + tint * 0.3f);
+                                h = 0.3f + st * 0.6f + n * 0.1f; ro = 0.3f + (1f - st) * 0.4f;
                                 break;
                             }
                         case TexKind.Leaves:

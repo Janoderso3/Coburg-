@@ -34,6 +34,7 @@ public class MissionRun
 public class Mission
 {
     public string id, title, brief, tip;
+    public string map = "baustelle";
     public string[] vehicles;
     public bool house, garage, sandbox;
     public float threeStar, twoStar; // Sekunden
@@ -74,7 +75,7 @@ public class Mission
         {
             id = "m2", title = "2  Lkw beladen", vehicles = new[] { "Bagger", "Kipper" },
             brief = "Belade den Kipper mit 9 m³ Erde vom Erdhaufen. Nichts daneben schütten!",
-            tip = "Kipper rückwärts neben den Bagger stellen, dann zum Bagger wechseln (Taste 1/2). Löffel über der Mulde ausleeren.",
+            tip = "Mit dem Kipper neben den Bagger fahren, mit F aussteigen, zum Bagger laufen und mit E einsteigen. Löffel über der Mulde ausleeren.",
             threeStar = 240, twoStar = 420,
             setup = (w, r) => { },
             check = (w, r) =>
@@ -207,11 +208,92 @@ public class Mission
                 r.done = s.stage == "fertig";
             },
         },
+        // ---------------- Autobahn ----------------
         new Mission
         {
-            id = "free", title = "Freies Spiel", vehicles = new[] { "Bagger", "Radlader", "Raupe", "Kipper", "Mischer", "Kran", "Birne" },
+            id = "a1", map = "autobahn", title = "1  Decke abfräsen", vehicles = new[] { "Fräse", "Kipper" },
+            brief = "Fräse auf der gesperrten Fahrbahn mindestens 120 m² der alten Asphaltdecke ab. Das Fräsgut läuft über das Förderband auf den Kipper.",
+            tip = "Walze absenken (I/K), langsam fahren. Kipper vor die Fräse stellen und das Band (J/L) über die Mulde schwenken. Ist der Kipper voll, zur Deponie fahren.",
+            threeStar = 600, twoStar = 1000,
+            setup = (w, r) => { r.marker = w.Marker(World.AbZone, "Arbeitsbereich"); },
+            check = (w, r) =>
+            {
+                var z = World.AbZone;
+                float a = w.soil.MilledArea(C(z), z.Size.X / 2, z.Size.Y / 2);
+                r.progress = a / 120f; r.status = $"Gefräst {U.Fmt(a, 0)} / 120 m² · Kipper {U.Fmt(w.truck.cargo)} m³";
+                r.done = a >= 120f;
+            },
+        },
+        new Mission
+        {
+            id = "a2", map = "autobahn", title = "2  Schlaglöcher flicken", vehicles = new[] { "Sprinter" },
+            brief = "Flicke die vier markierten Schlaglöcher: Kaltasphalt einfüllen und mit der Rüttelplatte verdichten.",
+            tip = "Am Heck des Sprinters mit E Werkzeug holen. Kaltasphalt mit Linksklick ins Loch schütten, dann mit der Rüttelplatte darüber, bis es eben ist. Q legt das Werkzeug ab.",
+            threeStar = 420, twoStar = 720,
+            setup = (w, r) =>
+            {
+                var root = new Node3D { Name = "Schlagloecher" };
+                w.AddChild(root);
+                foreach (var h in World.AbHoles) w.Marker(new Rect2(h.X - 1.1f, h.Y - 1.1f, 2.2f, 2.2f), "Loch").Reparent(root);
+                r.marker = root;
+            },
+            check = (w, r) =>
+            {
+                int ok = 0;
+                foreach (var h in World.AbHoles)
+                {
+                    float d = w.soil.HoleDepth(new Vector3(h.X, 0, h.Y), h.Z, out bool hot);
+                    if (d < 0.025f && !hot) ok++;
+                }
+                r.progress = ok / 4f; r.status = $"Geflickt {ok} / 4";
+                r.done = ok >= 4;
+            },
+        },
+        new Mission
+        {
+            id = "a3", map = "autobahn", title = "3  Neue Deckschicht", vehicles = new[] { "Fertiger", "Kipper", "Walze" },
+            brief = "Baue mindestens 100 m² neuen Asphalt ein und walze ihn: Mischgut an der Mischanlage holen, in den Fertiger kippen, einbauen, verdichten.",
+            tip = "Kipper unter das Verladesilo der Mischanlage stellen und warten. Rückwärts an den Kübel des Fertigers, Mulde heben. Fertiger: E schaltet Einbau, I/K Bohlendicke. Danach mit der Walze (Vibration E) darüberfahren.",
+            threeStar = 900, twoStar = 1500,
+            setup = (w, r) => { r.marker = w.Marker(World.AbZone, "Arbeitsbereich"); },
+            check = (w, r) =>
+            {
+                var z = World.AbZone;
+                w.soil.PaveStats(C(z), z.Size.X / 2, z.Size.Y / 2, out _, out _, out float fresh, out _);
+                float a = fresh * SoilTerrain.Area;
+                r.progress = a / 100f; r.status = $"Neue Decke verdichtet {U.Fmt(a, 0)} / 100 m² · Fertiger-Kübel {U.Fmt(w.paver.hopper)} m³";
+                r.done = a >= 100f;
+            },
+        },
+        new Mission
+        {
+            id = "free_ab", map = "autobahn", title = "Freies Spiel", vehicles = new[] { "Sprinter" },
+            brief = "Gesperrte Autobahn-Fahrbahn mit allen Maschinen: fräsen, aufbrechen, flicken, neu asphaltieren. Keine Zeitwertung.",
+            tip = "Zu Fuß: E Werkzeug/Einsteigen, F Aussteigen, C Ego-/Schulterkamera.",
+            sandbox = true,
+            setup = (w, r) => { },
+            check = (w, r) =>
+            {
+                var z = World.AbZone;
+                float m = w.soil.MilledArea(C(z), z.Size.X / 2, z.Size.Y / 2);
+                w.soil.PaveStats(C(z), z.Size.X / 2, z.Size.Y / 2, out _, out float broken, out float fresh, out _);
+                r.status = $"Gefräst {U.Fmt(m, 0)} m² · Aufgebrochen {U.Fmt(broken * SoilTerrain.Area, 0)} m² · Neue Decke {U.Fmt(fresh * SoilTerrain.Area, 0)} m²";
+            },
+        },
+        new Mission
+        {
+            id = "free_natur", map = "natur", title = "Freies Spiel", vehicles = new[] { "Sprinter" },
+            brief = "Natur pur: Hügel, Wald, Teich und Feldweg. Alle Maschinen stehen auf der Lichtung – mach, was du willst.",
+            tip = "Zu Fuß: E Werkzeug/Einsteigen, F Aussteigen, C Ego-/Schulterkamera.",
+            sandbox = true,
+            setup = (w, r) => { },
+            check = (w, r) => { r.status = $"Bewegt: {U.Fmt(w.soil.TotalDisposed(SoilMat.Soil, SoilMat.Rubble, SoilMat.Gravel, SoilMat.Concrete))} m³ abgefahren · Gebaut: {w.buildings.builtCount}"; },
+        },
+        new Mission
+        {
+            id = "free", title = "Freies Spiel", vehicles = new[] { "Sprinter" },
             brief = "Alle Maschinen, ein Bauplatz für ein Einfamilienhaus, Altbau und Garage zum Abreißen. Keine Zeitwertung.",
-            tip = "Mit 1–7 oder Tab die Maschine wechseln, C wechselt die Kamera.",
+            tip = "Zu Fuß: E Werkzeug/Einsteigen, F Aussteigen, C Ego-/Schulterkamera.",
             house = true, garage = true, sandbox = true,
             setup = (w, r) => { r.site = new ConstructionSite(w.buildings, "house", PlotPos, 0); },
             check = (w, r) =>
@@ -227,11 +309,16 @@ public class Mission
     {
         get
         {
-            int i = All.IndexOf(this);
-            if (i <= 0 || sandbox) return true;
-            return All[i - 1].BestStars > 0 || Save.GetInt("unlock_all") == 1;
+            if (sandbox || Save.GetInt("unlock_all") == 1) return true;
+            var prev = Previous;
+            return prev == null || prev.BestStars > 0;
         }
     }
+
+    /// <summary>Vorige Mission derselben Karte (ohne freies Spiel).</summary>
+    public Mission Previous { get { Mission p = null; foreach (var m in All) { if (m == this) return p; if (m.map == map && !m.sandbox) p = m; } return null; } }
+    public Mission Next { get { bool found = false; foreach (var m in All) { if (found && m.map == map && !m.sandbox) return m; if (m == this) found = true; } return null; } }
+    public static Mission Free(string map) => All.Find(m => m.sandbox && m.map == map) ?? All.Find(m => m.sandbox);
 
     public int Stars(MissionRun r)
     {
