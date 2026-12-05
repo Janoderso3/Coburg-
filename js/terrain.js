@@ -30,7 +30,7 @@ const C = {
   deep: lin(0.62, 0.58, 0.50),
   soil: lin(0.40, 0.30, 0.20),
   rubble: lin(0.58, 0.55, 0.52),
-  gravel: lin(0.63, 0.61, 0.57),
+  gravel: lin(0.53, 0.51, 0.47),
   concrete: lin(0.66, 0.66, 0.64),
   asphOld: lin(0.40, 0.40, 0.39),
   asphWorn: lin(0.33, 0.33, 0.33),
@@ -77,6 +77,8 @@ export class Terrain {
     this.disposed = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
     this.moved = 0; // mit Werkzeugen gelöstes Volumen (Statistik)
     this.pave = null; // Asphaltdecke (nur Autobahn): Dicke der intakten Decke in m
+    this.water = null; // Wassersimulation (Natur): nasse Erde zerfließt flacher
+    this.tanWet = Math.tan((26 * Math.PI) / 180);
   }
 
   // Asphaltschicht anlegen (Autobahn-Karte)
@@ -412,7 +414,8 @@ export class Terrain {
 
   _add(k, dh, mat) {
     if (this.zone[k] === 1) { this.disposed[mat] = (this.disposed[mat] || 0) + dh * this.area; return; }
-    if (this.fill[k] < dh * 0.8 || !this.fillMat[k]) this.fillMat[k] = mat;
+    // ein Haufen anderes Material deckt die Stelle ab (z. B. Erde rutscht auf das Kiesbett)
+    if (!this.fillMat[k] || (mat !== this.fillMat[k] && dh > 0.2 * this.fill[k])) this.fillMat[k] = mat;
     this.fill[k] += dh;
     this.h[k] += dh;
   }
@@ -623,7 +626,9 @@ export class Terrain {
     const { V, h, fill, cell } = this;
     const diagD = cell * Math.SQRT2;
     const limL = this.tanLoose * cell, limLd = this.tanLoose * diagD;
+    const limW = this.tanWet * cell, limWd = this.tanWet * diagD;
     const limN = this.tanNatural * cell, limNd = this.tanNatural * diagD;
+    const W = this.water, wst = W ? W.stride : 1, wn = W ? W.n : 0;
     const NB = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, -1, 1, -1, -1, 1];
     let box = this.relaxBox;
     for (let it = 0; it < iterations && box; it++) {
@@ -641,7 +646,9 @@ export class Terrain {
             const n = nj * V + ni;
             const diff = h[k] - h[n];
             const diag = q >= 8;
-            const lim = diag ? limLd : limL;
+            let lim = diag ? limLd : limL;
+            // Erde unter Wasser ist nass und breitet sich flach aus (Kies nicht)
+            if (W && fill[k] > 0.01 && this.fillMat[k] !== MAT.GRAVEL && W.d[Math.round(j / wst) * wn + Math.round(i / wst)] > 0.05) lim = diag ? limWd : limW;
             if (diff <= lim) continue;
             // Sand fließt zügig: ~30 % des Überschusses je Schritt
             let amt = (diff - lim) * 0.3;
@@ -872,7 +879,12 @@ export class Terrain {
         : m === MAT.ASPHALT ? C.chunks : m === MAT.MILLINGS ? C.millings : m === MAT.HOTMIX ? C.hot : C.soil;
       const t = Math.min(1, fl / (m === MAT.HOTMIX ? 0.012 : 0.05));
       let f = 1;
-      if (m === MAT.ASPHALT || m === MAT.MILLINGS) {
+      if (m === MAT.GRAVEL) {
+        // Kies: helle und dunkle Kiesel
+        const hsh = Math.sin((k % this.V) * 12.9898 + ((k / this.V) | 0) * 78.233) * 43758.5453;
+        const p = hsh - Math.floor(hsh);
+        f = p > 0.82 ? 1.15 : p < 0.25 ? 0.74 : 0.9 + 0.15 * p;
+      } else if (m === MAT.ASPHALT || m === MAT.MILLINGS) {
         // Schollen und Fräsgut: fleckig, einzelne Brocken
         const hsh = Math.sin((k % this.V) * 12.9898 + ((k / this.V) | 0) * 78.233) * 43758.5453;
         f = 0.6 + 0.8 * (hsh - Math.floor(hsh));

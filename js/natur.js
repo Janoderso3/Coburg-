@@ -5,6 +5,7 @@ import { clamp, lerp, smoothstep, fbm, noise2, rng, col, noiseTexture } from './
 import { MAT, SURF } from './terrain.js';
 import { mergeGeometries } from './models.js';
 import { Excavator, WheelLoader } from './vehicles.js';
+import { WaterSim, WATER_DT } from './water.js';
 
 const G = 9.81;
 const HALF = 32;
@@ -164,11 +165,13 @@ const HILLS = [
   { x: 26, z: 26, h: 1.5, r2: 40 },
 ];
 const HEAP = { x: -4, z: 24, r: 4.5, h: 2.2 };
+const GRAVEL = { x: 9, z: 21, r: 4.2, h: 1.9 };
 export const NAT = {
   starts: [[-9, 9, 2.86], [2, 15, Math.PI]],
   fords: RIVERS[0].fords,
   pond: POND,
   heap: HEAP,
+  gravel: GRAVEL,
 };
 
 function forestMask(x, z) {
@@ -187,9 +190,10 @@ export function genNatur(x, z) {
   if (forestMask(x, z) > 0.5) surf = SURF.FOREST;
   // Flussbett, Teich und Bach einschneiden
   const w = waterAt(x, z, 10, _wa);
+  let bed = 0;
   if (w.y < h - 0.005) {
     h = w.y;
-    if (w.y < w.lv - 0.03) surf = SURF.BED;
+    if (w.y < w.lv - 0.03) { surf = SURF.BED; bed = 0.15 * smoothstep(w.lv - 0.03, w.lv - 0.2, w.y); }
     else if (w.y < w.lv + 0.5) surf = SURF.SAND;
     else if (surf === SURF.FOREST && w.y < w.lv + 1.2) surf = 0;
   }
@@ -200,7 +204,15 @@ export function genNatur(x, z) {
     fill = HEAP.h * Math.pow(1 - dh / HEAP.r, 1.15) * (0.92 + 0.08 * fbm(x, z, 1));
     h += fill;
   }
-  return { h, surf, fill, fillMat: fill ? MAT.SOIL : 0, zone: 0 };
+  let mat = fill ? MAT.SOIL : 0;
+  // Kieshaufen und Kies auf der Flusssohle (der Kies bleibt liegen, wenn das Wasser strömt)
+  const dg = Math.hypot(x - GRAVEL.x, z - GRAVEL.z);
+  if (dg < GRAVEL.r) {
+    const f = GRAVEL.h * Math.pow(1 - dg / GRAVEL.r, 1.1) * (0.94 + 0.06 * fbm(x * 1.3, z * 1.3, 1));
+    fill += f; h += f; mat = MAT.GRAVEL;
+  }
+  if (bed > 0.01 && !fill) { fill = bed; mat = MAT.GRAVEL; }
+  return { h, surf, fill, fillMat: mat, zone: 0 };
 }
 
 export function createNaturVehicles(world) {
@@ -336,13 +348,16 @@ export function buildNaturScenery(world) {
 // ---------------- Wasseroberfläche ----------------
 const WATER_VS = `
 attribute vec3 aFlow;
+attribute float aSed;
 varying vec3 vW;
 varying vec3 vFlow;
+varying float vSed;
 #include <fog_pars_vertex>
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vW = wp.xyz;
   vFlow = aFlow;
+  vSed = aSed;
   vec4 mvPosition = viewMatrix * wp;
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -355,8 +370,10 @@ uniform vec3 uShallow;
 uniform vec3 uSkyTop;
 uniform vec3 uSkyHor;
 uniform vec3 uFoam;
+uniform vec3 uMud;
 varying vec3 vW;
 varying vec3 vFlow;
+varying float vSed;
 #include <fog_pars_fragment>
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p) {
@@ -389,9 +406,12 @@ void main() {
   vec3 sky = mix(uSkyHor, uSkyTop, pow(clamp(R.y, 0.0, 1.0), 0.6));
   float spec = pow(max(dot(R, uSun), 0.0), 220.0) * 3.0;
   vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 1.3, depth));
+  float mud = clamp(vSed * 75.0, 0.0, 0.85);
+  body = mix(body, uMud, mud);
   body *= 0.75 + 0.35 * max(dot(n, uSun), 0.0);
   vec3 c = mix(body, sky, F * 0.85) + vec3(1.0, 0.95, 0.85) * spec;
   float a = mix(0.4, 0.9, smoothstep(0.02, 0.9, depth));
+  a = max(a, mud);
   a = max(a, F * 0.9);
   // Schaum an der Uferlinie und in schneller Strömung
   float fn = vn(p * 3.2 - fl * ph0 * C * 3.2) * w0 + vn(p * 3.2 - fl * ph1 * C * 3.2 + 1.3) * (1.0 - w0);
@@ -406,40 +426,32 @@ void main() {
   #include <fog_fragment>
 }`;
 
+const NB8 = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, -1, 1, -1, -1, 1];
 class Water {
   constructor(world) {
     this.world = world;
     const T = world.terrain;
-    const step = 0.5, n = Math.round((HALF * 2) / step) + 1;
-    this.step = step;
-    this.gn = n;
-    const map = new Int32Array(n * n).fill(-1);
-    const pos = [], flow = [], lv = [], wx = [], wz = [];
+    // Simulation: Startspiegel aus Fluss-, Teich- und Bachprofil
     const w = {};
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const x = -HALF + i * step, z = -HALF + j * step;
-        waterAt(x, z, 8, w);
-        // Ufer bis ~1,2 m über dem Spiegel einbeziehen: dort aufgegrabene Mulden laufen voll
-        if (!(w.y < w.lv + 1.2)) continue;
-        map[j * n + i] = wx.length;
-        wx.push(x); wz.push(z); lv.push(w.lv);
-        pos.push(x, w.lv, z);
-        flow.push(w.fx * w.sp, w.fz * w.sp, w.lv - T.height(x, z));
-      }
-    }
-    this.map = map;
-    this.nGrid = wx.length;
-    this.wx = wx; this.wz = wz; this.lv = lv;
-    const idx = [];
-    for (let j = 0; j < n - 1; j++) {
-      for (let i = 0; i < n - 1; i++) {
-        const a = map[j * n + i], b = map[j * n + i + 1], c = map[(j + 1) * n + i], d = map[(j + 1) * n + i + 1];
-        if (a < 0 || b < 0 || c < 0 || d < 0) continue;
-        idx.push(a, c, b, b, c, d);
-      }
-    }
-    // Fortsetzung außerhalb: gerade Strecken bis zum Horizont
+    this.sim = new WaterSim(T, (x, z) => {
+      waterAt(x, z, 8, w);
+      return w.y < w.lv - 0.004 ? w.lv : null;
+    });
+    const sim = this.sim, n = sim.n;
+    // Oberfläche über dem ganzen Spielfeld, Höhe und Strömung je Bild aus der Simulation
+    const g = new THREE.BufferGeometry();
+    this.aPos = new THREE.BufferAttribute(new Float32Array(n * n * 3), 3);
+    this.aFlow = new THREE.BufferAttribute(new Float32Array(n * n * 3), 3);
+    this.aSed = new THREE.BufferAttribute(new Float32Array(n * n), 1);
+    for (const a of [this.aPos, this.aFlow, this.aSed]) a.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', this.aPos);
+    g.setAttribute('aFlow', this.aFlow);
+    g.setAttribute('aSed', this.aSed);
+    g.setIndex(gridIndex(n, n));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), HALF * 1.5);
+    this.nGrid = n * n;
+    // Fortsetzung außerhalb: gerade Strecken bis zum Horizont (fester Spiegel wie am Rand)
+    const pos = [], flow = [], sedA = [], idx = [];
     for (const e of EXITS) {
       const rv = e.rv, cols = 9, half = rv.w + 0.2;
       const sx = -e.dz, sz = e.dx;
@@ -448,21 +460,20 @@ class Water {
         for (let c = 0; c < cols; c++) {
           const d = -half + (2 * half * c) / (cols - 1);
           pos.push(e.x + e.dx * a + sx * d, e.lv, e.z + e.dz * a + sz * d);
-          // Strömung: am Zufluss ins Spielfeld hinein, am Abfluss hinaus
           const sp = rv.speed * (1 - 0.5 * clamp(Math.abs(d) / rv.w, 0, 1)) * e.flow;
           flow.push(e.dx * sp, e.dz * sp, e.lv - Math.min(-0.03, rv.profile(Math.abs(d), e.lv)));
+          sedA.push(0);
         }
       }
       const gi = gridIndex(ALONG.length, cols);
       for (const k of gi) idx.push(base + k);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    this.aFlow = new THREE.Float32BufferAttribute(flow, 3);
-    this.aFlow.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aFlow', this.aFlow);
-    g.setIndex(idx);
-    g.computeBoundingSphere();
+    const g2 = new THREE.BufferGeometry();
+    g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g2.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 3));
+    g2.setAttribute('aSed', new THREE.Float32BufferAttribute(sedA, 1));
+    g2.setIndex(idx);
+    g2.computeBoundingSphere();
     const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 },
       uSun: { value: new THREE.Vector3(0.45, 0.6, 0.35).normalize() },
@@ -471,36 +482,60 @@ class Water {
       uSkyTop: { value: col(0x6d9bd6) },
       uSkyHor: { value: col(0xc9d8e2) },
       uFoam: { value: col(0xe6ede8) },
+      uMud: { value: col(0x7a5a3a) },
     }]);
     this.mat = new THREE.ShaderMaterial({ uniforms, vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide });
-    this.mesh = new THREE.Mesh(g, this.mat);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 1;
-    world.scene.add(this.mesh);
+    for (const geo of [g, g2]) {
+      const m = new THREE.Mesh(geo, this.mat);
+      m.frustumCulled = false;
+      m.renderOrder = 1;
+      world.scene.add(m);
+    }
     this.t = 0;
-    this.depthT = 0;
+    this.syncMesh();
   }
-  // Wasserspiegel an einer Stelle (null = kein Gewässer in der Nähe)
+  // Wasserspiegel an einer Stelle (null = trocken)
   levelAt(x, z) {
-    const i = Math.round((x + HALF) / this.step), j = Math.round((z + HALF) / this.step);
-    if (i < 0 || j < 0 || i >= this.gn || j >= this.gn) return null;
-    const k = this.map[j * this.gn + i];
-    return k < 0 ? null : this.lv[k];
+    return this.sim.levelAt(x, z);
+  }
+  syncMesh() {
+    const sim = this.sim, n = sim.n, P = this.aPos.array, F = this.aFlow.array, S = this.aSed.array;
+    const { b, d, vx, vz } = sim, sed = sim.sed;
+    for (let j = 0, k = 0; j < n; j++) {
+      const z = sim.x(j);
+      for (let i = 0; i < n; i++, k++) {
+        const dk = d[k];
+        const wet = dk > 0.004;
+        let y = b[k] + dk;
+        if (!wet) {
+          // Trockener Randpunkt: Wasserfläche flach ins Ufer verlängern, das Gelände schneidet sie ab
+          // (sonst ziehen sich schräge Wasserfetzen die Böschung hinauf)
+          let lv = -1e9;
+          for (let q = 0; q < 8; q++) {
+            const ni = i + NB8[q * 2], nj = j + NB8[q * 2 + 1];
+            if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+            const m = nj * n + ni;
+            if (d[m] > 0.004 && b[m] + d[m] > lv) lv = b[m] + d[m];
+          }
+          y = lv > -1e8 ? Math.min(b[k] - 0.12, lv - 0.03) : b[k] - 0.12;
+        }
+        P[k * 3] = sim.x(i);
+        P[k * 3 + 1] = y;
+        P[k * 3 + 2] = z;
+        F[k * 3] = vx[k];
+        F[k * 3 + 1] = vz[k];
+        F[k * 3 + 2] = wet ? dk : 0;
+        S[k] = sed[k];
+      }
+    }
+    this.aPos.needsUpdate = true;
+    this.aFlow.needsUpdate = true;
+    this.aSed.needsUpdate = true;
   }
   update(dt) {
     this.t += dt;
     this.mat.uniforms.uTime.value = this.t;
-    this.depthT -= dt;
-    if (this.depthT > 0) return;
-    this.depthT = 0.3;
-    // Wassertiefe folgt dem Gelände (Ufer abgegraben, Erde hineingeschüttet)
-    const T = this.world.terrain, a = this.aFlow.array;
-    let changed = false;
-    for (let k = 0; k < this.nGrid; k++) {
-      const d = this.lv[k] - T.height(this.wx[k], this.wz[k]);
-      if (Math.abs(a[k * 3 + 2] - d) > 0.004) { a[k * 3 + 2] = d; changed = true; }
-    }
-    if (changed) this.aFlow.needsUpdate = true;
+    if (this.sim.update(dt)) this.syncMesh();
   }
 }
 
@@ -607,6 +642,7 @@ export class Nature {
     this.toastT = -99;
     this.splashT = 0;
     this.water = new Water(world);
+    world.terrain.water = this.water.sim;
     this.placeTrees();
     this.buildTreeMeshes();
     this.placeRocks();
@@ -652,6 +688,7 @@ export class Nature {
       if (NAT.starts.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 7)) continue;
       if (NAT.fords.some(([fx, fz]) => Math.hypot(x - fx, z - fz) < 7)) continue; // Zufahrt zur Furt frei
       if (Math.hypot(x - HEAP.x, z - HEAP.z) < HEAP.r + 1.5) continue;
+      if (Math.hypot(x - GRAVEL.x, z - GRAVEL.z) < GRAVEL.r + 1.5) continue;
       if (this.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 2.4)) continue;
       const s = con ? 0.7 + R() * 0.45 : 0.75 + R() * 0.5;
       const y = T.height(x, z) - 0.05;
@@ -987,6 +1024,22 @@ export class Nature {
 
   update(dt) {
     this.t += dt;
+    // Bugwellen: fahrende Maschinen und der Löffel schieben Wasser vor sich her
+    const sim = this.water.sim, ps = dt / WATER_DT;
+    for (const v of this.world.vehicles) {
+      const sp = v.speed || 0;
+      if (Math.abs(sp) > 0.15) {
+        const f = v.footprint();
+        sim.push(f.x, f.z, f.hw, f.hl, v.yaw, Math.sin(v.yaw) * sp, Math.cos(v.yaw) * sp, 0.3 * ps);
+      }
+      const b = v.bucket;
+      if (b && b.vel.lengthSq() > 0.09) {
+        const lv = sim.levelAt(b.tip.x, b.tip.z);
+        if (lv !== null && b.tip.y < lv) sim.push(b.tip.x, b.tip.z, b.width * 0.5, 0.45, Math.atan2(b.vel.x, b.vel.z), b.vel.x, b.vel.z, 0.5 * ps);
+      }
+    }
+    const w = this.world.walker;
+    if (w && w.active && Math.abs(w.speed) > 0.3) sim.push(w.pos.x, w.pos.z, 0.3, 0.3, w.yaw, Math.sin(w.yaw) * w.speed, Math.cos(w.yaw) * w.speed, 0.25 * ps);
     this.water.update(dt);
     for (const t of this.trees) {
       if (t.state === 0) {
@@ -1054,11 +1107,14 @@ export class Nature {
       f: this.felled,
       t: this.trees.map((t) => (t.state === 0 ? 0 : [r2(t.x), r2(t.z), Math.round(t.dx * 1000) / 1000, Math.round(t.dz * 1000) / 1000])),
       r: this.rocks.map((o) => [r2(o.x), r2(o.z), ...o.q.toArray().map((v) => Math.round(v * 1000) / 1000)]),
+      w: this.water.sim.serialize(),
     };
   }
   deserialize(d) {
     if (!d) return;
     this.felled = d.f || 0;
+    this.water.sim.deserialize(d.w);
+    this.water.syncMesh();
     (d.t || []).forEach((s, i) => {
       const t = this.trees[i];
       if (!t) return;
