@@ -609,6 +609,7 @@ export class Roller extends Vehicle {
     this.compT = 0;
     this.vibPh = 0;
     this.drumSpin = 0;
+    this.drumW = 1.7; // Bandagenbreite (glatter Abdruck)
     this.build();
   }
   build() {

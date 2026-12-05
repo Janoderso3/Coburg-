@@ -342,7 +342,8 @@ export class Terrain {
         const dx = this.wx(i) - x, dz = this.wx(j) - z;
         if (dx * dx + dz * dz > r * r) continue;
         const k = j * this.V + i;
-        if (this.wear[k] < 1) { this.wear[k] = Math.min(1, this.wear[k] + pressure * dt * 0.6); any = true; }
+        // Grasnarbe nutzt sich erst nach vielen Überfahrten ab (die einzelnen Abdrücke zeichnet tracks.js)
+        if (this.wear[k] < 1) { this.wear[k] = Math.min(1, this.wear[k] + pressure * dt * 0.06); any = true; }
         const fl = this.fill[k];
         if (this.pave && this.fillMat[k] === MAT.HOTMIX && fl > 0.004) {
           // Mischgut: Walze mit Vibration verdichtet zur fertigen Decke, Reifen machen nur Spuren

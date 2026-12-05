@@ -751,6 +751,25 @@ export class Nature {
     const L = this.logLen(t) * Math.min(1, Math.sin(t.th));
     return { x: t.x + t.dx * L * 0.5, z: t.z + t.dz * L * 0.5, hw: t.r * 1.2, hl: L * 0.5, yaw: Math.atan2(t.dx, t.dz) };
   }
+  // Fußgänger: Stämme, liegende Bäume und Findlinge sind Hindernisse
+  walkerBlocked(x, z, r) {
+    for (const t of this.trees) {
+      const dx = t.x - x, dz = t.z - z;
+      if (t.state === 0) {
+        const R = t.r * 1.1 + r;
+        if (dx * dx + dz * dz < R * R) return true;
+      } else if (t.state === 2) {
+        const L = this.logLen(t);
+        if (dx * dx + dz * dz > (L + 1) ** 2) continue;
+        if (circleBox(x, z, r, this.logBox(t))) return true;
+      }
+    }
+    for (const o of this.rocks) {
+      const R = o.r * 0.9 + r;
+      if ((o.x - x) ** 2 + (o.z - z) ** 2 < R * R) return true;
+    }
+    return false;
+  }
   // Aus vehicleBlocked: stehende Bäume blockieren (und werden dabei umgedrückt),
   // liegende Stämme und Findlinge werden weggeschoben.
   vehicleContact(v, me, cur) {

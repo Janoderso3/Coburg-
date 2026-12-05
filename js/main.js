@@ -10,6 +10,8 @@ import { TowerCrane, WreckingCrane } from './crane.js';
 import { Input } from './input.js';
 import { AB, ROAD_FX, genAutobahn, buildAutobahnScenery, outerGround, createAutobahnVehicles, Traffic, AutobahnTasks, updateAmbient } from './autobahn.js';
 import { genNatur, buildNaturScenery, createNaturVehicles, Nature, NaturTasks } from './natur.js';
+import { TrackMarks } from './tracks.js';
+import { Walker } from './walker.js';
 
 const SET_KEY = 'bau-sandbox-settings-v1';
 const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -409,6 +411,11 @@ if (NATUR) {
   world.nature = new Nature(world);
   world.task = new NaturTasks(world);
 }
+// Reifen- und Kettenabdrücke
+world.tracks = new TrackMarks(world);
+// Zu Fuß (aussteigen)
+const walker = new Walker(world);
+world.walker = walker;
 
 // OBB-Überlappung (2D)
 function obb(a, b) {
@@ -451,6 +458,11 @@ world.vehicleBlocked = (v, nx, nz, nyaw) => {
     if (el.state === 'hooked') continue;
     if (obb(me, { x: el.pos.x, z: el.pos.z, hw: el.halfX, hl: el.halfZ, yaw: el.yaw }) && el.pos.y + el.size.y > v.pos.y + 0.4) return true;
   }
+  // Fußgänger: Maschinen halten an
+  if (walker.active && obb(me, { x: walker.pos.x, z: walker.pos.z, hw: walker.r, hl: walker.r, yaw: 0 })) {
+    const cur = v.footprint();
+    if (!obb({ x: cur.x, z: cur.z, hw: cur.hw, hl: cur.hl, yaw: v.yaw }, { x: walker.pos.x, z: walker.pos.z, hw: walker.r, hl: walker.r, yaw: 0 })) return true;
+  }
   // Natur: stehende Bäume halten die Maschine auf (und werden umgedrückt), Stämme und Steine werden geschoben
   if (world.nature) {
     const cf = v.footprint();
@@ -458,6 +470,34 @@ world.vehicleBlocked = (v, nx, nz, nyaw) => {
   }
   return false;
 };
+
+// Fußgänger gegen Maschinen, Zäune, Gebäude, Bäume und Steine
+world.walkerBlocked = (x, z, r, y) => {
+  if (!terrain.inside(x, z, 1.0)) return true;
+  const me = { x, z, hw: r, hl: r, yaw: 0 };
+  if (buildings.boxBlocked(x, z, r, r, 0, y, y + 1.8)) return true;
+  for (const c of world.colliders) if (obb(me, c)) return true;
+  for (const o of VEH) {
+    const f = o.footprint();
+    if (obb(me, { x: f.x, z: f.z, hw: f.hw, hl: f.hl, yaw: o.yaw })) return true;
+  }
+  for (const el of buildings.elements) {
+    if (el.state === 'hooked') continue;
+    if (obb(me, { x: el.pos.x, z: el.pos.z, hw: el.halfX, hl: el.halfZ, yaw: el.yaw }) && el.pos.y + el.size.y > y + 0.45 && el.pos.y < y + 1.8) return true;
+  }
+  if (world.nature && world.nature.walkerBlocked(x, z, r)) return true;
+  return false;
+};
+
+// Abstand eines Punkts zur Grundfläche einer Maschine (Kran: Turmfuß)
+function distToVehicle(x, z, v) {
+  if (!v.footprint) return Math.hypot(x - v.x, z - v.z) - 2.6;
+  const f = v.footprint();
+  const c = Math.cos(v.yaw), s = Math.sin(v.yaw);
+  const dx = x - f.x, dz = z - f.z;
+  const lx = dx * c - dz * s, lz = dx * s + dz * c;
+  return Math.hypot(Math.max(0, Math.abs(lx) - f.hw), Math.max(0, Math.abs(lz) - f.hl));
+}
 
 // ---------------- Oberfläche ----------------
 const $ = (id) => document.getElementById(id);
@@ -565,7 +605,7 @@ class UI {
 
 // ---------------- Kamera ----------------
 const camState = { mode: 'follow', yawOff: 0, pitch: 0.42, dist: 14, tgt: new THREE.Vector3(), yaw: 0, look: { yaw: 0, pitch: 0 }, init: false, freeTarget: null };
-const DEF_DIST = { Bagger: 13, Radlader: 13, Raupe: 12, Kipper: 15, Mischer: 15, Kran: 34, Birne: 26, Fräse: 18, Fertiger: 15, Walze: 12, Hammer: 14 };
+const DEF_DIST = { 'Zu Fuß': 5.5, Bagger: 13, Radlader: 13, Raupe: 12, Kipper: 15, Mischer: 15, Kran: 34, Birne: 26, Fräse: 18, Fertiger: 15, Walze: 12, Hammer: 14 };
 
 // ---------------- Spiel ----------------
 const game = {
@@ -573,8 +613,14 @@ const game = {
   started: false,
   placing: null,
   t: 0,
+  onFoot: false,
   select(i) {
     audio.init();
+    if (this.onFoot) {
+      this.onFoot = false;
+      walker.active = false;
+      walker.root.visible = false;
+    }
     const prev = CONTROLLABLE[this.active];
     if (prev) prev.active = false;
     this.active = i;
@@ -586,6 +632,7 @@ const game = {
     camState.look.yaw = camState.look.pitch = 0;
     camState.init = false;
     ui.setActive(i);
+    updateFootBtn();
     if (!ui.shownHelp.has(v.short)) {
       ui.shownHelp.add(v.short);
       const h = (AUTOBAHN && HELP_AB[v.short]) || (NATUR && HELP_NAT[v.short]) || HELP[v.short] || HELP[baseKey(v.short)];
@@ -615,6 +662,74 @@ const HELP_AB = {
   'Kipper 2': 'Kipper 2 (Heißasphalt): Rückwärts an den Kübel des Fertigers, Mulde heben. Leer? An der Mischanlage unter das Silo fahren und anhalten.',
   Bagger: 'Bagger: Mit dem Löffel kommst du nicht durch die Asphaltdecke – aber aufgebrochene Schollen kannst du aufladen.',
 };
+
+const activeCtl = () => (game.onFoot ? walker : CONTROLLABLE[game.active]);
+
+// Aussteigen: freien Platz neben der Maschine suchen (zuerst Fahrerseite links, dann rechts, hinten, vorne)
+function exitVehicle() {
+  if (game.onFoot || game.placing) return;
+  const v = CONTROLLABLE[game.active];
+  const spots = [];
+  if (v.footprint) {
+    const f = v.footprint();
+    const c = Math.cos(v.yaw), s = Math.sin(v.yaw);
+    for (const e of [0.6, 1.3, 2.3, 3.5]) {
+      for (const [lx, lz] of [[f.hw + e, f.hl * 0.25], [f.hw + e, -f.hl * 0.4], [-(f.hw + e), 0], [0, -(f.hl + e)], [0, f.hl + e], [f.hw + e, f.hl * 0.8], [-(f.hw + e), -f.hl * 0.7]]) {
+        spots.push([f.x + c * lx + s * lz, f.z - s * lx + c * lz]);
+      }
+    }
+  } else {
+    for (const r of [3.6, 5, 7]) for (let k = 0; k < 12; k++) spots.push([v.x + Math.cos(k * 0.52) * r, v.z + Math.sin(k * 0.52) * r]);
+  }
+  const refY = v.pos ? v.pos.y : terrain.height(v.x, v.z);
+  const spot = spots.find(([x, z]) => walker.canStand(x, z, refY));
+  if (!spot) { ui.toast('Hier ist kein Platz zum Aussteigen.', 'warn'); return; }
+  v.active = false;
+  game.onFoot = true;
+  walker.active = true;
+  const yaw = v.yaw !== undefined ? v.yaw : Math.atan2(spot[0] - v.x, spot[1] - v.z);
+  walker.place(spot[0], spot[1], yaw, refY);
+  walker.root.visible = camState.mode !== 'cab';
+  camState.dist = DEF_DIST['Zu Fuß'];
+  camState.pitch = 0.3;
+  camState.yawOff = 0;
+  camState.look.yaw = camState.look.pitch = 0;
+  camState.init = false;
+  ui.setActive(-1);
+  updateFootBtn();
+  if (!ui.shownHelp.has('Zu Fuß')) {
+    ui.shownHelp.add('Zu Fuß');
+    ui.toast('Zu Fuß: Linker Stick laufen (ganz nach vorn = rennen), rechter Stick umschauen. An einer Maschine „Einsteigen“ tippen. Kamera-Knopf = Ego-Sicht.', 'info');
+  }
+}
+function nearestVehicle() {
+  let best = -1, bd = Infinity;
+  CONTROLLABLE.forEach((v, i) => {
+    const d = distToVehicle(walker.pos.x, walker.pos.z, v);
+    if (d < bd) { bd = d; best = i; }
+  });
+  return best < 0 ? null : { i: best, d: bd, short: CONTROLLABLE[best].short, name: CONTROLLABLE[best].name };
+}
+function enterNearest() {
+  const n = nearestVehicle();
+  if (!n || n.d > 1.8) { ui.toast('Geh näher an eine Maschine heran, um einzusteigen.', 'warn'); return; }
+  game.select(n.i);
+}
+walker.onEnter = enterNearest;
+function toggleFoot() {
+  if (!game.started) return;
+  audio.init();
+  if (game.onFoot) enterNearest();
+  else exitVehicle();
+}
+function updateFootBtn() {
+  const b = $('btnFoot');
+  if (!b) return;
+  const near = game.onFoot && walker.near && walker.near.d < 1.8;
+  b.querySelector('span').textContent = game.onFoot ? 'Einsteigen' : 'Aussteigen';
+  b.classList.toggle('off', game.onFoot && !near);
+  b.classList.toggle('hl', !!near);
+}
 
 const ui = new UI();
 world.ui = ui;
@@ -772,13 +887,14 @@ $('btnReset').addEventListener('click', () => {
   store.del(SAVE_KEY);
   location.reload();
 });
+$('btnFoot').addEventListener('click', toggleFoot);
 $('btnHelp').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
 $('btnCam').addEventListener('click', () => {
   camState.mode = camState.mode === 'follow' ? 'cab' : camState.mode === 'cab' ? 'free' : 'follow';
   camState.look.yaw = camState.look.pitch = 0;
   if (camState.mode === 'free') camState.yaw = camState.yawCur || 0;
-  ui.toast(camState.mode === 'follow' ? 'Kamera: Verfolgen' : camState.mode === 'cab' ? 'Kamera: Fahrerkabine' : 'Kamera: Frei (Wischen zum Drehen)', 'info');
-  $('btnCam').querySelector('span').textContent = camState.mode === 'follow' ? 'Verfolgen' : camState.mode === 'cab' ? 'Kabine' : 'Frei';
+  ui.toast(camState.mode === 'follow' ? 'Kamera: Verfolgen' : camState.mode === 'cab' ? (game.onFoot ? 'Kamera: Ego-Sicht' : 'Kamera: Fahrerkabine') : 'Kamera: Frei (Wischen zum Drehen)', 'info');
+  $('btnCam').querySelector('span').textContent = camState.mode === 'follow' ? 'Verfolgen' : camState.mode === 'cab' ? (game.onFoot ? 'Ego' : 'Kabine') : 'Frei';
 });
 function updateSoundBtn() {
   $('btnSound').classList.toggle('off', !settings.sound);
@@ -796,9 +912,10 @@ input.onKey = (code) => {
   if (!game.started) return;
   const d = /^Digit([1-9])$/.exec(code);
   if (d && +d[1] <= CONTROLLABLE.length) game.select(+d[1] - 1);
+  if (code === 'KeyF') toggleFoot();
   const bi = code === 'Space' || code === 'KeyE' ? 0 : code === 'KeyQ' ? 1 : -1;
   if (bi >= 0) {
-    const v = CONTROLLABLE[game.active];
+    const v = activeCtl();
     const c = v.controls();
     if (c.buttons[bi] && v.onButton) { v.onButton(c.buttons[bi].id); ui.lastCtl = ''; }
   }
@@ -839,6 +956,7 @@ function loadGame(d) {
   if (world.nature) world.nature.deserialize(d.nature);
   world.soil.p.length = 0;
   world.clods.clear();
+  world.tracks.clear();
   if (game.started) game.select(Math.min(d.active || 0, CONTROLLABLE.length - 1));
   return true;
 }
@@ -859,8 +977,20 @@ applyQuality();
 // ---------------- Kamera-Update ----------------
 const _t = new THREE.Vector3(), _p = new THREE.Vector3(), _l = new THREE.Vector3();
 function updateCamera(dt) {
-  const v = CONTROLLABLE[game.active];
+  const v = activeCtl();
   const o = input.takeOrbit();
+  // Zu Fuß: rechter Stick schaut sich um; in der Ego-Sicht ist die Figur ausgeblendet
+  if (game.onFoot) {
+    const inp = game.inp || { rx: 0, ry: 0 };
+    if (camState.mode === 'cab') {
+      camState.look.yaw -= inp.rx * 2.2 * dt;
+      camState.look.pitch = clamp(camState.look.pitch + inp.ry * 1.6 * dt, -1.2, 1.0);
+    } else {
+      camState.yawOff -= inp.rx * 2.2 * dt;
+      camState.pitch = clamp(camState.pitch - inp.ry * 1.2 * dt, 0.02, 1.45);
+    }
+    walker.root.visible = camState.mode !== 'cab' || !!window.__camOverride;
+  }
   if (window.__camOverride) {
     const c = window.__camOverride;
     camera.position.set(c.p[0], c.p[1], c.p[2]);
@@ -907,7 +1037,7 @@ function updateCamera(dt) {
   camState.tgt.x = damp(camState.tgt.x, tgt.x, 6, dt);
   camState.tgt.y = damp(camState.tgt.y, tgt.y, 4, dt);
   camState.tgt.z = damp(camState.tgt.z, tgt.z, 6, dt);
-  camState.dist = clamp(camState.dist * o.zoom, 4, v.isCrane ? 90 : 60);
+  camState.dist = clamp(camState.dist * o.zoom, v.isWalker ? 1.8 : 4, v.isCrane ? 90 : 60);
   camState.pitch = clamp(camState.pitch + o.dy * 0.004, 0.02, 1.45);
   if (camState.mode === 'free' || P) {
     camState.yaw -= o.dx * 0.005;
@@ -1007,12 +1137,14 @@ function frame(now) {
   if (dt <= 0) return;
   const t0 = performance.now();
   const inp = input.update(dt);
-  const active = game.started ? CONTROLLABLE[game.active] : null;
+  game.inp = inp;
+  const active = game.started ? activeCtl() : null;
   // Bei niedriger Bildrate in Teilschritten simulieren (Echtzeit bleibt erhalten)
   const steps = Math.min(3, Math.ceil(dt / 0.034));
   const h = dt / steps;
   for (let s = 0; s < steps; s++) {
     for (const v of CONTROLLABLE) v.update(h, v === active && !game.placing ? inp : null);
+    if (walker.active) walker.update(h, game.onFoot && !game.placing ? inp : null);
     buildings.update(h);
     if (world.task) world.task.update(h);
     world.soil.update(h);
@@ -1022,6 +1154,7 @@ function frame(now) {
   world.effects.update(dt);
   updateAmbient(world, dt);
   if (world.nature) world.nature.update(dt);
+  world.tracks.update(dt);
   terrain.updateCollapse(dt);
   terrain.processZones(dt);
   terrain.flush();
@@ -1031,8 +1164,20 @@ function frame(now) {
   sun.position.copy(st).addScaledVector(sunDir, 80);
   sun.target.position.copy(st);
   sky.position.copy(camera.position);
+  if (game.onFoot) {
+    walker.near = nearestVehicle();
+    updateFootBtn();
+  }
   if (active) {
-    audio.update(dt, active.soundState());
+    let ss = active.soundState();
+    if (game.onFoot) {
+      // Motor der abgestellten Maschine läuft weiter, leiser mit dem Abstand
+      const lv = CONTROLLABLE[game.active];
+      const d = Math.max(0, distToVehicle(walker.pos.x, walker.pos.z, lv));
+      ss = { ...lv.soundState(), reverse: false };
+      ss.vol = (ss.vol || 1) * clamp(1 - d / 45, 0.05, 1) * 0.6;
+    }
+    audio.update(dt, ss);
     ui.update(dt, active);
   }
   const t1 = performance.now();
@@ -1050,4 +1195,4 @@ function frame(now) {
   }
 }
 requestAnimationFrame(frame);
-window.__game = { world, game, VEH, crane, buildings, terrain, CONTROLLABLE, camState, renderer, MAP, input };
+window.__game = { world, game, VEH, crane, buildings, terrain, CONTROLLABLE, camState, renderer, MAP, input, walker, exitVehicle, enterNearest };

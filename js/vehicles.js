@@ -687,6 +687,7 @@ export class WheelLoader extends Vehicle {
     super(world, { name: 'Radlader', short: 'Radlader', kind: 'articulated', x, z, yaw, hl: 1.65, hw: 1.0, colHL: 3.15, colHW: 1.45, colOff: -0.6, maxSpeed: 8.0, revSpeed: 4, mass: 17, height: 3.4, exhaust: new THREE.Vector3(-0.45, 3.0, -2.6), audio: { idle: 750, max: 2200, cyl: 6, vol: 1 } });
     this.wheelbase = 3.3;
     this.accel = 1.6;
+    this.tireW = 0.6; // Reifenbreite (Abdruck)
     this.lift = -0.05; this.liftV = 0;
     this.tiltA = 0.1; this.tiltV = 0;
     this.build();

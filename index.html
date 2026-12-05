@@ -28,7 +28,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .cond{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif}
 
 /* Fahrzeugleiste */
-#bar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 190px);display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+#bar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 266px);display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 #bar::-webkit-scrollbar{display:none}
 .veh{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:62px;height:52px;border:1px solid var(--line);border-radius:10px;background:var(--panel);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font:600 13px/1 "Barlow Condensed",Barlow,sans-serif;letter-spacing:.01em}
 .veh svg{width:28px;height:22px;fill:currentColor;stroke:currentColor;stroke-width:.6}
@@ -39,6 +39,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tool{display:flex;flex-direction:column;align-items:center;justify-content:center;width:56px;height:52px;border:1px solid var(--line);border-radius:10px;background:var(--panel);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font:600 12.5px/1 "Barlow Condensed",Barlow,sans-serif;gap:3px}
 .tool svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tool.off{color:var(--mut)}
+.tool.hl{border-color:var(--y);color:var(--y)}
+#btnFoot{width:70px}
 
 /* Baustellen-Aufgabe */
 #task{position:absolute;top:calc(env(safe-area-inset-top,0px) + 68px);left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 32px));padding:8px 12px 9px;border-radius:10px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -157,6 +159,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
     <div id="rotate">Tipp: Handy quer halten</div>
     <div id="bar" aria-label="Fahrzeuge"></div>
     <div id="tools">
+      <button class="tool" id="btnFoot" aria-label="Aus- oder einsteigen"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.2"/><path d="M12 7.5v6.5M12 14l-3.5 7M12 14l3.5 7M7 11.5l5-2.5 5 2.5"/></svg><span>Aussteigen</span></button>
       <button class="tool" id="btnCam" aria-label="Kamera wechseln"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Verfolgen</span></button>
       <button class="tool" id="btnSound" aria-label="Ton"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/></svg><span>Ton an</span></button>
       <button class="tool" id="btnMenu" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Bauen</span></button>
@@ -229,6 +232,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
         </div>
         <p><b>Kran:</b> Last pendelt – sanft anfahren und abbremsen. Die Traglast sinkt mit der Ausladung (10 t bis 14 m, dann 140 t·m). Lasten nicht aus der Höhe ausklinken: sie zerbrechen.</p>
         <p><b>Kamera:</b> Mit einem Finger auf dem Bild wischen = drehen, zwei Finger = zoomen. Kamera-Knopf: Verfolgen → Kabine → Frei.</p>
+        <p><b>Aussteigen:</b> Knopf „Aussteigen“ oben (Taste F). Zu Fuß: linker Stick laufen, ganz nach vorn = rennen, rechter Stick umschauen. Neben einer Maschine „Einsteigen“ tippen. Kamera-Knopf = Ego-Sicht.</p>
         <p><b>Tastatur:</b> WASD = linker Stick, Pfeiltasten oder IJKL = rechter Stick, Leertaste = Aktion, 1–8 = Fahrzeug, Q = zweite Aktion, C = Kamera.</p>
       </div>
     </div>
