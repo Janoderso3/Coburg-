@@ -7,6 +7,9 @@ const MAT_COLOR = {
   [MAT.RUBBLE]: [0x8f8a84, 0xa09890, 0x7a6058, 0x9a5a44],
   [MAT.GRAVEL]: [0x9d9a92, 0x8a877f],
   [MAT.CONCRETE]: [0x9c9c98, 0xa8a8a2],
+  [MAT.ASPHALT]: [0x4a4845, 0x5a5853, 0x3d3b39],
+  [MAT.MILLINGS]: [0x3a3836, 0x46433f, 0x2f2d2b],
+  [MAT.HOTMIX]: [0x1a1918, 0x232120, 0x141312],
 };
 
 export class SoilParticles {
@@ -196,6 +199,9 @@ const CLOD_COLOR = {
   [MAT.RUBBLE]: [0x8f8a84, 0xa09890, 0x9a5a44],
   [MAT.GRAVEL]: [0x9d9a92, 0x8a877f],
   [MAT.CONCRETE]: [0x9c9c98],
+  [MAT.ASPHALT]: [0x4a4845, 0x55524e, 0x3f3d3a],
+  [MAT.MILLINGS]: [0x3a3836, 0x302e2c],
+  [MAT.HOTMIX]: [0x1a1918],
 };
 const _cq = new THREE.Quaternion(), _cv = new THREE.Vector3(), _cn = new THREE.Vector3(), _cs = new THREE.Vector3(), _cm = new THREE.Matrix4(), _cw = new THREE.Vector3();
 

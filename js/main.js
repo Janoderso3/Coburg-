@@ -8,8 +8,8 @@ import { BuildingSystem, ConstructionSite, DESIGNS, oldHouseBlueprint, oldGarage
 import { Excavator, WheelLoader, Dozer, DumpTruck, MixerTruck } from './vehicles.js';
 import { TowerCrane, WreckingCrane } from './crane.js';
 import { Input } from './input.js';
+import { AB, genAutobahn, buildAutobahnScenery, outerGround, createAutobahnVehicles, Traffic, AutobahnTasks, updateAmbient } from './autobahn.js';
 
-const SAVE_KEY = 'bau-sandbox-save-v1';
 const SET_KEY = 'bau-sandbox-settings-v1';
 const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 const store = {
@@ -19,6 +19,12 @@ const store = {
 };
 const settings = Object.assign({ iso: false, quality: isTouch ? 'mittel' : 'hoch', sound: true }, JSON.parse(store.get(SET_KEY) || '{}'));
 const saveSettings = () => store.set(SET_KEY, JSON.stringify(settings));
+// Karte: #autobahn / #baustelle in der Adresse, sonst zuletzt gewählte, sonst Autobahn
+const MAPS = ['autobahn', 'baustelle'];
+const hashMap = location.hash.replace('#', '');
+const MAP = MAPS.includes(hashMap) ? hashMap : MAPS.includes(settings.map) ? settings.map : 'autobahn';
+const AUTOBAHN = MAP === 'autobahn';
+const SAVE_KEY = AUTOBAHN ? 'bau-sandbox-autobahn-v1' : 'bau-sandbox-save-v1';
 
 // ---------------- Renderer ----------------
 const canvas = document.getElementById('c');
@@ -70,6 +76,8 @@ const world = {
 };
 const terrain = new Terrain(scene, 64, 0.25);
 world.terrain = terrain;
+world.map = MAP;
+if (AUTOBAHN) terrain.enablePavement();
 world.effects = new Effects(world);
 world.soil = new SoilParticles(world);
 world.clods = new Clods(world);
@@ -159,10 +167,10 @@ function genTerrain(x, z) {
   }
   return { h, surf, fill, fillMat: fill ? MAT.SOIL : 0, zone };
 }
-terrain.generate(genTerrain);
+terrain.generate(AUTOBAHN ? genAutobahn : genTerrain);
 terrain.zoneBox = null;
 {
-  const D = L.dep;
+  const D = AUTOBAHN ? AB.recycle : L.dep;
   const i0 = Math.floor(terrain.gx(D.x0)), i1 = Math.ceil(terrain.gx(D.x1));
   const j0 = Math.floor(terrain.gx(D.z0)), j1 = Math.ceil(terrain.gx(D.z1));
   terrain.zoneBox = [i0, j0, i1, j1];
@@ -174,14 +182,8 @@ function addCollider(x, z, hw, hl, yaw = 0) {
 }
 function buildScenery() {
   const R = rng(99);
-  // Außengelände
-  const gTex = noiseTexture(256, { base: 200, amp: 60, seed: 5 });
-  gTex.repeat.set(120, 120);
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshLambertMaterial({ color: col(0x5d7a35), map: gTex }));
-  outer.rotation.x = -Math.PI / 2;
-  outer.position.y = -0.03;
-  outer.receiveShadow = true;
-  scene.add(outer);
+  // Außengelände (mit Aussparung für das Spielfeld)
+  outerGround(scene, terrain.half);
   // Straße außerhalb
   const road = new THREE.Mesh(new THREE.PlaneGeometry(10, 900), new THREE.MeshLambertMaterial({ color: col(0x4a4a4c) }));
   road.rotation.x = -Math.PI / 2;
@@ -285,7 +287,8 @@ function buildScenery() {
   pb.box(roofMat, 22, 6, 36, -372, 76, -520);
   pb.build(scene, false, false);
 }
-buildScenery();
+if (AUTOBAHN) buildAutobahnScenery(world);
+else buildScenery();
 
 // Bauten auf dem Gelände: Container, Betonwerk, Deponie, Schilder
 function sign(text, x, z, yaw, w = 2.4, hgt = 0.9) {
@@ -352,7 +355,7 @@ function buildProps() {
   sign('LAGERPLATZ\nFertigteile', world.yard.x1 + 1, world.yard.z0 - 0.8, 0);
   sign('ERDAUSHUB', L.heap.x - 6, L.heap.z + 4.5, 0.5, 1.9, 0.6);
 }
-buildProps();
+if (!AUTOBAHN) buildProps();
 
 // Gebäude (Abrissobjekte)
 function placeBlueprint(bp, x, z, yaw, name) {
@@ -366,24 +369,33 @@ function spawnOldBuildings() {
   placeBlueprint(oldHouseBlueprint(3), L.house.x, L.house.z, L.house.yaw, 'Altes Fachwerkhaus');
   placeBlueprint(oldGarageBlueprint(9), L.garage.x, L.garage.z, L.garage.yaw, 'Alte Garage');
 }
-spawnOldBuildings();
+if (!AUTOBAHN) spawnOldBuildings();
 
-// Kran
-const crane = new TowerCrane(world, L.crane[0], L.crane[1]);
+// Kran (nur Baustelle)
+const crane = AUTOBAHN ? null : new TowerCrane(world, L.crane[0], L.crane[1]);
 world.crane = crane;
-addCollider(L.crane[0], L.crane[1], 2.6, 2.6);
+if (crane) addCollider(L.crane[0], L.crane[1], 2.6, 2.6);
 
 // Fahrzeuge
-const VEH = [
-  new Excavator(world, 4, 8.5, 0.9),
-  new WheelLoader(world, 9, 0.5, -1.9),
-  new Dozer(world, -9, -6, -1.7),
-  new DumpTruck(world, 3, 16.5, -2.4),
-  new MixerTruck(world, -16, 19.5, 1.57),
-  new WreckingCrane(world, -3, -14, Math.PI / 2),
-];
+let VEH, CONTROLLABLE;
+if (AUTOBAHN) {
+  VEH = createAutobahnVehicles(world);
+  CONTROLLABLE = VEH;
+  world.asphaltPlant = AB.plant;
+  world.traffic = new Traffic(world);
+  world.task = new AutobahnTasks(world);
+} else {
+  VEH = [
+    new Excavator(world, 4, 8.5, 0.9),
+    new WheelLoader(world, 9, 0.5, -1.9),
+    new Dozer(world, -9, -6, -1.7),
+    new DumpTruck(world, 3, 16.5, -2.4),
+    new MixerTruck(world, -16, 19.5, 1.57),
+    new WreckingCrane(world, -3, -14, Math.PI / 2),
+  ];
+  CONTROLLABLE = [...VEH.slice(0, 5), crane, VEH[5]];
+}
 world.vehicles = VEH;
-const CONTROLLABLE = [...VEH.slice(0, 5), crane, VEH[5]];
 
 // OBB-Überlappung (2D)
 function obb(a, b) {
@@ -439,8 +451,13 @@ const ICONS = {
   Mischer: '<circle cx="6" cy="19" r="2.2"/><circle cx="17" cy="19" r="2.2"/><path d="M2 16V11h5v5z"/><ellipse cx="15" cy="11.5" rx="7" ry="4"/>',
   Kran: '<path d="M7 22V6h2v16z"/><path d="M3 5h20v2H3z"/><path d="M8 2l1 3H7z"/><path d="M19 7v6h-1V7z"/><path d="M17 13h3v2h-3z"/><path d="M4 7h3v3H4z"/>',
   Birne: '<path d="M3 18h10a2 2 0 010 4H3a2 2 0 010-4z"/><path d="M4 17v-4h6v4z"/><path d="M8 13L18 3l1 1L9 14z"/><path d="M18 4v8"/><circle cx="18" cy="14" r="2.5"/>',
+  Fräse: '<path d="M2 17h14a2 2 0 010 4H2z"/><path d="M3 16v-5h11v5z"/><path d="M6 10V6h5v4z"/><path d="M14 12l8-6 1 1.5-8 6z"/><circle cx="8" cy="18.5" r="1.6"/>',
+  Fertiger: '<path d="M3 17h11a2 2 0 010 4H3z"/><path d="M4 16v-5h7v5z"/><path d="M6 10V6h4v4z"/><path d="M14 11h6l2 5h-8z"/><path d="M1 18h2v3H1z"/>',
+  Walze: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M5 12h14v2H5z"/><path d="M9 11V6h6v5z"/>',
+  Hammer: '<path d="M3 17h13a2 2 0 010 4H3a2 2 0 010-4z"/><path d="M5 16v-4h6v4z"/><path d="M11 10l6-6 3 3-1.5 1.5-1.5-1.5-4 4z"/><path d="M18.5 9h2v7h-2z"/><path d="M19 16h1l-.5 3z"/>',
 };
-const icon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+const baseKey = (k) => (k || '').replace(/ \d+$/, '');
+const icon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ICONS[baseKey(k)] || ''}</svg>`;
 
 class UI {
   constructor() {
@@ -507,7 +524,7 @@ class UI {
     if (tilt !== null) html += `<div class="cell${tilt > 22 ? ' warn' : ''}"><span class="k">Neigung</span><b>${tilt}°</b><span class="s">${tilt > 22 ? 'Kippgefahr!' : 'stabil'}</span></div>`;
     this.hudEl.innerHTML = html;
     // Baustellenstatus
-    const s = buildings.sites[0];
+    const s = world.task || buildings.sites[0];
     if (s) {
       const st = s.status();
       this.taskEl.hidden = false;
@@ -516,13 +533,17 @@ class UI {
       $('taskBar').style.width = `${Math.round(clamp(st.prog, 0, 1) * 100)}%`;
     } else this.taskEl.hidden = true;
     const disp = terrain.disposed;
+    if (AUTOBAHN) {
+      $('stats').textContent = `Recycling: ${disp[6].toFixed(1)} m³ Fräsgut · ${disp[5].toFixed(1)} m³ Schollen · Neue Decke: ${terrain.pavedArea.toFixed(0)} m²`;
+      return;
+    }
     $('stats').textContent = `Entsorgt: ${(disp[1] + disp[3]).toFixed(1)} m³ Erde · ${(disp[2] + disp[4]).toFixed(1)} m³ Schutt · Gebaut: ${buildings.stats.built} · Abgerissen: ${buildings.stats.demolished}`;
   }
 }
 
 // ---------------- Kamera ----------------
 const camState = { mode: 'follow', yawOff: 0, pitch: 0.42, dist: 14, tgt: new THREE.Vector3(), yaw: 0, look: { yaw: 0, pitch: 0 }, init: false, freeTarget: null };
-const DEF_DIST = { Bagger: 13, Radlader: 13, Raupe: 12, Kipper: 15, Mischer: 15, Kran: 34, Birne: 26 };
+const DEF_DIST = { Bagger: 13, Radlader: 13, Raupe: 12, Kipper: 15, Mischer: 15, Kran: 34, Birne: 26, Fräse: 18, Fertiger: 15, Walze: 12, Hammer: 14 };
 
 // ---------------- Spiel ----------------
 const game = {
@@ -537,7 +558,7 @@ const game = {
     this.active = i;
     const v = CONTROLLABLE[i];
     v.active = true;
-    camState.dist = DEF_DIST[v.short] || 14;
+    camState.dist = DEF_DIST[v.short] || DEF_DIST[baseKey(v.short)] || 14;
     camState.pitch = v.isCrane ? 0.55 : 0.42;
     camState.yawOff = 0;
     camState.look.yaw = camState.look.pitch = 0;
@@ -545,7 +566,8 @@ const game = {
     ui.setActive(i);
     if (!ui.shownHelp.has(v.short)) {
       ui.shownHelp.add(v.short);
-      ui.toast(HELP[v.short], 'info');
+      const h = (AUTOBAHN && HELP_AB[v.short]) || HELP[v.short] || HELP[baseKey(v.short)];
+      if (h) ui.toast(h, 'info');
     }
   },
 };
@@ -557,6 +579,15 @@ const HELP = {
   Mischer: 'Fahrmischer: Mit dem Heck an die Schalung fahren, Schurre ausrichten und „Beton ablassen“. Nachladen am Betonwerk.',
   Kran: 'Kran: Haken über ein Fertigteil (Lagerplatz) bringen, absenken, „Einhängen“. Vorsichtig fahren – die Last pendelt!',
   Birne: 'Seilbagger: Oberwagen drehen, um die Birne schwingen zu lassen. Mit Schwung gegen die Wand – Abstand halten!',
+  Fräse: 'Kaltfräse: „Walze an“, dann langsam vorwärts. Rechts vor/zurück = Frästiefe, seitlich = Band schwenken. Der Kipper davor rückt von selbst nach.',
+  Fertiger: 'Fertiger: Kipper 2 rückwärts an den Kübel, Mulde heben. Dann „Einbau an“ und langsam vorwärts. Rechts = Schichtdicke und Bohlenbreite.',
+  Walze: 'Tandemwalze: „Vibration an“ und mehrmals über das frische, dunkle Mischgut fahren, bis es fest ist.',
+  Hammer: 'Hammer-Bagger: „Hammer an“, Meißel mit dem Ausleger auf die Decke setzen. Die gelb markierte Schadstelle reißt und zerbricht in Schollen.',
+};
+const HELP_AB = {
+  Kipper: 'Kipper: Steht vor der Fräse und fängt das Fräsgut. Voll? Durch die Lücke in der Leitplanke zum Recyclingplatz und abkippen.',
+  'Kipper 2': 'Kipper 2 (Heißasphalt): Rückwärts an den Kübel des Fertigers, Mulde heben. Leer? An der Mischanlage unter das Silo fahren und anhalten.',
+  Bagger: 'Bagger: Mit dem Löffel kommst du nicht durch die Asphaltdecke – aber aufgebrochene Schollen kannst du aufladen.',
 };
 
 const ui = new UI();
@@ -599,13 +630,13 @@ function updatePlacing() {
   if (ok) {
     buildings.query(P.x - P.hw - 1, P.z - P.hd - 1, P.x + P.hw + 1, P.z + P.hd + 1, () => { ok = false; why = 'Fläche nicht frei'; return false; });
   }
-  if (ok && P.kind !== 'old' && P.kind !== 'oldgarage') {
+  if (ok && crane && P.kind !== 'old' && P.kind !== 'oldgarage') {
     const d = Math.hypot(P.x - crane.x, P.z - crane.z);
     if (d > 27) { ok = false; why = `außerhalb der Kranreichweite (${d.toFixed(0)} m > 27 m)`; }
   }
   if (ok) {
     for (const v of VEH) if (Math.hypot(v.pos.x - P.x, v.pos.z - P.z) < Math.max(P.hw, P.hd) + 1) { ok = false; why = `${v.short} steht im Weg`; }
-    if (Math.hypot(crane.x - P.x, crane.z - P.z) < Math.max(P.hw, P.hd) + 3) { ok = false; why = 'Kranfundament im Weg'; }
+    if (crane && Math.hypot(crane.x - P.x, crane.z - P.z) < Math.max(P.hw, P.hd) + 3) { ok = false; why = 'Kranfundament im Weg'; }
   }
   P.ok = ok;
   P.ghost.material = ok ? ghostMat : ghostBad;
@@ -660,6 +691,7 @@ function openMenu() {
   $('optQuality').value = settings.quality;
   $('optSound').checked = settings.sound;
   $('siteCancel').hidden = !buildings.sites.length;
+  $('buildMenu').hidden = AUTOBAHN;
   $('saveInfo').textContent = store.get(SAVE_KEY) ? 'Ein Spielstand ist gespeichert.' : 'Noch kein Spielstand gespeichert.';
 }
 function closeMenu() {
@@ -696,7 +728,7 @@ $('btnLoad').addEventListener('click', () => {
   const raw = store.get(SAVE_KEY);
   if (!raw) return ui.toast('Kein Spielstand vorhanden.', 'warn');
   try {
-    loadGame(JSON.parse(raw));
+    if (!loadGame(JSON.parse(raw))) throw new Error('falsche Karte');
     ui.toast('Spielstand geladen.', 'ok');
   } catch (e) {
     console.error(e);
@@ -736,12 +768,13 @@ $('btnSound').addEventListener('click', () => {
 updateSoundBtn();
 input.onKey = (code) => {
   if (!game.started) return;
-  const d = /^Digit([1-7])$/.exec(code);
-  if (d) game.select(+d[1] - 1);
-  if (code === 'Space' || code === 'KeyE') {
+  const d = /^Digit([1-9])$/.exec(code);
+  if (d && +d[1] <= CONTROLLABLE.length) game.select(+d[1] - 1);
+  const bi = code === 'Space' || code === 'KeyE' ? 0 : code === 'KeyQ' ? 1 : -1;
+  if (bi >= 0) {
     const v = CONTROLLABLE[game.active];
     const c = v.controls();
-    if (c.buttons[0] && v.onButton) { v.onButton(c.buttons[0].id); ui.lastCtl = ''; }
+    if (c.buttons[bi] && v.onButton) { v.onButton(c.buttons[bi].id); ui.lastCtl = ''; }
   }
   if (code === 'KeyC') $('btnCam').click();
   if (code === 'Escape') { cancelPlacing(); closeMenu(); }
@@ -752,10 +785,12 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 function snapshot() {
   return {
     v: 1,
+    map: MAP,
     terrain: terrain.serialize(),
     veh: VEH.map((v) => v.serialize()),
-    crane: crane.serialize(),
+    crane: crane ? crane.serialize() : null,
     b: buildings.serialize(),
+    task: world.task ? world.task.serialize() : null,
     active: game.active,
   };
 }
@@ -767,15 +802,17 @@ function saveGame() {
   }
 }
 function loadGame(d) {
-  if (!d || d.v !== 1) return;
-  if (crane.load) crane.load = null;
+  if (!d || d.v !== 1 || (d.map || 'baustelle') !== MAP) return false;
+  if (crane && crane.load) crane.load = null;
   terrain.deserialize(d.terrain);
   VEH.forEach((v, i) => d.veh[i] && v.deserialize(d.veh[i]));
-  crane.deserialize(d.crane);
+  if (crane && d.crane) crane.deserialize(d.crane);
   buildings.deserialize(d.b);
+  if (world.task) world.task.deserialize(d.task);
   world.soil.p.length = 0;
   world.clods.clear();
-  if (game.started) game.select(d.active || 0);
+  if (game.started) game.select(Math.min(d.active || 0, CONTROLLABLE.length - 1));
+  return true;
 }
 window.claude?.hot?.snapshot?.(() => (game.started ? snapshot() : {}));
 
@@ -805,9 +842,14 @@ function updateCamera(dt) {
   if (!game.started) {
     // Vorspann: langsame Kamerafahrt über die Baustelle
     game.t += dt;
-    const a = game.t * 0.05 + 0.6;
-    camera.position.set(Math.sin(a) * 46, 22, Math.cos(a) * 46);
-    camera.lookAt(2, 2, -2);
+    const a = game.t * 0.05 + (AUTOBAHN ? 2.2 : 0.6);
+    if (AUTOBAHN) {
+      camera.position.set(-4 + Math.sin(a) * 40, 17, 4 + Math.cos(a) * 40);
+      camera.lookAt(-4, 1, 4);
+    } else {
+      camera.position.set(Math.sin(a) * 46, 22, Math.cos(a) * 46);
+      camera.lookAt(2, 2, -2);
+    }
     return;
   }
   if (camState.mode === 'cab' && v.cabin) {
@@ -854,6 +896,37 @@ function updateCamera(dt) {
   camera.lookAt(camState.tgt);
 }
 
+// ---------------- Kartenwahl ----------------
+let switching = false;
+function switchMap(m) {
+  if (!MAPS.includes(m) || switching) return;
+  if (m === MAP) {
+    if (!game.started) return;
+    closeMenu();
+    return;
+  }
+  if (game.started) saveGame();
+  settings.map = m;
+  saveSettings();
+  switching = true;
+  location.hash = m;
+  location.reload();
+  // falls die Umgebung kein Neuladen erlaubt
+  setTimeout(() => { switching = false; ui.toast(`Karte „${m === 'autobahn' ? 'Autobahn' : 'Baustelle'}“ gewählt – bitte die Seite neu laden.`, 'warn'); }, 2500);
+}
+document.querySelectorAll('[data-map]').forEach((b) => {
+  b.classList.toggle('on', b.dataset.map === MAP);
+  b.addEventListener('click', () => switchMap(b.dataset.map));
+});
+document.querySelectorAll('[data-for]').forEach((el) => (el.hidden = el.dataset.for !== MAP));
+$('btnStart').textContent = AUTOBAHN ? 'Autobahn betreten' : 'Baustelle betreten';
+$('menuTitle').textContent = AUTOBAHN ? 'Autobahn' : 'Baustelle';
+if (AUTOBAHN) $('btnMenu').querySelector('span').textContent = 'Menü';
+window.addEventListener('hashchange', () => {
+  const h = location.hash.replace('#', '');
+  if (MAPS.includes(h) && h !== MAP) switchMap(h);
+});
+
 // ---------------- Start ----------------
 $('btnStart').addEventListener('click', () => {
   audio.init();
@@ -870,7 +943,7 @@ $('btnStart').addEventListener('click', () => {
   const hot = window.claude?.hot;
   const apply = (data) => {
     if (data && data.v === 1) {
-      try { loadGame(data); return true; } catch (e) { console.error(e); }
+      try { return loadGame(data); } catch (e) { console.error(e); }
     }
     return false;
   };
@@ -879,7 +952,7 @@ $('btnStart').addEventListener('click', () => {
       const raw = store.get(SAVE_KEY);
       let loaded = false;
       if (raw) { try { loaded = apply(JSON.parse(raw)); } catch (e) {} }
-      if (!loaded) newSite('house', L.plot.x, L.plot.z, 0);
+      if (!loaded && !AUTOBAHN) newSite('house', L.plot.x, L.plot.z, 0);
       if (loaded) $('splashSave').hidden = false;
     }
   };
@@ -910,11 +983,13 @@ function frame(now) {
   for (let s = 0; s < steps; s++) {
     for (const v of CONTROLLABLE) v.update(h, v === active && !game.placing ? inp : null);
     buildings.update(h);
+    if (world.task) world.task.update(h);
     world.soil.update(h);
     world.clods.update(h);
     terrain.relax(s === steps - 1 ? 2 : 1);
   }
   world.effects.update(dt);
+  updateAmbient(world, dt);
   terrain.updateCollapse(dt);
   terrain.processZones(dt);
   terrain.flush();
@@ -943,4 +1018,4 @@ function frame(now) {
   }
 }
 requestAnimationFrame(frame);
-window.__game = { world, game, VEH, crane, buildings, terrain, CONTROLLABLE, camState, renderer };
+window.__game = { world, game, VEH, crane, buildings, terrain, CONTROLLABLE, camState, renderer, MAP };

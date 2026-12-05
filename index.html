@@ -127,6 +127,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 #btnStart{height:56px;padding:0 28px;border-radius:12px;border:0;background:var(--y);color:#16181a;font:800 21px/1 "Barlow Condensed",Barlow,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35)}
 .sp .hint{font-size:13px;color:var(--mut);margin-top:10px}
 #splashSave{color:var(--ok)}
+.maps{display:flex;gap:8px;margin:0 0 14px}
+.maps button{flex:1;min-width:0;min-height:54px;text-align:left;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(36,39,43,.86)}
+.maps button b{display:block;font:700 19px/1.05 "Barlow Condensed",Barlow,sans-serif}
+.maps button span{display:block;font-size:12.5px;line-height:1.25;color:var(--mut);margin-top:2px}
+.maps button.on{border-color:var(--y);box-shadow:inset 0 0 0 1px var(--y)}
+.maps button.on b{color:var(--y)}
+.card.on{border-color:var(--y)}
+.card.on b{color:var(--y)}
 #rotate{display:none}
 
 body.portrait{--st:112px}
@@ -171,7 +179,13 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
 
   <div id="menu" hidden>
     <div class="sheet">
-      <div class="mhead"><h2>Baustelle</h2><button class="x" id="menuClose" aria-label="Schließen">✕</button></div>
+      <div class="mhead"><h2 id="menuTitle">Baustelle</h2><button class="x" id="menuClose" aria-label="Schließen">✕</button></div>
+      <h3>Karte</h3>
+      <div class="grid">
+        <button class="card" data-map="autobahn"><b>Autobahn</b><span>Decke fräsen, Schadstelle aufbrechen, neu asphaltieren</span></button>
+        <button class="card" data-map="baustelle"><b>Baustelle</b><span>Graben, Neubau mit Kran, Abriss</span></button>
+      </div>
+      <div id="buildMenu">
       <h3>Neubau (Fertigteilbau mit Kran)</h3>
       <div class="grid">
         <button class="card" data-build="house"><b>Einfamilienhaus</b><span>8 × 8 m, Satteldach, 10 Fertigteile, ca. 14 m³ Beton</span></button>
@@ -182,6 +196,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
         <button class="card" data-build="old"><b>Altes Fachwerkhaus</b><span>2 Geschosse, Holzbalkendecke, Ziegeldach</span></button>
         <button class="card" data-build="oldgarage"><b>Alte Ziegelgarage</b><span>Mauerwerk mit Betondecke</span></button>
         <button class="card danger" id="siteCancel" hidden><b>Baustelle abbrechen</b><span>Aktuelle Baustelle entfernen</span></button>
+      </div>
       </div>
       <h3>Einstellungen</h3>
       <div class="row"><label for="optIso">ISO-Steuerung<small>Wie im echten Bagger: Joystick nach vorn = Ausleger senken</small></label><input type="checkbox" id="optIso"></div>
@@ -196,12 +211,19 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       <div id="saveInfo"></div>
       <h3><button class="card" id="btnHelp" style="width:100%"><b>Anleitung &amp; Steuerung</b><span>Tippen zum Ein-/Ausklappen</span></button></h3>
       <div id="help" hidden>
+        <div data-for="autobahn">
+        <p><b>Autobahn – Ablauf:</b> 1. Kaltfräse (Fräse) mit „Walze an“ starten und langsam vorwärts fahren. Der Kipper davor fängt das Fräsgut vom Band und rückt von selbst nach. Voll? Durch die Lücke in der Leitplanke zum Recyclingplatz und abkippen. 2. Die gelb markierte Schadstelle am Standstreifen mit dem Hammer-Bagger aufbrechen: „Hammer an“, Meißel aufsetzen. 3. Kipper 2 an der Mischanlage unter dem Silo mit Heißasphalt beladen, rückwärts an den Kübel des Fertigers fahren und die Mulde heben. Fertiger: „Einbau an“ und langsam vorwärts. 4. Walze mit Vibration über das frische Mischgut, bis es fest ist.</p>
+        <p><b>Fräse:</b> Links = fahren. Rechts: vor/zurück = Frästiefe, seitlich = Band schwenken. Je tiefer, desto langsamer der Vorschub. <b>Fertiger:</b> Rechts: vor/zurück = Schichtdicke, seitlich = Bohlenbreite 2,5–4,5 m.</p>
+        <p><b>Gegenverkehr:</b> Der Verkehr läuft in 4+0-Führung auf der anderen Fahrbahn – die Betonschutzwand trennt dich davon.</p>
+        </div>
+        <div data-for="baustelle">
         <p><b>Ablauf Neubau:</b> 1. Bauplatz mit Planierraupe oder Bagger einebnen (Abweichung ≤ 15 cm). 2. Fahrmischer mit dem Heck an die Schalung, „Beton ablassen“. Leer? Am Betonwerk unter das Silo fahren. 3. Beton härtet aus. 4. Fertigteile vom Lagerplatz mit dem Kran in die grünen Positionen heben, absetzen, „Ablassen“.</p>
         <p><b>Abriss:</b> Mit dem Bagger-Löffel oder der Abrissbirne Wände einreißen. Ohne Auflager stürzen Decken und Dach ein. Trümmer werden zu Bauschutt – mit Bagger oder Radlader auf den Kipper laden und in der Deponie abkippen.</p>
         <p><b>Bagger:</b> Links: vor/zurück = Stiel aus/ein, seitlich = Oberwagen drehen. Rechts: vor/zurück = Ausleger, seitlich = Löffel ein/aus. „Fahren“ schaltet auf das Kettenfahrwerk um. Ein voller Löffel gräbt nicht weiter; gekippt verliert er Material.</p>
+        </div>
         <p><b>Kran:</b> Last pendelt – sanft anfahren und abbremsen. Die Traglast sinkt mit der Ausladung (10 t bis 14 m, dann 140 t·m). Lasten nicht aus der Höhe ausklinken: sie zerbrechen.</p>
         <p><b>Kamera:</b> Mit einem Finger auf dem Bild wischen = drehen, zwei Finger = zoomen. Kamera-Knopf: Verfolgen → Kabine → Frei.</p>
-        <p><b>Tastatur:</b> WASD = linker Stick, Pfeiltasten oder IJKL = rechter Stick, Leertaste = Aktion, 1–7 = Fahrzeug, C = Kamera.</p>
+        <p><b>Tastatur:</b> WASD = linker Stick, Pfeiltasten oder IJKL = rechter Stick, Leertaste = Aktion, 1–8 = Fahrzeug, Q = zweite Aktion, C = Kamera.</p>
       </div>
     </div>
   </div>
@@ -210,6 +232,20 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
     <div class="sp">
       <div class="stripe"></div>
       <h1>Bau-Sandbox</h1>
+      <div class="maps" role="group" aria-label="Karte wählen">
+        <button data-map="autobahn"><b>Autobahn</b><span>Fräsen, aufbrechen, asphaltieren</span></button>
+        <button data-map="baustelle"><b>Baustelle</b><span>Graben, Neubau, Abriss</span></button>
+      </div>
+      <div data-for="autobahn">
+      <p>Autobahn-Baustelle: Die alte Deckschicht einer Richtungsfahrbahn abfräsen, eine Schadstelle aufbrechen und neuen Asphalt einbauen – während nebenan der Verkehr vorbeirollt.</p>
+      <ul>
+        <li>Kaltfräse mit Verladeband</li>
+        <li>Asphaltfertiger &amp; Tandemwalze</li>
+        <li>Bagger mit Hydraulikhammer</li>
+        <li>Kipper &amp; Asphaltmischanlage</li>
+      </ul>
+      </div>
+      <div data-for="baustelle">
       <p>Graben, planieren, betonieren, Fertighäuser mit dem Kran aufstellen und alte Häuser abreißen – mit echter Bodenmechanik, Statik und pendelnden Lasten.</p>
       <ul>
         <li>Kettenbagger, Radlader, Raupe</li>
@@ -217,6 +253,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
         <li>Turmdrehkran mit Traglastkurve</li>
         <li>Abrissbirne am Seilbagger</li>
       </ul>
+      </div>
       <button id="btnStart">Baustelle betreten</button>
       <div class="hint">Am besten im Querformat spielen. Joysticks unten links und rechts. <span id="splashSave" hidden>Gespeicherter Stand geladen.</span></div>
     </div>

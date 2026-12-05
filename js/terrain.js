@@ -2,10 +2,12 @@
 import { clamp, lerp, srgbToLinear, noiseTexture, noise2 } from './util.js';
 
 // Materialarten für loses Material (fill)
-export const MAT = { NATURAL: 0, SOIL: 1, RUBBLE: 2, GRAVEL: 3, CONCRETE: 4 };
-export const MAT_NAME = { 1: 'Erde', 2: 'Bauschutt', 3: 'Schotter', 4: 'Beton' };
+export const MAT = { NATURAL: 0, SOIL: 1, RUBBLE: 2, GRAVEL: 3, CONCRETE: 4, ASPHALT: 5, MILLINGS: 6, HOTMIX: 7 };
+export const MAT_NAME = { 1: 'Erde', 2: 'Bauschutt', 3: 'Schotter', 4: 'Beton', 5: 'Asphaltschollen', 6: 'Fräsgut', 7: 'Heißasphalt' };
 // Schüttdichte in t/m³ (realistische Werte für loses Material)
-export const MAT_DENSITY = { 1: 1.6, 2: 1.45, 3: 1.75, 4: 2.3 };
+export const MAT_DENSITY = { 1: 1.6, 2: 1.45, 3: 1.75, 4: 2.3, 5: 1.6, 6: 1.5, 7: 2.0 };
+// Farbe losen Materials (Löffel, Mulde, Kübel)
+export const MAT_HEX = { 1: 0x5a4030, 2: 0x8d8780, 3: 0x9b988f, 4: 0x9a9a96, 5: 0x56544f, 6: 0x3b3936, 7: 0x1c1b1a };
 
 const lin = (r, g, b) => [srgbToLinear(r), srgbToLinear(g), srgbToLinear(b)];
 const C = {
@@ -21,6 +23,18 @@ const C = {
   rubble: lin(0.58, 0.55, 0.52),
   gravel: lin(0.63, 0.61, 0.57),
   concrete: lin(0.66, 0.66, 0.64),
+  asphOld: lin(0.40, 0.40, 0.39),
+  asphWorn: lin(0.33, 0.33, 0.33),
+  asphCrack: lin(0.17, 0.17, 0.17),
+  asphFresh: lin(0.15, 0.15, 0.155),
+  milled: lin(0.58, 0.57, 0.545),
+  milledGroove: lin(0.43, 0.425, 0.415),
+  base: lin(0.56, 0.54, 0.50),
+  white: lin(0.93, 0.93, 0.9),
+  yellow: lin(0.96, 0.74, 0.1),
+  chunks: lin(0.36, 0.355, 0.345),
+  millings: lin(0.25, 0.245, 0.24),
+  hot: lin(0.07, 0.07, 0.07),
 };
 
 export class Terrain {
@@ -51,7 +65,21 @@ export class Terrain {
     this.dirty = null;
     this.relaxBox = null;
     this.scene = scene;
-    this.disposed = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    this.disposed = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
+    this.pave = null; // Asphaltdecke (nur Autobahn): Dicke der intakten Decke in m
+  }
+
+  // Asphaltschicht anlegen (Autobahn-Karte)
+  enablePavement() {
+    const n = this.V * this.V;
+    this.pave = new Float32Array(n); // intakte Decke (Teil von h)
+    this.pave0 = new Float32Array(n);
+    this.crack = new Float32Array(n); // Risse 0..1 (bei 1 bricht die Decke)
+    this.milled = new Uint8Array(n); // Fräsrillen sichtbar
+    this.fresh = new Uint8Array(n); // neue, gewalzte Decke
+    this.mark = new Uint8Array(n); // Markierung 1 weiß, 2 gelb
+    this.comp = new Float32Array(n); // Verdichtungsgrad des Mischguts
+    this.pavedArea = 0;
   }
 
   idx(i, j) {
@@ -75,6 +103,11 @@ export class Terrain {
         this.fill[k] = r.fill || 0;
         this.fillMat[k] = r.fillMat || 0;
         this.zone[k] = r.zone || 0;
+        if (this.pave) {
+          this.pave[k] = this.pave0[k] = r.pave || 0;
+          this.mark[k] = r.mark || 0;
+          this.crack[k] = r.crack || 0;
+        }
         // Bei Anfangshaufen: Oberkante des gewachsenen Bodens liegt unter dem Haufen
         if (r.fill) this.h0[k] = r.h - r.fill;
       }
@@ -155,6 +188,11 @@ export class Terrain {
     const hz = this.height(x, z - e) - this.height(x, z + e);
     return out.set(hx, 2 * e, hz).normalize();
   }
+  paveAt(x, z) {
+    if (!this.pave) return 0;
+    const i = clamp(Math.round(this.gx(x)), 0, this.N), j = clamp(Math.round(this.gx(z)), 0, this.N);
+    return this.pave[j * this.V + i];
+  }
   inside(x, z, m = 0) {
     return Math.abs(x) < this.half - m && Math.abs(z) < this.half - m;
   }
@@ -202,6 +240,7 @@ export class Terrain {
     const l2 = dx * dx + dz * dz || 1e-6;
     const list = [];
     let avail = 0;
+    const P = this.pave;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const px = this.wx(i), pz = this.wx(j);
@@ -210,7 +249,12 @@ export class Terrain {
         const qx = ax + dx * t - px, qz = az + dz * t - pz;
         if (qx * qx + qz * qz > halfThick * halfThick) continue;
         const k = j * this.V + i;
-        const d = this.h[k] - y;
+        let d = this.h[k] - y;
+        // intakte Asphaltdecke: Löffel und Schild nehmen nur loses Material obenauf
+        if (P && P[k] > 0.005 && d > this.fill[k] + 0.001) {
+          out.hard = true;
+          d = this.fill[k];
+        }
         if (d > 0.001) {
           list.push(k, d);
           // Lockervolumen: loses Material 1:1, gewachsener Boden lockert auf
@@ -221,7 +265,7 @@ export class Terrain {
     }
     if (!list.length) return out;
     const f = Math.min(1, maxVol / (avail * this.area));
-    const mv = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    const mv = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
     for (let q = 0; q < list.length; q += 2) {
       const k = list[q], d = list[q + 1] * f;
       this._remove(k, d, mv);
@@ -244,7 +288,8 @@ export class Terrain {
       this.fill[k] = fl - fromFill;
     }
     const nat = d - fromFill;
-    if (nat > 0) mv[this.surf[k] === MAT.GRAVEL && this.h0[k] - (this.h[k] - fl) < 0.3 ? MAT.GRAVEL : MAT.SOIL] += nat * this.bulking;
+    const base = this.pave ? this.pave0[k] : 0;
+    if (nat > 0) mv[this.surf[k] === MAT.GRAVEL && this.h0[k] - (this.h[k] - fl) < 0.3 + base ? MAT.GRAVEL : MAT.SOIL] += nat * this.bulking;
     this.h[k] -= d;
     this.wear[k] = 1;
     if (this.fill[k] < 0.001) this.fillMat[k] = 0;
@@ -270,7 +315,7 @@ export class Terrain {
   }
 
   // Verdichtung: schwere Maschinen drücken loses Material zusammen (Spurrillen)
-  compact(x, z, r, pressure, dt) {
+  compact(x, z, r, pressure, dt, vib = 0) {
     const [i0, i1, j0, j1] = this._range(x, z, r);
     let any = false;
     for (let j = j0; j <= j1; j++) {
@@ -280,6 +325,20 @@ export class Terrain {
         const k = j * this.V + i;
         if (this.wear[k] < 1) { this.wear[k] = Math.min(1, this.wear[k] + pressure * dt * 0.6); any = true; }
         const fl = this.fill[k];
+        if (this.pave && this.fillMat[k] === MAT.HOTMIX && fl > 0.004) {
+          // Mischgut: Walze mit Vibration verdichtet zur fertigen Decke, Reifen machen nur Spuren
+          this.comp[k] = Math.min(1, this.comp[k] + (vib > 0 ? vib * dt * 1.3 : pressure * dt * 0.02));
+          if (this.comp[k] >= 0.999) {
+            const thick = fl / 1.2;
+            this.h[k] -= fl - thick;
+            this.pave[k] += thick;
+            this.fresh[k] = 1; this.milled[k] = 0; this.crack[k] = 0; this.mark[k] = 0;
+            this.fill[k] = 0; this.fillMat[k] = 0; this.comp[k] = 0;
+            this.pavedArea += this.area;
+            any = true;
+          }
+          continue;
+        }
         if (fl < 0.02) continue;
         // loses Material sackt um bis zu 12 % ein
         const cmp = Math.min(fl * 0.12, pressure * dt * 0.05);
@@ -379,6 +438,139 @@ export class Terrain {
     this.markDirty(i0, j0, i1, j1);
     this.markRelax(i0 - 2, j0 - 2, i1 + 2, j1 + 2);
     return removed * this.area;
+  }
+
+  // ---------- Asphalt ----------
+  // Kaltfräse: Walze schneidet entlang der Strecke a-b bis auf Höhe y. Rückgabe: Lockervolumen und Material
+  millSegment(ax, az, bx, bz, y, halfThick) {
+    const out = { vol: 0, mat: MAT.MILLINGS };
+    const r = Math.max(Math.abs(bx - ax), Math.abs(bz - az)) * 0.5 + halfThick + this.cell;
+    const [i0, i1, j0, j1] = this._range((ax + bx) / 2, (az + bz) / 2, r);
+    const dx = bx - ax, dz = bz - az;
+    const l2 = dx * dx + dz * dz || 1e-6;
+    let asph = 0, gravel = 0, loose = 0;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const px = this.wx(i), pz = this.wx(j);
+        const t = clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1);
+        const qx = ax + dx * t - px, qz = az + dz * t - pz;
+        if (qx * qx + qz * qz > halfThick * halfThick) continue;
+        const k = j * this.V + i;
+        let d = this.h[k] - y;
+        if (d <= 0.002) continue;
+        const fl = Math.min(this.fill[k], d);
+        if (fl > 0) { loose += fl; this.fill[k] -= fl; if (this.fill[k] < 0.001) this.fillMat[k] = 0; }
+        let rest = d - fl;
+        const pv = this.pave ? this.pave[k] : 0;
+        const pc = Math.min(pv, rest);
+        if (pc > 0) {
+          asph += pc * 1.25;
+          this.pave[k] = pv - pc;
+          rest -= pc;
+        }
+        if (rest > 0) gravel += rest * this.bulking;
+        this.h[k] -= d;
+        if (this.pave) {
+          this.mark[k] = 0;
+          this.fresh[k] = 0;
+          this.crack[k] *= 0.3;
+          this.milled[k] = this.pave[k] > 0.005 ? 1 : 0;
+        }
+      }
+    }
+    out.vol = (asph + gravel + loose) * this.area;
+    out.mat = gravel > asph + loose ? MAT.GRAVEL : MAT.MILLINGS;
+    if (out.vol > 0) { this.markDirty(i0, j0, i1, j1); this.markRelax(i0, j0, i1, j1); }
+    return out;
+  }
+
+  // Hydraulikhammer: Schläge lassen die Decke reißen und in Schollen zerbrechen. Rückgabe: gebrochenes Volumen
+  breakPave(x, z, r, energy) {
+    if (!this.pave) return 0;
+    const [i0, i1, j0, j1] = this._range(x, z, r);
+    let broken = 0, any = false;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const dx = this.wx(i) - x, dz = this.wx(j) - z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > r * r) continue;
+        const k = j * this.V + i;
+        const pv = this.pave[k];
+        if (pv <= 0.005) continue;
+        this.crack[k] += energy * (0.35 + 1 - Math.sqrt(d2) / r);
+        any = true;
+        if (this.crack[k] < 1) continue;
+        const add = pv * 1.4; // Schollen lockern auf
+        this.pave[k] = 0; this.fresh[k] = 0; this.milled[k] = 0; this.mark[k] = 0;
+        this.h[k] += add - pv;
+        if (this.fill[k] < add * 0.8 || !this.fillMat[k]) this.fillMat[k] = MAT.ASPHALT;
+        this.fill[k] += add;
+        broken += add;
+      }
+    }
+    if (any) this.markDirty(i0, j0, i1, j1);
+    if (broken > 0) this.markRelax(i0, j0, i1, j1);
+    return broken * this.area;
+  }
+
+  // Fertiger-Bohle: legt loses Mischgut bis zur Höhe yTop ein. Rückgabe: verbrauchtes Volumen, neu belegte Fläche
+  layHotMix(ax, az, bx, bz, yTop, halfThick, maxVol) {
+    const out = { vol: 0, area: 0 };
+    if (!this.pave || maxVol <= 0) return out;
+    const r = Math.max(Math.abs(bx - ax), Math.abs(bz - az)) * 0.5 + halfThick + this.cell;
+    const [i0, i1, j0, j1] = this._range((ax + bx) / 2, (az + bz) / 2, r);
+    const dx = bx - ax, dz = bz - az;
+    const l2 = dx * dx + dz * dz || 1e-6;
+    const ks = [];
+    let need = 0;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const px = this.wx(i), pz = this.wx(j);
+        const t = clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1);
+        const qx = ax + dx * t - px, qz = az + dz * t - pz;
+        if (qx * qx + qz * qz > halfThick * halfThick) continue;
+        const k = j * this.V + i;
+        const add = yTop - this.h[k];
+        if (add < 0.004) continue;
+        ks.push(k, add);
+        need += add;
+      }
+    }
+    if (!ks.length) return out;
+    const f = Math.min(1, maxVol / (need * this.area));
+    for (let q = 0; q < ks.length; q += 2) {
+      const k = ks[q], add = ks[q + 1] * f;
+      if (this.fill[k] < 0.004) out.area += this.area;
+      this.fillMat[k] = MAT.HOTMIX;
+      this.fill[k] += add;
+      this.h[k] += add;
+      this.comp[k] = 0;
+    }
+    out.vol = need * f * this.area;
+    this.markDirty(i0, j0, i1, j1);
+    return out;
+  }
+
+  // Zählt Flächen im Rechteck (m²)
+  paveStats(x0, z0, x1, z1) {
+    const o = { milled: 0, broken: 0, fresh: 0, hot: 0, total: 0 };
+    if (!this.pave) return o;
+    const i0 = Math.max(1, Math.ceil(this.gx(x0))), i1 = Math.min(this.N - 1, Math.floor(this.gx(x1)));
+    const j0 = Math.max(1, Math.ceil(this.gx(z0))), j1 = Math.min(this.N - 1, Math.floor(this.gx(z1)));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const k = j * this.V + i;
+        if (this.pave0[k] < 0.02) continue;
+        o.total++;
+        const pv = this.pave[k];
+        if (this.fresh[k] && pv > 0.02) o.fresh++;
+        else if (this.fill[k] > 0.004 && this.fillMat[k] === MAT.HOTMIX) o.hot++;
+        else if (pv <= 0.005 && this.crack[k] >= 1) o.broken++;
+        else if (this.milled[k] || this.pave0[k] - pv > 0.03) o.milled++;
+      }
+    }
+    for (const key in o) o[key] *= this.area;
+    return o;
   }
 
   markDirty(i0, j0, i1, j1) {
@@ -565,13 +757,50 @@ export class Terrain {
   }
 
   // ---------- Darstellung ----------
+  _road(k, out, o) {
+    const pv = this.pave[k];
+    let c;
+    const i = k % this.V, j = (k / this.V) | 0;
+    const nv = noise2(i * 0.31, j * 0.31) * 0.5 + 0.5;
+    if (pv > 0.005) {
+      if (this.fresh[k]) {
+        const t = nv * 0.25;
+        out[o] = C.asphFresh[0] * (1 + t); out[o + 1] = C.asphFresh[1] * (1 + t); out[o + 2] = C.asphFresh[2] * (1 + t);
+        return;
+      }
+      if (this.milled[k]) c = j & 1 ? C.milled : C.milledGroove;
+      else {
+        const w = noise2(i * 0.05 + 3, j * 0.9) * 0.5 + 0.5;
+        const t = 0.3 + nv * 0.5;
+        out[o] = lerp(C.asphWorn[0], C.asphOld[0], t * w + 0.2);
+        out[o + 1] = lerp(C.asphWorn[1], C.asphOld[1], t * w + 0.2);
+        out[o + 2] = lerp(C.asphWorn[2], C.asphOld[2], t * w + 0.2);
+        const m = this.mark[k];
+        if (m) { const mc = m === 2 ? C.yellow : C.white; out[o] = mc[0]; out[o + 1] = mc[1]; out[o + 2] = mc[2]; }
+        const ck = Math.min(1, this.crack[k]);
+        if (ck > 0.05) {
+          out[o] = lerp(out[o], C.asphCrack[0], ck * 0.85); out[o + 1] = lerp(out[o + 1], C.asphCrack[1], ck * 0.85); out[o + 2] = lerp(out[o + 2], C.asphCrack[2], ck * 0.85);
+        }
+        return;
+      }
+      out[o] = c[0] * (0.92 + nv * 0.16); out[o + 1] = c[1] * (0.92 + nv * 0.16); out[o + 2] = c[2] * (0.92 + nv * 0.16);
+      return;
+    }
+    // Decke entfernt: Tragschicht aus Schotter
+    c = C.base;
+    out[o] = c[0] * (0.9 + nv * 0.2); out[o + 1] = c[1] * (0.9 + nv * 0.2); out[o + 2] = c[2] * (0.9 + nv * 0.2);
+  }
+
   _color(k, out, o) {
     const fl = this.fill[k];
     const natTop = this.h[k] - fl;
     const depth = this.h0[k] - natTop;
     let r, g, b;
     // Gewachsener Boden: Farbe nach Tiefe (Bodenhorizonte)
-    if (depth > 0.04) {
+    if (this.pave && this.pave0[k] > 0 && depth < this.pave0[k] + 0.4) {
+      this._road(k, out, o);
+      r = out[o]; g = out[o + 1]; b = out[o + 2];
+    } else if (depth > 0.04) {
       let c1, c2, t;
       if (depth < 0.35) { c1 = C.topsoil; c2 = C.topsoil; t = 0; }
       else if (depth < 0.6) { c1 = C.topsoil; c2 = C.clay; t = (depth - 0.35) / 0.25; }
@@ -605,9 +834,16 @@ export class Terrain {
     // Loses Material obenauf
     if (fl > 0.002) {
       const m = this.fillMat[k];
-      const c = m === MAT.RUBBLE ? C.rubble : m === MAT.GRAVEL ? C.gravel : m === MAT.CONCRETE ? C.concrete : C.soil;
-      const t = Math.min(1, fl / 0.05);
-      r = lerp(r, c[0], t); g = lerp(g, c[1], t); b = lerp(b, c[2], t);
+      const c = m === MAT.RUBBLE ? C.rubble : m === MAT.GRAVEL ? C.gravel : m === MAT.CONCRETE ? C.concrete
+        : m === MAT.ASPHALT ? C.chunks : m === MAT.MILLINGS ? C.millings : m === MAT.HOTMIX ? C.hot : C.soil;
+      const t = Math.min(1, fl / (m === MAT.HOTMIX ? 0.012 : 0.05));
+      let f = 1;
+      if (m === MAT.ASPHALT || m === MAT.MILLINGS) {
+        // Schollen und Fräsgut: fleckig, einzelne Brocken
+        const hsh = Math.sin((k % this.V) * 12.9898 + ((k / this.V) | 0) * 78.233) * 43758.5453;
+        f = 0.6 + 0.8 * (hsh - Math.floor(hsh));
+      }
+      r = lerp(r, c[0] * f, t); g = lerp(g, c[1] * f, t); b = lerp(b, c[2] * f, t);
     }
     out[o] = r; out[o + 1] = g; out[o + 2] = b;
   }
@@ -667,7 +903,19 @@ export class Terrain {
       fl[k] = Math.round(this.fill[k] * 1000);
       wr[k] = Math.round(this.wear[k] * 255);
     }
-    return { dh: toB64(dh), fl: toB64(fl), fm: toB64(this.fillMat), wr: toB64(wr), h0: toB64(new Int16Array(Array.from(this.h0, (v) => Math.round(v * 1000)))), sf: toB64(this.surf), disp: this.disposed };
+    const out = { dh: toB64(dh), fl: toB64(fl), fm: toB64(this.fillMat), wr: toB64(wr), h0: toB64(new Int16Array(Array.from(this.h0, (v) => Math.round(v * 1000)))), sf: toB64(this.surf), disp: this.disposed };
+    if (this.pave) {
+      const pv = new Uint16Array(n), ck = new Uint8Array(n), cp = new Uint8Array(n);
+      for (let k = 0; k < n; k++) {
+        pv[k] = Math.round(this.pave[k] * 10000);
+        ck[k] = Math.round(Math.min(1, this.crack[k]) * 255);
+        cp[k] = Math.round(this.comp[k] * 255);
+      }
+      out.pv = toB64(pv); out.ck = toB64(ck); out.cp = toB64(cp);
+      out.ml = toB64(this.milled); out.fr = toB64(this.fresh); out.mk = toB64(this.mark);
+      out.pa = this.pavedArea;
+    }
+    return out;
   }
   deserialize(d) {
     const fromB64 = (s, T) => {
@@ -688,7 +936,16 @@ export class Terrain {
       this.wear[k] = wr[k] / 255;
       this.surf[k] = sf[k];
     }
-    if (d.disp) this.disposed = d.disp;
+    if (d.disp) Object.assign(this.disposed, d.disp);
+    if (this.pave && d.pv) {
+      const pv = fromB64(d.pv, Uint16Array), ck = fromB64(d.ck, Uint8Array), cp = fromB64(d.cp, Uint8Array);
+      const ml = fromB64(d.ml, Uint8Array), fr = fromB64(d.fr, Uint8Array), mk = fromB64(d.mk, Uint8Array);
+      for (let k = 0; k < n; k++) {
+        this.pave[k] = pv[k] / 10000; this.crack[k] = ck[k] / 255; this.comp[k] = cp[k] / 255;
+        this.milled[k] = ml[k]; this.fresh[k] = fr[k]; this.mark[k] = mk[k];
+      }
+      this.pavedArea = d.pa || 0;
+    }
     this.stress.fill(0);
     this.cand.clear();
     this.relaxBox = null;

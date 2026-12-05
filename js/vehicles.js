@@ -1,6 +1,6 @@
 // Baufahrzeuge: Fahrdynamik, Bodenkontakt, Hydraulik, Löffel/Schaufel/Schild, Mulde, Fahrmischer
 import { clamp, lerp, approach, damp, wrapAngle } from './util.js';
-import { MAT, MAT_NAME, MAT_DENSITY } from './terrain.js';
+import { MAT, MAT_NAME, MAT_DENSITY, MAT_HEX } from './terrain.js';
 import { MATS, PartBuilder, makeTrack, makeWheel, HydCylinder, makeBeacon } from './models.js';
 
 const G = 9.81;
@@ -59,11 +59,24 @@ class Bucket {
   }
 
   // Prüft, ob die Bewegung blockiert ist: voller Löffel kann nicht tiefer, max. Eindringtiefe
+  // Löffel trifft auf intakte Asphaltdecke: kommt nicht hinein
+  hardHit(depth) {
+    this.hard = true;
+    this.resist = Math.max(this.resist, 0.9);
+    const now = performance.now();
+    if (depth > 0.03 && now - (this.world.hardToastT || 0) > 9000) {
+      this.world.hardToastT = now;
+      this.world.ui.toast('Asphaltdecke ist zu hart für den Löffel – erst mit dem Hammer aufbrechen oder abfräsen.', 'warn');
+      this.world.audio.shot('clank', 0.8, 0.3);
+    }
+  }
+
   wouldBlock() {
     const T = this.world.terrain;
     const depth = T.height(this.tip.x, this.tip.z) - this.tip.y;
     const prev = this.lastDepth || 0;
     if (depth <= prev + 0.004) return false;
+    if (this.hard && depth > 0.03) return true;
     if (this.load >= this.cap * 1.1 && depth > 0.1) return true;
     if (depth > 1.3) return true;
     return false;
@@ -75,6 +88,7 @@ class Bucket {
     const E = this.world.soil;
     this.cutRate = 0;
     this.resist = 0;
+    this.hard = false;
     this.spillT = Math.max(0, (this.spillT || 0) - dt);
     const speed = this.vel.length();
     // 1) Graben / Schürfen
@@ -92,6 +106,7 @@ class Bucket {
       if (into > 0.12 && room > 0) {
         const maxV = Math.min(room, 3.5 * this.cap * dt * clamp(into, 0.2, 1));
         const r = T.cutSegment(ax, az, bx, bz, this.tip.y, thick, maxV);
+        if (r.hard) this.hardHit(depth);
         if (r.vol > 0) {
           if (this.load < 0.01 || r.vol > this.load * 0.25) this.mat = r.mat;
           this.load += r.vol;
@@ -102,6 +117,7 @@ class Bucket {
       } else {
         // seitliches Schieben: Boden wird verdrängt
         const r = T.cutSegment(ax, az, bx, bz, this.tip.y, thick, 0.6 * dt * this.cap * 2);
+        if (r.hard) this.hardHit(depth);
         if (r.vol > 0) {
           const px = this.tip.x + vn.x * 0.6, pz = this.tip.z + vn.z * 0.6;
           T.deposit(px, pz, r.vol, r.mat, 0.45);
@@ -147,8 +163,7 @@ class Bucket {
       const s = Math.cbrt(f);
       const r = this.contentR;
       this.content.scale.set(r.x * Math.min(1, s * 1.1), r.y * s, r.z * Math.min(1, s * 1.05));
-      const c = this.mat === MAT.RUBBLE ? 0x8d8780 : this.mat === MAT.CONCRETE ? 0x9a9a96 : this.mat === MAT.GRAVEL ? 0x9b988f : 0x5a4030;
-      this.content.material.color.setHex(c).convertSRGBToLinear();
+      this.content.material.color.setHex(MAT_HEX[this.mat] || 0x5a4030).convertSRGBToLinear();
     }
   }
 
@@ -1173,12 +1188,24 @@ export class DumpTruck extends Truck {
     this.cargo += o.vol;
     return true;
   }
+  // Ladung bleibt in der Mulde, wenn darunter ein voller Behälter steht (z. B. Fertiger-Kübel)
+  dumpHeld() {
+    const p = _v.set(0, 0.4, -0.1).applyMatrix4(this.bedG.matrixWorld);
+    for (const c of this.world.catchers) if (c !== this && c.blocksDump && c.blocksDump(p)) return true;
+    return false;
+  }
   controls() {
     return { left: this.controlsBase(), right: { up: 'Mulde heben', down: 'Mulde senken', left: '', right: '' }, buttons: [] };
   }
   update(dt, inp) {
     let thr = 0, st = 0, bd = 0;
     if (inp) { thr = inp.ly; st = inp.lx; bd = inp.ry; }
+    else if (this.follow) {
+      // rückt vor der Fräse automatisch nach
+      thr = this.follow.thr;
+      this.follow.t -= dt;
+      if (this.follow.t <= 0) this.follow = null;
+    }
     this.drive(dt, thr, st, 0);
     this.updateGround(dt);
     this.bedV = approach(this.bedV, bd > 0.2 ? 0.16 : bd < -0.2 ? -0.22 : 0, dt * 1.5);
@@ -1189,7 +1216,7 @@ export class DumpTruck extends Truck {
     this.root.updateMatrixWorld(true);
     this.bedInv.copy(this.bedG.matrixWorld).invert();
     // Abkippen: Material rutscht ab ca. 22°
-    if (this.cargo > 0 && this.bedA > 0.38) {
+    if (this.cargo > 0 && this.bedA > 0.38 && !this.dumpHeld()) {
       const flow = Math.min(this.cargo, this.cap * 0.32 * (this.bedA - 0.36) * dt * 3);
       this.cargo -= flow;
       this.spillAcc += flow;
@@ -1198,19 +1225,39 @@ export class DumpTruck extends Truck {
         this.spillAcc -= chunk;
         const p = _v.set((Math.random() - 0.5) * 2.0, 0.25 + Math.random() * 0.3, -0.1).applyMatrix4(this.bedG.matrixWorld);
         const dir = this.forward;
-        if (this.world.clods && this.cargoMat !== MAT.CONCRETE && Math.random() < 0.22) {
+        if (this.world.clods && this.cargoMat !== MAT.CONCRETE && this.cargoMat !== MAT.HOTMIX && Math.random() < 0.22) {
           this.world.clods.spawn(p.x, p.y + 0.1, p.z, -dir.x * 1.4 + (Math.random() - 0.5) * 0.6, -0.2, -dir.z * 1.4 + (Math.random() - 0.5) * 0.6, chunk * (1.5 + Math.random() * 2.5), this.cargoMat);
         } else this.world.soil.spawn(p.x, p.y, p.z, -dir.x * 1.2 + (Math.random() - 0.5) * 0.4, -0.3, -dir.z * 1.2 + (Math.random() - 0.5) * 0.4, chunk, this.cargoMat);
       }
       if (Math.random() < 0.2) this.world.audio.shot('soil', 1, 0.15);
       if (Math.random() < 0.1) this.world.effects.dust(this.pos.x - this.fwd.x * 5, this.pos.y + 0.5, this.pos.z - this.fwd.z * 5, 2, 0x9b8a70, 1.4);
     }
+    // Asphaltmischanlage: unter dem Verladesilo mit Heißasphalt beladen
+    const ap = this.world.asphaltPlant;
+    if (ap) {
+      const dx = this.pos.x - ap.x, dz = this.pos.z - ap.z;
+      const under = dx * dx + dz * dz < 6.5 && Math.abs(this.speed) < 0.25 && this.bedA < 0.05;
+      if (under && this.cargo < this.cap) {
+        if (this.cargo > 0.05 && this.cargoMat !== MAT.HOTMIX) {
+          if (!this.plantWarn) { this.plantWarn = true; this.world.ui.toast('Mulde zuerst leeren – Heißasphalt nur in eine leere Mulde.', 'warn'); }
+        } else {
+          this.cargoMat = MAT.HOTMIX;
+          this.cargo = Math.min(this.cap, this.cargo + dt * 1.6);
+          if (Math.random() < 0.4) this.world.effects.dust(ap.x + (Math.random() - 0.5), this.pos.y + 3.2, ap.z + (Math.random() - 0.5), 1, 0xdedad2, 1.1);
+          if (this.cargo >= this.cap) this.world.ui.toast('Kipper beladen: 12 m³ Heißasphalt (ca. 160 °C). Zum Fertiger fahren und rückwärts an den Kübel.', 'ok');
+        }
+      } else if (!under) this.plantWarn = false;
+    }
+    // Heißes Mischgut dampft
+    if (this.cargoMat === MAT.HOTMIX && this.cargo > 0.5 && Math.random() < dt * 2.5) {
+      const p = _v.set((Math.random() - 0.5) * 1.6, 1.3, 1 + Math.random() * 4).applyMatrix4(this.bedG.matrixWorld);
+      this.world.effects.dust(p.x, p.y, p.z, 1, 0xe4e2dc, 0.7);
+    }
     const f = this.cargo / this.cap;
     this.cargoMesh.visible = f > 0.01;
     if (this.cargoMesh.visible) {
       this.cargoMesh.scale.y = Math.max(0.05, f * 1.15);
-      const c = this.cargoMat === MAT.RUBBLE ? 0x8d8780 : this.cargoMat === MAT.GRAVEL ? 0x9b988f : this.cargoMat === MAT.CONCRETE ? 0x9a9a96 : 0x5a4030;
-      this.cargoMesh.material.color.setHex(c).convertSRGBToLinear();
+      this.cargoMesh.material.color.setHex(MAT_HEX[this.cargoMat] || 0x5a4030).convertSRGBToLinear();
     }
     const wp = (x, y, z, g) => new THREE.Vector3(x, y, z).applyMatrix4(g.matrixWorld);
     this.ram.update(wp(0, 1.05, 1.45, this.chassis), wp(0, 0.05, 5.2, this.bedG));
