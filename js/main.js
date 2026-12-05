@@ -9,6 +9,7 @@ import { Excavator, WheelLoader, Dozer, DumpTruck, MixerTruck } from './vehicles
 import { TowerCrane, WreckingCrane } from './crane.js';
 import { Input } from './input.js';
 import { AB, ROAD_FX, genAutobahn, buildAutobahnScenery, outerGround, createAutobahnVehicles, Traffic, AutobahnTasks, updateAmbient } from './autobahn.js';
+import { genNatur, buildNaturScenery, createNaturVehicles, Nature, NaturTasks } from './natur.js';
 
 const SET_KEY = 'bau-sandbox-settings-v1';
 const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -19,12 +20,15 @@ const store = {
 };
 const settings = Object.assign({ iso: false, quality: isTouch ? 'mittel' : 'hoch', sound: true }, JSON.parse(store.get(SET_KEY) || '{}'));
 const saveSettings = () => store.set(SET_KEY, JSON.stringify(settings));
-// Karte: #autobahn / #baustelle in der Adresse, sonst zuletzt gewählte, sonst Baustelle
-const MAPS = ['autobahn', 'baustelle'];
+// Karte: #autobahn / #baustelle / #natur in der Adresse, sonst zuletzt gewählte, sonst Baustelle
+const MAPS = ['autobahn', 'baustelle', 'natur'];
+const MAP_NAME = { autobahn: 'Autobahn', baustelle: 'Baustelle', natur: 'Natur' };
 const hashMap = location.hash.replace('#', '');
 const MAP = MAPS.includes(hashMap) ? hashMap : MAPS.includes(settings.map) ? settings.map : 'baustelle';
 const AUTOBAHN = MAP === 'autobahn';
-const SAVE_KEY = AUTOBAHN ? 'bau-sandbox-autobahn-v1' : 'bau-sandbox-save-v1';
+const NATUR = MAP === 'natur';
+const BAUSTELLE = MAP === 'baustelle';
+const SAVE_KEY = AUTOBAHN ? 'bau-sandbox-autobahn-v1' : NATUR ? 'bau-sandbox-natur-v1' : 'bau-sandbox-save-v1';
 
 // ---------------- Renderer ----------------
 const canvas = document.getElementById('c');
@@ -167,9 +171,9 @@ function genTerrain(x, z) {
   }
   return { h, surf, fill, fillMat: fill ? MAT.SOIL : 0, zone };
 }
-terrain.generate(AUTOBAHN ? genAutobahn : genTerrain);
+terrain.generate(AUTOBAHN ? genAutobahn : NATUR ? genNatur : genTerrain);
 terrain.zoneBox = null;
-{
+if (!NATUR) {
   const D = AUTOBAHN ? AB.recycle : L.dep;
   const i0 = Math.floor(terrain.gx(D.x0)), i1 = Math.ceil(terrain.gx(D.x1));
   const j0 = Math.floor(terrain.gx(D.z0)), j1 = Math.ceil(terrain.gx(D.z1));
@@ -288,6 +292,7 @@ function buildScenery() {
   pb.build(scene, false, false);
 }
 if (AUTOBAHN) buildAutobahnScenery(world);
+else if (NATUR) buildNaturScenery(world);
 else buildScenery();
 
 // Bauten auf dem Gelände: Container, Betonwerk, Deponie, Schilder
@@ -355,7 +360,7 @@ function buildProps() {
   sign('LAGERPLATZ\nFertigteile', world.yard.x1 + 1, world.yard.z0 - 0.8, 0);
   sign('ERDAUSHUB', L.heap.x - 6, L.heap.z + 4.5, 0.5, 1.9, 0.6);
 }
-if (!AUTOBAHN) buildProps();
+if (BAUSTELLE) buildProps();
 
 // Gebäude (Abrissobjekte)
 function placeBlueprint(bp, x, z, yaw, name) {
@@ -369,10 +374,10 @@ function spawnOldBuildings() {
   placeBlueprint(oldHouseBlueprint(3), L.house.x, L.house.z, L.house.yaw, 'Altes Fachwerkhaus');
   placeBlueprint(oldGarageBlueprint(9), L.garage.x, L.garage.z, L.garage.yaw, 'Alte Garage');
 }
-if (!AUTOBAHN) spawnOldBuildings();
+if (BAUSTELLE) spawnOldBuildings();
 
 // Kran (nur Baustelle)
-const crane = AUTOBAHN ? null : new TowerCrane(world, L.crane[0], L.crane[1]);
+const crane = BAUSTELLE ? new TowerCrane(world, L.crane[0], L.crane[1]) : null;
 world.crane = crane;
 if (crane) addCollider(L.crane[0], L.crane[1], 2.6, 2.6);
 
@@ -384,6 +389,9 @@ if (AUTOBAHN) {
   world.asphaltPlant = AB.plant;
   world.traffic = new Traffic(world);
   world.task = new AutobahnTasks(world);
+} else if (NATUR) {
+  VEH = createNaturVehicles(world);
+  CONTROLLABLE = VEH;
 } else {
   VEH = [
     new Excavator(world, 4, 8.5, 0.9),
@@ -396,6 +404,11 @@ if (AUTOBAHN) {
   CONTROLLABLE = [...VEH.slice(0, 5), crane, VEH[5]];
 }
 world.vehicles = VEH;
+if (NATUR) {
+  // Bäume, Findlinge und Wasser (nach den Fahrzeugen, damit die Startplätze frei bleiben)
+  world.nature = new Nature(world);
+  world.task = new NaturTasks(world);
+}
 
 // OBB-Überlappung (2D)
 function obb(a, b) {
@@ -437,6 +450,11 @@ world.vehicleBlocked = (v, nx, nz, nyaw) => {
   for (const el of buildings.elements) {
     if (el.state === 'hooked') continue;
     if (obb(me, { x: el.pos.x, z: el.pos.z, hw: el.halfX, hl: el.halfZ, yaw: el.yaw }) && el.pos.y + el.size.y > v.pos.y + 0.4) return true;
+  }
+  // Natur: stehende Bäume halten die Maschine auf (und werden umgedrückt), Stämme und Steine werden geschoben
+  if (world.nature) {
+    const cf = v.footprint();
+    if (world.nature.vehicleContact(v, me, { x: cf.x, z: cf.z, hw: cf.hw, hl: cf.hl, yaw: v.yaw })) return true;
   }
   return false;
 };
@@ -533,6 +551,10 @@ class UI {
       $('taskBar').style.width = `${Math.round(clamp(st.prog, 0, 1) * 100)}%`;
     } else this.taskEl.hidden = true;
     const disp = terrain.disposed;
+    if (NATUR) {
+      $('stats').textContent = ''; // steht schon in der Statuskarte
+      return;
+    }
     if (AUTOBAHN) {
       $('stats').textContent = `Recycling: ${disp[6].toFixed(1)} m³ Fräsgut · ${disp[5].toFixed(1)} m³ Schollen · Neue Decke: ${terrain.pavedArea.toFixed(0)} m²`;
       return;
@@ -566,7 +588,7 @@ const game = {
     ui.setActive(i);
     if (!ui.shownHelp.has(v.short)) {
       ui.shownHelp.add(v.short);
-      const h = (AUTOBAHN && HELP_AB[v.short]) || HELP[v.short] || HELP[baseKey(v.short)];
+      const h = (AUTOBAHN && HELP_AB[v.short]) || (NATUR && HELP_NAT[v.short]) || HELP[v.short] || HELP[baseKey(v.short)];
       if (h) ui.toast(h, 'info');
     }
   },
@@ -583,6 +605,10 @@ const HELP = {
   Fertiger: 'Fertiger: Kipper 2 rückwärts an den Kübel, Mulde heben. Dann „Einbau an“ und langsam vorwärts. Rechts = Schichtdicke und Bohlenbreite.',
   Walze: 'Tandemwalze: „Vibration an“ und mehrmals über das frische, dunkle Mischgut fahren, bis es fest ist.',
   Hammer: 'Hammer-Bagger: „Hammer an“, Meißel mit dem Ausleger auf die Decke setzen. Die gelb markierte Schadstelle reißt und zerbricht in Schollen.',
+};
+const HELP_NAT = {
+  Bagger: 'Bagger: Mit dem Löffel gegen einen Stamm drücken – je höher, desto mehr Hebel. Oder die Wurzeln freigraben, dann kippt der Baum von selbst. Ufer und Flussbett lassen sich abgraben.',
+  Radlader: 'Radlader: Gegen einen Baum fahren und dagegen drücken, bis er umkippt. Liegende Stämme und Findlinge schiebst du einfach weg.',
 };
 const HELP_AB = {
   Kipper: 'Kipper: Steht vor der Fräse und fängt das Fräsgut. Voll? Durch die Lücke in der Leitplanke zum Recyclingplatz und abkippen.',
@@ -691,7 +717,7 @@ function openMenu() {
   $('optQuality').value = settings.quality;
   $('optSound').checked = settings.sound;
   $('siteCancel').hidden = !buildings.sites.length;
-  $('buildMenu').hidden = AUTOBAHN;
+  $('buildMenu').hidden = !BAUSTELLE;
   $('saveInfo').textContent = store.get(SAVE_KEY) ? 'Ein Spielstand ist gespeichert.' : 'Noch kein Spielstand gespeichert.';
 }
 function closeMenu() {
@@ -791,6 +817,7 @@ function snapshot() {
     crane: crane ? crane.serialize() : null,
     b: buildings.serialize(),
     task: world.task ? world.task.serialize() : null,
+    nature: world.nature ? world.nature.serialize() : null,
     active: game.active,
   };
 }
@@ -809,6 +836,7 @@ function loadGame(d) {
   if (crane && d.crane) crane.deserialize(d.crane);
   buildings.deserialize(d.b);
   if (world.task) world.task.deserialize(d.task);
+  if (world.nature) world.nature.deserialize(d.nature);
   world.soil.p.length = 0;
   world.clods.clear();
   if (game.started) game.select(Math.min(d.active || 0, CONTROLLABLE.length - 1));
@@ -842,8 +870,11 @@ function updateCamera(dt) {
   if (!game.started) {
     // Vorspann: langsame Kamerafahrt über die Baustelle
     game.t += dt;
-    const a = game.t * 0.05 + (AUTOBAHN ? 2.2 : 0.6);
-    if (AUTOBAHN) {
+    const a = game.t * 0.05 + (AUTOBAHN ? 2.2 : NATUR ? 3.6 : 0.6);
+    if (NATUR) {
+      camera.position.set(4 + Math.sin(a) * 40, 19, -2 + Math.cos(a) * 40);
+      camera.lookAt(4, 0, -2);
+    } else if (AUTOBAHN) {
       camera.position.set(-4 + Math.sin(a) * 40, 17, 4 + Math.cos(a) * 40);
       camera.lookAt(-4, 1, 4);
     } else {
@@ -912,16 +943,16 @@ function switchMap(m) {
   location.hash = m;
   location.reload();
   // falls die Umgebung kein Neuladen erlaubt
-  setTimeout(() => { switching = false; ui.toast(`Karte „${m === 'autobahn' ? 'Autobahn' : 'Baustelle'}“ gewählt – bitte die Seite neu laden.`, 'warn'); }, 2500);
+  setTimeout(() => { switching = false; ui.toast(`Karte „${MAP_NAME[m]}“ gewählt – bitte die Seite neu laden.`, 'warn'); }, 2500);
 }
 document.querySelectorAll('[data-map]').forEach((b) => {
   b.classList.toggle('on', b.dataset.map === MAP);
   b.addEventListener('click', () => switchMap(b.dataset.map));
 });
 document.querySelectorAll('[data-for]').forEach((el) => (el.hidden = el.dataset.for !== MAP));
-$('btnStart').textContent = AUTOBAHN ? 'Autobahn betreten' : 'Baustelle betreten';
-$('menuTitle').textContent = AUTOBAHN ? 'Autobahn' : 'Baustelle';
-if (AUTOBAHN) $('btnMenu').querySelector('span').textContent = 'Menü';
+$('btnStart').textContent = AUTOBAHN ? 'Autobahn betreten' : NATUR ? 'Los geht’s' : 'Baustelle betreten';
+$('menuTitle').textContent = MAP_NAME[MAP];
+if (!BAUSTELLE) $('btnMenu').querySelector('span').textContent = 'Menü';
 window.addEventListener('hashchange', () => {
   const h = location.hash.replace('#', '');
   if (MAPS.includes(h) && h !== MAP) switchMap(h);
@@ -952,7 +983,7 @@ $('btnStart').addEventListener('click', () => {
       const raw = store.get(SAVE_KEY);
       let loaded = false;
       if (raw) { try { loaded = apply(JSON.parse(raw)); } catch (e) {} }
-      if (!loaded && !AUTOBAHN) newSite('house', L.plot.x, L.plot.z, 0);
+      if (!loaded && BAUSTELLE) newSite('house', L.plot.x, L.plot.z, 0);
       if (loaded) $('splashSave').hidden = false;
     }
   };
@@ -990,6 +1021,7 @@ function frame(now) {
   }
   world.effects.update(dt);
   updateAmbient(world, dt);
+  if (world.nature) world.nature.update(dt);
   terrain.updateCollapse(dt);
   terrain.processZones(dt);
   terrain.flush();
@@ -1018,4 +1050,4 @@ function frame(now) {
   }
 }
 requestAnimationFrame(frame);
-window.__game = { world, game, VEH, crane, buildings, terrain, CONTROLLABLE, camState, renderer, MAP };
+window.__game = { world, game, VEH, crane, buildings, terrain, CONTROLLABLE, camState, renderer, MAP, input };

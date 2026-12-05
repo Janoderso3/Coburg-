@@ -8,6 +8,8 @@ export const MAT_NAME = { 1: 'Erde', 2: 'Bauschutt', 3: 'Schotter', 4: 'Beton', 
 export const MAT_DENSITY = { 1: 1.6, 2: 1.45, 3: 1.75, 4: 2.3, 5: 1.6, 6: 1.5, 7: 2.0 };
 // Farbe losen Materials (Löffel, Mulde, Kübel)
 export const MAT_HEX = { 1: 0x5a4030, 2: 0x8d8780, 3: 0x9b988f, 4: 0x9a9a96, 5: 0x56544f, 6: 0x3b3936, 7: 0x1c1b1a };
+// Zusätzliche Oberflächen der Natur-Karte (Feld surf)
+export const SURF = { SAND: 8, BED: 9, FOREST: 10 };
 
 const lin = (r, g, b) => [srgbToLinear(r), srgbToLinear(g), srgbToLinear(b)];
 const C = {
@@ -18,6 +20,13 @@ const C = {
   topsoil: lin(0.27, 0.20, 0.13),
   clay: lin(0.60, 0.44, 0.26),
   sand: lin(0.74, 0.64, 0.46),
+  shore: lin(0.70, 0.62, 0.47),
+  shoreWet: lin(0.50, 0.44, 0.34),
+  bed: lin(0.36, 0.33, 0.27),
+  pebble: lin(0.55, 0.53, 0.48),
+  forest: lin(0.30, 0.24, 0.16),
+  needles: lin(0.42, 0.30, 0.18),
+  moss: lin(0.27, 0.34, 0.15),
   deep: lin(0.62, 0.58, 0.50),
   soil: lin(0.40, 0.30, 0.20),
   rubble: lin(0.58, 0.55, 0.52),
@@ -66,6 +75,7 @@ export class Terrain {
     this.relaxBox = null;
     this.scene = scene;
     this.disposed = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
+    this.moved = 0; // mit Werkzeugen gelöstes Volumen (Statistik)
     this.pave = null; // Asphaltdecke (nur Autobahn): Dicke der intakten Decke in m
   }
 
@@ -282,6 +292,7 @@ export class Terrain {
     for (const m in mv) if (mv[m] > bv) { bv = mv[m]; best = +m; }
     out.vol = avail * f * this.area;
     out.mat = best;
+    this.moved += out.vol;
     this.markDirty(i0, j0, i1, j1);
     this.markRelax(i0, j0, i1, j1);
     this.markCollapse(i0 - 2, j0 - 2, i1 + 2, j1 + 2);
@@ -826,9 +837,23 @@ export class Terrain {
       else {
         const x = (k % this.V) * 0.11, z = Math.floor(k / this.V) * 0.11;
         const nv = noise2(x * 0.35, z * 0.35) * 0.5 + 0.5;
-        const dry = Math.max(0, noise2(x * 0.08 + 9, z * 0.08)) * 0.8;
-        r = lerp(C.grass1[0], C.grass2[0], nv); g = lerp(C.grass1[1], C.grass2[1], nv); b = lerp(C.grass1[2], C.grass2[2], nv);
-        r = lerp(r, C.grassDry[0], dry); g = lerp(g, C.grassDry[1], dry); b = lerp(b, C.grassDry[2], dry);
+        if (surf === SURF.SAND || surf === SURF.BED) {
+          // Ufer: trockener Sand oben, nasser Sand an der Wasserlinie, Kies im Flussbett
+          const hsh = Math.sin((k % this.V) * 12.9898 + ((k / this.V) | 0) * 78.233) * 43758.5453;
+          const pb = hsh - Math.floor(hsh);
+          const c1 = surf === SURF.BED ? C.bed : C.shore, c2 = surf === SURF.BED ? C.pebble : C.shoreWet;
+          const t = surf === SURF.BED ? (pb > 0.72 ? 0.7 : 0.15 * nv) : 0.25 + 0.35 * nv;
+          r = lerp(c1[0], c2[0], t); g = lerp(c1[1], c2[1], t); b = lerp(c1[2], c2[2], t);
+        } else if (surf === SURF.FOREST) {
+          // Waldboden: Nadelstreu, Laub, Moosflecken
+          const m = Math.max(0, noise2(x * 0.5 + 4, z * 0.5 - 2));
+          r = lerp(C.forest[0], C.needles[0], nv * 0.6); g = lerp(C.forest[1], C.needles[1], nv * 0.6); b = lerp(C.forest[2], C.needles[2], nv * 0.6);
+          r = lerp(r, C.moss[0], m); g = lerp(g, C.moss[1], m); b = lerp(b, C.moss[2], m);
+        } else {
+          const dry = Math.max(0, noise2(x * 0.08 + 9, z * 0.08)) * 0.8;
+          r = lerp(C.grass1[0], C.grass2[0], nv); g = lerp(C.grass1[1], C.grass2[1], nv); b = lerp(C.grass1[2], C.grass2[2], nv);
+          r = lerp(r, C.grassDry[0], dry); g = lerp(g, C.grassDry[1], dry); b = lerp(b, C.grassDry[2], dry);
+        }
         const w = this.wear[k];
         if (w > 0) {
           r = lerp(r, C.mud[0], w); g = lerp(g, C.mud[1], w); b = lerp(b, C.mud[2], w);
@@ -1025,7 +1050,7 @@ float rh12(vec2 p) {
       fl[k] = Math.round(this.fill[k] * 1000);
       wr[k] = Math.round(this.wear[k] * 255);
     }
-    const out = { dh: toB64(dh), fl: toB64(fl), fm: toB64(this.fillMat), wr: toB64(wr), h0: toB64(new Int16Array(Array.from(this.h0, (v) => Math.round(v * 1000)))), sf: toB64(this.surf), disp: this.disposed };
+    const out = { dh: toB64(dh), fl: toB64(fl), fm: toB64(this.fillMat), wr: toB64(wr), h0: toB64(new Int16Array(Array.from(this.h0, (v) => Math.round(v * 1000)))), sf: toB64(this.surf), disp: this.disposed, mv: this.moved };
     if (this.pave) {
       const pv = new Uint16Array(n), ck = new Uint8Array(n), cp = new Uint8Array(n);
       for (let k = 0; k < n; k++) {
@@ -1059,6 +1084,7 @@ float rh12(vec2 p) {
       this.surf[k] = sf[k];
     }
     if (d.disp) Object.assign(this.disposed, d.disp);
+    this.moved = d.mv || 0;
     if (this.pave && d.pv) {
       const pv = fromB64(d.pv, Uint16Array), ck = fromB64(d.ck, Uint8Array), cp = fromB64(d.cp, Uint8Array);
       const ml = fromB64(d.ml, Uint8Array), fr = fromB64(d.fr, Uint8Array), mk = fromB64(d.mk, Uint8Array);

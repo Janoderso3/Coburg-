@@ -184,6 +184,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       <div class="grid">
         <button class="card" data-map="autobahn"><b>Autobahn</b><span>Decke fräsen, Schadstelle aufbrechen, neu asphaltieren</span></button>
         <button class="card" data-map="baustelle"><b>Baustelle</b><span>Graben, Neubau mit Kran, Abriss</span></button>
+        <button class="card" data-map="natur"><b>Natur</b><span>Wald, Fluss und Teich – Bäume umschieben, alles kaputt machen</span></button>
       </div>
       <div id="buildMenu">
       <h3>Neubau (Fertigteilbau mit Kran)</h3>
@@ -216,6 +217,11 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
         <p><b>Fräse:</b> Links = fahren. Rechts: vor/zurück = Frästiefe, seitlich = Band schwenken. Je tiefer, desto langsamer der Vorschub. <b>Fertiger:</b> Rechts: vor/zurück = Schichtdicke, seitlich = Bohlenbreite 2,5–4,5 m.</p>
         <p><b>Gegenverkehr:</b> Der Verkehr läuft in 4+0-Führung auf der anderen Fahrbahn – die Betonschutzwand trennt dich davon.</p>
         </div>
+        <div data-for="natur">
+        <p><b>Natur:</b> Nur Bagger und Radlader – und alles darf kaputt gehen. Bäume fallen, wenn du lange genug dagegen drückst: mit dem Radlader dagegenfahren oder mit dem Bagger-Löffel gegen den Stamm (je höher, desto mehr Hebel). Gräbst du die Wurzeln frei, kippt der Baum von selbst um. Liegende Stämme und Findlinge lassen sich wegschieben.</p>
+        <p><b>Wasser:</b> Fluss, Teich und Bach sind echte Mulden im Gelände. Ufer abgraben, Erde ins Wasser kippen oder mit der Maschine durch die Furt fahren – das Wasser folgt dem Gelände.</p>
+        <p><b>Bagger:</b> Links: vor/zurück = Stiel aus/ein, seitlich = Oberwagen drehen. Rechts: vor/zurück = Ausleger, seitlich = Löffel ein/aus. „Fahren“ schaltet auf das Kettenfahrwerk um.</p>
+        </div>
         <div data-for="baustelle">
         <p><b>Ablauf Neubau:</b> 1. Bauplatz mit Planierraupe oder Bagger einebnen (Abweichung ≤ 15 cm). 2. Fahrmischer mit dem Heck an die Schalung, „Beton ablassen“. Leer? Am Betonwerk unter das Silo fahren. 3. Beton härtet aus. 4. Fertigteile vom Lagerplatz mit dem Kran in die grünen Positionen heben, absetzen, „Ablassen“.</p>
         <p><b>Abriss:</b> Mit dem Bagger-Löffel oder der Abrissbirne Wände einreißen. Ohne Auflager stürzen Decken und Dach ein. Trümmer werden zu Bauschutt – mit Bagger oder Radlader auf den Kipper laden und in der Deponie abkippen.</p>
@@ -235,6 +241,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       <div class="maps" role="group" aria-label="Karte wählen">
         <button data-map="autobahn"><b>Autobahn</b><span>Fräsen, aufbrechen, asphaltieren</span></button>
         <button data-map="baustelle"><b>Baustelle</b><span>Graben, Neubau, Abriss</span></button>
+        <button data-map="natur"><b>Natur</b><span>Wald, Fluss, Bäume umschieben</span></button>
       </div>
       <div data-for="autobahn">
       <p>Autobahn-Baustelle: Die alte Deckschicht einer Richtungsfahrbahn abfräsen, eine Schadstelle aufbrechen und neuen Asphalt einbauen – während nebenan der Verkehr vorbeirollt.</p>
@@ -243,6 +250,15 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
         <li>Asphaltfertiger &amp; Tandemwalze</li>
         <li>Bagger mit Hydraulikhammer</li>
         <li>Kipper &amp; Asphaltmischanlage</li>
+      </ul>
+      </div>
+      <div data-for="natur">
+      <p>Hügel, Wald, ein Fluss mit Teich und ein Bach – nur mit Bagger und Radlader. Hier darfst du alles kaputt machen: Bäume umschieben oder untergraben, Findlinge wegschieben, Ufer abgraben.</p>
+      <ul>
+        <li>Kettenbagger &amp; Radlader</li>
+        <li>Bäume kippen echt um</li>
+        <li>Fließendes Wasser</li>
+        <li>Stämme &amp; Findlinge schieben</li>
       </ul>
       </div>
       <div data-for="baustelle">

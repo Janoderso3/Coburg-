@@ -150,6 +150,8 @@ class Bucket {
       if (res.hit || res2.hit) this.resist = Math.max(this.resist, 0.6);
       B.pushDebris(mid, this.width * 0.45, this.vel);
     }
+    // Natur-Karte: Bäume umdrücken, Stämme und Findlinge schieben
+    if (this.world.nature && this.world.nature.toolHit(this, dt)) this.resist = Math.max(this.resist, 0.55);
     // 3) Ausschütten, wenn der Löffel kippt
     const maxHold = this.cap * 1.15 * hold;
     if (this.load > maxHold + 0.001) {
