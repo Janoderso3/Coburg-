@@ -1,4 +1,5 @@
-// Natur-Karte (128 × 128 m): Hügel, Wälder, ein Fluss durch einen See, zwei Bäche, Kiesgrube und Feldwege.
+// Natur-Karte (256 × 256 m): Berge mit Serpentinenstraße, Hügel, Wälder, ein Fluss durch einen See, zwei Bäche,
+// Kiesgrube und Feldwege.
 // Alles lässt sich kaputt machen: Bäume umschieben, mit dem Löffel umdrücken oder untergraben,
 // liegende Stämme und Findlinge wegschieben, Ufer abgraben.
 import { clamp, lerp, smoothstep, fbm, noise2, rng, col, noiseTexture } from './util.js';
@@ -8,7 +9,7 @@ import { Excavator, WheelLoader, DumpTruck, ArticulatedDumper } from './vehicles
 import { WaterSim } from './water.js';
 
 const G = 9.81;
-const HALF = 64;
+const HALF = 128;
 
 // ---------------- Gewässer ----------------
 const POND = { x: 22, z: 6, rx: 12, rz: 8, depth: 2.2, slope: 0.25, level: -0.6, fx: 0.55, fz: 0.83, speed: 0.1 };
@@ -139,9 +140,9 @@ class River {
 }
 
 const RIVERS = [
-  new River({ name: 'Fluss', pts: [[6, -64], [6, -58], [10, -50], [7, -41], [3, -33], [5, -24], [11, -15], [16, -6], [20, 2], [24, 8], [29, 14], [35, 20], [42, 25], [50, 29], [57, 31], [64, 31]], w: 2.8, depth: 1.2, slope: 0.3, l0: -0.32, l1: -1.0, speed: 0.75, fords: [[4.2, -36, 3], [46, 27, 3]] }),
-  new River({ name: 'Bach', pts: [[-64, -16], [-58, -16], [-50, -11], [-41, -14], [-32, -8], [-24, -12], [-15, -6], [-6, -9], [2, -4], [9, -1], [13, 3]], w: 1.2, depth: 0.55, slope: 0.35, l0: -0.22, l1: -0.6, speed: 0.55, fords: [[-3.6, -7.8, 1.5]] }),
-  new River({ name: 'Wiesenbach', pts: [[-22, 64], [-22, 57], [-15, 49], [-6, 42], [1, 35], [8, 28], [14, 20], [18, 13]], w: 1.0, depth: 0.45, slope: 0.35, l0: -0.2, l1: -0.6, speed: 0.45, fords: [[5.4, 30.8, 1.5]] }),
+  new River({ name: 'Fluss', pts: [[-6, -128], [-2, -116], [6, -104], [3, -92], [-2, -82], [2, -72], [6, -64], [6, -58], [10, -50], [7, -41], [3, -33], [5, -24], [11, -15], [16, -6], [20, 2], [24, 8], [29, 14], [35, 20], [42, 25], [50, 29], [57, 31], [64, 31], [74, 34], [86, 32], [98, 37], [110, 44], [120, 46], [128, 47]], w: 2.8, depth: 1.2, slope: 0.3, l0: -0.32, l1: -1.0, speed: 0.75, fords: [[4.2, -36, 3], [46, 27, 3]] }),
+  new River({ name: 'Bach', pts: [[-128, -34], [-118, -30], [-106, -22], [-94, -24], [-82, -18], [-72, -19], [-64, -16], [-58, -16], [-50, -11], [-41, -14], [-32, -8], [-24, -12], [-15, -6], [-6, -9], [2, -4], [9, -1], [13, 3]], w: 1.2, depth: 0.55, slope: 0.35, l0: -0.22, l1: -0.6, speed: 0.55, fords: [[-3.6, -7.8, 1.5]] }),
+  new River({ name: 'Wiesenbach', pts: [[-44, 128], [-40, 116], [-34, 106], [-32, 94], [-26, 84], [-24, 74], [-22, 64], [-22, 57], [-15, 49], [-6, 42], [1, 35], [8, 28], [14, 20], [18, 13]], w: 1.0, depth: 0.45, slope: 0.35, l0: -0.2, l1: -0.6, speed: 0.45, fords: [[5.4, 30.8, 1.5]] }),
 ];
 
 // Enden am Spielfeldrand: dort laufen Flussbett und Wasser in die Kulisse weiter
@@ -190,8 +191,163 @@ const HILLS = [
   { x: -50, z: 6, h: 2.2, r2: 120 },
   { x: 14, z: 46, h: 2.0, r2: 45 },
   { x: 26, z: -24, h: 1.6, r2: 50 },
+  // äußerer Ring der großen Karte: Hügel zwischen den Bergen
+  { x: -42, z: -100, h: 5.0, r2: 520 },
+  { x: 36, z: 102, h: 6.0, r2: 620 },
+  { x: 108, z: 14, h: 4.5, r2: 420 },
+  { x: -108, z: 22, h: 5.0, r2: 460 },
+  { x: 48, z: -108, h: 4.0, r2: 380 },
+  { x: -64, z: 118, h: 3.5, r2: 300 },
+  { x: 114, z: -34, h: 3.0, r2: 260 },
+  { x: 72, z: -42, h: 3.5, r2: 300 },
+  { x: -70, z: -52, h: 3.0, r2: 280 },
+  { x: 8, z: 96, h: 3.5, r2: 300 },
+  { x: -118, z: -122, h: 4.0, r2: 300 },
+  { x: 120, z: 120, h: 4.0, r2: 300 },
 ];
-const HEAPS = [{ x: -6, z: 22, r: 5, h: 2.4 }, { x: 24, z: -32, r: 4, h: 1.8 }];
+
+// ---------------- Berge ----------------
+const MOUNTAINS = [
+  { x: -88, z: 88, h: 22, r: 44, sd: 1, face: Math.atan2(-88, 88), stretch: 0.45 }, // Serpentinenberg: flachere Seite zur Mitte, Straße bis zum Gipfel
+  { x: 86, z: -84, h: 24, r: 40, sd: 2 }, // hoher, steiler Berg ohne Weg
+  { x: 92, z: 86, h: 11, r: 32, sd: 3 },
+  { x: -94, z: -84, h: 13, r: 34, sd: 4 },
+];
+function mountainH(x, z) {
+  let h = 0;
+  for (const M of MOUNTAINS) {
+    const dx = x - M.x, dz = z - M.z;
+    const ext = M.r * (1.2 + (M.stretch || 0));
+    if (Math.abs(dx) > ext || Math.abs(dz) > ext) continue;
+    const d = Math.hypot(dx, dz);
+    // Grate und Rinnen: Radius je Richtung etwas anders
+    const a = Math.atan2(dz, dx);
+    let rr = M.r * (1 + 0.1 * Math.sin(a * 3 + M.sd) + 0.06 * Math.sin(a * 7 + M.sd * 2));
+    // flachere Seite (Straßenseite): dort weiter auslaufend
+    if (M.stretch) { const c = Math.max(0, Math.cos(a - M.face)); rr *= 1 + M.stretch * c * c; }
+    const u = d / rr;
+    if (u >= 1) continue;
+    const t = 1 - u;
+    let m = M.h * t * t * (3 - 2 * t);
+    m *= 0.92 + 0.16 * noise2(x * 0.05 + M.sd * 7, z * 0.05);
+    m += 1.1 * t * fbm(x * 0.09 + M.sd, z * 0.09 - M.sd, 3); // felsige, unruhige Oberfläche
+    h += m;
+  }
+  return h;
+}
+// Gelände ohne Wege, Gewässer und Haufen
+function baseHeight(x, z) {
+  let h = 0.3 * fbm(x / 20 + 3.3, z / 20 - 1.7, 3) + 0.09 * fbm(x / 6 + 8, z / 6 + 2, 2) + 0.12;
+  for (const H of HILLS) h += H.h * Math.exp(-((x - H.x) ** 2 + (z - H.z) ** 2) / H.r2);
+  return h + mountainH(x, z);
+}
+
+// ---------------- Serpentinenstraße ----------------
+// Die Straße steigt gleichmäßig (10 %) und sucht sich dabei am Hang die passende Richtung;
+// nach jedem Abschnitt eine Spitzkehre bergauf. Am Gipfel ein ebener Platz.
+const ROAD_HW = 2.7, ROAD_BLEND = 6;
+const ROAD = (() => {
+  const M = MOUNTAINS[0];
+  const grade = 0.1, RHO = 7, OFF = -0.8;
+  const fa = M.face; // Seite zur Kartenmitte
+  const P = (r, th) => [M.x + Math.cos(fa + th) * r, M.z + Math.sin(fa + th) * r];
+  const f = (r, th = 0) => { const [x, z] = P(r, th); return baseHeight(x, z); };
+  const pts2 = [];
+  let len = 0;
+  const add = (p) => {
+    const q = pts2[pts2.length - 1];
+    if (q) len += Math.hypot(p[0] - q[0], p[1] - q[1]);
+    pts2.push(p);
+  };
+  // Zufahrt von außen gerade auf den Hang
+  const rOut = M.r * (1 + M.stretch) * 1.02;
+  let r = M.r * (1 + M.stretch) * 0.8, dir = 1, th = -0.55;
+  for (let q = 0; q <= 10; q++) add(P(lerp(rOut, r, q / 10), th));
+  const y0 = f(rOut, th);
+  const yAt = () => y0 + grade * len;
+  // Abschnitte quer zum Hang, dazwischen Spitzkehren bergauf
+  for (let leg = 0; leg < 12 && r - 2 * RHO > 9; leg++) {
+    const r1 = r - 2 * RHO;
+    // so lang, dass die Straße nach der Kehre wieder auf Hanghöhe ist
+    const need = f(r1, 0) + OFF - yAt();
+    let L = need / grade - Math.PI * RHO;
+    let thEnd = th + dir * Math.max(0.25, L / r);
+    thEnd = Math.max(-1.15, Math.min(1.15, thEnd));
+    const n = Math.max(2, Math.ceil(Math.abs(thEnd - th) * r / 1.2));
+    for (let q = 1; q <= n; q++) add(P(r, lerp(th, thEnd, q / n)));
+    th = thEnd;
+    // Spitzkehre: Halbkreis nach vorn ausholend, endet 2·RHO weiter oben am Hang
+    const er = [Math.cos(fa + th), Math.sin(fa + th)], et = [-Math.sin(fa + th) * dir, Math.cos(fa + th) * dir];
+    const C = [M.x + er[0] * (r - RHO), M.z + er[1] * (r - RHO)];
+    for (let q = 1; q <= 12; q++) {
+      const ph = (Math.PI * q) / 12;
+      add([C[0] + RHO * (Math.cos(ph) * er[0] + Math.sin(ph) * et[0]), C[1] + RHO * (Math.cos(ph) * er[1] + Math.sin(ph) * et[1])]);
+    }
+    r = r1;
+    dir = -dir;
+  }
+  // letzter Abschnitt zum Gipfelplatz
+  const last = pts2[pts2.length - 1];
+  const sm = [M.x + Math.cos(fa) * 4, M.z + Math.sin(fa) * 4];
+  for (let q = 1; q <= 8; q++) add([lerp(last[0], sm[0], q / 8), lerp(last[1], sm[1], q / 8)]);
+  const pts = [];
+  let acc = 0;
+  for (let q = 0; q < pts2.length; q++) {
+    if (q) acc += Math.hypot(pts2[q][0] - pts2[q - 1][0], pts2[q][1] - pts2[q - 1][1]);
+    pts.push([pts2[q][0], pts2[q][1], y0 + grade * acc]);
+  }
+  const x = sm[0], z = sm[1], y = pts[pts.length - 1][2];
+  // Raster 4 m: Abschnitte in Reichweite
+  const GC = 4, R = ROAD_HW + ROAD_BLEND + 1;
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+  const gx0 = x0 - R, gz0 = z0 - R, gw = Math.ceil((x1 - x0 + 2 * R) / GC) + 1, gh = Math.ceil((z1 - z0 + 2 * R) / GC) + 1;
+  const cells = Array.from({ length: gw * gh }, () => []);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+    for (let cz = Math.floor((Math.min(az, bz) - R - gz0) / GC); cz <= Math.floor((Math.max(az, bz) + R - gz0) / GC); cz++) {
+      for (let cx = Math.floor((Math.min(ax, bx) - R - gx0) / GC); cx <= Math.floor((Math.max(ax, bx) + R - gx0) / GC); cx++) {
+        if (cx >= 0 && cz >= 0 && cx < gw && cz < gh) cells[cz * gw + cx].push(i);
+      }
+    }
+  }
+  return { pts, top: y, summit: [x, z], gx0, gz0, gw, gh, cells: cells.map((c) => Int32Array.from(c)), start: pts[0] };
+})();
+// Straße an einer Stelle: w = Anteil Straße (1 auf der Fahrbahn), y = Fahrbahnhöhe, d = Abstand zur Mitte
+const _rd = { w: 0, y: 0, d: 1e9 };
+function roadAt(x, z) {
+  const R = ROAD;
+  _rd.w = 0; _rd.d = 1e9;
+  const cx = Math.floor((x - R.gx0) / 4), cz = Math.floor((z - R.gz0) / 4);
+  if (cx < 0 || cz < 0 || cx >= R.gw || cz >= R.gh) return _rd;
+  const list = R.cells[cz * R.gw + cx];
+  let sw = 0, swy = 0;
+  for (let q = 0; q < list.length; q++) {
+    const i = list[q], a = R.pts[i], b = R.pts[i + 1];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    let t = ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1e-6);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const d = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
+    if (d < _rd.d) _rd.d = d;
+    let w = d <= ROAD_HW ? 1 : 1 - (d - ROAD_HW) / ROAD_BLEND;
+    if (w <= 0) continue;
+    w = w * w * (3 - 2 * w);
+    sw += w; swy += w * (a[2] + (b[2] - a[2]) * t);
+    if (w > _rd.w) _rd.w = w;
+  }
+  // Gipfelplatz
+  const ds = Math.hypot(x - R.summit[0], z - R.summit[1]);
+  if (ds < 9 + ROAD_BLEND) {
+    let w = ds <= 9 ? 1 : 1 - (ds - 9) / ROAD_BLEND;
+    w = w * w * (3 - 2 * w);
+    sw += w * 2; swy += w * 2 * R.top;
+    if (w > _rd.w) _rd.w = w;
+    if (ds < 9) _rd.d = Math.min(_rd.d, 0);
+  }
+  _rd.y = sw > 0 ? swy / sw : 0;
+  return _rd;
+}
+const HEAPS = [{ x: -6, z: 22, r: 5, h: 2.4 }, { x: 24, z: -32, r: 4, h: 1.8 }, { x: 66, z: -56, r: 5, h: 2.2 }, { x: -60, z: 40, r: 4.5, h: 2.0 }];
 const HEAP = HEAPS[0];
 const PIT = { x: -30, z: 30, r: 10, floor: 0.4 }; // Kiesgrube in den Hang gegraben
 const GRAVELS = [{ x: -32, z: 33, r: 4.5, h: 2.3 }, { x: -24, z: 28, r: 3.2, h: 1.5 }, { x: -34, z: 24, r: 2.6, h: 1.1 }];
@@ -200,23 +356,46 @@ const GRAVEL = GRAVELS[0];
 const PATHS = [
   [[-8, 4], [-14, 14], [-20, 22], [-25, 25]],
   [[-8, 4], [-6, -8], [-1, -20], [3, -31], [4.2, -36], [6, -42], [14, -48], [26, -50], [36, -46]],
-  [[-8, 4], [0, 14], [4, 24], [5.4, 30.8], [12, 36], [26, 36], [38, 34], [46, 27], [52, 20], [56, 12]],
+  [[-8, 4], [0, 14], [4, 24], [5.4, 30.8], [12, 36], [26, 36], [38, 34], [46, 27], [52, 20], [56, 12], [72, 4], [90, 8], [104, 0]],
+  // zur Serpentinenstraße am Berg im Nordwesten
+  [[-25, 25], [-33, 33], [-40, 40], ROAD.start.slice(0, 2)],
+  // zum Erdhaufen und zum hohen Berg im Südosten
+  [[36, -46], [48, -54], [60, -60], [70, -66]],
+  // Südwesten: zum Berg am Bach
+  [[-1, -20], [-24, -30], [-46, -42], [-66, -56]],
 ];
-function pathDist(x, z) {
-  let best = 1e9;
-  for (const P of PATHS) {
-    for (let i = 0; i < P.length - 1; i++) {
-      const [ax, az] = P[i], [bx, bz] = P[i + 1];
-      const dx = bx - ax, dz = bz - az;
-      let t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
-      t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
-      if (d < best) best = d;
+// Abstand zum nächsten Feldweg (nur bis 6 m genau, weiter weg 1e9). Raster 4 m für schnelle Abfragen.
+const PSEG = [];
+for (const P of PATHS) for (let i = 0; i < P.length - 1; i++) PSEG.push([P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]]);
+const PG = (() => {
+  const GC = 4, R = 6, n = Math.ceil((2 * HALF) / GC) + 1;
+  const cells = Array.from({ length: n * n }, () => []);
+  PSEG.forEach(([ax, az, bx, bz], q) => {
+    for (let cz = Math.floor((Math.min(az, bz) - R + HALF) / GC); cz <= Math.floor((Math.max(az, bz) + R + HALF) / GC); cz++) {
+      for (let cx = Math.floor((Math.min(ax, bx) - R + HALF) / GC); cx <= Math.floor((Math.max(ax, bx) + R + HALF) / GC); cx++) {
+        if (cx >= 0 && cz >= 0 && cx < n && cz < n) cells[cz * n + cx].push(q);
+      }
     }
+  });
+  return { GC, n, cells: cells.map((c) => Int32Array.from(c)) };
+})();
+function pathDist(x, z) {
+  const cx = Math.floor((x + HALF) / PG.GC), cz = Math.floor((z + HALF) / PG.GC);
+  if (cx < 0 || cz < 0 || cx >= PG.n || cz >= PG.n) return 1e9;
+  const list = PG.cells[cz * PG.n + cx];
+  let best = 1e9;
+  for (let q = 0; q < list.length; q++) {
+    const [ax, az, bx, bz] = PSEG[list[q]];
+    const dx = bx - ax, dz = bz - az;
+    let t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+    if (d < best) best = d;
   }
   return best;
 }
 export const NAT = {
+  road: ROAD,
   starts: [[-12, 1, 2.6], [-3, 8, Math.PI], [-16, 8, Math.PI / 2], [-20, -2, Math.PI / 2]],
   fords: RIVERS.flatMap((r) => r.fords),
   pond: POND,
@@ -231,17 +410,31 @@ function forestMask(x, z) {
   const se = smoothstep(36, 42, z + 4 * noise2(x * 0.09, 2.2)) * smoothstep(30, 36, x + 4 * noise2(z * 0.09, 8.1));
   const sw = smoothstep(46, 52, z + 4 * noise2(x * 0.09, 6.6)) * smoothstep(-44, -50, x + 4 * noise2(z * 0.09, 0.4));
   const w = smoothstep(-50, -56, x + 3 * noise2(z * 0.1, 9.9)) * smoothstep(20, 14, Math.abs(z - 4));
-  return Math.max(nw, ne, se, sw, w);
+  // große Karte: Wald an den Bergflanken und Waldstücke im äußeren Ring
+  let mt = 0;
+  for (let q = 0; q < MOUNTAINS.length; q++) {
+    const M = MOUNTAINS[q], u = Math.hypot(x - M.x, z - M.z) / M.r;
+    mt = Math.max(mt, smoothstep(1.15, 0.95, u + 0.1 * noise2(x * 0.08, z * 0.08 + q)) * smoothstep(0.22, 0.4, u));
+  }
+  const ring = smoothstep(66, 76, Math.max(Math.abs(x), Math.abs(z)));
+  const patches = ring * smoothstep(0.08, 0.22, fbm(x * 0.022 + 5.1, z * 0.022 - 3.7, 3));
+  return Math.max(nw, ne, se, sw, w, mt, patches);
 }
 
 const _wa = {};
 export function genNatur(x, z) {
-  let h = 0.3 * fbm(x / 20 + 3.3, z / 20 - 1.7, 3) + 0.09 * fbm(x / 6 + 8, z / 6 + 2, 2) + 0.12;
-  for (const H of HILLS) h += H.h * Math.exp(-((x - H.x) ** 2 + (z - H.z) ** 2) / H.r2);
+  let h = baseHeight(x, z);
   const e = Math.max(Math.abs(x), Math.abs(z));
   h = lerp(h, 0, smoothstep(HALF - 4.5, HALF - 0.5, e));
   let surf = 0;
   if (forestMask(x, z) > 0.5) surf = SURF.FOREST;
+  // Serpentinenstraße: Fahrbahn eben in den Hang geschnitten bzw. aufgeschüttet
+  const rd = roadAt(x, z);
+  if (rd.w > 0) {
+    h = lerp(h, rd.y, rd.w);
+    if (rd.d < ROAD_HW) surf = SURF.PATH;
+    else if (surf === SURF.FOREST && rd.d < ROAD_HW + 2.5) surf = 0;
+  }
   // Kiesgrube: ebene Sohle, in den Hang geschnitten
   const dp = Math.hypot(x - PIT.x, z - PIT.z);
   let pit = 0;
@@ -617,14 +810,22 @@ class Water {
   levelAt(x, z) {
     return this.sim.levelAt(x, z);
   }
-  syncMesh() {
+  syncMesh(full = true) {
     const sim = this.sim, n = sim.n;
     const { b, d, vx, vz } = sim, sed = sim.sed;
-    for (const t of this.tiles) {
+    const cp = this.camPos;
+    this.syncN = (this.syncN || 0) + 1;
+    for (let ti = 0; ti < this.tiles.length; ti++) {
+      const t = this.tiles[ti];
+      // große Karte: ferne Kacheln seltener nachführen, ganz ferne (im Dunst) nicht zeichnen
+      let dist = 0;
+      if (cp) dist = Math.hypot(sim.x(t.i0 + t.w / 2) - cp.x, sim.x(t.j0 + t.h / 2) - cp.z);
+      if (!full && dist > 175) { t.mesh.visible = false; continue; }
+      if (!full && dist > 45 && (ti + this.syncN) % 8 !== 0 && t.mesh.visible) continue;
       // Kachel ohne Wasser (samt Rand): ausblenden, nichts rechnen
       let any = false;
       const ia = Math.max(0, t.i0 - 1), ib = Math.min(n - 1, t.i0 + t.w), ja = Math.max(0, t.j0 - 1), jb = Math.min(n - 1, t.j0 + t.h);
-      for (let j = ja; j <= jb && !any; j++) {
+      for (let j = sim.anyWet(ia, ja, ib, jb) ? ja : jb + 1; j <= jb && !any; j++) {
         const row = j * n;
         for (let i = ia; i <= ib; i++) if (d[row + i] > 0.004) { any = true; break; }
       }
@@ -666,7 +867,7 @@ class Water {
     this.mat.uniforms.uTime.value = this.t;
     // Oberfläche mit höchstens 20 Hz nachführen (spart Rechenzeit und Grafikspeicher-Uploads)
     this.syncT -= dt;
-    if (this.sim.update(dt) && this.syncT <= 0) { this.syncT = 0.05; this.syncMesh(); }
+    if (this.sim.update(dt) && this.syncT <= 0) { this.syncT = 0.05; this.syncMesh(false); }
     this.wetT -= dt;
     if (this.wetT <= 0) { this.wetT = 0.3; this.syncWet(); }
   }
@@ -828,7 +1029,7 @@ export class Nature {
     // einzelne Bäume auf der Wiese
     for (const [x, z] of [[-22, 6], [18, 28], [-40, 18], [28, 24], [0, 2], [-18, 14], [8, 42], [-46, -24], [-20, -32], [40, -16], [30, 46], [-8, 50], [52, 6], [-30, 4], [18, -40], [-52, 26]]) cand.push([x, z, false]);
     // lockere Baumgruppen auf den Wiesen
-    for (let q = 0; q < 26; q++) {
+    for (let q = 0; q < 70; q++) {
       const cx = (R() * 2 - 1) * (HALF - 10), cz = (R() * 2 - 1) * (HALF - 10);
       for (let m = 0; m < 3; m++) cand.push([cx + (R() - 0.5) * 7, cz + (R() - 0.5) * 7, R() < 0.3]);
     }
@@ -836,6 +1037,7 @@ export class Nature {
     for (const [x, z, con] of cand) {
       if (Math.abs(x) > HALF - 1.8 || Math.abs(z) > HALF - 1.8) continue;
       if (pathDist(x, z) < 3) continue; // Feldwege frei
+      if (roadAt(x, z).d < ROAD_HW + 2.2) continue; // Bergstraße frei
       if (Math.hypot(x - PIT.x, z - PIT.z) < PIT.r + 4) continue;
       // nicht an steile Kanten (würde sofort als „untergraben“ umkippen)
       const g0 = T.height(x, z);
@@ -937,6 +1139,20 @@ export class Nature {
     const geos = [rockGeo(5), rockGeo(23), rockGeo(61)];
     const list = [[-24, 2, 0.75], [20, 32, 0.9], [-36, -2, 0.65], [36, -10, 0.8], [-10, -22, 0.7], [44, 40, 0.6], [-2, 1, 0.55], [-38, 26, 0.9],
       [-22, 38, 0.7], [-44, -30, 0.8], [30, -40, 0.75], [52, -26, 0.6], [-56, 40, 0.85], [10, 54, 0.7], [-14, -46, 0.65], [56, 48, 0.7], [-24, 25, 0.6], [-35, 36, 1.0]];
+    // große Karte: Findlinge an den Bergflanken und im äußeren Ring (nicht auf der Straße)
+    const RR = rng(919);
+    for (let q = 0; q < 40; q++) {
+      const M = MOUNTAINS[q % MOUNTAINS.length], a = RR() * 6.28, u = 0.35 + RR() * 0.6;
+      const x = M.x + Math.cos(a) * M.r * u, z = M.z + Math.sin(a) * M.r * u;
+      if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 4 || roadAt(x, z).d < ROAD_HW + 2.5) continue;
+      list.push([x, z, 0.6 + RR() * 0.7]);
+    }
+    for (let q = 0; q < 18; q++) {
+      const x = (RR() * 2 - 1) * (HALF - 8), z = (RR() * 2 - 1) * (HALF - 8);
+      if (Math.max(Math.abs(x), Math.abs(z)) < 70 || pathDist(x, z) < 3 || roadAt(x, z).d < ROAD_HW + 2.5) continue;
+      if (waterAt(x, z, 10, {}).y < 1e8) continue;
+      list.push([x, z, 0.55 + RR() * 0.5]);
+    }
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     this.rockMeshes = geos.map((g) => {
       const m = new THREE.InstancedMesh(g, mat, list.length);
@@ -1209,14 +1425,26 @@ export class Nature {
 
   // Baumfelder in der Ferne mit einfachen Modellen zeichnen
   updateLod(cam) {
+    this.water.camPos = cam;
     for (const R of this.regions) {
       if (!R) continue;
       const d = Math.hypot(cam.x - R.sphere.center.x, cam.z - R.sphere.center.z) - 23;
       const far = R.far ? d > 30 : d > 36;
+      // ganz weit weg (im Dunst): Feld gar nicht zeichnen
+      const gone = R.gone ? d > 150 : d > 158;
+      if (gone !== R.gone) {
+        R.gone = gone;
+        for (const m of R.meshes) m.visible = !gone;
+        if (!gone) R.root.visible = !R.far;
+      }
       if (far === R.far) continue;
       R.far = far;
-      R.root.visible = !far;
-      for (const m of R.meshes) if (m.userData.lod) m.geometry = m.userData.lod[far ? 1 : 0];
+      R.root.visible = !far && !gone;
+      for (const m of R.meshes) {
+        if (m.userData.lod) m.geometry = m.userData.lod[far ? 1 : 0];
+        // Schatten werfen nur nahe Bäume
+        if (m !== R.root) m.castShadow = !far;
+      }
     }
   }
 

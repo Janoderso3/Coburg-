@@ -11,7 +11,7 @@ import { Input } from './input.js';
 import { AB, ROAD_FX, genAutobahn, buildAutobahnScenery, outerGround, createAutobahnVehicles, Traffic, AutobahnTasks, updateAmbient } from './autobahn.js';
 import { genNatur, buildNaturScenery, createNaturVehicles, Nature, NaturTasks } from './natur.js';
 import { TrackMarks } from './tracks.js';
-import { Walker } from './walker.js';
+import { Walker, ENTER_D } from './walker.js';
 import { GrassField } from './grass.js';
 import { RubbleField } from './rubble.js';
 
@@ -33,7 +33,7 @@ const MAP = MAPS.includes(hashMap) ? hashMap : MAPS.includes(settings.map) ? set
 const AUTOBAHN = MAP === 'autobahn';
 const NATUR = MAP === 'natur';
 const BAUSTELLE = MAP === 'baustelle';
-const SAVE_KEY = AUTOBAHN ? 'bau-sandbox-autobahn-v1' : NATUR ? 'bau-sandbox-natur-v1' : 'bau-sandbox-save-v1';
+const SAVE_KEY = AUTOBAHN ? 'bau-sandbox-autobahn-v1' : NATUR ? 'bau-sandbox-natur-v2' : 'bau-sandbox-save-v1';
 
 // ---------------- Renderer ----------------
 const canvas = document.getElementById('c');
@@ -61,7 +61,7 @@ const skyMat = new THREE.ShaderMaterial({
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1200, 24, 12), skyMat);
 sky.frustumCulled = false;
 scene.add(sky);
-scene.fog = new THREE.Fog(col(0xd3dde3), 120, 700);
+scene.fog = NATUR ? new THREE.Fog(col(0xd3dde3), 70, 290) : new THREE.Fog(col(0xd3dde3), 120, 700); // große Natur-Karte: Dunst in der Ferne
 const hemi = new THREE.HemisphereLight(col(0xcfe3ff), col(0x6b5a40), 0.62);
 scene.add(hemi);
 const sunDir = new THREE.Vector3(0.45, 0.6, 0.35).normalize();
@@ -83,7 +83,7 @@ const world = {
   yard: { x0: -21, x1: -9, z0: 4, z1: 13.5 },
   plant: { x: -25, z: 23.5 },
 };
-const terrain = new Terrain(scene, NATUR ? 128 : 64, 0.25); // Natur: große Karte
+const terrain = new Terrain(scene, NATUR ? 256 : 64, 0.25); // Natur: große Karte
 world.terrain = terrain;
 world.map = MAP;
 if (AUTOBAHN) terrain.enablePavement(ROAD_FX);
@@ -628,6 +628,9 @@ const game = {
       this.onFoot = false;
       walker.active = false;
       walker.root.visible = false;
+      // Kamera wie vor dem Aussteigen
+      camState.mode = camState.prevMode || 'follow';
+      setCamLabel();
     }
     const prev = CONTROLLABLE[this.active];
     if (prev) prev.active = false;
@@ -699,7 +702,12 @@ function exitVehicle() {
   walker.active = true;
   const yaw = v.yaw !== undefined ? v.yaw : Math.atan2(spot[0] - v.x, spot[1] - v.z);
   walker.place(spot[0], spot[1], yaw, refY);
-  walker.root.visible = camState.mode !== 'cab';
+  // zu Fuß immer aus den eigenen Augen
+  camState.prevMode = camState.mode;
+  camState.mode = 'cab';
+  setCamLabel();
+  walker.root.visible = false;
+  walker.vx = walker.vz = 0;
   camState.dist = DEF_DIST['Zu Fuß'];
   camState.pitch = 0.3;
   camState.yawOff = 0;
@@ -709,7 +717,7 @@ function exitVehicle() {
   updateFootBtn();
   if (!ui.shownHelp.has('Zu Fuß')) {
     ui.shownHelp.add('Zu Fuß');
-    ui.toast('Zu Fuß: Linker Stick laufen (ganz nach vorn = rennen), rechter Stick umschauen. An einer Maschine „Einsteigen“ tippen. Kamera-Knopf = Ego-Sicht.', 'info');
+    ui.toast('Zu Fuß (Ego-Sicht): Linker Stick laufen und seitwärts gehen (ganz nach vorn = rennen), rechter Stick oder Wischen = umschauen. „Springen“ und an einer Maschine „Einsteigen“.', 'info');
   }
 }
 function nearestVehicle() {
@@ -722,7 +730,7 @@ function nearestVehicle() {
 }
 function enterNearest() {
   const n = nearestVehicle();
-  if (!n || n.d > 1.8) { ui.toast('Geh näher an eine Maschine heran, um einzusteigen.', 'warn'); return; }
+  if (!n || n.d > ENTER_D) { ui.toast('Geh näher an eine Maschine heran, um einzusteigen.', 'warn'); return; }
   game.select(n.i);
 }
 walker.onEnter = enterNearest;
@@ -735,7 +743,7 @@ function toggleFoot() {
 function updateFootBtn() {
   const b = $('btnFoot');
   if (!b) return;
-  const near = game.onFoot && walker.near && walker.near.d < 1.8;
+  const near = game.onFoot && walker.near && walker.near.d < ENTER_D;
   b.querySelector('span').textContent = game.onFoot ? 'Einsteigen' : 'Aussteigen';
   b.classList.toggle('off', game.onFoot && !near);
   b.classList.toggle('hl', !!near);
@@ -901,12 +909,16 @@ $('btnReset').addEventListener('click', () => {
 });
 $('btnFoot').addEventListener('click', toggleFoot);
 $('btnHelp').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
+function setCamLabel() {
+  $('btnCam').querySelector('span').textContent = game.onFoot ? 'Ego' : camState.mode === 'follow' ? 'Verfolgen' : camState.mode === 'cab' ? 'Kabine' : 'Frei';
+}
 $('btnCam').addEventListener('click', () => {
+  if (game.onFoot) { ui.toast('Zu Fuß siehst du immer aus deinen eigenen Augen. Steig ein, um die Kamera zu wechseln.', 'info'); return; }
   camState.mode = camState.mode === 'follow' ? 'cab' : camState.mode === 'cab' ? 'free' : 'follow';
   camState.look.yaw = camState.look.pitch = 0;
   if (camState.mode === 'free') camState.yaw = camState.yawCur || 0;
-  ui.toast(camState.mode === 'follow' ? 'Kamera: Verfolgen' : camState.mode === 'cab' ? (game.onFoot ? 'Kamera: Ego-Sicht' : 'Kamera: Fahrerkabine') : 'Kamera: Frei (Wischen zum Drehen)', 'info');
-  $('btnCam').querySelector('span').textContent = camState.mode === 'follow' ? 'Verfolgen' : camState.mode === 'cab' ? (game.onFoot ? 'Ego' : 'Kabine') : 'Frei';
+  ui.toast(camState.mode === 'follow' ? 'Kamera: Verfolgen' : camState.mode === 'cab' ? 'Kamera: Fahrerkabine' : 'Kamera: Frei (Wischen zum Drehen)', 'info');
+  setCamLabel();
 });
 function updateSoundBtn() {
   $('btnSound').classList.toggle('off', !settings.sound);
@@ -996,8 +1008,10 @@ function updateCamera(dt) {
   if (game.onFoot) {
     const inp = game.inp || { rx: 0, ry: 0 };
     if (camState.mode === 'cab') {
-      camState.look.yaw -= inp.rx * 2.2 * dt;
-      camState.look.pitch = clamp(camState.look.pitch + inp.ry * 1.6 * dt, -1.2, 1.0);
+      // Ego-Sicht: Umdrehen dreht den Körper mit, so geht „vor“ immer in Blickrichtung
+      walker.yaw -= inp.rx * 2.6 * dt;
+      camState.look.yaw = 0;
+      camState.look.pitch = clamp(camState.look.pitch + inp.ry * 1.7 * dt, -1.25, 1.1);
     } else {
       camState.yawOff -= inp.rx * 2.2 * dt;
       camState.pitch = clamp(camState.pitch - inp.ry * 1.2 * dt, 0.02, 1.45);
@@ -1027,9 +1041,13 @@ function updateCamera(dt) {
     return;
   }
   if (camState.mode === 'cab' && v.cabin) {
-    camState.look.yaw -= o.dx * 0.004;
+    if (v.isWalker) walker.yaw -= o.dx * 0.0045;
+    else camState.look.yaw -= o.dx * 0.004;
     camState.look.pitch = clamp(camState.look.pitch - o.dy * 0.004, -1.2, 1.0);
     v.cabin(_p, _l);
+    // Gras, Brocken und Schatten folgen auch in der Ego-/Kabinensicht
+    v.cameraTarget(_t);
+    camState.tgt.copy(_t);
     camera.position.copy(_p);
     const yaw = Math.atan2(_l.x, _l.z) + camState.look.yaw;
     const pitch = Math.asin(clamp(_l.y, -1, 1)) + camState.look.pitch;

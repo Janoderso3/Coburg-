@@ -30,8 +30,14 @@ export class WaterSim {
     this.sed = new Float32Array(N); // schwebende Erde (m Bodenhöhe je Zelle)
     this.sed2 = new Float32Array(N);
     this.moist = new Float32Array(N); // Nässe des Bodens 0..1 (Ufer, überflutete Stellen)
-    this.moist2 = new Float32Array(N);
     this.sedTotal = 0;
+    // Kacheln (16×16 Zellen): gerechnet wird nur, wo Wasser ist, und eine Kachel drumherum
+    const TS = (this.TS = 16), tn = (this.tn = Math.ceil(n / TS));
+    this.wetT = new Uint8Array(tn * tn); // Kachel hat Wasser
+    this.moistT = new Uint8Array(tn * tn); // Kachel hat nassen Boden
+    this.actL = new Int32Array(tn * tn); // aktive Kacheln (Liste)
+    this.actN = 0;
+    this._mark = new Uint8Array(tn * tn);
     this.readGround(false);
     const fixed = [];
     this.fixLv = [];
@@ -46,6 +52,7 @@ export class WaterSim {
       }
     }
     this.fixed = fixed;
+    this.rescan();
     this.srcK = [];
     this.srcQ = [];
     this.srcLv = [];
@@ -81,22 +88,77 @@ export class WaterSim {
 
   // Nässe: unter Wasser 1, am Ufer nach außen abnehmend, trocknet langsam ab
   wetten(dt) {
-    const n = this.n, d = this.d, m = this.moist, o = this.moist2;
+    const n = this.n, d = this.d, m = this.moist, TS = this.TS, tn = this.tn;
     const dry = dt * 0.004;
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const k = j * n + i;
-        if (d[k] > 0.02) { o[k] = 1; continue; }
-        let nb = 0;
-        if (i > 0 && m[k - 1] > nb) nb = m[k - 1];
-        if (i < n - 1 && m[k + 1] > nb) nb = m[k + 1];
-        if (j > 0 && m[k - n] > nb) nb = m[k - n];
-        if (j < n - 1 && m[k + n] > nb) nb = m[k + n];
-        o[k] = Math.max(nb * 0.8, m[k] - dry);
+    // Kacheln mit Wasser oder nassem Boden und ihre Nachbarn
+    const mk = this._mark;
+    mk.fill(0);
+    for (let q = 0; q < tn * tn; q++) {
+      if (!this.wetT[q] && !this.moistT[q]) continue;
+      const ti = q % tn, tj = (q / tn) | 0;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const x = ti + a, y = tj + b;
+        if (x >= 0 && y >= 0 && x < tn && y < tn) mk[y * tn + x] = 1;
       }
     }
-    this.moist = o;
-    this.moist2 = m;
+    for (let q = 0; q < tn * tn; q++) {
+      if (!mk[q]) continue;
+      const i0 = (q % tn) * TS, j0 = ((q / tn) | 0) * TS, i1 = Math.min(n, i0 + TS), j1 = Math.min(n, j0 + TS);
+      let any = 0;
+      for (let j = j0; j < j1; j++) {
+        for (let i = i0; i < i1; i++) {
+          const k = j * n + i;
+          if (d[k] > 0.02) { m[k] = 1; any = 1; continue; }
+          let nb = 0;
+          if (i > 0 && m[k - 1] > nb) nb = m[k - 1];
+          if (i < n - 1 && m[k + 1] > nb) nb = m[k + 1];
+          if (j > 0 && m[k - n] > nb) nb = m[k - n];
+          if (j < n - 1 && m[k + n] > nb) nb = m[k + n];
+          let v = Math.max(nb * 0.8, m[k] - dry);
+          if (v < 0.01) v = 0; else any = 1;
+          m[k] = v;
+        }
+      }
+      this.moistT[q] = any;
+    }
+  }
+
+  // Kachel-Flags komplett neu bestimmen (Start, Spielstand geladen)
+  rescan() {
+    const n = this.n, d = this.d, TS = this.TS, tn = this.tn;
+    this.wetT.fill(0);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (d[j * n + i] > 0) this.wetT[((j / TS) | 0) * tn + ((i / TS) | 0)] = 1;
+    this._activate();
+  }
+
+  // aktive Kacheln = Kacheln mit Wasser und ihre Nachbarn (Wasser fließt je Schritt höchstens eine Zelle weit)
+  _activate() {
+    const tn = this.tn, w = this.wetT, L = this.actL;
+    let c = 0;
+    for (let tj = 0; tj < tn; tj++) {
+      for (let ti = 0; ti < tn; ti++) {
+        let on = 0;
+        for (let b = -1; b <= 1 && !on; b++) {
+          const y = tj + b;
+          if (y < 0 || y >= tn) continue;
+          for (let a = -1; a <= 1; a++) {
+            const x = ti + a;
+            if (x >= 0 && x < tn && w[y * tn + x]) { on = 1; break; }
+          }
+        }
+        if (on) L[c++] = tj * tn + ti;
+      }
+    }
+    this.actN = c;
+  }
+
+  // Hat ein Zellbereich (Rasterindizes) irgendwo Wasser? (über die Kacheln, schnell)
+  anyWet(i0, j0, i1, j1) {
+    const TS = this.TS, tn = this.tn;
+    for (let tj = Math.max(0, (j0 / TS) | 0); tj <= Math.min(tn - 1, (j1 / TS) | 0); tj++) {
+      for (let ti = Math.max(0, (i0 / TS) | 0); ti <= Math.min(tn - 1, (i1 / TS) | 0); ti++) if (this.wetT[tj * tn + ti]) return true;
+    }
+    return false;
   }
 
   // Netto-Abfluss einer Zelle in die Nachbarn (m³/s)
@@ -115,13 +177,22 @@ export class WaterSim {
   // Loch gebaggert), bleibt der Wasserspiegel stehen statt mit angehoben zu werden.
   readGround(keepLevel = true) {
     const T = this.T, V = T.V, st = this.stride, n = this.n, b = this.b, d = this.d, h = T.h;
-    for (let j = 0; j < n; j++) {
-      const row = j * st * V;
-      for (let i = 0; i < n; i++) {
-        const k = j * n + i, nb = h[row + i * st];
-        if (keepLevel && d[k] > 0) d[k] = Math.max(0, d[k] + b[k] - nb);
-        b[k] = nb;
+    const rd = (i0, j0, i1, j1) => {
+      for (let j = j0; j < j1; j++) {
+        const row = j * st * V;
+        for (let i = i0; i < i1; i++) {
+          const k = j * n + i, nb = h[row + i * st];
+          if (keepLevel && d[k] > 0) d[k] = Math.max(0, d[k] + b[k] - nb);
+          b[k] = nb;
+        }
       }
+    };
+    if (!keepLevel || !this.actL) { rd(0, 0, n, n); return; }
+    // nur aktive Kacheln (mit einer Zelle Rand für die Nachbarhöhen)
+    const TS = this.TS, tn = this.tn, L = this.actL;
+    for (let q = 0; q < this.actN; q++) {
+      const t = L[q], i0 = (t % tn) * TS, j0 = ((t / tn) | 0) * TS;
+      rd(Math.max(0, i0 - 1), Math.max(0, j0 - 1), Math.min(n, i0 + TS + 1), Math.min(n, j0 + TS + 1));
     }
   }
 
@@ -147,8 +218,11 @@ export class WaterSim {
     const { n, b, d, fL, fR, fT, fB, vx, vz } = this;
     const c = this.c, area = c * c;
     const K = dt * G * c;
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
+    const TS = this.TS, tn = this.tn, L = this.actL, NA = this.actN, wetT = this.wetT;
+    for (let q = 0; q < NA; q++) {
+     const t = L[q], ti0 = (t % tn) * TS, tj0 = ((t / tn) | 0) * TS, ti1 = Math.min(n, ti0 + TS), tj1 = Math.min(n, tj0 + TS);
+     for (let j = tj0; j < tj1; j++) {
+      for (let i = ti0; i < ti1; i++) {
         const k = j * n + i;
         const dk = d[k];
         if (dk <= 0) { fL[k] = fR[k] = fT[k] = fB[k] = 0; continue; }
@@ -168,9 +242,13 @@ export class WaterSim {
         }
         fL[k] = l; fR[k] = r; fT[k] = t; fB[k] = o;
       }
+     }
     }
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
+    for (let q = 0; q < NA; q++) {
+     const t = L[q], ti0 = (t % tn) * TS, tj0 = ((t / tn) | 0) * TS, ti1 = Math.min(n, ti0 + TS), tj1 = Math.min(n, tj0 + TS);
+     let wet = 0;
+     for (let j = tj0; j < tj1; j++) {
+      for (let i = ti0; i < ti1; i++) {
         const k = j * n + i;
         const inL = i > 0 ? fR[k - 1] : 0, inR = i < n - 1 ? fL[k + 1] : 0;
         const inT = j > 0 ? fB[k - n] : 0, inB = j < n - 1 ? fT[k + n] : 0;
@@ -186,7 +264,10 @@ export class WaterSim {
         vx[k] = clamp((inL - fL[k] + fR[k] - inR) * 0.5 / (c * dm), -3, 3);
         vz[k] = clamp((inT - fT[k] + fB[k] - inB) * 0.5 / (c * dm), -3, 3);
         d[k] = d1;
+        if (d1 > 0) wet = 1;
       }
+     }
+     wetT[t] = wet;
     }
     for (let q = 0; q < this.fixed.length; q++) {
       const k = this.fixed[q];
@@ -205,6 +286,14 @@ export class WaterSim {
         if (dk > 0) d[k] = Math.max(0, dk - (dt * Math.sqrt(G * dk) * dk) / c);
       }
     }
+    // Zu- und Abflüsse sind immer nass
+    for (const arr of [this.fixed, this.srcK]) {
+      for (let q = 0; q < arr.length; q++) {
+        const k = arr[q];
+        if (d[k] > 0) wetT[((((k / n) | 0) / TS) | 0) * tn + (((k % n) / TS) | 0)] = 1;
+      }
+    }
+    this._activate();
   }
 
   // Maschine oder Löffel schiebt Wasser vor sich her (Bugwelle, Sog dahinter)
@@ -246,8 +335,11 @@ export class WaterSim {
       anyT = true;
     };
     let total = 0;
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
+    const WS = this.TS, wn = this.tn, AL = this.actL;
+    for (let q = 0; q < this.actN; q++) {
+     const wt = AL[q], wi0 = (wt % wn) * WS, wj0 = ((wt / wn) | 0) * WS, wi1 = Math.min(n, wi0 + WS), wj1 = Math.min(n, wj0 + WS);
+     for (let j = wj0; j < wj1; j++) {
+      for (let i = wi0; i < wi1; i++) {
         const k = j * n + i;
         const dk = d[k];
         if (dk < 0.02) {
@@ -287,6 +379,7 @@ export class WaterSim {
         }
         total += sed[k];
       }
+     }
     }
     this.sedTotal = total;
     if (total > 1e-5) this._advect(dt);
@@ -318,17 +411,24 @@ export class WaterSim {
   // Schwebstoff mit der Strömung verfrachten (semi-Lagrange)
   _advect(dt) {
     const n = this.n, c = this.c, { vx, vz, sed, sed2 } = this;
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const k = j * n + i;
-        const fx = clamp(i - (vx[k] * dt) / c, 0, n - 1.001), fz = clamp(j - (vz[k] * dt) / c, 0, n - 1.001);
-        const ia = Math.floor(fx), ja = Math.floor(fz), u = fx - ia, v = fz - ja;
-        const a = ja * n + ia;
-        sed2[k] = (sed[a] * (1 - u) + sed[a + 1] * u) * (1 - v) + (sed[a + n] * (1 - u) + sed[a + n + 1] * u) * v;
+    const TS = this.TS, tn = this.tn, L = this.actL;
+    // nur aktive Kacheln; Ergebnis zurückkopieren, damit kein veralteter Puffer übrig bleibt
+    for (let q = 0; q < this.actN; q++) {
+      const t = L[q], i0 = (t % tn) * TS, j0 = ((t / tn) | 0) * TS, i1 = Math.min(n, i0 + TS), j1 = Math.min(n, j0 + TS);
+      for (let j = j0; j < j1; j++) {
+        for (let i = i0; i < i1; i++) {
+          const k = j * n + i;
+          const fx = clamp(i - (vx[k] * dt) / c, 0, n - 1.001), fz = clamp(j - (vz[k] * dt) / c, 0, n - 1.001);
+          const ia = Math.floor(fx), ja = Math.floor(fz), u = fx - ia, v = fz - ja;
+          const a = ja * n + ia;
+          sed2[k] = (sed[a] * (1 - u) + sed[a + 1] * u) * (1 - v) + (sed[a + n] * (1 - u) + sed[a + n + 1] * u) * v;
+        }
       }
     }
-    this.sed = sed2;
-    this.sed2 = sed;
+    for (let q = 0; q < this.actN; q++) {
+      const t = L[q], i0 = (t % tn) * TS, j0 = ((t / tn) | 0) * TS, i1 = Math.min(n, i0 + TS), j1 = Math.min(n, j0 + TS);
+      for (let j = j0; j < j1; j++) for (let k = j * n + i0, e = j * n + i1; k < e; k++) sed[k] = sed2[k];
+    }
   }
 
   idx(x, z) {
@@ -369,7 +469,9 @@ export class WaterSim {
       this.vx.fill(0); this.vz.fill(0);
       this.sed.fill(0);
       this.readGround(false);
+      this.rescan();
       this.moist.fill(0);
+      this.moistT.fill(0);
       for (let q = 0; q < 8; q++) this.wetten(0);
     } catch (e) {
       // alter Spielstand: Wasser bleibt wie generiert

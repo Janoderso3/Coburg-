@@ -4,6 +4,8 @@ import { clamp, damp, approach, col } from './util.js';
 const std = (hex, rough = 0.8) => new THREE.MeshStandardMaterial({ color: col(hex), roughness: rough, metalness: 0 });
 const _v = new THREE.Vector3();
 
+export const ENTER_D = 2.6; // Einsteigen bis zu diesem Abstand
+
 export class Walker {
   constructor(world) {
     this.world = world;
@@ -119,21 +121,30 @@ export class Walker {
 
   update(dt, inp) {
     const W = this.world;
-    let fwd = 0, turn = 0;
-    if (inp) { fwd = inp.ly; turn = inp.lx; }
-    // Leicht antippen = gehen, ganz nach vorn = rennen
-    const a = Math.abs(fwd);
-    const walkV = 1.6 * clamp(a / 0.3, 0, 1);
-    const vmax = fwd >= 0 ? walkV + (4.8 - walkV) * clamp((a - 0.7) / 0.3, 0, 1) : 1.2 * clamp(a / 0.3, 0, 1);
+    // Ego-Steuerung: linker Stick vor/zurück und seitwärts gehen, Blickrichtung kommt von der Kamera (rechter Stick / Wischen)
+    let fwd = 0, side = 0;
+    if (inp) { fwd = inp.ly; side = inp.lx; }
+    const a = Math.min(1, Math.hypot(fwd, side));
+    // leicht antippen = gehen, ganz nach vorn = rennen (rückwärts und seitwärts nur gehen)
+    const walkV = 1.7 * clamp(a / 0.35, 0, 1);
+    const runK = fwd > 0.6 ? clamp((fwd - 0.72) / 0.25, 0, 1) : 0;
+    const vmax = walkV + (5.2 - walkV) * runK;
     const gy0 = this.ground(this.pos.x, this.pos.z);
     const depth = this.waterDepth(this.pos.x, this.pos.z, gy0);
     const wade = 1 - clamp(depth / 0.9, 0, 0.7);
-    this.speed = approach(this.speed, Math.sign(fwd) * vmax * wade, 9 * dt);
-    this.yaw -= turn * (2.6 - Math.min(1.2, Math.abs(this.speed) * 0.25)) * dt;
-    // Bewegung mit Kollision (an Hindernissen entlanggleiten)
+    const air = this.pos.y > gy0 + 0.05 || this.vy > 0;
+    // gewünschte Bewegung in Weltkoordinaten (in der Luft nur wenig Steuerung)
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
-    const dx = s * this.speed * dt, dz = c * this.speed * dt;
-    if (Math.abs(this.speed) > 1e-3) {
+    const len = Math.hypot(fwd, side) || 1;
+    const tx = (s * fwd - c * side) / len * vmax * wade, tz = (c * fwd + s * side) / len * vmax * wade;
+    const acc = (air ? 2.5 : a > 0.05 ? 12 : 16) * dt;
+    this.vx = approach(this.vx || 0, tx, acc);
+    this.vz = approach(this.vz || 0, tz, acc);
+    this.speed = this.vx * s + this.vz * c;
+    this.moveSp = Math.hypot(this.vx, this.vz);
+    // Bewegung mit Kollision (an Hindernissen entlanggleiten)
+    const dx = this.vx * dt, dz = this.vz * dt;
+    if (this.moveSp > 1e-3) {
       const tryMove = (nx, nz) => {
         if (W.walkerBlocked(nx, nz, this.r, this.pos.y)) return false;
         const gy = this.ground(nx, nz);
@@ -145,9 +156,17 @@ export class Walker {
         this.pos.x = nx; this.pos.z = nz;
         return true;
       };
-      if (!tryMove(this.pos.x + dx, this.pos.z + dz) && !tryMove(this.pos.x + dx, this.pos.z) && !tryMove(this.pos.x, this.pos.z + dz)) {
-        this.speed *= 0.3;
+      if (!tryMove(this.pos.x + dx, this.pos.z + dz)) {
+        if (tryMove(this.pos.x + dx, this.pos.z)) this.vz *= 0.5;
+        else if (tryMove(this.pos.x, this.pos.z + dz)) this.vx *= 0.5;
+        else { this.vx *= 0.3; this.vz *= 0.3; }
       }
+    }
+    // Springen (nur vom Boden, nicht im tiefen Wasser)
+    this.jumpCool = Math.max(0, (this.jumpCool || 0) - dt);
+    if (this.wantJump) {
+      this.wantJump = false;
+      if (!air && this.jumpCool <= 0 && depth < 0.5) { this.vy = 4.6; this.pos.y += 0.02; this.jumpCool = 0.35; }
     }
     // Schwerkraft: Stufen hinunter fallen, kleine Unebenheiten nachgehen
     const gy = this.ground(this.pos.x, this.pos.z);
@@ -162,13 +181,13 @@ export class Walker {
     // Spritzwasser beim Waten
     this.splashT -= dt;
     const dep = this.waterDepth(this.pos.x, this.pos.z, gy);
-    if (dep > 0.05 && Math.abs(this.speed) > 0.4 && this.splashT <= 0) {
+    if (dep > 0.05 && this.moveSp > 0.4 && this.splashT <= 0) {
       this.splashT = 0.28;
       W.effects.dust(this.pos.x + s * 0.3, this.pos.y + dep + 0.05, this.pos.z + c * 0.3, 1, 0xdfe8ec, 0.35);
     }
     // Laufanimation
-    const sp = Math.abs(this.speed);
-    this.phase += sp * dt * 3.2 * Math.sign(this.speed || 1);
+    const sp = this.moveSp;
+    this.phase += sp * dt * 3.2 * (this.speed < -0.05 ? -1 : 1);
     this.amp = damp(this.amp || 0, clamp(sp / 3.5, 0, 1), 8, dt);
     this.sync();
   }
@@ -190,22 +209,25 @@ export class Walker {
   }
 
   controls() {
+    const b = [{ id: 'jump', label: 'Springen', hint: 'Leertaste' }];
+    if (this.near && this.near.d < ENTER_D) b.push({ id: 'enter', label: 'Einsteigen', hint: this.near.short });
     return {
-      left: { up: 'Vor', down: 'Zurück', left: 'Links', right: 'Rechts' },
-      right: { up: 'Hoch', down: 'Runter', left: 'Umschauen', right: 'Umschauen' },
-      buttons: this.near && this.near.d < 1.8 ? [{ id: 'enter', label: 'Einsteigen', hint: this.near.short }] : [],
+      left: { up: 'Vor', down: 'Zurück', left: 'Seitwärts', right: 'Seitwärts' },
+      right: { up: 'Hochschauen', down: 'Runterschauen', left: 'Umdrehen', right: 'Umdrehen' },
+      buttons: b,
     };
   }
 
   onButton(id) {
     if (id === 'enter' && this.onEnter) { this.onEnter(); return true; }
+    if (id === 'jump') { this.wantJump = true; return true; }
     return false;
   }
 
   hud() {
-    const sp = Math.abs(this.speed);
+    const sp = this.moveSp || 0;
     const rows = [['Zu Fuß', `${(sp * 3.6).toFixed(1)} km/h`, sp > 2.6 ? 'rennen' : sp > 0.2 ? 'gehen' : 'steht']];
-    if (this.near) rows.push(['Nächste Maschine', this.near.short, this.near.d < 1.8 ? 'einsteigen möglich' : `${this.near.d.toFixed(0)} m entfernt`]);
+    if (this.near) rows.push(['Nächste Maschine', this.near.short, this.near.d < ENTER_D ? 'einsteigen möglich' : `${this.near.d.toFixed(0)} m entfernt`]);
     return rows;
   }
 
@@ -220,7 +242,9 @@ export class Walker {
   // Ego-Sicht: Augenhöhe, Blick in Gehrichtung
   cabin(out, look) {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
-    out.set(this.pos.x + s * 0.15, this.pos.y + 1.68 + this.body.position.y, this.pos.z + c * 0.15);
+    // leichtes Kopfwippen beim Gehen
+    const bob = Math.abs(Math.sin(this.phase)) * 0.045 * (this.amp || 0), sway = Math.sin(this.phase) * 0.03 * (this.amp || 0);
+    out.set(this.pos.x + s * 0.12 + c * sway, this.pos.y + 1.66 + bob, this.pos.z + c * 0.12 - s * sway);
     look.set(s, 0, c);
   }
 
