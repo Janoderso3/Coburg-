@@ -8,7 +8,7 @@ export const MAT_NAME = { 1: 'Erde', 2: 'Bauschutt', 3: 'Schotter', 4: 'Beton', 
 // Schüttdichte in t/m³ (realistische Werte für loses Material)
 export const MAT_DENSITY = { 1: 1.6, 2: 1.45, 3: 1.75, 4: 2.3, 5: 1.6, 6: 1.5, 7: 2.0 };
 // Farbe losen Materials (Löffel, Mulde, Kübel)
-export const MAT_HEX = { 1: 0x5a4030, 2: 0x8d8780, 3: 0x9b988f, 4: 0x9a9a96, 5: 0x56544f, 6: 0x3b3936, 7: 0x1c1b1a };
+export const MAT_HEX = { 1: 0x834f3c, 2: 0x8d8780, 3: 0xa4a7ab, 4: 0x9a9a96, 5: 0x56544f, 6: 0x3b3936, 7: 0x1c1b1a };
 // Zusätzliche Oberflächen der Natur-Karte (Feld surf)
 export const SURF = { SAND: 8, BED: 9, FOREST: 10, PATH: 11 };
 
@@ -17,23 +17,23 @@ const C = {
   grass1: lin(0.33, 0.45, 0.19),
   grass2: lin(0.42, 0.50, 0.22),
   grassDry: lin(0.52, 0.52, 0.30),
-  mud: lin(0.36, 0.28, 0.19),
-  topsoil: lin(0.27, 0.20, 0.13),
-  clay: lin(0.60, 0.44, 0.26),
+  mud: lin(0.40, 0.26, 0.19),
+  topsoil: lin(0.45, 0.28, 0.21),
+  clay: lin(0.58, 0.36, 0.26),
   sand: lin(0.74, 0.64, 0.46),
   shore: lin(0.70, 0.62, 0.47),
   shoreWet: lin(0.50, 0.44, 0.34),
   bed: lin(0.36, 0.33, 0.27),
-  pebble: lin(0.55, 0.53, 0.48),
+  pebble: lin(0.62, 0.62, 0.63),
   forest: lin(0.30, 0.24, 0.16),
-  path: lin(0.47, 0.41, 0.32),
-  pathDark: lin(0.36, 0.31, 0.24),
+  path: lin(0.51, 0.37, 0.27),
+  pathDark: lin(0.39, 0.28, 0.21),
   needles: lin(0.42, 0.30, 0.18),
   moss: lin(0.27, 0.34, 0.15),
   deep: lin(0.62, 0.58, 0.50),
-  soil: lin(0.40, 0.30, 0.20),
+  soil: lin(0.51, 0.32, 0.24),
   rubble: lin(0.58, 0.55, 0.52),
-  gravel: lin(0.53, 0.51, 0.47),
+  gravel: lin(0.54, 0.55, 0.58),
   concrete: lin(0.66, 0.66, 0.64),
   asphOld: lin(0.40, 0.40, 0.39),
   asphWorn: lin(0.33, 0.33, 0.33),
@@ -819,6 +819,22 @@ export class Terrain {
   }
   markDirty(i0, j0, i1, j1) {
     this._addBox(this.dirty, i0, j0, i1, j1, 2);
+    // Änderungsprotokoll für Deko, die dem Boden folgt (Erdbrocken, Kiesel, Gras)
+    this.version = (this.version || 0) + 1;
+    const L = this.chgLog || (this.chgLog = []);
+    L.push([this.version, i0, j0, i1, j1]);
+    if (L.length > 64) L.shift();
+  }
+  // Wurde seit Version v im Rechteck (Gitterindizes) etwas verändert?
+  changedSince(v, i0, j0, i1, j1) {
+    const L = this.chgLog;
+    if (!L) return false;
+    for (let q = L.length - 1; q >= 0; q--) {
+      const e = L[q];
+      if (e[0] <= v) break;
+      if (e[1] <= i1 && e[3] >= i0 && e[2] <= j1 && e[4] >= j0) return true;
+    }
+    return false;
   }
   markRelax(i0, j0, i1, j1) {
     i0 = Math.max(1, i0 - 1); j0 = Math.max(1, j0 - 1);
@@ -1109,7 +1125,7 @@ export class Terrain {
         // Kies: helle und dunkle Kiesel
         const hsh = Math.sin((k % this.V) * 12.9898 + ((k / this.V) | 0) * 78.233) * 43758.5453;
         const p = hsh - Math.floor(hsh);
-        f = p > 0.82 ? 1.15 : p < 0.25 ? 0.74 : 0.9 + 0.15 * p;
+        f = p > 0.8 ? 1.28 : p < 0.25 ? 0.68 : 0.88 + 0.28 * p;
       } else if (m === MAT.ASPHALT || m === MAT.MILLINGS) {
         // Schollen und Fräsgut: fleckig, einzelne Brocken
         const hsh = Math.sin((k % this.V) * 12.9898 + ((k / this.V) | 0) * 78.233) * 43758.5453;

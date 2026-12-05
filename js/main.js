@@ -13,6 +13,7 @@ import { genNatur, buildNaturScenery, createNaturVehicles, Nature, NaturTasks } 
 import { TrackMarks } from './tracks.js';
 import { Walker } from './walker.js';
 import { GrassField } from './grass.js';
+import { RubbleField } from './rubble.js';
 
 const SET_KEY = 'bau-sandbox-settings-v1';
 const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -417,6 +418,8 @@ if (NATUR) {
 world.tracks = new TrackMarks(world);
 // Grasbüschel rund um die Kamera (nicht bei niedriger Grafikstufe)
 const grass = settings.quality === 'niedrig' ? null : new GrassField(world, settings.quality === 'hoch' ? {} : { radius: 17, density: 0.62, max: 3600 });
+// Erdklumpen und Kiesel als 3D-Körper auf losem Boden
+const rubble = settings.quality === 'niedrig' ? null : new RubbleField(world, settings.quality === 'hoch' ? {} : { radius: 13, max: 3300, stones: 3000 });
 // Zu Fuß (aussteigen)
 const walker = new Walker(world);
 world.walker = walker;
@@ -1177,6 +1180,7 @@ function frame(now) {
   updateCamera(dt);
   terrain.updateLod(camera.position);
   if (grass) grass.update(dt, camState.init && game.started ? camState.tgt : camera.position);
+  if (rubble) rubble.update(dt, camState.init && game.started ? camState.tgt : camera.position);
   if (world.nature) world.nature.updateLod(camera.position);
   // Schatten folgt der Kamera
   const st = camState.init ? camState.tgt : _t.set(0, 0, 0);
@@ -1214,4 +1218,4 @@ function frame(now) {
   }
 }
 requestAnimationFrame(frame);
-window.__game = { camera, world, game, VEH, crane, buildings, terrain, CONTROLLABLE, camState, renderer, MAP, input, walker, exitVehicle, enterNearest };
+window.__game = { camera, world, game, VEH, crane, buildings, terrain, CONTROLLABLE, camState, renderer, MAP, input, walker, exitVehicle, enterNearest, rubble };

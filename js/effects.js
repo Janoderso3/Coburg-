@@ -3,9 +3,9 @@ import { softDotTexture, col, clamp } from './util.js';
 import { MAT } from './terrain.js';
 
 const MAT_COLOR = {
-  [MAT.SOIL]: [0x6b4d33, 0x7a5a3c, 0x5a4029],
+  [MAT.SOIL]: [0x834f3c, 0x925a45, 0x724433, 0x9c6550],
   [MAT.RUBBLE]: [0x8f8a84, 0xa09890, 0x7a6058, 0x9a5a44],
-  [MAT.GRAVEL]: [0x9d9a92, 0x8a877f],
+  [MAT.GRAVEL]: [0xb4b7ba, 0x9a9da2, 0xcfd0d0, 0x84878c],
   [MAT.CONCRETE]: [0x9c9c98, 0xa8a8a2],
   [MAT.ASPHALT]: [0x4a4845, 0x5a5853, 0x3d3b39],
   [MAT.MILLINGS]: [0x3a3836, 0x46433f, 0x2f2d2b],
@@ -23,8 +23,8 @@ export class SoilParticles {
     this.mesh.castShadow = false;
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
-    const c = new THREE.Color();
-    for (let i = 0; i < max; i++) this.mesh.setColorAt(i, c.set(0xffffff));
+    // Farbpuffer in voller Größe anlegen (setColorAt bei count = 0 legt einen leeren an -> schwarz)
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
     world.scene.add(this.mesh);
     this.p = [];
     this.m4 = new THREE.Matrix4();
@@ -74,7 +74,7 @@ export class SoilParticles {
         if (o.y <= g || o.life > 6 || !terrain.inside(o.x, o.z, 0.6)) {
           if (terrain.inside(o.x, o.z, 0.6)) this.land(o);
           gone = true;
-          if (o.vol > 0.01 && Math.random() < 0.3) this.world.effects.dust(o.x, g + 0.1, o.z, 1, o.mat === MAT.SOIL ? 0x8a7458 : 0x9a9690);
+          if (o.vol > 0.01 && Math.random() < 0.3) this.world.effects.dust(o.x, g + 0.1, o.z, 1, o.mat === MAT.SOIL ? 0x93684f : 0xb0aeaa);
         }
       }
       if (!gone) arr[n++] = o;
@@ -195,9 +195,9 @@ export class Effects {
 // Abgebrochene Brocken (Böschungsbruch, Löffel, Mulde): fallen, prallen ab, rollen den Hang hinunter
 // und zerfallen dann zu losem Boden – oder zerspringen beim harten Aufprall.
 const CLOD_COLOR = {
-  [MAT.SOIL]: [0x5e432c, 0x6b4d33, 0x4f3a27, 0x7a5a3c],
+  [MAT.SOIL]: [0x834f3c, 0x76463a, 0x925a45, 0x663b2c, 0x9c6550],
   [MAT.RUBBLE]: [0x8f8a84, 0xa09890, 0x9a5a44],
-  [MAT.GRAVEL]: [0x9d9a92, 0x8a877f],
+  [MAT.GRAVEL]: [0xb4b7ba, 0x9a9da2, 0xcfd0d0],
   [MAT.CONCRETE]: [0x9c9c98],
   [MAT.ASPHALT]: [0x4a4845, 0x55524e, 0x3f3d3a],
   [MAT.MILLINGS]: [0x3a3836, 0x302e2c],
@@ -235,8 +235,7 @@ export class Clods {
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       mesh.count = 0;
-      const c = new THREE.Color(1, 1, 1);
-      for (let i = 0; i < max; i++) mesh.setColorAt(i, c);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
       world.scene.add(mesh);
       this.meshes.push(mesh);
     }
@@ -298,7 +297,7 @@ export class Clods {
       this.world.soil.spawn(o.x + (Math.random() - 0.5) * o.r * 1.4, o.y + Math.random() * o.r * 0.5, o.z + (Math.random() - 0.5) * o.r * 1.4,
         o.vx * 0.3 + (Math.random() - 0.5) * 0.7, Math.random() * 0.4, o.vz * 0.3 + (Math.random() - 0.5) * 0.7, o.vol / n, o.mat);
     }
-    if (o.vol > 0.05 && Math.random() < 0.5) this.world.effects.dust(o.x, o.y, o.z, 1, o.mat === MAT.SOIL ? 0x8a7458 : 0x9a9690, 0.8);
+    if (o.vol > 0.05 && Math.random() < 0.5) this.world.effects.dust(o.x, o.y, o.z, 1, o.mat === MAT.SOIL ? 0x93684f : 0xb0aeaa, 0.8);
   }
 
   // harter Aufprall: Brocken zerspringt in kleinere
@@ -315,7 +314,7 @@ export class Clods {
     for (let i = 0; i < 5; i++) {
       this.world.soil.spawn(o.x, o.y, o.z, (Math.random() - 0.5) * 2, Math.random() * 1.2, (Math.random() - 0.5) * 2, crumb / 5, o.mat);
     }
-    this.world.effects.dust(o.x, o.y, o.z, 2, o.mat === MAT.SOIL ? 0x8a7458 : 0x9a9690, 1.0);
+    this.world.effects.dust(o.x, o.y, o.z, 2, o.mat === MAT.SOIL ? 0x93684f : 0xb0aeaa, 1.0);
     this.world.audio.shot('soil', Math.min(1, impact / 6), 0.1);
   }
 
@@ -370,7 +369,7 @@ export class Clods {
               const e = imp > 1.5 ? 0.25 : 0.05;
               o.vx -= (1 + e) * vn * _cn.x; o.vy -= (1 + e) * vn * _cn.y; o.vz -= (1 + e) * vn * _cn.z;
               if (imp > 2.2 && Math.random() < 0.5) W.audio.shot('soil', Math.min(0.8, imp / 8), 0.12);
-              if (imp > 2.5 && Math.random() < 0.4) W.effects.dust(o.x, g, o.z, 1, o.mat === MAT.SOIL ? 0x8a7458 : 0x9a9690, 0.6);
+              if (imp > 2.5 && Math.random() < 0.4) W.effects.dust(o.x, g, o.z, 1, o.mat === MAT.SOIL ? 0x93684f : 0xb0aeaa, 0.6);
             }
           }
           if (!gone) {

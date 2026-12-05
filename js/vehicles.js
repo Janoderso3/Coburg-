@@ -1572,7 +1572,7 @@ export class DumpTruck extends Truck {
         this.spillAcc -= chunk;
         const p = _v.set((Math.random() - 0.5) * 2.0, 0.25 + Math.random() * 0.3, -0.1).applyMatrix4(this.bedG.matrixWorld);
         const dir = this.forward;
-        if (this.world.clods && this.cargoMat !== MAT.CONCRETE && this.cargoMat !== MAT.HOTMIX && Math.random() < 0.22) {
+        if (this.world.clods && this.cargoMat !== MAT.CONCRETE && this.cargoMat !== MAT.HOTMIX && Math.random() < 0.45) {
           this.world.clods.spawn(p.x, p.y + 0.1, p.z, -dir.x * 1.4 + (Math.random() - 0.5) * 0.6, -0.2, -dir.z * 1.4 + (Math.random() - 0.5) * 0.6, chunk * (1.5 + Math.random() * 2.5), this.cargoMat);
         } else this.world.soil.spawn(p.x, p.y, p.z, -dir.x * 1.2 + (Math.random() - 0.5) * 0.4, -0.3, -dir.z * 1.2 + (Math.random() - 0.5) * 0.4, chunk, this.cargoMat);
       }
