@@ -1,5 +1,6 @@
 // Verformbares Gelände: Höhenfeld mit Bodenschichten, losem Material und Böschungswinkel
 import { clamp, lerp, srgbToLinear, noiseTexture, noise2 } from './util.js';
+import { clodTexture, pebbleTexture, DETAIL_VS_DECL, DETAIL_VS, DETAIL_FS_DECL, DETAIL_FS } from './soiltex.js';
 
 // Materialarten für loses Material (fill)
 export const MAT = { NATURAL: 0, SOIL: 1, RUBBLE: 2, GRAVEL: 3, CONCRETE: 4, ASPHALT: 5, MILLINGS: 6, HOTMIX: 7 };
@@ -68,6 +69,12 @@ export class Terrain {
     this.stress = new Float32Array(n); // Spannung in steilen Wänden (0..1 → Bruch)
     this.crit = new Float32Array(n); // je Zelle zufälliger kritischer Böschungswinkel (tan)
     for (let k = 0; k < n; k++) this.crit[k] = Math.tan(((58 + Math.random() * 22) * Math.PI) / 180);
+    // je Stelle etwas anderer Schüttwinkel: Haufen werden klumpig statt glatter Kegel
+    this.rough = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+      const x = (k % this.V) * cell, z = Math.floor(k / this.V) * cell;
+      this.rough[k] = 1 + 0.14 * noise2(x * 1.4 + 3.1, z * 1.4 - 7.7) + 0.1 * (Math.random() * 2 - 1);
+    }
     this.cand = new Set(); // Zellen, die auf Böschungsbruch geprüft werden
     this.collapseT = 0;
     this.onClod = null; // (x, y, z, vol, mat, dirX, dirZ) → abgebrochene Brocken
@@ -78,6 +85,8 @@ export class Terrain {
     this.moved = 0; // mit Werkzeugen gelöstes Volumen (Statistik)
     this.pave = null; // Asphaltdecke (nur Autobahn): Dicke der intakten Decke in m
     this.water = null; // Wassersimulation (Natur): nasse Erde zerfließt flacher
+    this.wetTex = { value: null }; // Nässe als Textur für den Shader (Natur)
+    this.wetMap = { value: new THREE.Vector4(0, 1, 1, 0) };
     this.tanWet = Math.tan((26 * Math.PI) / 180);
   }
 
@@ -166,6 +175,9 @@ export class Terrain {
     g.setAttribute('normal', this.aNor);
     g.setAttribute('color', this.aCol);
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    // Detail für loses Material: x = Stärke, y = Anteil Kiesel (sonst Krümel)
+    this.aLoose = new THREE.BufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('loose', this.aLoose);
     if (this.roadFx) {
       this.aRoad = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
       this.aPaint = new THREE.BufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage);
@@ -177,7 +189,22 @@ export class Terrain {
     const tex = noiseTexture(256, { base: 215, amp: 70, scale: 1, seed: 3 });
     tex.encoding = THREE.LinearEncoding;
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true, map: tex });
-    if (this.roadFx) this._roadShader(this.roadFx);
+    const road = this.roadFx ? this._roadShader(this.roadFx) : null;
+    const clod = clodTexture(), peb = pebbleTexture();
+    this.material.onBeforeCompile = (sh) => {
+      sh.uniforms.uClod = { value: clod };
+      sh.uniforms.uPebble = { value: peb };
+      sh.uniforms.uWall = { value: new THREE.Color(C.topsoil[0], C.topsoil[1], C.topsoil[2]) };
+      sh.uniforms.uWet = this.wetTex;
+      sh.uniforms.uWetMap = this.wetMap;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\n' + DETAIL_VS_DECL)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + DETAIL_VS);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + DETAIL_FS_DECL)
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + DETAIL_FS);
+      if (road) road(sh);
+    };
     this.mesh = new THREE.Mesh(g, this.material);
     this.mesh.receiveShadow = true;
     this.mesh.castShadow = false;
@@ -269,7 +296,8 @@ export class Terrain {
         const qx = ax + dx * t - px, qz = az + dz * t - pz;
         if (qx * qx + qz * qz > halfThick * halfThick) continue;
         const k = j * this.V + i;
-        let d = this.h[k] - y;
+        // Zähne und Brocken: die Schnittfläche bleibt etwas uneben
+        let d = this.h[k] - y - Math.random() * 0.04;
         // intakte Asphaltdecke: Löffel und Schild nehmen nur loses Material obenauf
         if (P && P[k] > 0.005 && d > this.fill[k] + 0.001) {
           out.hard = true;
@@ -371,6 +399,90 @@ export class Terrain {
     if (any) { this.markDirty(i0, j0, i1, j1); this.markRelax(i0, j0, i1, j1); }
   }
 
+  // Nässe 0..1 (Natur: aus der Wassersimulation – Ufer, überflutete und frisch abgetrocknete Stellen)
+  wetAt(k) {
+    const W = this.water;
+    if (!W || !W.moist) return 0;
+    const st = W.stride, i = k % this.V, j = (k / this.V) | 0;
+    return W.moist[Math.round(j / st) * W.n + Math.round(i / st)];
+  }
+
+  // Wie weich ist der Boden? 0 = trägt (Wiese, Schotter, Asphalt), ~1 = lose Erde, ~2 = Matsch
+  softAt(k) {
+    const fl = this.fill[k];
+    let s, wetF = 1;
+    if (fl > 0.03) {
+      const m = this.fillMat[k];
+      if (m === MAT.HOTMIX) return 0;
+      if (m === MAT.SOIL) s = 0.9;
+      else if (m === MAT.GRAVEL) { s = 0.16; wetF = 0.12; } // Kies trägt auch nass
+      else if (m === MAT.MILLINGS) { s = 0.25; wetF = 0.3; }
+      else { s = 0.35; wetF = 0.5; }
+    } else {
+      if (this.pave && this.pave[k] > 0.005) return 0;
+      const surf = this.surf[k];
+      if (surf === MAT.GRAVEL || surf === MAT.CONCRETE) { s = 0; wetF = 0.1; }
+      else if (surf === SURF.SAND) s = 0.3;
+      else if (surf === SURF.BED) { s = 0.15; wetF = 0.45; }
+      else s = this.h0[k] - (this.h[k] - fl) > 0.04 ? 0.3 : 0.03; // aufgerissener Boden / Grasnarbe
+    }
+    return s + this.wetAt(k) * 1.4 * wetF;
+  }
+
+  // Reifen oder Kettenabschnitt drückt eine Spurrille in weichen Boden. Der verdrängte Boden
+  // quillt seitlich als Wulst heraus, ein Teil wird verdichtet. (fx, fz) = Fahrtrichtung.
+  // Rückgabe: mittlere Rillentiefe unter dem Kontakt (m)
+  sink(x, z, r, load, dt, fx, fz, moving) {
+    const R = r + 0.4;
+    const [i0, i1, j0, j1] = this._range(x, z, R);
+    const V = this.V, h = this.h, fill = this.fill;
+    const inner = this._sinkIn || (this._sinkIn = []), side = this._sinkSide || (this._sinkSide = []);
+    inner.length = 0; side.length = 0;
+    let rim = 0;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const dx = this.wx(i) - x, dz = this.wx(j) - z;
+        const lon = dx * fx + dz * fz, lat = dx * fz - dz * fx;
+        if (Math.abs(lon) > R) continue;
+        const al = Math.abs(lat);
+        const k = j * V + i;
+        if (al <= r && Math.abs(lon) <= r + 0.05) inner.push(k);
+        else if (al > r && al <= R) { side.push(k); rim += h[k]; }
+      }
+    }
+    if (!inner.length || !side.length) return 0;
+    rim /= side.length;
+    let depthSum = 0, push = 0, mat = MAT.SOIL;
+    const rate = moving ? 0.9 : 0.08;
+    for (const k of inner) {
+      const cur = rim - h[k];
+      depthSum += Math.max(0, cur);
+      const soft = this.softAt(k);
+      if (soft < 0.05) continue;
+      const maxD = soft * load * 0.22;
+      if (cur >= maxD) continue;
+      const fl = fill[k];
+      // nicht tiefer als die weiche Schicht (lose Erde bzw. Matsch über festem Untergrund)
+      const floor = this.h0[k] - 0.15 - this.wetAt(k) * 0.45;
+      let dz = Math.min(maxD - cur, soft * load * rate * dt, h[k] - Math.min(floor, h[k] - fl));
+      if (dz <= 0.0004) continue;
+      const fromFill = Math.min(fl, dz);
+      if (fromFill > 0 && fl > 0.03) mat = this.fillMat[k] || MAT.SOIL;
+      fill[k] = fl - fromFill;
+      if (fill[k] < 0.001) { fill[k] = 0; this.fillMat[k] = 0; }
+      h[k] -= dz;
+      // nasser Boden lässt sich kaum verdichten: fast alles quillt heraus
+      push += dz * (0.5 + 0.35 * Math.min(1, this.wetAt(k)));
+    }
+    if (push > 0) {
+      const add = push / side.length;
+      for (const k of side) this._add(k, add, mat);
+      this.markDirty(i0, j0, i1, j1);
+      this.markRelax(i0, j0, i1, j1);
+    }
+    return depthSum / inner.length;
+  }
+
   // Auflast an der Grubenkante (schwere Maschine) beschleunigt den Böschungsbruch
   surcharge(x, z, r, amount) {
     const [i0, i1, j0, j1] = this._range(x, z, r);
@@ -396,7 +508,8 @@ export class Terrain {
         const dx = this.wx(i) - x, dz = this.wx(j) - z;
         const d2 = dx * dx + dz * dz;
         if (d2 > s2 * 2.56) continue;
-        const w = Math.exp(-d2 / s2);
+        // klumpig abladen statt glatter Glocke
+        const w = Math.exp(-d2 / s2) * (0.55 + 0.9 * Math.random());
         ks.push(j * this.V + i, w);
         wsum += w;
       }
@@ -623,7 +736,7 @@ export class Terrain {
   // Böschungsrutschung: loses Material rutscht, bis der Schüttwinkel erreicht ist
   relax(iterations = 2) {
     if (!this.relaxBox) return;
-    const { V, h, fill, cell } = this;
+    const { V, h, fill, cell, rough } = this;
     const diagD = cell * Math.SQRT2;
     const limL = this.tanLoose * cell, limLd = this.tanLoose * diagD;
     const limW = this.tanWet * cell, limWd = this.tanWet * diagD;
@@ -649,6 +762,7 @@ export class Terrain {
             let lim = diag ? limLd : limL;
             // Erde unter Wasser ist nass und breitet sich flach aus (Kies nicht)
             if (W && fill[k] > 0.01 && this.fillMat[k] !== MAT.GRAVEL && W.d[Math.round(j / wst) * wn + Math.round(i / wst)] > 0.05) lim = diag ? limWd : limW;
+            lim *= rough[k];
             if (diff <= lim) continue;
             // Sand fließt zügig: ~30 % des Überschusses je Schritt
             let amt = (diff - lim) * 0.3;
@@ -922,8 +1036,7 @@ export class Terrain {
     const rect = fx.rect || { x0: 0, z0: 0, x1: 0, z1: 0 };
     const lanes = (fx.lanes || []).slice(0, 6);
     while (lanes.length < 6) lanes.push(1e4);
-    const m = this.material;
-    m.onBeforeCompile = (sh) => {
+    return (sh) => {
       sh.uniforms.uLine = { value: lines.map((l) => new THREE.Vector4(l.z, l.w / 2, l.dash || 0, l.period || 1)) };
       sh.uniforms.uDashOff = { value: fx.dashOff || 0 };
       sh.uniforms.uRect = { value: new THREE.Vector4(rect.x0, rect.z0, rect.x1, rect.z1) };
@@ -1006,11 +1119,37 @@ float rh12(vec2 p) {
     };
   }
 
+  // Detailstärke für den Shader: Krümel auf loser Erde und frisch gegrabenem Boden, Kiesel auf Kies und im Flussbett
+  _looseAttr(k, out) {
+    const fl = this.fill[k];
+    let w = 0, peb = 0;
+    const depth = this.h0[k] - (this.h[k] - fl);
+    const paved = this.pave && this.pave0[k] > 0 && depth < this.pave0[k] + 0.4;
+    if (!paved) {
+      const surf = this.surf[k];
+      if (depth > 0.04) w = 0.6; // Grubenwand, Sohle: aufgerissener Boden
+      else if (surf === SURF.BED) { w = 0.75; peb = 1; }
+      else if (surf === SURF.SAND) { w = 0.3; peb = 1; }
+      else if (surf === MAT.GRAVEL) { w = 0.6; peb = 1; }
+      else if (this.wear[k] > 0) w = this.wear[k] * 0.55;
+    }
+    if (fl > 0.002) {
+      const m = this.fillMat[k];
+      const t = Math.min(1, fl / 0.04);
+      const mw = m === MAT.HOTMIX ? 0 : m === MAT.SOIL ? 1 : m === MAT.GRAVEL ? 1 : m === MAT.MILLINGS ? 0.8 : 0.7;
+      const mp = m === MAT.GRAVEL || m === MAT.MILLINGS ? 1 : m === MAT.RUBBLE || m === MAT.CONCRETE ? 0.45 : m === MAT.ASPHALT ? 0.3 : 0;
+      w = lerp(w, mw, t);
+      peb = lerp(peb, mp, t);
+    }
+    out[k * 2] = w;
+    out[k * 2 + 1] = peb;
+  }
+
   updateRegion(i0, j0, i1, j1) {
     const { V, h, cell } = this;
     i0 = clamp(i0 - 1, 0, this.N); j0 = clamp(j0 - 1, 0, this.N);
     i1 = clamp(i1 + 1, 0, this.N); j1 = clamp(j1 + 1, 0, this.N);
-    const pos = this.aPos.array, nor = this.aNor.array, colr = this.aCol.array;
+    const pos = this.aPos.array, nor = this.aNor.array, colr = this.aCol.array, loo = this.aLoose.array;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const k = j * V + i;
@@ -1021,11 +1160,12 @@ float rh12(vec2 p) {
         const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
         nor[k * 3] = nx / l; nor[k * 3 + 1] = ny / l; nor[k * 3 + 2] = nz / l;
         this._color(k, colr, k * 3);
+        this._looseAttr(k, loo);
         if (this.aRoad) this._roadAttr(k);
       }
     }
     const off = j0 * V, cnt = (j1 - j0 + 1) * V;
-    for (const a of [this.aPos, this.aNor, this.aCol, this.aRoad, this.aPaint]) {
+    for (const a of [this.aPos, this.aNor, this.aCol, this.aLoose, this.aRoad, this.aPaint]) {
       if (!a) continue;
       a.updateRange.offset = off * a.itemSize;
       a.updateRange.count = cnt * a.itemSize;

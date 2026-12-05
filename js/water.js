@@ -29,6 +29,8 @@ export class WaterSim {
     this.vz = new Float32Array(N);
     this.sed = new Float32Array(N); // schwebende Erde (m Bodenhöhe je Zelle)
     this.sed2 = new Float32Array(N);
+    this.moist = new Float32Array(N); // Nässe des Bodens 0..1 (Ufer, überflutete Stellen)
+    this.moist2 = new Float32Array(N);
     this.sedTotal = 0;
     this.readGround(false);
     const fixed = [];
@@ -74,6 +76,27 @@ export class WaterSim {
       for (const k of [i, (n - 1) * n + i, i * n, i * n + n - 1]) if (!special.has(k)) this.rim.push(k);
     }
     this.inflow = this.srcQ.reduce((a, b) => a + b, 0);
+    for (let q = 0; q < 8; q++) this.wetten(0);
+  }
+
+  // Nässe: unter Wasser 1, am Ufer nach außen abnehmend, trocknet langsam ab
+  wetten(dt) {
+    const n = this.n, d = this.d, m = this.moist, o = this.moist2;
+    const dry = dt * 0.004;
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const k = j * n + i;
+        if (d[k] > 0.02) { o[k] = 1; continue; }
+        let nb = 0;
+        if (i > 0 && m[k - 1] > nb) nb = m[k - 1];
+        if (i < n - 1 && m[k + 1] > nb) nb = m[k + 1];
+        if (j > 0 && m[k - n] > nb) nb = m[k - n];
+        if (j < n - 1 && m[k + n] > nb) nb = m[k + n];
+        o[k] = Math.max(nb * 0.8, m[k] - dry);
+      }
+    }
+    this.moist = o;
+    this.moist2 = m;
   }
 
   // Netto-Abfluss einer Zelle in die Nachbarn (m³/s)
@@ -114,6 +137,7 @@ export class WaterSim {
     this.erT += dt;
     if (this.erT >= ERODE_DT) {
       this.erode(this.erT);
+      this.wetten(this.erT);
       this.erT = 0;
     }
     return stepped;
@@ -326,6 +350,8 @@ export class WaterSim {
       this.fL.fill(0); this.fR.fill(0); this.fT.fill(0); this.fB.fill(0);
       this.sed.fill(0);
       this.readGround(false);
+      this.moist.fill(0);
+      for (let q = 0; q < 8; q++) this.wetten(0);
     } catch (e) {
       // alter Spielstand: Wasser bleibt wie generiert
     }

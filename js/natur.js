@@ -4,7 +4,7 @@
 import { clamp, lerp, smoothstep, fbm, noise2, rng, col, noiseTexture } from './util.js';
 import { MAT, SURF } from './terrain.js';
 import { mergeGeometries } from './models.js';
-import { Excavator, WheelLoader } from './vehicles.js';
+import { Excavator, WheelLoader, DumpTruck } from './vehicles.js';
 import { WaterSim, WATER_DT } from './water.js';
 
 const G = 9.81;
@@ -167,7 +167,7 @@ const HILLS = [
 const HEAP = { x: -4, z: 24, r: 4.5, h: 2.2 };
 const GRAVEL = { x: 9, z: 21, r: 4.2, h: 1.9 };
 export const NAT = {
-  starts: [[-9, 9, 2.86], [2, 15, Math.PI]],
+  starts: [[-9, 9, 2.86], [2, 15, Math.PI], [-11, 0, Math.PI / 2]],
   fords: RIVERS[0].fords,
   pond: POND,
   heap: HEAP,
@@ -216,8 +216,8 @@ export function genNatur(x, z) {
 }
 
 export function createNaturVehicles(world) {
-  const [a, b] = NAT.starts;
-  return [new Excavator(world, a[0], a[1], a[2]), new WheelLoader(world, b[0], b[1], b[2])];
+  const [a, b, c] = NAT.starts;
+  return [new Excavator(world, a[0], a[1], a[2]), new WheelLoader(world, b[0], b[1], b[2]), new DumpTruck(world, c[0], c[1], c[2])];
 }
 
 // ---------------- Kulisse ----------------
@@ -493,6 +493,20 @@ class Water {
     }
     this.t = 0;
     this.syncMesh();
+    // Nässe des Bodens als Textur für das Gelände (dunkle, nasse Ufer)
+    this.wetData = new Uint8Array(n * n);
+    const wt = (this.wetTex = new THREE.DataTexture(this.wetData, n, n, THREE.LuminanceFormat, THREE.UnsignedByteType));
+    wt.unpackAlignment = 1;
+    wt.magFilter = wt.minFilter = THREE.LinearFilter;
+    T.wetTex.value = wt;
+    T.wetMap.value.set(sim.half, 1 / sim.c, n, 1);
+    this.wetT = 0;
+    this.syncWet();
+  }
+  syncWet() {
+    const m = this.sim.moist, o = this.wetData;
+    for (let k = 0; k < o.length; k++) o[k] = Math.min(255, m[k] * 255);
+    this.wetTex.needsUpdate = true;
   }
   // Wasserspiegel an einer Stelle (null = trocken)
   levelAt(x, z) {
@@ -536,6 +550,8 @@ class Water {
     this.t += dt;
     this.mat.uniforms.uTime.value = this.t;
     if (this.sim.update(dt)) this.syncMesh();
+    this.wetT -= dt;
+    if (this.wetT <= 0) { this.wetT = 0.3; this.syncWet(); }
   }
 }
 
@@ -1115,6 +1131,7 @@ export class Nature {
     this.felled = d.f || 0;
     this.water.sim.deserialize(d.w);
     this.water.syncMesh();
+    this.water.syncWet();
     (d.t || []).forEach((s, i) => {
       const t = this.trees[i];
       if (!t) return;

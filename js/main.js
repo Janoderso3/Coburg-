@@ -656,6 +656,7 @@ const HELP = {
 const HELP_NAT = {
   Bagger: 'Bagger: Mit dem Löffel gegen einen Stamm drücken – je höher, desto mehr Hebel. Oder die Wurzeln freigraben, dann kippt der Baum von selbst. Ufer und Flussbett lassen sich abgraben.',
   Radlader: 'Radlader: Gegen einen Baum fahren und dagegen drücken, bis er umkippt. Liegende Stämme und Findlinge schiebst du einfach weg.',
+  Kipper: 'Kipper: Neben den Bagger oder Radlader stellen und beladen lassen, dann Mulde hoch und abkippen – z. B. Kies in den Bach für eine Furt. Voll beladen sinkt er im Matsch ein.',
 };
 const HELP_AB = {
   Kipper: 'Kipper: Steht vor der Fräse und fängt das Fräsgut. Voll? Durch die Lücke in der Leitplanke zum Recyclingplatz und abkippen.',

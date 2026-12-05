@@ -2,6 +2,7 @@
 import { clamp, lerp, approach, damp, wrapAngle } from './util.js';
 import { MAT, MAT_NAME, MAT_DENSITY, MAT_HEX } from './terrain.js';
 import { MATS, PartBuilder, makeTrack, makeWheel, HydCylinder, makeBeacon } from './models.js';
+import { looseMaterial, setLooseKind } from './soiltex.js';
 
 const G = 9.81;
 const _v = new THREE.Vector3();
@@ -37,7 +38,7 @@ class Bucket {
     this.resist = 0;
     this.spillAcc = 0;
     // Inhalt (Erdhaufen im Löffel)
-    this.content = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 7), new THREE.MeshLambertMaterial({ color: 0x5a4030 }));
+    this.content = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 7), looseMaterial(0x5a4030));
     this.content.position.copy(o.contentPos);
     this.contentR = o.contentR;
     this.content.visible = false;
@@ -166,6 +167,7 @@ class Bucket {
       const r = this.contentR;
       this.content.scale.set(r.x * Math.min(1, s * 1.1), r.y * s, r.z * Math.min(1, s * 1.05));
       this.content.material.color.setHex(MAT_HEX[this.mat] || 0x5a4030).convertSRGBToLinear();
+      setLooseKind(this.content.material, this.mat === MAT.GRAVEL || this.mat === MAT.MILLINGS);
     }
   }
 
@@ -324,7 +326,9 @@ export class Vehicle {
       let tl = throttle + steer * 0.75, tr = throttle - steer * 0.75;
       const mx = Math.max(1, Math.abs(tl), Math.abs(tr));
       tl /= mx; tr /= mx;
-      const vmax = this.maxSpeed * (1 - resist * 0.7);
+      // im Matsch und im Wasser kommen auch Ketten schwerer voran
+      const mud = clamp((this.sinkD || 0) / 0.35, 0, 1);
+      const vmax = this.maxSpeed * (1 - resist * 0.7) * (1 - 0.5 * mud) * (1 - 0.6 * this.waterDrag());
       const acc = 1.1 * dt;
       this.trackL = approach(this.trackL, tl * vmax, acc);
       this.trackR = approach(this.trackR, tr * vmax, acc);
@@ -340,8 +344,10 @@ export class Vehicle {
       const maxSteer = this.kind === 'articulated' ? 0.7 : 0.6;
       this.steer = approach(this.steer, -steer * maxSteer, dt * (this.steerRate || (this.kind === 'articulated' ? 0.9 : 1.6)));
       const vmax = throttle >= 0 ? this.maxSpeed : this.revSpeed;
-      const target = throttle * vmax * (1 - resist * 0.8);
-      const engAcc = (this.accel || 1.8) * loadF;
+      // eingesunkene Räder: Rollwiderstand frisst die Kraft, im tiefen Matsch fast festgefahren
+      const mud = clamp((this.sinkD || 0) / 0.35, 0, 1);
+      const target = throttle * vmax * (1 - resist * 0.8) * (1 - 0.82 * mud) * (1 - this.waterDrag());
+      const engAcc = (this.accel || 1.8) * loadF * (1 - 0.6 * mud);
       let a = 0;
       if (Math.abs(throttle) < 0.05) a = -Math.sign(this.speed) * Math.min(Math.abs(this.speed) / dt, 1.5);
       else if (Math.sign(target) !== Math.sign(this.speed) && Math.abs(this.speed) > 0.1) a = -Math.sign(this.speed) * 6;
@@ -392,7 +398,69 @@ export class Vehicle {
       }
       if (sp > 1.5 && Math.random() < 0.15) this.world.effects.dust(this.pos.x - Math.sin(this.yaw) * this.hl, this.pos.y + 0.2, this.pos.z - Math.cos(this.yaw) * this.hl, 1, 0xa08d70, 1.0);
     }
+    this.sinkIn(dt, sp, throttle);
     return { moveF, moveYaw };
+  }
+
+  // Wasserwiderstand: je tiefer die Maschine im Wasser steht, desto langsamer (0..0,8)
+  waterDrag() {
+    const nat = this.world.nature;
+    if (!nat) return 0;
+    const lv = nat.water.levelAt(this.pos.x, this.pos.z);
+    if (lv === null) return 0;
+    return clamp((lv - this.world.terrain.height(this.pos.x, this.pos.z)) / 1.1, 0, 0.8);
+  }
+
+  // Bodenkontakte in Weltkoordinaten: [x, z, Radius] je Reifen bzw. Kettenabschnitt
+  contactPoints() {
+    const out = this._cp || (this._cp = []);
+    out.length = 0;
+    if (this.wheels && this.wheels.length) {
+      const r = (this.tireW || 0.5) * 0.5;
+      for (const w of this.wheels) {
+        w.getWorldPosition(_v);
+        out.push(_v.x, _v.z, r);
+      }
+    } else if (this.kind === 'tracked') {
+      const c = Math.cos(this.yaw), s = Math.sin(this.yaw), r = (this.shoeW || 0.6) * 0.5;
+      for (const b of [this.hw, -this.hw]) {
+        for (const a of [this.hl * 0.7, 0, -this.hl * 0.7]) out.push(this.pos.x + s * a + c * b, this.pos.z + c * a - s * b, r);
+      }
+    }
+    return out;
+  }
+
+  // Einsinken: Reifen und Ketten drücken Spurrillen in lose Erde und Matsch, die Maschine sitzt
+  // tiefer und kommt schwerer voran. Kies und Wiese tragen. Durchdrehende Räder graben sich ein.
+  sinkIn(dt, sp, throttle) {
+    const moving = sp > 0.08 || Math.abs(throttle) > 0.25;
+    this.sinkT = (this.sinkT || 0) + dt;
+    if (!moving && this.sinkT < 0.5) return;
+    const sdt = Math.min(0.5, this.sinkT);
+    this.sinkT = 0;
+    const pts = this.contactPoints();
+    const nc = pts.length / 3;
+    if (!nc) return;
+    const T = this.world.terrain;
+    const wt = (this.mass + this.payloadMass()) / 20;
+    const load = this.kind === 'tracked' ? 0.42 * wt : wt * (4 / Math.max(4, nc));
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    let sum = 0;
+    for (let q = 0; q < pts.length; q += 3) sum += T.sink(pts[q], pts[q + 1], pts[q + 2], load, sdt, fx, fz, moving);
+    this.sinkD = damp(this.sinkD || 0, sum / nc, 4, sdt);
+    // Matsch spritzt hinter den Rädern hoch
+    if (this.sinkD > 0.07 && Math.abs(throttle) > 0.3) {
+      this.mudT = (this.mudT || 0) - sdt;
+      if (this.mudT <= 0) {
+        this.mudT = 0.12;
+        const back = throttle > 0 ? -1 : 1;
+        for (let q = 0; q < pts.length; q += 3) {
+          const x = pts[q], z = pts[q + 1];
+          if (((x - this.pos.x) * fx + (z - this.pos.z) * fz) * back < 0) continue;
+          this.world.effects.dust(x + fx * back * 0.4, T.height(x, z) + 0.25, z + fz * back * 0.4, 1, 0x4a3626, 0.45 + this.sinkD);
+        }
+      }
+    }
   }
 
   payloadMass() {
@@ -1162,7 +1230,7 @@ export class DumpTruck extends Truck {
     }
     cg.computeVertexNormals();
     cg.translate(0, 0.5, 0);
-    this.cargoMesh = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ color: 0x5a4030 }));
+    this.cargoMesh = new THREE.Mesh(cg, looseMaterial(0x5a4030));
     this.cargoMesh.position.set(0, 0.12, L / 2 + 0.15);
     this.cargoMesh.castShadow = true;
     this.cargoMesh.visible = false;
@@ -1354,6 +1422,7 @@ export class DumpTruck extends Truck {
     if (this.cargoMesh.visible) {
       this.cargoMesh.scale.y = Math.max(0.05, f * 1.15);
       this.cargoMesh.material.color.setHex(MAT_HEX[this.cargoMat] || 0x5a4030).convertSRGBToLinear();
+      setLooseKind(this.cargoMesh.material, this.cargoMat === MAT.GRAVEL || this.cargoMat === MAT.MILLINGS);
     }
     const wp = (x, y, z, g) => new THREE.Vector3(x, y, z).applyMatrix4(g.matrixWorld);
     this.ram.update(wp(0, 1.05, 1.45, this.chassis), wp(0, 0.05, 5.2, this.bedG));
