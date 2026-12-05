@@ -170,6 +170,12 @@ namespace BauSandbox
                 if (r1.blocked || r2.blocked) blocked = true;
                 if (r1.hit > 0 || r2.hit > 0) { resist = MathF.Max(resist, 0.6f); if (owner != null) owner.hitWarning = 0.3f; }
             }
+            // 3b) Bäume umdrücken (Natur-Karte)
+            if (NatureTree.All.Count > 0)
+            {
+                NatureTree.ToolHit(tip, width * 0.4f, vel, dt);
+                NatureTree.ToolHit((tip + heel) * 0.5f, width * 0.45f, vel, dt);
+            }
             // 4) Ausschütten bei Neigung
             float maxHold = cap * 1.15f * hold;
             bool buried = depth > 0.12f;

@@ -125,9 +125,9 @@ public partial class SoilFX : Node3D
     }
 
     // ---------- Brocken ----------
-    public void SpawnClod(Vector3 p, float vol, SoilMat mat, Vector3 vel)
+    public void SpawnClod(Vector3 p, float vol, SoilMat mat, Vector3 vel, float piece = 0.12f)
     {
-        int n = Math.Clamp((int)MathF.Ceiling(vol / 0.12f), 1, 10);
+        int n = Math.Clamp((int)MathF.Ceiling(vol / piece), 1, 14);
         float each = vol / n;
         for (int i = 0; i < n; i++)
         {

@@ -212,7 +212,120 @@ public partial class TestDriver : Node
                 Add("Teich", 60, begin: () => { game.ExitVehicle(); P.firstPerson = true; Stand(new Vector3(22, 0, 1), MathF.PI, -0.12f); }, shot: "natur_pond");
                 Add("Wald", 60, begin: () => Stand(new Vector3(-6, 0, 12), MathF.PI + 0.7f, 0.05f), shot: "natur_forest");
                 break;
+            case "natur2":
+                game.StartMission(Mission.Free("natur"));
+                Add("Start", 200, shot: "n2_start", begin: () => Log($"Maschinen: {W.vehicles.Count} ({string.Join(", ", W.vehicles.ConvertAll(v => v.shortName))}), Bäume: {NatureTree.All.Count}"));
+                Add("Überblick", 80, begin: () => { game.ExitVehicle(); P.firstPerson = true; StandLook(new Vector3(44, 0, -40), new Vector3(20, 0, -18), -0.18f); }, shot: "n2_overview");
+                Add("Fluss", 80, begin: () => StandLook(new Vector3(40.5f, 0, 0.3f), new Vector3(52, 0, -2), -0.2f), shot: "n2_river");
+                Add("Fluss2", 80, begin: () => StandLook(new Vector3(-6, 0, -26), new Vector3(-16, 0, -46), -0.15f), shot: "n2_river2");
+                Add("Bach", 80, begin: () => StandLook(new Vector3(-19, 0, -25.5f), new Vector3(-30, 0, -24), -0.2f), shot: "n2_creek");
+                Add("Rand", 80, begin: () => StandLook(new Vector3(56, 0, 16), new Vector3(75, 0, 6), -0.12f), shot: "n2_edge");
+                // Erdturm: Säule 1 x 1 m freigraben (2 m tief), danach muss sie zerbröseln
+                Add("Turm", 2, begin: () =>
+                {
+                    towerTop0 = W.soil.Height(TowerC.X, TowerC.Z);
+                    DigRing(TowerC, 0.5f, 3.2f, 2.0f);
+                    Log($"Turm frei: Kopf {U.Fmt(W.soil.Height(TowerC.X, TowerC.Z) - W.soil.Height(TowerC.X + 2, TowerC.Z), 2)} m über Grubensohle");
+                    StandLook(TowerC + new Vector3(6, 0, 4), TowerC, -0.35f);
+                }, shot: "n2_tower0");
+                Add("Turm bröselt", 400, shot: "n2_tower1");
+                Add("Turm Ergebnis", 1, begin: () =>
+                {
+                    float top = W.soil.Height(TowerC.X, TowerC.Z), floor = W.soil.Height(TowerC.X + 2, TowerC.Z);
+                    Log($"Turm danach: Kopf {U.Fmt(top - floor, 2)} m über Sohle (vorher {U.Fmt(towerTop0 - floor, 2)} m), Brocken {W.fx.ClodCount}");
+                });
+                // hohe Wand: 3 m tiefe Grube, Wände brechen nach
+                Add("Grube", 2, begin: () =>
+                {
+                    DigBox(PitC, 3f, 3f, 3f);
+                    StandLook(PitC + new Vector3(0, 0, 9), PitC, -0.3f);
+                    Log($"Grube: Wandneigung {U.Fmt(WallSlope(), 2)}");
+                }, shot: "n2_pit0");
+                Add("Grube bricht", 600, shot: "n2_pit1");
+                Add("Grube Ergebnis", 1, begin: () => Log($"Grube danach: Wandneigung {U.Fmt(WallSlope(), 2)}, Sohle {U.Fmt(W.soil.Height(PitC.X, PitC.Z) - W.soil.Height(PitC.X, PitC.Z + 6), 2)} m"));
+                // Baum mit dem Radlader umschieben
+                Add("Radlader", 2, begin: () =>
+                {
+                    pushTree = Nearest(new Vector2(50, 30));
+                    var tp = pushTree.GlobalPosition;
+                    Teleport(W.loader, tp + new Vector3(-6.5f, 0, 0), MathF.PI / 2);
+                    game.EnterVehicle(W.loader);
+                    Log($"Baum bei {tp}, gefällt bisher {NatureTree.Felled}");
+                });
+                Add("Schieben", 900, In(0, 0.8f), until: () => pushTree.IsDown, shot: "n2_push");
+                Add("Fällt", 250, In(0, 0), shot: "n2_felled", begin: () => Log($"Baum umgeschoben: {pushTree.IsDown}, gefällt {NatureTree.Felled}"));
+                // Baum untergraben
+                Add("Untergraben", 2, begin: () =>
+                {
+                    digTree = Nearest(new Vector2(-14, 30));
+                    var tp = digTree.GlobalPosition;
+                    game.ExitVehicle(); P.firstPerson = true;
+                    StandLook(tp + new Vector3(7, 0, 5), tp + Vector3.Up * 2, -0.05f);
+                    for (int i = 0; i < 6; i++) { float a = i * MathF.Tau / 6; var c = tp + new Vector3(MathF.Cos(a) * 1.1f, 0, MathF.Sin(a) * 1.1f); W.soil.CutSegment(c, c, W.soil.Height(c.X, c.Z) - 1.0f, 0.7f, 5f); }
+                });
+                Add("Kippt", 300, shot: "n2_undermined", begin: () => { });
+                Add("Ergebnis", 1, begin: () => Log($"Untergraben gefallen: {digTree.IsDown}, gesamt gefällt {NatureTree.Felled}, Status: {game.run?.status}"));
+                break;
         }
+    }
+
+    static readonly Vector3 TowerC = new(-24, 0, 44), PitC = new(-40, 0, 34);
+    float towerTop0;
+    NatureTree pushTree, digTree;
+
+    void StandLook(Vector3 p, Vector3 target, float pitch) => Stand(p, MathF.Atan2(target.X - p.X, target.Z - p.Z), pitch);
+
+    void DigRing(Vector3 c, float inner, float outer, float depth)
+    {
+        var T = W.soil;
+        float y = T.Height(c.X, c.Z) - depth;
+        for (float x = -outer; x <= outer; x += SoilTerrain.Cell)
+            for (float z = -outer; z <= outer; z += SoilTerrain.Cell)
+            {
+                if (MathF.Abs(x) <= inner && MathF.Abs(z) <= inner) continue;
+                var p = new Vector3(c.X + x, 0, c.Z + z);
+                T.CutSegment(p, p, y, SoilTerrain.Cell * 0.55f, 10f);
+            }
+    }
+
+    void DigBox(Vector3 c, float hx, float hz, float depth)
+    {
+        var T = W.soil;
+        float y = T.Height(c.X, c.Z) - depth;
+        for (float x = -hx; x <= hx; x += SoilTerrain.Cell)
+            for (float z = -hz; z <= hz; z += SoilTerrain.Cell)
+            {
+                var p = new Vector3(c.X + x, 0, c.Z + z);
+                T.CutSegment(p, p, y, SoilTerrain.Cell * 0.55f, 10f);
+            }
+    }
+
+    /// <summary>mittlere Neigung (tan) der Grubenwand an der Südseite über 1 m.</summary>
+    float WallSlope()
+    {
+        var T = W.soil;
+        float worst = 0;
+        for (float z = PitC.Z + 1.5f; z < PitC.Z + 6f; z += 0.25f)
+            worst = MathF.Max(worst, (T.Height(PitC.X, z + 0.5f) - T.Height(PitC.X, z - 0.5f)));
+        return worst;
+    }
+
+    NatureTree Nearest(Vector2 p)
+    {
+        NatureTree best = null; float bd = float.MaxValue;
+        foreach (var t in NatureTree.All)
+        {
+            if (t.IsDown) continue;
+            float d = new Vector2(t.GlobalPosition.X, t.GlobalPosition.Z).DistanceTo(p);
+            if (d < bd) { bd = d; best = t; }
+        }
+        return best;
+    }
+
+    void Teleport(VehicleBase v, Vector3 p, float yaw)
+    {
+        v.GlobalTransform = new Transform3D(new Basis(Vector3.Up, yaw), new Vector3(p.X, W.soil.Height(p.X, p.Z) + 0.8f, p.Z));
+        v.LinearVelocity = Vector3.Zero; v.AngularVelocity = Vector3.Zero;
     }
 
     Player P => game.Player;

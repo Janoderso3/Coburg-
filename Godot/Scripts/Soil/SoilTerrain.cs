@@ -57,13 +57,18 @@ namespace BauSandbox
         float collapseTimer;
         readonly HashSet<int> collapseCand = new HashSet<int>();
         readonly List<int> tmpList = new List<int>();
+        readonly List<int> candBuf = new List<int>();
         readonly List<float> tmpW = new List<float>();
         float[] critAngle; // pro Zelle zufälliger kritischer Böschungswinkel (tan)
+        float[] critH;     // pro Zelle: Höhe, bis zu der eine steile Wand aus gewachsenem Boden steht (m)
+        int scanRow = 3;   // laufende Suche nach instabilen Kanten über die ganze Karte
         readonly System.Random rnd = new System.Random(77);
 
         public event Action<Vector3, float, SoilMat> OnClod; // Brocken abgebrochen
+        public event Action<Vector3, Vector3, float, SoilMat> OnCrumble; // Krümel rieseln (Ort, Richtung, Volumen)
         public float exposedFaces; // Statistik
         public float pavedArea;    // fertig verdichteter neuer Asphalt (m²)
+        public float movedVolume;  // insgesamt gelöstes Material (m³, aufgelockert)
 
         // ---------------- Aufbau ----------------
         public void Init(Func<float, float, SoilGen> gen)
@@ -72,7 +77,7 @@ namespace BauSandbox
             int n = Res * Res;
             h = new float[n]; h0 = new float[n]; fill = new float[n]; wear = new float[n]; stress = new float[n];
             pave = new float[n]; crack = new float[n]; comp = new float[n]; pave0 = new float[n]; mark = new byte[n];
-            fillMat = new byte[n]; surf = new byte[n]; zone = new byte[n]; critAngle = new float[n]; paveFresh = new byte[n]; milled = new byte[n];
+            fillMat = new byte[n]; surf = new byte[n]; zone = new byte[n]; critAngle = new float[n]; critH = new float[n]; paveFresh = new byte[n]; milled = new byte[n];
             for (int j = 0; j < Res; j++)
                 for (int i = 0; i < Res; i++)
                 {
@@ -88,6 +93,8 @@ namespace BauSandbox
                     crack[k] = g.crack;
                     mark[k] = g.mark;
                     critAngle[k] = MathF.Tan(Mathf.Lerp(58f, 80f, (float)rnd.NextDouble()) * (MathF.PI / 180f));
+                    // bindiger Boden: senkrechte Wände stehen kurzfristig bis ca. 1,1–2,2 m (Mutterboden/Sand weniger)
+                    critH[k] = Mathf.Lerp(1.1f, 2.2f, (float)rnd.NextDouble()) * (g.surf == 7 ? 0.45f : 1f);
                 }
             BuildTerrain();
         }
@@ -323,6 +330,7 @@ namespace BauSandbox
             int best = 1; float bv = -1;
             for (int m = 1; m < MatCount; m++) if (mv[m] > bv) { bv = mv[m]; best = m; }
             res.vol = avail * f * Area;
+            movedVolume += res.vol;
             res.mat = (SoilMat)best;
             MarkDirty(i0, j0, i1, j1);
             MarkRelax(i0, j0, i1, j1);
@@ -630,41 +638,150 @@ namespace BauSandbox
         }
 
         // ---------------- Böschungsbruch (gewachsener Boden) ----------------
+        // Gewachsener Boden ist bindig, aber bröselig:
+        // - kleine Kanten (bis ca. 60 % der Standhöhe) stehen steil, rieseln aber ab und zu Krümel ab
+        // - höhere Wände bauen Spannung auf und brechen keilförmig nach (Brocken + Krümel)
+        // - schmale Stege und freistehende Erdtürme (unter ca. 1 m breit) zerbröseln sofort
+        // - über die ganze Karte wird laufend nach solchen Stellen gesucht (auch wenn dort gerade niemand gräbt)
+        static readonly int[] D4 = { 1, 0, -1, 0, 0, 1, 0, -1 };
+
+        void ScanForCandidates()
+        {
+            const int rows = 12;
+            for (int r = 0; r < rows; r++)
+            {
+                int j = scanRow;
+                if (++scanRow > Res - 4) scanRow = 3;
+                int row = j * Res;
+                for (int i = 3; i <= Res - 4; i++)
+                {
+                    int k = row + i;
+                    if (pave[k] > 0.01f) continue;
+                    float top = h[k] - fill[k];
+                    if (top - h[k + 1] > 0.3f || top - h[k - 1] > 0.3f || top - h[k + Res] > 0.3f || top - h[k - Res] > 0.3f)
+                        collapseCand.Add(k);
+                }
+            }
+        }
+
+        /// <summary>Abstand (Zellen) bis zur nächsten Kante mit Abfall > 0,4 m in Richtung d (max. 6).</summary>
+        int EdgeDist(int i, int j, int d, float top)
+        {
+            int di = D4[d * 2], dj = D4[d * 2 + 1];
+            for (int s = 1; s <= 6; s++)
+            {
+                int ci = i + di * s, cj = j + dj * s;
+                if (ci < 2 || cj < 2 || ci > Res - 3 || cj > Res - 3) return 99;
+                int n = cj * Res + ci;
+                if (top - h[n] > 0.4f) return s;
+                if (h[n] - fill[n] > top + 0.4f) return 99; // dahinter steigt das Gelände an: gestützt
+            }
+            return 99;
+        }
+
         void CheckCollapse(float dt)
         {
+            ScanForCandidates();
             if (collapseCand.Count == 0) return;
-            tmpList.Clear();
-            tmpList.AddRange(collapseCand);
+            candBuf.Clear();
+            candBuf.AddRange(collapseCand);
             collapseCand.Clear();
             exposedFaces = 0;
-            int events = 0;
-            foreach (int k in tmpList)
+            int events = 0, crumbs = 0;
+            foreach (int k in candBuf)
             {
                 int i = k % Res, j = k / Res;
                 if (i < 3 || j < 3 || i > Res - 4 || j > Res - 4) continue;
                 if (pave[k] > 0.01f) continue; // gebundene Decke überbrückt
                 float natTop = h[k] - fill[k];
-                // steilster Abfall zu einem Nachbarn
-                float worst = 0; int wn = -1;
-                for (int q = 0; q < 8; q += 2)
+                // steilster Abfall zu einem der 4 Nachbarn
+                float worst = 0; int wd = -1;
+                for (int d = 0; d < 4; d++)
                 {
-                    int n = (j + NB[q + 1]) * Res + (i + NB[q]);
-                    float d = natTop - h[n];
-                    if (d > worst) { worst = d; wn = n; }
+                    int n = (j + D4[d * 2 + 1]) * Res + (i + D4[d * 2]);
+                    float dd = natTop - h[n];
+                    if (dd > worst) { worst = dd; wd = d; }
                 }
-                float slope = worst / Cell;
-                if (slope < 1.2f) { stress[k] = Math.Max(0, stress[k] - dt); continue; }
+                if (wd < 0 || worst < 0.12f) { stress[k] = Math.Max(0, stress[k] - dt); continue; }
+                int di = D4[wd * 2], dj = D4[wd * 2 + 1];
+                // Wandhöhe: Abfall über bis zu 4 Zellen in Fallrichtung
+                float H = worst; int reach = 1;
+                for (int s2 = 2; s2 <= 4; s2++)
+                {
+                    int ci = i + di * s2, cj = j + dj * s2;
+                    if (ci < 2 || cj < 2 || ci > Res - 3 || cj > Res - 3) break;
+                    float dd = natTop - h[cj * Res + ci];
+                    if (dd > H + 0.05f) { H = dd; reach = s2; }
+                }
+                float slope = H / (reach * Cell);
+                // Breite des Erdkörpers in x und z (zwischen zwei Kanten)
+                int wX = EdgeDist(i, j, 0, natTop) + EdgeDist(i, j, 1, natTop) - 1;
+                int wZ = EdgeDist(i, j, 2, natTop) + EdgeDist(i, j, 3, natTop) - 1;
+                bool thinX = wX <= 4, thinZ = wZ <= 4;
+                bool pillar = thinX && thinZ && worst > 0.3f;
+                bool ridge = !pillar && (thinX || thinZ) && H > 0.5f;
+                float hc = critH[k];
+                // flache Böschungen sind stabil (je höher, desto flacher muss sie sein)
+                float stableSlope = 1.0f + 1.6f * U.Clamp01(1f - H / (hc * 0.8f));
+                if (!pillar && !ridge && slope < stableSlope && worst / Cell < stableSlope + 0.6f)
+                {
+                    stress[k] = Math.Max(0, stress[k] - dt);
+                    // steile, aber stehende Kante: ab und zu bröseln Krümel ab
+                    if (worst > 0.35f && slope > 1.6f && crumbs < 10 && rnd.NextDouble() < dt * 0.35f)
+                    {
+                        crumbs++;
+                        EdgeCrumbs(i, j, wd, Math.Min(0.05f, worst * 0.06f));
+                    }
+                    if (worst > 0.3f) collapseCand.Add(k);
+                    continue;
+                }
                 exposedFaces++;
-                // Spannung baut sich auf, je steiler und je höher die Wand
-                float crit = critAngle[k];
-                float over = slope / crit;
-                stress[k] += dt * (0.15f + Math.Max(0, over - 0.7f) * 2.2f) * (0.6f + Math.Min(worst, 3f) * 0.4f);
-                if (stress[k] < 1f || events > 6) { collapseCand.Add(k); continue; }
-                // Bruch: Keil hinter der Kante löst sich als Brocken
+                float rate;
+                if (pillar) rate = 3.5f + 2f * H;                        // Erdturm: zerbröselt in Sekundenbruchteilen
+                else if (ridge) rate = 1.2f + 1.5f * H;                  // schmaler Steg
+                else if (H < hc * 0.6f) rate = 0f;                         // niedrige Wand steht (bröselt nur)
+                else if (H < hc) rate = 0.012f + 0.08f * U.Clamp01((H / hc - 0.6f) / 0.4f); // hält eine Weile, bricht dann
+                else rate = 0.6f + 2.0f * (H / hc - 1f);                // zu hohe Wand: bricht bald
+                if (rate <= 0f)
+                {
+                    stress[k] = Math.Max(0, stress[k] - dt);
+                    if (worst > 0.35f && crumbs < 10 && rnd.NextDouble() < dt * 0.35f) { crumbs++; EdgeCrumbs(i, j, wd, Math.Min(0.05f, worst * 0.06f)); }
+                    collapseCand.Add(k);
+                    continue;
+                }
+                stress[k] += dt * rate;
+                if (stress[k] < 1f || events > 24) { collapseCand.Add(k); continue; }
                 stress[k] = 0;
                 events++;
-                Failure(i, j, wn, worst);
+                if (pillar || ridge) ThinFailure(i, j, thinX, thinZ, natTop);
+                else Failure(i, j, (j + dj) * Res + (i + di), H);
             }
+        }
+
+        /// <summary>Krümel von der Oberkante einer steilen Wand.</summary>
+        void EdgeCrumbs(int i, int j, int d, float depth)
+        {
+            int k = j * Res + i;
+            float take = Math.Min(depth, h[k] - fill[k] - h0[k] + 3f);
+            if (take <= 0.005f) return;
+            h[k] -= take;
+            float vol = take * Bulking * Area;
+            var p = new Vector3(Wx(i), h[k], Wx(j));
+            var dir = new Vector3(D4[d * 2], 0, D4[d * 2 + 1]);
+            MarkDirty(i - 1, j - 1, i + 1, j + 1);
+            MarkRelax(i - 2, j - 2, i + 2, j + 2);
+            Emit(p, dir, vol, SoilMat.Soil, 0f);
+        }
+
+        /// <summary>Gelöstes Material verteilen: ein Teil als Brocken, der Rest als rieselnde Krümel.</summary>
+        void Emit(Vector3 p, Vector3 dir, float vol, SoilMat mat, float clodShare)
+        {
+            if (vol <= 0) return;
+            float cl = vol * clodShare;
+            if (cl > 0.015f && OnClod != null) OnClod(p, cl, mat); else cl = 0;
+            float rest = vol - cl;
+            if (OnCrumble != null) OnCrumble(p, dir, rest, mat);
+            else Deposit(p.X + dir.X * 0.4f, p.Z + dir.Z * 0.4f, rest, mat, 0.5f);
         }
 
         void Failure(int i, int j, int lowN, float drop)
@@ -672,9 +789,9 @@ namespace BauSandbox
             int ni = lowN % Res, nj = lowN / Res;
             int di = i - ni, dj = j - nj; // Richtung hangaufwärts
             float vol = 0;
-            // Bruchfläche ~ 50-60°: von der Kante nach hinten abnehmend
-            float targetSlope = MathF.Tan(Mathf.Lerp(48f, 60f, (float)rnd.NextDouble()) * (MathF.PI / 180f));
-            int depthCells = Math.Clamp((int)MathF.Ceiling(drop / (targetSlope * Cell)), 1, 8);
+            // Bruchfläche ~ 42-55°: von der Kante nach hinten abnehmend
+            float targetSlope = MathF.Tan(Mathf.Lerp(42f, 55f, (float)rnd.NextDouble()) * (MathF.PI / 180f));
+            int depthCells = Math.Clamp((int)MathF.Ceiling(drop / (targetSlope * Cell)), 1, 10);
             int widthCells = 1 + rnd.Next(3);
             float baseH = h[lowN];
             Vector3 center = Vector3.Zero; int cnt = 0;
@@ -686,7 +803,8 @@ namespace BauSandbox
                     if (ci < 3 || cj < 3 || ci > Res - 4 || cj > Res - 4) continue;
                     int k = cj * Res + ci;
                     if (pave[k] > 0.01f) continue;
-                    float allowed = baseH + targetSlope * Cell * (s + 1);
+                    // unregelmäßige Abrisskante
+                    float allowed = baseH + targetSlope * Cell * (s + 1) + (float)rnd.NextDouble() * 0.08f;
                     float natTop = h[k] - fill[k];
                     if (natTop <= allowed) continue;
                     float cut = natTop - allowed;
@@ -704,8 +822,53 @@ namespace BauSandbox
             MarkDirty(i0, j0, i1, j1);
             MarkRelax(i0, j0, i1, j1);
             MarkCollapse(i0, j0, i1, j1);
-            if (OnClod != null) OnClod(center, vol, SoilMat.Soil);
-            else Deposit(Wx(ni), Wx(nj), vol, SoilMat.Soil, 0.5f);
+            Emit(center, new Vector3(-di, 0, -dj), vol, SoilMat.Soil, 0.35f);
+        }
+
+        /// <summary>Schmaler Steg oder Erdturm: der ganze Körper zerbröselt bis knapp über den Boden ringsum.</summary>
+        void ThinFailure(int i, int j, bool thinX, bool thinZ, float top)
+        {
+            // Grundfläche des Erdkörpers bestimmen
+            int ex0 = thinX ? EdgeDist(i, j, 1, top) - 1 : 1, ex1 = thinX ? EdgeDist(i, j, 0, top) - 1 : 1;
+            int ez0 = thinZ ? EdgeDist(i, j, 3, top) - 1 : 1, ez1 = thinZ ? EdgeDist(i, j, 2, top) - 1 : 1;
+            // Bodenhöhe ringsum (an den Kanten)
+            float baseSum = 0; int bc = 0;
+            if (thinX) { baseSum += h[j * Res + i + ex1 + 1] + h[j * Res + i - ex0 - 1]; bc += 2; }
+            if (thinZ) { baseSum += h[(j + ez1 + 1) * Res + i] + h[(j - ez0 - 1) * Res + i]; bc += 2; }
+            if (bc == 0) return;
+            float baseH = baseSum / bc;
+            float vol = 0; Vector3 center = Vector3.Zero; int cnt = 0;
+            for (int cj = j - ez0; cj <= j + ez1; cj++)
+                for (int ci = i - ex0; ci <= i + ex1; ci++)
+                {
+                    if (ci < 3 || cj < 3 || ci > Res - 4 || cj > Res - 4) continue;
+                    int k = cj * Res + ci;
+                    if (pave[k] > 0.01f) continue;
+                    float natTop = h[k] - fill[k];
+                    float allowed = baseH + 0.08f + (float)rnd.NextDouble() * 0.12f;
+                    if (natTop <= allowed) continue;
+                    float cut = natTop - allowed;
+                    float total = cut + fill[k];
+                    vol += cut * Bulking + fill[k];
+                    h[k] -= total;
+                    fill[k] = 0; fillMat[k] = 0;
+                    center += new Vector3(Wx(ci), h[k] + total * 0.5f, Wx(cj)); cnt++;
+                }
+            if (vol <= 0 || cnt == 0) return;
+            vol *= Area;
+            center /= cnt;
+            int i0 = i - ex0 - 8, j0 = j - ez0 - 8, i1 = i + ex1 + 8, j1 = j + ez1 + 8;
+            MarkDirty(i0, j0, i1, j1);
+            MarkRelax(i0, j0, i1, j1);
+            MarkCollapse(i0, j0, i1, j1);
+            // in mehreren Portionen nach allen Seiten (bröselig)
+            int parts = Math.Clamp((int)MathF.Ceiling(vol / 0.25f), 2, 6);
+            for (int q = 0; q < parts; q++)
+            {
+                float a = (q + (float)rnd.NextDouble() * 0.6f) / parts * MathF.Tau;
+                var dir = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
+                Emit(center + dir * 0.2f + Vector3.Up * (float)rnd.NextDouble() * 0.4f, dir, vol / parts, SoilMat.Soil, 0.35f);
+            }
         }
 
         // ---------------- Darstellung ----------------

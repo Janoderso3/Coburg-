@@ -105,7 +105,16 @@ public partial class World : Node3D
         soil.Init(map.gen);
         fx = new SoilFX { Name = "Effekte" };
         AddChild(fx);
-        soil.OnClod += (p, vol, mat) => fx.SpawnClod(p, vol, mat, Vector3.Down * 0.5f);
+        soil.OnClod += (p, vol, mat) => fx.SpawnClod(p, vol, mat, Vector3.Down * 0.5f, 0.045f); // bröselig: viele kleine Brocken
+        soil.OnCrumble += (p, dir, vol, mat) =>
+        {
+            // Krümel rieseln von der Abbruchkante
+            int n = Math.Clamp((int)MathF.Ceiling(vol / 0.012f), 2, 24);
+            for (int i = 0; i < n; i++)
+                fx.SpawnFalling(p + dir * U.Rand(0.05f, 0.3f) + U.RandSphere() * 0.25f + Vector3.Up * 0.08f,
+                    dir * U.Rand(0.3f, 1.3f) + Vector3.Up * U.Rand(0f, 0.6f) + U.RandSphere() * 0.4f, vol / n, mat);
+            if (vol > 0.04f) fx.Dust(p, Math.Clamp((int)(vol * 6), 1, 5), SoilFX.DustColor(mat), 1f);
+        };
         buildings = new Buildings { Name = "Gebaeude" };
         AddChild(buildings);
         hasDep = map.dep.HasValue;
@@ -121,26 +130,39 @@ public partial class World : Node3D
         map.scenery(this);
         if (withHouse) oldHouse = PlaceOldAt(true, new Vector3(Layout.House.X, 0, Layout.House.Y), 0);
         if (withGarage) oldGarage = PlaceOldAt(false, new Vector3(Layout.Garage.X, 0, Layout.Garage.Y), 0);
-        crane = TowerCrane.Create(this, new Vector3(map.crane.X, soil.Height(map.crane.X, map.crane.Y), map.crane.Y));
+        if (map.crane.HasValue)
+        {
+            var cp = map.crane.Value;
+            crane = TowerCrane.Create(this, new Vector3(cp.X, soil.Height(cp.X, cp.Y), cp.Y));
+        }
         GameServices.Crane = crane;
-        // Alle Maschinen auf jeder Karte
+        // Maschinen laut Karte (Natur: nur Bagger und Radlader)
+        bool Has(string key) => map.spawns.ContainsKey(key);
         Vector3 S(string key) { var v = map.spawns[key]; return Spawn(v.X, v.Y); }
         float Y(string key) => map.spawns[key].Z * MathF.PI / 180f;
-        Add(excavator = Excavator.Create(this, S("Bagger"), Y("Bagger")));
-        Add(hammerEx = Excavator.Create(this, S("Hammer"), Y("Hammer"), true));
-        Add(loader = WheelLoader.Create(this, S("Radlader"), Y("Radlader")));
-        Add(dozer = Dozer.Create(this, S("Raupe"), Y("Raupe")));
-        Add(truck = DumpTruck.Create(this, S("Kipper"), Y("Kipper")));
-        Add(truck2 = DumpTruck.Create(this, S("Kipper2"), Y("Kipper2")));
-        Add(mixer = MixerTruck.Create(this, S("Mischer"), Y("Mischer")));
-        vehicles.Add(crane);
-        Add(wrecker = WreckingCrane.Create(this, S("Birne"), Y("Birne")));
-        Add(mill = ColdMill.Create(this, S("Fräse"), Y("Fräse")));
-        Add(paver = Paver.Create(this, S("Fertiger"), Y("Fertiger")));
-        Add(roller = Roller.Create(this, S("Walze"), Y("Walze")));
-        Add(sprinter = Sprinter.Create(this, S("Sprinter"), Y("Sprinter")));
-        truck2.displayName = "Kipper-Lkw 3-Achser (2)"; truck2.shortName = "Kipper 2";
-        player = Player.Create(this, sprinter.ExitPoint(), 0);
+        if (Has("Bagger")) Add(excavator = Excavator.Create(this, S("Bagger"), Y("Bagger")));
+        if (Has("Hammer")) Add(hammerEx = Excavator.Create(this, S("Hammer"), Y("Hammer"), true));
+        if (Has("Radlader")) Add(loader = WheelLoader.Create(this, S("Radlader"), Y("Radlader")));
+        if (Has("Raupe")) Add(dozer = Dozer.Create(this, S("Raupe"), Y("Raupe")));
+        if (Has("Kipper")) Add(truck = DumpTruck.Create(this, S("Kipper"), Y("Kipper")));
+        if (Has("Kipper2")) Add(truck2 = DumpTruck.Create(this, S("Kipper2"), Y("Kipper2")));
+        if (Has("Mischer")) Add(mixer = MixerTruck.Create(this, S("Mischer"), Y("Mischer")));
+        if (crane != null) vehicles.Add(crane);
+        if (Has("Birne")) Add(wrecker = WreckingCrane.Create(this, S("Birne"), Y("Birne")));
+        if (Has("Fräse")) Add(mill = ColdMill.Create(this, S("Fräse"), Y("Fräse")));
+        if (Has("Fertiger")) Add(paver = Paver.Create(this, S("Fertiger"), Y("Fertiger")));
+        if (Has("Walze")) Add(roller = Roller.Create(this, S("Walze"), Y("Walze")));
+        if (Has("Sprinter")) Add(sprinter = Sprinter.Create(this, S("Sprinter"), Y("Sprinter")));
+        if (truck2 != null) { truck2.displayName = "Kipper-Lkw 3-Achser (2)"; truck2.shortName = "Kipper 2"; }
+        Vector3 start;
+        if (sprinter != null) start = sprinter.ExitPoint();
+        else
+        {
+            var f = vehicles[0];
+            var side = f.GlobalBasis.X * 2.8f;
+            start = new Vector3(f.GlobalPosition.X + side.X, soil.Height(f.GlobalPosition.X + side.X, f.GlobalPosition.Z + side.Z) + 0.1f, f.GlobalPosition.Z + side.Z);
+        }
+        player = Player.Create(this, start, 0);
     }
 
     public VehicleBase ByName(string shortName) => vehicles.Find(v => v.shortName == shortName);

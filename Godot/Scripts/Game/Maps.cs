@@ -10,9 +10,10 @@ public class MapDef
     public string id, title, desc;
     public Func<float, float, SoilGen> gen;
     public Action<World> scenery;
-    /// <summary>Maschine → (x, z, Gierwinkel in Grad). Alle Maschinen stehen auf jeder Karte.</summary>
+    /// <summary>Maschine → (x, z, Gierwinkel in Grad). Nur die hier eingetragenen Maschinen stehen auf der Karte.</summary>
     public Dictionary<string, Vector3> spawns = new();
-    public Vector2 crane, concretePlant, asphaltPlant;
+    public Vector2? crane;
+    public Vector2 concretePlant, asphaltPlant;
     public Rect2 yard;
     public Rect2? dep;
     public Vector3 menuCam = new(78, 30, 0);   // Radius, Höhe, Startwinkel
@@ -46,15 +47,13 @@ public class MapDef
         },
         new MapDef
         {
-            id = "natur", title = "Natur-Sandbox", desc = "Hügel, Wald, Teich und Feldweg – keine Vorgaben. Graben, schieben, Wege bauen, asphaltieren: mach, was du willst.",
+            id = "natur", title = "Natur-Sandbox", desc = "Hügel, Wald, Flüsse und ein Teich – nur Bagger und Radlader. Graben, Bäume umschieben, Flüsse umleiten: alles lässt sich kaputt machen.",
             gen = World.GenNatur, scenery = w => w.SceneryNatur(),
-            crane = new Vector2(-40, 28), concretePlant = new Vector2(-22, 54), asphaltPlant = new Vector2(-44, 51), yard = new Rect2(-34, 16, 14, 10), dep = null,
+            crane = null, concretePlant = new Vector2(-400, 400), asphaltPlant = new Vector2(-400, 420), yard = new Rect2(-34, 16, 14, 10), dep = null,
             menuCam = new(74, 30, 4.0f),
             spawns = new()
             {
-                ["Bagger"] = new(10, 30, 180), ["Hammer"] = new(18, 30, 180), ["Radlader"] = new(26, 30, 180), ["Raupe"] = new(34, 30, 180),
-                ["Kipper"] = new(-6, 46, 90), ["Kipper2"] = new(4, 52, 90), ["Mischer"] = new(-10, 58, 90), ["Fräse"] = new(18, 46, 90),
-                ["Fertiger"] = new(30, 46, 90), ["Walze"] = new(40, 52, 90), ["Birne"] = new(-4, 30, 180), ["Sprinter"] = new(57, 41.5f, -90),
+                ["Bagger"] = new(4, 32, 200), ["Radlader"] = new(14, 34, 180),
             },
         },
     };

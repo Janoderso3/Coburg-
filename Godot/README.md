@@ -50,11 +50,15 @@ Die nächste Mission wird mit dem ersten Stern freigeschaltet. Der Spielstand li
 9. Baugrube – 8 × 8 m, 1,2 m tief, Wände brechen nach
 10. Einfamilienhaus – vom Planum bis zum fertigen Haus
 
-Dazu kommt das **Freie Spiel** mit allen sieben Maschinen.
+Dazu kommt das **Freie Spiel** auf drei Karten:
+
+- **Baustelle** – alle Maschinen, Kran, Betonwerk.
+- **Autobahn** – Fräse, Fertiger, Walze, Bagger mit Hammer, Kipper.
+- **Natur** – Hügel, Wald, ein Fluss mit Teich und ein Bach, nur Bagger und Radlader. Hier lässt sich alles kaputt machen: Bäume umschieben, mit dem Löffel umdrücken oder untergraben (der Wurzelteller reißt aus), Findlinge wegschieben, Ufer abgraben.
 
 ## Physik
 
-- **Boden wie Sand und Lehm:** Höhenfeld im 25-cm-Raster mit Volumenerhaltung. Gelöster Boden lockert sich um den Faktor 1,25 auf. Loses Material rieselt bis zum Schüttwinkel (34°) auseinander. Gewachsener Boden steht steil, baut aber Spannung auf und bricht nach einiger Zeit in Brocken ab. Die Brocken sind echte Starrkörper, die zerfallen. Schwere Maschinen verdichten den Boden (Spurrillen) und belasten Grubenkanten.
+- **Boden wie Sand und Lehm:** Höhenfeld im 25-cm-Raster mit Volumenerhaltung. Gelöster Boden lockert sich um den Faktor 1,25 auf. Loses Material rieselt bis zum Schüttwinkel (34°) auseinander. Gewachsener Boden steht nur bis zu einer gewissen Wandhöhe steil. Höhere Wände brechen keilförmig nach, und dünne Erdtürme, Pfeiler oder Grate zerbröseln von selbst, bis ein flacher Hang übrig bleibt. Dabei fällt die Erde als Krümel und kleine Brocken herunter. Die Brocken sind echte Starrkörper, die zerfallen. Schwere Maschinen verdichten den Boden (Spurrillen) und belasten Grubenkanten.
 - **Maschinen:** Kettenfahrwerk mit Federung je Laufrolle, Reibung, Schlupf und Gegenlenkung. Radfahrzeuge mit Federung, Getriebe und Reifenhaftung. Hydraulik mit gemeinsamer Pumpe, Rampen und Druckbegrenzung. Der Schwerpunkt wandert mit Ausleger und Last, deshalb kann man kippen. Grabkräfte wirken auf die Maschine zurück.
 - **Krane:** Haken und Last pendeln am Seil (Seil als Impuls-Bedingung). Lastmomentbegrenzung: 10 t bis 14 m, danach 140 t·m. Die Abrissbirne (3 t) wird durch Drehen des Oberwagens aufgeschaukelt, ihr Seilzug wirkt auf die Maschine.
 - **Gebäude:** aus Einzelteilen mit Lastpfad und Spannweitengrenzen. Fehlt das Auflager, stürzt der Rest ein. Trümmer sind Starrkörper und werden zu Bauschutt.
@@ -77,7 +81,7 @@ godot --headless --export-release "Windows Desktop" ../build/windows/Bau-Sandbox
 Automatische Tests (fahren die Maschinen per Skript und speichern Bildschirmfotos):
 
 ```bash
-godot --path . -- --test=dig --out=/tmp/test     # dig, truck, loader, doze, crane, wreck, mixer, free, menu
+godot --path . -- --test=dig --out=/tmp/test     # dig, truck, loader, doze, crane, wreck, mixer, free, menu, natur2
 ```
 
 ### iPhone

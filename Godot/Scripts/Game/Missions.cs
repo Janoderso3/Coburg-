@@ -282,12 +282,12 @@ public class Mission
         },
         new Mission
         {
-            id = "free_natur", map = "natur", title = "Freies Spiel", vehicles = new[] { "Sprinter" },
-            brief = "Natur pur: Hügel, Wald, Teich und Feldweg. Alle Maschinen stehen auf der Lichtung – mach, was du willst.",
-            tip = "Zu Fuß: E Werkzeug/Einsteigen, F Aussteigen, C Ego-/Schulterkamera.",
+            id = "free_natur", map = "natur", title = "Freies Spiel", vehicles = new[] { "Bagger", "Radlader" },
+            brief = "Natur pur: Hügel, Wald, Fluss, Bach und Teich – nur Bagger und Radlader. Alles lässt sich kaputt machen: Bäume umschieben, Findlinge rollen, Ufer abgraben.",
+            tip = "Bäume fallen, wenn man sie lange genug schiebt, mit dem Löffel umdrückt oder untergräbt. Tab = Maschine wechseln.",
             sandbox = true,
             setup = (w, r) => { },
-            check = (w, r) => { r.status = $"Bewegt: {U.Fmt(w.soil.TotalDisposed(SoilMat.Soil, SoilMat.Rubble, SoilMat.Gravel, SoilMat.Concrete))} m³ abgefahren · Gebaut: {w.buildings.builtCount}"; },
+            check = (w, r) => { r.status = $"Bäume umgelegt: {NatureTree.Felled} · Erde gelöst: {U.Fmt(w.soil.movedVolume, 0)} m³"; },
         },
         new Mission
         {

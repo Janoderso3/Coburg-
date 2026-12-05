@@ -466,7 +466,7 @@ public partial class GameUI : Control
             Panel(hr);
             float hy = hr.Position.Y + 10 * s, hx = hr.Position.X + 14 * s, hw = hr.Size.X - 28 * s;
             Label(new Rect2(hx, hy, hw, 20 * s), "Zu Fuß", 15, Accent, true); hy += 24 * s;
-            Wrap(new Rect2(hx, hy, hw, 150 * s), "WASD gehen · Maus schauen\nShift rennen · Leertaste springen\nE: Werkzeug aus dem Sprinter-Heck / Einsteigen\nLinksklick: Werkzeug benutzen · Q: ablegen\nC: Ego / Schulter · F1: Hilfe", 13, Text);
+            Wrap(new Rect2(hx, hy, hw, 150 * s), World.I?.sprinter != null ? "WASD gehen · Maus schauen\nShift rennen · Leertaste springen\nE: Werkzeug aus dem Sprinter-Heck / Einsteigen\nLinksklick: Werkzeug benutzen · Q: ablegen\nC: Ego / Schulter · F1: Hilfe" : "WASD gehen · Maus schauen\nShift rennen · Leertaste springen\nE: in Bagger oder Radlader einsteigen\nC: Ego / Schulter · F1: Hilfe", 13, Text);
         }
     }
 

@@ -100,7 +100,7 @@ public class TreeKit
 
     Vector3 RandDir() { var v = new Vector3(r.Next() - 0.5f, r.Next() - 0.5f, r.Next() - 0.5f); return v.LengthSquared() < 1e-4f ? Vector3.Up : v.Normalized(); }
 
-    public void Deciduous(Vector3 basePos, float s)
+    public float Deciduous(Vector3 basePos, float s)
     {
         float h = (5.5f + r.Next() * 2.5f) * s;
         trunks.Cyl("bark", basePos + Vector3.Up * h * 0.35f, 0.16f * s, 0.3f * s, h * 0.7f, 8, Quaternion.Identity, false);
@@ -131,9 +131,10 @@ public class TreeKit
                 Card(leaf, p, right * size, up * size, (nrm + Vector3.Up * 0.5f).Normalized(), tint, ref leafCount);
             }
         }
+        return h;
     }
 
-    public void Conifer(Vector3 basePos, float s)
+    public float Conifer(Vector3 basePos, float s)
     {
         float h = (9f + r.Next() * 5f) * s;
         trunks.Cyl("bark", basePos + Vector3.Up * h * 0.5f, 0.06f * s, 0.32f * s, h, 7, Quaternion.Identity, false);
@@ -156,6 +157,7 @@ public class TreeKit
                 Card(needle, c, right, down, (outDir + Vector3.Up * 0.6f).Normalized(), tint, ref needleCount);
             }
         }
+        return h;
     }
 
     public void Build(Node3D parent)
