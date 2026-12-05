@@ -17,6 +17,7 @@ const LOOK = {
   dug: { c: lin(0.22, 0.16, 0.1), a: 0.75, life: 1e9 },
   sand: { c: lin(0.45, 0.38, 0.28), a: 0.7, life: 1e9 },
   gravel: { c: lin(0.36, 0.35, 0.33), a: 0.35, life: 900 },
+  path: { c: lin(0.3, 0.25, 0.19), a: 0.4, life: 600 },
 };
 
 // Profil-Atlas: drei Spalten (Reifen, Kette, glatte Walze), in Fahrtrichtung kachelbar
@@ -163,6 +164,7 @@ export class TrackMarks {
     if (s === MAT.GRAVEL) return LOOK.gravel;
     if (s === SURF.SAND || s === SURF.BED) return LOOK.sand;
     if (s === SURF.FOREST) return LOOK.forest;
+    if (s === SURF.PATH) return LOOK.path;
     return LOOK.grass;
   }
 

@@ -12,6 +12,7 @@ import { AB, ROAD_FX, genAutobahn, buildAutobahnScenery, outerGround, createAuto
 import { genNatur, buildNaturScenery, createNaturVehicles, Nature, NaturTasks } from './natur.js';
 import { TrackMarks } from './tracks.js';
 import { Walker } from './walker.js';
+import { GrassField } from './grass.js';
 
 const SET_KEY = 'bau-sandbox-settings-v1';
 const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -20,7 +21,8 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} },
 };
-const settings = Object.assign({ iso: false, quality: isTouch ? 'mittel' : 'hoch', sound: true }, JSON.parse(store.get(SET_KEY) || '{}'));
+const settings = Object.assign({ iso: false, digSimple: true, quality: isTouch ? 'mittel' : 'hoch', sound: true }, JSON.parse(store.get(SET_KEY) || '{}'));
+if (isTouch) document.body.classList.add('touch');
 const saveSettings = () => store.set(SET_KEY, JSON.stringify(settings));
 // Karte: #autobahn / #baustelle / #natur in der Adresse, sonst zuletzt gewählte, sonst Baustelle
 const MAPS = ['autobahn', 'baustelle', 'natur'];
@@ -80,7 +82,7 @@ const world = {
   yard: { x0: -21, x1: -9, z0: 4, z1: 13.5 },
   plant: { x: -25, z: 23.5 },
 };
-const terrain = new Terrain(scene, 64, 0.25);
+const terrain = new Terrain(scene, NATUR ? 128 : 64, 0.25); // Natur: große Karte
 world.terrain = terrain;
 world.map = MAP;
 if (AUTOBAHN) terrain.enablePavement(ROAD_FX);
@@ -413,6 +415,8 @@ if (NATUR) {
 }
 // Reifen- und Kettenabdrücke
 world.tracks = new TrackMarks(world);
+// Grasbüschel rund um die Kamera (nicht bei niedriger Grafikstufe)
+const grass = settings.quality === 'niedrig' ? null : new GrassField(world, settings.quality === 'hoch' ? {} : { radius: 17, density: 0.62, max: 3600 });
 // Zu Fuß (aussteigen)
 const walker = new Walker(world);
 world.walker = walker;
@@ -506,6 +510,7 @@ const ICONS = {
   Radlader: '<circle cx="6" cy="18" r="3"/><circle cx="16" cy="18" r="3"/><path d="M4 14V9h4V6h4v8z"/><path d="M12 12l5-1 1-2h4l-1 6h-4z"/>',
   Raupe: '<path d="M3 17h12a2 2 0 010 4H3a2 2 0 010-4z"/><path d="M4 16v-4h3V8h5v8z"/><path d="M15 12h2l3-1v8l-3-2h-2z"/>',
   Kipper: '<circle cx="6" cy="19" r="2.2"/><circle cx="17" cy="19" r="2.2"/><path d="M2 16V11h5v5z"/><path d="M8 16l2-9 12 2-3 7z"/>',
+  Dumper: '<circle cx="5" cy="19" r="2.4"/><circle cx="14" cy="19" r="2.4"/><circle cx="20" cy="19" r="2.4"/><path d="M2 15v-5h3V7h4v8z"/><path d="M10 15l1-8 12 1-2 7z"/>',
   Mischer: '<circle cx="6" cy="19" r="2.2"/><circle cx="17" cy="19" r="2.2"/><path d="M2 16V11h5v5z"/><ellipse cx="15" cy="11.5" rx="7" ry="4"/>',
   Kran: '<path d="M7 22V6h2v16z"/><path d="M3 5h20v2H3z"/><path d="M8 2l1 3H7z"/><path d="M19 7v6h-1V7z"/><path d="M17 13h3v2h-3z"/><path d="M4 7h3v3H4z"/>',
   Birne: '<path d="M3 18h10a2 2 0 010 4H3a2 2 0 010-4z"/><path d="M4 17v-4h6v4z"/><path d="M8 13L18 3l1 1L9 14z"/><path d="M18 4v8"/><circle cx="18" cy="14" r="2.5"/>',
@@ -551,7 +556,7 @@ class UI {
   }
   updateControls(v) {
     const c = v.controls();
-    const key = JSON.stringify(c) + settings.iso;
+    const key = JSON.stringify(c) + settings.iso + settings.digSimple;
     if (key === this.lastCtl) return;
     this.lastCtl = key;
     for (const [side, id] of [['left', 'stickL'], ['right', 'stickR']]) {
@@ -605,7 +610,7 @@ class UI {
 
 // ---------------- Kamera ----------------
 const camState = { mode: 'follow', yawOff: 0, pitch: 0.42, dist: 14, tgt: new THREE.Vector3(), yaw: 0, look: { yaw: 0, pitch: 0 }, init: false, freeTarget: null };
-const DEF_DIST = { 'Zu Fuß': 5.5, Bagger: 13, Radlader: 13, Raupe: 12, Kipper: 15, Mischer: 15, Kran: 34, Birne: 26, Fräse: 18, Fertiger: 15, Walze: 12, Hammer: 14 };
+const DEF_DIST = { 'Zu Fuß': 5.5, Bagger: 13, Radlader: 13, Raupe: 12, Kipper: 15, Dumper: 16, Mischer: 15, Kran: 34, Birne: 26, Fräse: 18, Fertiger: 15, Walze: 12, Hammer: 14 };
 
 // ---------------- Spiel ----------------
 const game = {
@@ -641,7 +646,7 @@ const game = {
   },
 };
 const HELP = {
-  Bagger: 'Bagger: Links = Stiel & Drehen, rechts = Ausleger & Löffel (wie im echten Bagger). Löffel aufrecht halten, sonst fällt Erde heraus.',
+  Bagger: 'Bagger: Links = Drehen und Löffel vor/zurück, rechts = Löffel hoch/runter und kippen – Ausleger und Stiel folgen von selbst (im Menü auf Profi-Steuerung umstellbar). Löffel aufrecht halten, sonst fällt Erde heraus.',
   Radlader: 'Radlader: Schaufel flach ansetzen, in den Haufen fahren, ankippen und anheben. Über der Mulde auskippen.',
   Raupe: 'Planierraupe: Schild leicht absenken und fahren – das Schild schält den Boden ab und schiebt ihn vor sich her.',
   Kipper: 'Kipper: Unter den Bagger fahren und beladen lassen. In der Deponie (Mulde hinten rechts) abkippen.',
@@ -657,6 +662,7 @@ const HELP_NAT = {
   Bagger: 'Bagger: Mit dem Löffel gegen einen Stamm drücken – je höher, desto mehr Hebel. Oder die Wurzeln freigraben, dann kippt der Baum von selbst. Ufer und Flussbett lassen sich abgraben.',
   Radlader: 'Radlader: Gegen einen Baum fahren und dagegen drücken, bis er umkippt. Liegende Stämme und Findlinge schiebst du einfach weg.',
   Kipper: 'Kipper: Neben den Bagger oder Radlader stellen und beladen lassen, dann Mulde hoch und abkippen – z. B. Kies in den Bach für eine Furt. Voll beladen sinkt er im Matsch ein.',
+  Dumper: 'Dumper: Knicklenker mit sechs großen Geländereifen – kommt durch Matsch und Furten, wo der Kipper stecken bleibt. 15 m³ Mulde, rechts hoch/runter zum Kippen.',
 };
 const HELP_AB = {
   Kipper: 'Kipper: Steht vor der Fräse und fängt das Fräsgut. Voll? Durch die Lücke in der Leitplanke zum Recyclingplatz und abkippen.',
@@ -815,7 +821,7 @@ input.onTap = (x, y) => {
   const r = canvas.getBoundingClientRect();
   const ndc = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  const hit = raycaster.intersectObject(terrain.mesh, false)[0];
+  const hit = raycaster.intersectObject(terrain.mesh, true)[0];
   if (hit) {
     game.placing.x = hit.point.x;
     game.placing.z = hit.point.z;
@@ -830,6 +836,7 @@ $('placeNo').addEventListener('click', cancelPlacing);
 function openMenu() {
   $('menu').hidden = false;
   $('optIso').checked = settings.iso;
+  $('optSimple').checked = settings.digSimple;
   $('optQuality').value = settings.quality;
   $('optSound').checked = settings.sound;
   $('siteCancel').hidden = !buildings.sites.length;
@@ -849,6 +856,7 @@ $('siteCancel').addEventListener('click', () => {
   closeMenu();
 });
 $('optIso').addEventListener('change', (e) => { settings.iso = e.target.checked; saveSettings(); ui.lastCtl = ''; });
+$('optSimple').addEventListener('change', (e) => { settings.digSimple = e.target.checked; saveSettings(); ui.lastCtl = ''; });
 $('optSound').addEventListener('change', (e) => { settings.sound = e.target.checked; audio.setEnabled(settings.sound); saveSettings(); updateSoundBtn(); });
 $('optQuality').addEventListener('change', (e) => {
   settings.quality = e.target.value;
@@ -949,7 +957,8 @@ function saveGame() {
 function loadGame(d) {
   if (!d || d.v !== 1 || (d.map || 'baustelle') !== MAP) return false;
   if (crane && crane.load) crane.load = null;
-  terrain.deserialize(d.terrain);
+  // passt der Spielstand nicht mehr zur Karte (z. B. Karte vergrößert), neu beginnen
+  if (terrain.deserialize(d.terrain) === false) return false;
   VEH.forEach((v, i) => d.veh[i] && v.deserialize(d.veh[i]));
   if (crane && d.crane) crane.deserialize(d.crane);
   buildings.deserialize(d.b);
@@ -1003,8 +1012,8 @@ function updateCamera(dt) {
     game.t += dt;
     const a = game.t * 0.05 + (AUTOBAHN ? 2.2 : NATUR ? 3.6 : 0.6);
     if (NATUR) {
-      camera.position.set(4 + Math.sin(a) * 40, 19, -2 + Math.cos(a) * 40);
-      camera.lookAt(4, 0, -2);
+      camera.position.set(6 + Math.sin(a) * 62, 30, 2 + Math.cos(a) * 62);
+      camera.lookAt(6, 0, 2);
     } else if (AUTOBAHN) {
       camera.position.set(-4 + Math.sin(a) * 40, 17, 4 + Math.cos(a) * 40);
       camera.lookAt(-4, 1, 4);
@@ -1045,6 +1054,12 @@ function updateCamera(dt) {
     camState.yawCur = camState.yaw;
   } else {
     camState.yawOff -= o.dx * 0.005;
+    // Kamera schwenkt beim Fahren von selbst wieder hinter die Maschine (nach kurzer Pause ohne Wischen)
+    camState.idle = Math.abs(o.dx) > 0.5 ? 0 : (camState.idle || 0) + dt;
+    if (!v.isWalker && Math.abs(v.speed || 0) > 1.2 && camState.idle > 2) {
+      camState.yawOff = Math.atan2(Math.sin(camState.yawOff), Math.cos(camState.yawOff));
+      camState.yawOff = damp(camState.yawOff, 0, 0.9, dt);
+    }
     const target = v.cameraYaw() + Math.PI + camState.yawOff;
     camState.yawCur = dampAngle(camState.yawCur, target, 2.5, dt);
   }
@@ -1160,6 +1175,9 @@ function frame(now) {
   terrain.processZones(dt);
   terrain.flush();
   updateCamera(dt);
+  terrain.updateLod(camera.position);
+  if (grass) grass.update(dt, camState.init && game.started ? camState.tgt : camera.position);
+  if (world.nature) world.nature.updateLod(camera.position);
   // Schatten folgt der Kamera
   const st = camState.init ? camState.tgt : _t.set(0, 0, 0);
   sun.position.copy(st).addScaledVector(sunDir, 80);
@@ -1196,4 +1214,4 @@ function frame(now) {
   }
 }
 requestAnimationFrame(frame);
-window.__game = { world, game, VEH, crane, buildings, terrain, CONTROLLABLE, camState, renderer, MAP, input, walker, exitVehicle, enterNearest };
+window.__game = { camera, world, game, VEH, crane, buildings, terrain, CONTROLLABLE, camState, renderer, MAP, input, walker, exitVehicle, enterNearest };

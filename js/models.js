@@ -103,6 +103,7 @@ const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
+const _up = new THREE.Vector3(0, 1, 0);
 
 // Sammelt Grundkörper je Material und erzeugt am Ende wenige Meshes
 export class PartBuilder {
@@ -121,6 +122,50 @@ export class PartBuilder {
   }
   box(mat, w, h, d, x, y, z, rx, ry, rz) {
     return this.add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz);
+  }
+  // Geometrie mit fertiger Matrix einsortieren
+  addM(geo, mat, m) {
+    geo.applyMatrix4(m);
+    if (!this.map.has(mat)) this.map.set(mat, []);
+    this.map.get(mat).push(geo);
+    return this;
+  }
+  // Quader mit abgerundeten Längskanten (Rundung in der YZ-Ebene, Länge w entlang X)
+  rbox(mat, w, h, d, r, x, y, z, rx = 0, ry = 0, rz = 0) {
+    r = Math.min(r, h / 2 - 0.001, d / 2 - 0.001);
+    const sh = new THREE.Shape();
+    const hz = d / 2, hy = h / 2;
+    sh.moveTo(-hz + r, -hy);
+    sh.lineTo(hz - r, -hy);
+    sh.quadraticCurveTo(hz, -hy, hz, -hy + r);
+    sh.lineTo(hz, hy - r);
+    sh.quadraticCurveTo(hz, hy, hz - r, hy);
+    sh.lineTo(-hz + r, hy);
+    sh.quadraticCurveTo(-hz, hy, -hz, hy - r);
+    sh.lineTo(-hz, -hy + r);
+    sh.quadraticCurveTo(-hz, -hy, -hz + r, -hy);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, curveSegments: 3 });
+    g.rotateY(-Math.PI / 2);
+    g.translate(w / 2, 0, 0);
+    return this.add(g, mat, x, y, z, rx, ry, rz);
+  }
+  // Rohr/Schlauch/Geländer als Kette von Zylindern durch die Punkte
+  tube(mat, r, pts, seg = 6) {
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      _p.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const len = _p.length();
+      if (len < 1e-4) continue;
+      _q.setFromUnitVectors(_up, _p.normalize());
+      _m.compose(_p.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), _q, _s);
+      this.addM(new THREE.CylinderGeometry(r, r, len + r * 0.9, seg, 1), mat, _m);
+    }
+    return this;
+  }
+  // Lamellen (Kühlergrill, Lüftungsschlitze) auf einer Fläche: n Stäbe in Richtung X verteilt
+  slats(mat, n, w, h, d, x0, x1, y, z, rx = 0, ry = 0, rz = 0) {
+    for (let i = 0; i < n; i++) this.box(mat, w, h, d, x0 + ((x1 - x0) * (i + 0.5)) / n, y, z, rx, ry, rz);
+    return this;
   }
   cyl(mat, rt, rb, h, seg, x, y, z, rx, ry, rz) {
     return this.add(new THREE.CylinderGeometry(rt, rb, h, seg), mat, x, y, z, rx, ry, rz);
@@ -222,20 +267,49 @@ export function makeTrack(parent, x, y, len, rad, width) {
 }
 
 // Rad mit Reifen und Felge; dreht sich um X
-export function makeWheel(radius, width, rimMat = MATS.yellow, rimR = 0.55) {
+export function makeWheel(radius, width, rimMat = MATS.yellow, rimR = 0.55, opts = {}) {
   const g = new THREE.Group();
   const spin = new THREE.Group();
   g.add(spin);
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 22, 1, true), MATS.tread);
+  const lugH = opts.lugs ? radius * 0.075 : 0;
+  const rc = radius - lugH; // Karkasse unter den Stollen
+  // Teile je Material sammeln und zusammenführen (wenige Draw-Calls pro Rad)
+  const rubber = [], rim = [], steel = [], dark = [];
+  const put = (list, geo, rx, ry, rz, x = 0, y = 0, z = 0) => {
+    _e.set(rx, ry, rz);
+    _q.setFromEuler(_e);
+    _m.compose(_p.set(x, y, z), _q, _s);
+    geo.applyMatrix4(_m);
+    list.push(geo);
+  };
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(rc, rc, width * 0.96, 26, 1, true), MATS.tread);
   tire.rotation.z = Math.PI / 2;
   tire.material.map.repeat.set(6, 1);
-  const side = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.98, radius * 0.98, width * 0.94, 22), MATS.rubber);
-  side.rotation.z = Math.PI / 2;
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * rimR, radius * rimR, width * 1.0, 14), rimMat);
-  rim.rotation.z = Math.PI / 2;
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.18, radius * 0.22, width * 1.12, 8), MATS.dark);
-  hub.rotation.z = Math.PI / 2;
-  for (const m of [tire, side, rim, hub]) {
+  // Flanke mit runder Schulter (Torus), nicht nur ein flacher Deckel
+  put(rubber, new THREE.CylinderGeometry(rc * 0.97, rc * 0.97, width * 0.9, 26), 0, 0, Math.PI / 2);
+  for (const sx of [-1, 1]) put(rubber, new THREE.TorusGeometry(rc - width * 0.09, width * 0.1, 6, 26), 0, Math.PI / 2, 0, sx * width * 0.4);
+  // Felge: Schüssel mit Rand und Nabe, Radmuttern
+  put(rim, new THREE.CylinderGeometry(radius * rimR, radius * rimR, width * 0.96, 16), 0, 0, Math.PI / 2);
+  for (const sx of [-1, 1]) put(rim, new THREE.TorusGeometry(radius * rimR, radius * 0.025, 5, 18), 0, Math.PI / 2, 0, sx * width * 0.48);
+  put(dark, new THREE.CylinderGeometry(radius * 0.2, radius * 0.24, width * 1.1, 10), 0, 0, Math.PI / 2);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    for (const sx of [-1, 1]) put(steel, new THREE.CylinderGeometry(radius * 0.035, radius * 0.035, width * 0.06, 6), 0, 0, Math.PI / 2, sx * width * 0.5, Math.cos(a) * radius * 0.3, Math.sin(a) * radius * 0.3);
+  }
+  // Grobstollen im Fischgrätmuster (Gelände-/Baumaschinenreifen)
+  if (opts.lugs) {
+    const N = opts.lugs === true ? 18 : opts.lugs;
+    const th = ((2 * Math.PI * radius) / N) * 0.42;
+    const rr = rc + lugH / 2 - lugH * 0.3;
+    for (let i = 0; i < N; i++) {
+      for (const sx of [-1, 1]) {
+        const a = ((i + (sx > 0 ? 0.5 : 0)) / N) * Math.PI * 2;
+        put(rubber, new THREE.BoxGeometry(width * 0.5, lugH * 1.6, th), a, sx * 0.5, 0, sx * width * 0.25, Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+    }
+  }
+  const parts = [tire, new THREE.Mesh(mergeGeometries(rubber), MATS.rubber), new THREE.Mesh(mergeGeometries(rim), rimMat), new THREE.Mesh(mergeGeometries(dark), MATS.dark), new THREE.Mesh(mergeGeometries(steel), MATS.steel)];
+  for (const m of parts) {
     m.castShadow = true;
     spin.add(m);
   }

@@ -1,6 +1,6 @@
 // Verformbares Gelände: Höhenfeld mit Bodenschichten, losem Material und Böschungswinkel
-import { clamp, lerp, srgbToLinear, noiseTexture, noise2 } from './util.js';
-import { clodTexture, pebbleTexture, DETAIL_VS_DECL, DETAIL_VS, DETAIL_FS_DECL, DETAIL_FS } from './soiltex.js';
+import { clamp, lerp, srgbToLinear, noiseTexture, noise2, packBytes, unpackBytes } from './util.js';
+import { clodTexture, pebbleTexture, grassTexture, DETAIL_VS_DECL, DETAIL_VS, DETAIL_FS_DECL, DETAIL_FS } from './soiltex.js';
 
 // Materialarten für loses Material (fill)
 export const MAT = { NATURAL: 0, SOIL: 1, RUBBLE: 2, GRAVEL: 3, CONCRETE: 4, ASPHALT: 5, MILLINGS: 6, HOTMIX: 7 };
@@ -10,7 +10,7 @@ export const MAT_DENSITY = { 1: 1.6, 2: 1.45, 3: 1.75, 4: 2.3, 5: 1.6, 6: 1.5, 7
 // Farbe losen Materials (Löffel, Mulde, Kübel)
 export const MAT_HEX = { 1: 0x5a4030, 2: 0x8d8780, 3: 0x9b988f, 4: 0x9a9a96, 5: 0x56544f, 6: 0x3b3936, 7: 0x1c1b1a };
 // Zusätzliche Oberflächen der Natur-Karte (Feld surf)
-export const SURF = { SAND: 8, BED: 9, FOREST: 10 };
+export const SURF = { SAND: 8, BED: 9, FOREST: 10, PATH: 11 };
 
 const lin = (r, g, b) => [srgbToLinear(r), srgbToLinear(g), srgbToLinear(b)];
 const C = {
@@ -26,6 +26,8 @@ const C = {
   bed: lin(0.36, 0.33, 0.27),
   pebble: lin(0.55, 0.53, 0.48),
   forest: lin(0.30, 0.24, 0.16),
+  path: lin(0.47, 0.41, 0.32),
+  pathDark: lin(0.36, 0.31, 0.24),
   needles: lin(0.42, 0.30, 0.18),
   moss: lin(0.27, 0.34, 0.15),
   deep: lin(0.62, 0.58, 0.50),
@@ -78,8 +80,8 @@ export class Terrain {
     this.cand = new Set(); // Zellen, die auf Böschungsbruch geprüft werden
     this.collapseT = 0;
     this.onClod = null; // (x, y, z, vol, mat, dirX, dirZ) → abgebrochene Brocken
-    this.dirty = null;
-    this.relaxBox = null;
+    this.dirty = []; // geänderte Bereiche (Kästen), werden in flush() hochgeladen
+    this.relaxBoxes = []; // Bereiche, in denen loses Material noch rutscht
     this.scene = scene;
     this.disposed = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
     this.moved = 0; // mit Werkzeugen gelöstes Volumen (Statistik)
@@ -134,58 +136,17 @@ export class Terrain {
         if (r.fill) this.h0[k] = r.h - r.fill;
       }
     }
+    // Ausgangszustand merken: der Spielstand speichert nur Abweichungen davon
+    this.gen = { h0: this.h0.slice(), fill: this.fill.slice(), fm: this.fillMat.slice(), sf: this.surf.slice() };
     this.buildMesh();
   }
 
+  // Gelände in Kacheln (je 64×64 Zellen): nur geänderte Kacheln werden hochgeladen,
+  // Kacheln außerhalb des Blickfelds fallen weg (wichtig für große Karten)
   buildMesh() {
     const { V, N, cell, half } = this;
-    const n = V * V;
-    const pos = new Float32Array(n * 3);
-    const nor = new Float32Array(n * 3);
-    const colr = new Float32Array(n * 3);
-    const uv = new Float32Array(n * 2);
-    for (let j = 0; j < V; j++) {
-      for (let i = 0; i < V; i++) {
-        const k = j * V + i;
-        pos[k * 3] = i * cell - half;
-        pos[k * 3 + 2] = j * cell - half;
-        uv[k * 2] = (i * cell) / 3;
-        uv[k * 2 + 1] = (j * cell) / 3;
-      }
-    }
-    const index = new Uint32Array(N * N * 6);
-    let p = 0;
-    for (let j = 0; j < N; j++) {
-      for (let i = 0; i < N; i++) {
-        const a = j * V + i, b = a + 1, c = a + V, d = c + 1;
-        if ((i + j) & 1) {
-          index[p++] = a; index[p++] = c; index[p++] = b;
-          index[p++] = b; index[p++] = c; index[p++] = d;
-        } else {
-          index[p++] = a; index[p++] = c; index[p++] = d;
-          index[p++] = a; index[p++] = d; index[p++] = b;
-        }
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    this.aPos = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
-    this.aNor = new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage);
-    this.aCol = new THREE.BufferAttribute(colr, 3).setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('position', this.aPos);
-    g.setAttribute('normal', this.aNor);
-    g.setAttribute('color', this.aCol);
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    // Detail für loses Material: x = Stärke, y = Anteil Kiesel (sonst Krümel)
-    this.aLoose = new THREE.BufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('loose', this.aLoose);
-    if (this.roadFx) {
-      this.aRoad = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
-      this.aPaint = new THREE.BufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage);
-      g.setAttribute('road', this.aRoad);
-      g.setAttribute('paint', this.aPaint);
-    }
-    g.setIndex(new THREE.BufferAttribute(index, 1));
-    this.geo = g;
+    const CH = (this.CH = Math.min(64, N));
+    const nc = (this.nc = Math.ceil(N / CH));
     const tex = noiseTexture(256, { base: 215, amp: 70, scale: 1, seed: 3 });
     tex.encoding = THREE.LinearEncoding;
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true, map: tex });
@@ -194,6 +155,7 @@ export class Terrain {
     this.material.onBeforeCompile = (sh) => {
       sh.uniforms.uClod = { value: clod };
       sh.uniforms.uPebble = { value: peb };
+      sh.uniforms.uGrass = { value: grassTexture() };
       sh.uniforms.uWall = { value: new THREE.Color(C.topsoil[0], C.topsoil[1], C.topsoil[2]) };
       sh.uniforms.uWet = this.wetTex;
       sh.uniforms.uWetMap = this.wetMap;
@@ -205,13 +167,128 @@ export class Terrain {
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + DETAIL_FS);
       if (road) road(sh);
     };
-    this.mesh = new THREE.Mesh(g, this.material);
-    this.mesh.receiveShadow = true;
-    this.mesh.castShadow = false;
-    this.mesh.frustumCulled = false;
+    this.mesh = new THREE.Group();
+    this.chunks = [];
+    for (let cj = 0; cj < nc; cj++) {
+      for (let ci = 0; ci < nc; ci++) {
+        const i0 = ci * CH, j0 = cj * CH, w = Math.min(CH, N - i0) + 1, hgt = Math.min(CH, N - j0) + 1;
+        const m = w * hgt;
+        const pos = new Float32Array(m * 3), uv = new Float32Array(m * 2);
+        for (let j = 0; j < hgt; j++) {
+          for (let i = 0; i < w; i++) {
+            const q = j * w + i;
+            pos[q * 3] = (i0 + i) * cell - half;
+            pos[q * 3 + 2] = (j0 + j) * cell - half;
+            uv[q * 2] = ((i0 + i) * cell) / 3;
+            uv[q * 2 + 1] = ((j0 + j) * cell) / 3;
+          }
+        }
+        const index = new (m > 65535 ? Uint32Array : Uint16Array)((w - 1) * (hgt - 1) * 6);
+        let p = 0;
+        for (let j = 0; j < hgt - 1; j++) {
+          for (let i = 0; i < w - 1; i++) {
+            const a = j * w + i, b = a + 1, c = a + w, d = c + 1;
+            if ((i0 + i + j0 + j) & 1) {
+              index[p++] = a; index[p++] = c; index[p++] = b;
+              index[p++] = b; index[p++] = c; index[p++] = d;
+            } else {
+              index[p++] = a; index[p++] = c; index[p++] = d;
+              index[p++] = a; index[p++] = d; index[p++] = b;
+            }
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        const dyn = (arr, n) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
+        const ch = { i0, j0, w, h: hgt, g, r0: 1e9, r1: -1 };
+        ch.aPos = dyn(pos, 3);
+        ch.aNor = dyn(new Float32Array(m * 3), 3);
+        ch.aCol = dyn(new Float32Array(m * 3), 3);
+        // Detail für loses Material: x = Stärke, y = Anteil Kiesel (sonst Krümel)
+        ch.aLoose = dyn(new Float32Array(m * 2), 2);
+        g.setAttribute('position', ch.aPos);
+        g.setAttribute('normal', ch.aNor);
+        g.setAttribute('color', ch.aCol);
+        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        g.setAttribute('loose', ch.aLoose);
+        if (this.roadFx) {
+          ch.aRoad = dyn(new Float32Array(m * 3), 3);
+          ch.aPaint = dyn(new Float32Array(m * 2), 2);
+          g.setAttribute('road', ch.aRoad);
+          g.setAttribute('paint', ch.aPaint);
+        }
+        g.setIndex(new THREE.BufferAttribute(index, 1));
+        // großzügige Hülle (Gruben und Haufen ändern die Höhe)
+        const cx = (i0 + (w - 1) / 2) * cell - half, cz = (j0 + (hgt - 1) / 2) * cell - half;
+        const ext = ((Math.max(w, hgt) - 1) * cell) / 2;
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 0, cz), Math.hypot(ext * Math.SQRT2, 12));
+        g.boundingBox = new THREE.Box3(new THREE.Vector3(cx - ext, -12, cz - ext), new THREE.Vector3(cx + ext, 14, cz + ext));
+        const mesh = new THREE.Mesh(g, this.material);
+        mesh.receiveShadow = true;
+        mesh.castShadow = false;
+        ch.mesh = mesh;
+        // Detailstufen: weit entfernte Kacheln mit jedem 2. bzw. 4. Gitterpunkt (Ränder voll aufgelöst, keine Risse)
+        ch.lod = [g.index, this._lodIndex(pos, w, hgt, 2), this._lodIndex(pos, w, hgt, 4)];
+        ch.cx = cx; ch.cz = cz; ch.ext = ext;
+        ch.level = 0;
+        this.mesh.add(mesh);
+        this.chunks.push(ch);
+      }
+    }
     this.scene.add(this.mesh);
-    this.updateRegion(0, 0, N, N, true);
-    g.computeBoundingSphere();
+    this.updateRegion(0, 0, N, N);
+  }
+
+  _lodIndex(pos, w, h, s) {
+    const cw = w - 1, chh = h - 1;
+    if (cw % s || chh % s) return null;
+    const out = [];
+    const v = (i, j) => j * w + i;
+    const tri = (a, b, c) => {
+      const ax = pos[a * 3], az = pos[a * 3 + 2];
+      const cr = (pos[b * 3 + 2] - az) * (pos[c * 3] - ax) - (pos[b * 3] - ax) * (pos[c * 3 + 2] - az);
+      if (cr > 0) out.push(a, b, c); else out.push(a, c, b);
+    };
+    for (let j = 0; j < chh; j += s) {
+      for (let i = 0; i < cw; i += s) {
+        const top = j === 0, right = i + s === cw, bot = j + s === chh, left = i === 0;
+        if (!top && !right && !bot && !left) {
+          tri(v(i, j), v(i, j + s), v(i + s, j));
+          tri(v(i + s, j), v(i, j + s), v(i + s, j + s));
+          continue;
+        }
+        // Randfeld: Fächer um den Mittelpunkt, am Kachelrand alle feinen Punkte
+        const per = [];
+        if (top) for (let q = 0; q < s; q++) per.push(v(i + q, j)); else per.push(v(i, j));
+        if (right) for (let q = 0; q < s; q++) per.push(v(i + s, j + q)); else per.push(v(i + s, j));
+        if (bot) for (let q = 0; q < s; q++) per.push(v(i + s - q, j + s)); else per.push(v(i + s, j + s));
+        if (left) for (let q = 0; q < s; q++) per.push(v(i, j + s - q)); else per.push(v(i, j + s));
+        const m = v(i + s / 2, j + s / 2);
+        for (let q = 0; q < per.length; q++) tri(m, per[q], per[(q + 1) % per.length]);
+      }
+    }
+    return new THREE.BufferAttribute(w * h > 65535 ? new Uint32Array(out) : new Uint16Array(out), 1);
+  }
+
+  // dargestellte Bodenfarbe an einem Gitterpunkt (für Grasbüschel)
+  vertexColor(i, j, out) {
+    const nc = this.nc, CH = this.CH;
+    const ch = this.chunks[Math.min(nc - 1, Math.floor(j / CH)) * nc + Math.min(nc - 1, Math.floor(i / CH))];
+    const q = ((j - ch.j0) * ch.w + (i - ch.i0)) * 3, a = ch.aCol.array;
+    out[0] = a[q]; out[1] = a[q + 1]; out[2] = a[q + 2];
+    return out;
+  }
+
+  // Detailstufe je Kachel nach Abstand zur Kamera
+  updateLod(cam) {
+    if (!this.chunks || this.chunks.length < 20) return; // kleine Karten: immer voll
+    for (const ch of this.chunks) {
+      const d = Math.max(0, Math.hypot(cam.x - ch.cx, cam.z - ch.cz) - ch.ext * 1.2) + Math.max(0, cam.y - 10) * 0.5;
+      const lv = d < 22 ? 0 : d < 52 ? 1 : 2;
+      if (lv !== ch.level && ch.lod[lv]) {
+        ch.level = lv;
+        ch.g.setIndex(ch.lod[lv]);
+      }
+    }
   }
 
   // ---------- Abfragen ----------
@@ -422,6 +499,7 @@ export class Terrain {
       if (this.pave && this.pave[k] > 0.005) return 0;
       const surf = this.surf[k];
       if (surf === MAT.GRAVEL || surf === MAT.CONCRETE) { s = 0; wetF = 0.1; }
+      else if (surf === SURF.PATH) { s = 0.02; wetF = 0.2; } // festgefahrener Feldweg
       else if (surf === SURF.SAND) s = 0.3;
       else if (surf === SURF.BED) { s = 0.15; wetF = 0.45; }
       else s = this.h0[k] - (this.h[k] - fl) > 0.04 ? 0.3 : 0.03; // aufgerissener Boden / Grasnarbe
@@ -709,23 +787,43 @@ export class Terrain {
     return o;
   }
 
-  markDirty(i0, j0, i1, j1) {
-    if (!this.dirty) this.dirty = [i0, j0, i1, j1];
-    else {
-      const d = this.dirty;
-      d[0] = Math.min(d[0], i0); d[1] = Math.min(d[1], j0);
-      d[2] = Math.max(d[2], i1); d[3] = Math.max(d[3], j1);
+  // Kästen sammeln: überlappende Bereiche werden vereinigt, solange der gemeinsame Kasten nicht viel
+  // größer wird (zwei Stellen weit auseinander oder eine schräge Flusslinie bleiben getrennte Kästen)
+  _addBox(list, i0, j0, i1, j1, gap, cap = 24) {
+    const area = (b) => (b[2] - b[0] + 1) * (b[3] - b[1] + 1);
+    let b = [i0, j0, i1, j1];
+    for (let again = true; again; ) {
+      again = false;
+      for (let q = list.length - 1; q >= 0; q--) {
+        const d = list[q];
+        if (d[0] - gap > b[2] || b[0] - gap > d[2] || d[1] - gap > b[3] || b[1] - gap > d[3]) continue;
+        const u = [Math.min(d[0], b[0]), Math.min(d[1], b[1]), Math.max(d[2], b[2]), Math.max(d[3], b[3])];
+        if (area(u) > 1.3 * (area(d) + area(b))) continue;
+        b = u;
+        list.splice(q, 1);
+        again = true;
+      }
     }
+    if (list.length >= cap) {
+      let best = 0, bc = Infinity;
+      for (let q = 0; q < list.length; q++) {
+        const d = list[q];
+        const c = (Math.max(d[2], b[2]) - Math.min(d[0], b[0]) + 1) * (Math.max(d[3], b[3]) - Math.min(d[1], b[1]) + 1) - area(d);
+        if (c < bc) { bc = c; best = q; }
+      }
+      const d = list[best];
+      list.splice(best, 1);
+      b = [Math.min(d[0], b[0]), Math.min(d[1], b[1]), Math.max(d[2], b[2]), Math.max(d[3], b[3])];
+    }
+    list.push(b);
+  }
+  markDirty(i0, j0, i1, j1) {
+    this._addBox(this.dirty, i0, j0, i1, j1, 2);
   }
   markRelax(i0, j0, i1, j1) {
     i0 = Math.max(1, i0 - 1); j0 = Math.max(1, j0 - 1);
     i1 = Math.min(this.N - 1, i1 + 1); j1 = Math.min(this.N - 1, j1 + 1);
-    if (!this.relaxBox) this.relaxBox = [i0, j0, i1, j1];
-    else {
-      const d = this.relaxBox;
-      d[0] = Math.min(d[0], i0); d[1] = Math.min(d[1], j0);
-      d[2] = Math.max(d[2], i1); d[3] = Math.max(d[3], j1);
-    }
+    this._addBox(this.relaxBoxes, i0, j0, i1, j1, 2);
   }
 
   markCollapse(i0, j0, i1, j1) {
@@ -735,7 +833,15 @@ export class Terrain {
 
   // Böschungsrutschung: loses Material rutscht, bis der Schüttwinkel erreicht ist
   relax(iterations = 2) {
-    if (!this.relaxBox) return;
+    if (!this.relaxBoxes.length) return;
+    const boxes = this.relaxBoxes;
+    this.relaxBoxes = [];
+    for (const b of boxes) {
+      const r = this._relaxBox(b, iterations);
+      if (r) this._addBox(this.relaxBoxes, r[0], r[1], r[2], r[3], 2);
+    }
+  }
+  _relaxBox(box, iterations) {
     const { V, h, fill, cell, rough } = this;
     const diagD = cell * Math.SQRT2;
     const limL = this.tanLoose * cell, limLd = this.tanLoose * diagD;
@@ -743,7 +849,6 @@ export class Terrain {
     const limN = this.tanNatural * cell, limNd = this.tanNatural * diagD;
     const W = this.water, wst = W ? W.stride : 1, wn = W ? W.n : 0;
     const NB = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, -1, 1, -1, -1, 1];
-    let box = this.relaxBox;
     for (let it = 0; it < iterations && box; it++) {
       const [i0, j0, i1, j1] = box;
       let ni0 = 1e9, nj0 = 1e9, ni1 = -1, nj1 = -1;
@@ -792,7 +897,7 @@ export class Terrain {
         this.markDirty(box[0], box[1], box[2], box[3]);
       }
     }
-    this.relaxBox = box;
+    return box;
   }
 
   // Böschungsbruch: steile Wände aus gewachsenem Boden bauen Spannung auf und brechen in Brocken ab
@@ -966,6 +1071,13 @@ export class Terrain {
           const c1 = surf === SURF.BED ? C.bed : C.shore, c2 = surf === SURF.BED ? C.pebble : C.shoreWet;
           const t = surf === SURF.BED ? (pb > 0.72 ? 0.7 : 0.15 * nv) : 0.25 + 0.35 * nv;
           r = lerp(c1[0], c2[0], t); g = lerp(c1[1], c2[1], t); b = lerp(c1[2], c2[2], t);
+        } else if (surf === SURF.PATH) {
+          // Feldweg: festgefahrene Erde mit Splitt, Fahrspuren dunkler
+          const hsh = Math.sin((k % this.V) * 12.9898 + ((k / this.V) | 0) * 78.233) * 43758.5453;
+          const pb = hsh - Math.floor(hsh);
+          const t = 0.3 * nv + (pb > 0.8 ? 0.25 : 0);
+          r = lerp(C.path[0], C.pathDark[0], t); g = lerp(C.path[1], C.pathDark[1], t); b = lerp(C.path[2], C.pathDark[2], t);
+          if (pb > 0.93) { r = C.pebble[0]; g = C.pebble[1]; b = C.pebble[2]; }
         } else if (surf === SURF.FOREST) {
           // Waldboden: Nadelstreu, Laub, Moosflecken
           const m = Math.max(0, noise2(x * 0.5 + 4, z * 0.5 - 2));
@@ -1009,8 +1121,7 @@ export class Terrain {
   }
 
   // Fahrbahnzustand je Gitterpunkt für den Shader: alte Decke / gefräst / neu, Markierung weiß / gelb
-  _roadAttr(k) {
-    const r = this.aRoad.array, p = this.aPaint.array;
+  _roadAttr(k, r, p, q) {
     let old = 0, mil = 0, frs = 0, wh = 0, ye = 0;
     const depth = this.h0[k] - (this.h[k] - this.fill[k]);
     if (this.pave0[k] > 0 && depth < this.pave0[k] + 0.4 && this.pave[k] > 0.005) {
@@ -1027,8 +1138,8 @@ export class Terrain {
         }
       }
     }
-    r[k * 3] = old; r[k * 3 + 1] = mil; r[k * 3 + 2] = frs;
-    p[k * 2] = wh; p[k * 2 + 1] = ye;
+    r[q * 3] = old; r[q * 3 + 1] = mil; r[q * 3 + 2] = frs;
+    p[q * 2] = wh; p[q * 2 + 1] = ye;
   }
 
   _roadShader(fx) {
@@ -1120,7 +1231,7 @@ float rh12(vec2 p) {
   }
 
   // Detailstärke für den Shader: Krümel auf loser Erde und frisch gegrabenem Boden, Kiesel auf Kies und im Flussbett
-  _looseAttr(k, out) {
+  _looseAttr(k, out, o) {
     const fl = this.fill[k];
     let w = 0, peb = 0;
     const depth = this.h0[k] - (this.h[k] - fl);
@@ -1130,6 +1241,7 @@ float rh12(vec2 p) {
       if (depth > 0.04) w = 0.6; // Grubenwand, Sohle: aufgerissener Boden
       else if (surf === SURF.BED) { w = 0.75; peb = 1; }
       else if (surf === SURF.SAND) { w = 0.3; peb = 1; }
+      else if (surf === SURF.PATH) { w = 0.45 + this.wear[k] * 0.3; peb = 0.55; }
       else if (surf === MAT.GRAVEL) { w = 0.6; peb = 1; }
       else if (this.wear[k] > 0) w = this.wear[k] * 0.55;
     }
@@ -1141,44 +1253,71 @@ float rh12(vec2 p) {
       w = lerp(w, mw, t);
       peb = lerp(peb, mp, t);
     }
-    out[k * 2] = w;
-    out[k * 2 + 1] = peb;
+    out[o] = w;
+    out[o + 1] = peb;
   }
 
+  // Darstellung eines Bereichs neu berechnen (Höhe, Normale, Farbe, Detail) und in die Kacheln schreiben
   updateRegion(i0, j0, i1, j1) {
-    const { V, h, cell } = this;
-    i0 = clamp(i0 - 1, 0, this.N); j0 = clamp(j0 - 1, 0, this.N);
-    i1 = clamp(i1 + 1, 0, this.N); j1 = clamp(j1 + 1, 0, this.N);
-    const pos = this.aPos.array, nor = this.aNor.array, colr = this.aCol.array, loo = this.aLoose.array;
-    for (let j = j0; j <= j1; j++) {
-      for (let i = i0; i <= i1; i++) {
-        const k = j * V + i;
-        pos[k * 3 + 1] = h[k];
-        const hl = h[j * V + Math.max(0, i - 1)], hr = h[j * V + Math.min(this.N, i + 1)];
-        const hd = h[Math.max(0, j - 1) * V + i], hu = h[Math.min(this.N, j + 1) * V + i];
-        let nx = hl - hr, ny = 2 * cell, nz = hd - hu;
-        const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
-        nor[k * 3] = nx / l; nor[k * 3 + 1] = ny / l; nor[k * 3 + 2] = nz / l;
-        this._color(k, colr, k * 3);
-        this._looseAttr(k, loo);
-        if (this.aRoad) this._roadAttr(k);
+    this._writeRegion(i0, j0, i1, j1);
+    this._commit();
+  }
+  _writeRegion(i0, j0, i1, j1) {
+    const { V, h, cell, N } = this;
+    i0 = clamp(i0 - 1, 0, N); j0 = clamp(j0 - 1, 0, N);
+    i1 = clamp(i1 + 1, 0, N); j1 = clamp(j1 + 1, 0, N);
+    const CH = this.CH, nc = this.nc;
+    const ci0 = Math.max(0, Math.floor((i0 - 1) / CH)), ci1 = Math.min(nc - 1, Math.floor(i1 / CH));
+    const cj0 = Math.max(0, Math.floor((j0 - 1) / CH)), cj1 = Math.min(nc - 1, Math.floor(j1 / CH));
+    for (let cj = cj0; cj <= cj1; cj++) {
+      for (let ci = ci0; ci <= ci1; ci++) {
+        const ch = this.chunks[cj * nc + ci];
+        const a0 = Math.max(i0, ch.i0), a1 = Math.min(i1, ch.i0 + ch.w - 1);
+        const b0 = Math.max(j0, ch.j0), b1 = Math.min(j1, ch.j0 + ch.h - 1);
+        if (a0 > a1 || b0 > b1) continue;
+        const pos = ch.aPos.array, nor = ch.aNor.array, colr = ch.aCol.array, loo = ch.aLoose.array;
+        const rd = ch.aRoad ? ch.aRoad.array : null, pt = ch.aPaint ? ch.aPaint.array : null;
+        for (let j = b0; j <= b1; j++) {
+          for (let i = a0; i <= a1; i++) {
+            const k = j * V + i, q = (j - ch.j0) * ch.w + (i - ch.i0);
+            pos[q * 3 + 1] = h[k];
+            const hl = h[j * V + Math.max(0, i - 1)], hr = h[j * V + Math.min(N, i + 1)];
+            const hd = h[Math.max(0, j - 1) * V + i], hu = h[Math.min(N, j + 1) * V + i];
+            const nx = hl - hr, ny = 2 * cell, nz = hd - hu;
+            const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+            nor[q * 3] = nx / l; nor[q * 3 + 1] = ny / l; nor[q * 3 + 2] = nz / l;
+            this._color(k, colr, q * 3);
+            this._looseAttr(k, loo, q * 2);
+            if (rd) this._roadAttr(k, rd, pt, q);
+          }
+        }
+        const r0 = b0 - ch.j0, r1 = b1 - ch.j0;
+        if (r0 < ch.r0) ch.r0 = r0;
+        if (r1 > ch.r1) ch.r1 = r1;
       }
     }
-    const off = j0 * V, cnt = (j1 - j0 + 1) * V;
-    for (const a of [this.aPos, this.aNor, this.aCol, this.aLoose, this.aRoad, this.aPaint]) {
-      if (!a) continue;
-      a.updateRange.offset = off * a.itemSize;
-      a.updateRange.count = cnt * a.itemSize;
-      a.needsUpdate = true;
+  }
+  _commit() {
+    for (const ch of this.chunks) {
+      if (ch.r1 < 0) continue;
+      const off = ch.r0 * ch.w, cnt = (ch.r1 - ch.r0 + 1) * ch.w;
+      for (const a of [ch.aPos, ch.aNor, ch.aCol, ch.aLoose, ch.aRoad, ch.aPaint]) {
+        if (!a) continue;
+        a.updateRange.offset = off * a.itemSize;
+        a.updateRange.count = cnt * a.itemSize;
+        a.needsUpdate = true;
+      }
+      ch.r0 = 1e9;
+      ch.r1 = -1;
     }
   }
 
   flush() {
-    if (this.dirty) {
-      const d = this.dirty;
-      this.dirty = null;
-      this.updateRegion(d[0], d[1], d[2], d[3]);
-    }
+    if (!this.dirty.length) return;
+    const list = this.dirty;
+    this.dirty = [];
+    for (const d of list) this._writeRegion(d[0], d[1], d[2], d[3]);
+    this._commit();
   }
 
   setZoneRect(x0, z0, x1, z1) {
@@ -1190,20 +1329,18 @@ float rh12(vec2 p) {
 
   // Speichern / Laden (Differenz zur Ausgangslage)
   serialize() {
-    const toB64 = (arr) => {
-      const u8 = new Uint8Array(arr.buffer);
-      let s = '';
-      for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
-      return btoa(s);
-    };
-    const n = this.V * this.V;
-    const dh = new Int16Array(n), fl = new Uint16Array(n), wr = new Uint8Array(n);
+    const n = this.V * this.V, G = this.gen;
+    const b8 = (a) => packBytes(new Uint8Array(a.buffer));
+    const dh = new Int16Array(n), dh0 = new Int16Array(n), fl = new Int16Array(n), fm = new Uint8Array(n), wr = new Uint8Array(n), sf = new Uint8Array(n);
     for (let k = 0; k < n; k++) {
       dh[k] = Math.round((this.h[k] - this.h0[k]) * 1000);
-      fl[k] = Math.round(this.fill[k] * 1000);
+      dh0[k] = Math.round((this.h0[k] - G.h0[k]) * 1000);
+      fl[k] = Math.round((this.fill[k] - G.fill[k]) * 1000);
+      fm[k] = this.fillMat[k] ^ G.fm[k];
       wr[k] = Math.round(this.wear[k] * 255);
+      sf[k] = this.surf[k] ^ G.sf[k];
     }
-    const out = { dh: toB64(dh), fl: toB64(fl), fm: toB64(this.fillMat), wr: toB64(wr), h0: toB64(new Int16Array(Array.from(this.h0, (v) => Math.round(v * 1000)))), sf: toB64(this.surf), disp: this.disposed, mv: this.moved };
+    const out = { z: 1, n, dh: b8(dh), h0: b8(dh0), fl: b8(fl), fm: b8(fm), wr: b8(wr), sf: b8(sf), disp: this.disposed, mv: this.moved };
     if (this.pave) {
       const pv = new Uint16Array(n), ck = new Uint8Array(n), cp = new Uint8Array(n);
       for (let k = 0; k < n; k++) {
@@ -1211,20 +1348,22 @@ float rh12(vec2 p) {
         ck[k] = Math.round(Math.min(1, this.crack[k]) * 255);
         cp[k] = Math.round(this.comp[k] * 255);
       }
-      out.pv = toB64(pv); out.ck = toB64(ck); out.cp = toB64(cp);
-      out.ml = toB64(this.milled); out.fr = toB64(this.fresh); out.mk = toB64(this.mark);
+      out.pv = b8(pv); out.ck = b8(ck); out.cp = b8(cp);
+      out.ml = b8(this.milled); out.fr = b8(this.fresh); out.mk = b8(this.mark);
       out.pa = this.pavedArea;
     }
     return out;
   }
   deserialize(d) {
+    const n = this.V * this.V;
+    if (!d) return false;
+    if (d.z) return this._deserializePacked(d, n);
     const fromB64 = (s, T) => {
       const bin = atob(s);
       const u8 = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       return new T(u8.buffer);
     };
-    const n = this.V * this.V;
     const h0 = fromB64(d.h0, Int16Array), dh = fromB64(d.dh, Int16Array), fl = fromB64(d.fl, Uint16Array);
     const fm = fromB64(d.fm, Uint8Array), wr = fromB64(d.wr, Uint8Array), sf = fromB64(d.sf, Uint8Array);
     if (h0.length !== n) return false;
@@ -1249,7 +1388,41 @@ float rh12(vec2 p) {
     }
     this.stress.fill(0);
     this.cand.clear();
-    this.relaxBox = null;
+    this.relaxBoxes = [];
+    this.dirty = [];
+    this.updateRegion(0, 0, this.N, this.N);
+    return true;
+  }
+
+  _deserializePacked(d, n) {
+    if (d.n !== n) return false;
+    const G = this.gen;
+    const get = (s, T) => new T(unpackBytes(s, n * T.BYTES_PER_ELEMENT).buffer);
+    const dh = get(d.dh, Int16Array), dh0 = get(d.h0, Int16Array), fl = get(d.fl, Int16Array);
+    const fm = get(d.fm, Uint8Array), wr = get(d.wr, Uint8Array), sf = get(d.sf, Uint8Array);
+    for (let k = 0; k < n; k++) {
+      this.h0[k] = G.h0[k] + dh0[k] / 1000;
+      this.h[k] = this.h0[k] + dh[k] / 1000;
+      this.fill[k] = Math.max(0, G.fill[k] + fl[k] / 1000);
+      this.fillMat[k] = fm[k] ^ G.fm[k];
+      this.wear[k] = wr[k] / 255;
+      this.surf[k] = sf[k] ^ G.sf[k];
+    }
+    if (d.disp) Object.assign(this.disposed, d.disp);
+    this.moved = d.mv || 0;
+    if (this.pave && d.pv) {
+      const pv = get(d.pv, Uint16Array), ck = get(d.ck, Uint8Array), cp = get(d.cp, Uint8Array);
+      const ml = get(d.ml, Uint8Array), fr = get(d.fr, Uint8Array), mk = get(d.mk, Uint8Array);
+      for (let k = 0; k < n; k++) {
+        this.pave[k] = pv[k] / 10000; this.crack[k] = ck[k] / 255; this.comp[k] = cp[k] / 255;
+        this.milled[k] = ml[k]; this.fresh[k] = fr[k]; this.mark[k] = mk[k];
+      }
+      this.pavedArea = d.pa || 0;
+    }
+    this.stress.fill(0);
+    this.cand.clear();
+    this.relaxBoxes = [];
+    this.dirty = [];
     this.updateRegion(0, 0, this.N, this.N);
     return true;
   }

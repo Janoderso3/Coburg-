@@ -1,9 +1,12 @@
 // Eingabe: zwei virtuelle Joysticks (Touch), Kamera-Gesten, Tastatur
 import { clamp } from './util.js';
 
+// Joystick: auf dem Handy „schwebend“ – wo der Daumen im großen Bereich aufsetzt, erscheint der Stick.
+// So muss man den Knopf nicht genau treffen und rutscht beim Spielen nicht mehr ab.
 class Stick {
-  constructor(el) {
+  constructor(el, zone) {
     this.el = el;
+    this.zone = zone;
     this.base = el.querySelector('.base');
     this.knob = el.querySelector('.knob');
     this.x = 0;
@@ -13,8 +16,9 @@ class Stick {
       if (this.id !== null) return;
       e.preventDefault();
       this.id = e.pointerId;
-      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
       el.classList.add('on');
+      if (zone && e.currentTarget === zone) this.float(e);
       this.move(e);
     };
     const move = (e) => {
@@ -27,13 +31,25 @@ class Stick {
       this.id = null;
       this.x = this.y = 0;
       this.knob.style.transform = 'translate(-50%,-50%)';
+      el.style.transform = '';
       el.classList.remove('on');
     };
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('lostpointercapture', up);
+    for (const t of zone ? [el, zone] : [el]) {
+      t.addEventListener('pointerdown', down);
+      t.addEventListener('pointermove', move);
+      t.addEventListener('pointerup', up);
+      t.addEventListener('pointercancel', up);
+      t.addEventListener('lostpointercapture', up);
+    }
+  }
+  // Stick unter den Finger setzen (im Bildschirm bleiben)
+  float(e) {
+    this.el.style.transform = '';
+    const r = this.base.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2 + 10;
+    const dx = clamp(e.clientX - cx, R - cx, window.innerWidth - R - cx);
+    const dy = clamp(e.clientY - cy, R + 70 - cy, window.innerHeight - R - cy);
+    this.el.style.transform = `translate(${dx}px, ${dy}px)`;
   }
   move(e) {
     const r = this.base.getBoundingClientRect();
@@ -51,16 +67,17 @@ class Stick {
 // Proportionalventil-Kennlinie: feinfühlig um die Mitte
 function curve(v) {
   const a = Math.abs(v);
-  if (a < 0.07) return 0;
-  const t = (a - 0.07) / 0.93;
-  return Math.sign(v) * Math.pow(t, 1.5);
+  if (a < 0.08) return 0;
+  // feinfühlig um die Mitte, außen schon vor dem Anschlag voll (Daumen muss nicht bis zum Rand)
+  const t = Math.min(1, (a - 0.08) / 0.82);
+  return Math.sign(v) * Math.pow(t, 1.45);
 }
 
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
-    this.left = new Stick(document.getElementById('stickL'));
-    this.right = new Stick(document.getElementById('stickR'));
+    this.left = new Stick(document.getElementById('stickL'), document.getElementById('zoneL'));
+    this.right = new Stick(document.getElementById('stickR'), document.getElementById('zoneR'));
     this.keys = new Set();
     this.state = { lx: 0, ly: 0, rx: 0, ry: 0 };
     this.orbit = { dx: 0, dy: 0, zoom: 1 };

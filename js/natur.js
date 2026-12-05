@@ -1,17 +1,17 @@
-// Natur-Karte: Hügel, Wald, ein Fluss mit Teich und ein Bach – nur Bagger und Radlader.
+// Natur-Karte (128 × 128 m): Hügel, Wälder, ein Fluss durch einen See, zwei Bäche, Kiesgrube und Feldwege.
 // Alles lässt sich kaputt machen: Bäume umschieben, mit dem Löffel umdrücken oder untergraben,
 // liegende Stämme und Findlinge wegschieben, Ufer abgraben.
 import { clamp, lerp, smoothstep, fbm, noise2, rng, col, noiseTexture } from './util.js';
 import { MAT, SURF } from './terrain.js';
 import { mergeGeometries } from './models.js';
-import { Excavator, WheelLoader, DumpTruck } from './vehicles.js';
-import { WaterSim, WATER_DT } from './water.js';
+import { Excavator, WheelLoader, DumpTruck, ArticulatedDumper } from './vehicles.js';
+import { WaterSim } from './water.js';
 
 const G = 9.81;
-const HALF = 32;
+const HALF = 64;
 
 // ---------------- Gewässer ----------------
-const POND = { x: 11, z: -5, rx: 7, rz: 5, depth: 1.8, slope: 0.28, level: -0.4, fx: 0.35, fz: 0.94, speed: 0.12 };
+const POND = { x: 22, z: 6, rx: 12, rz: 8, depth: 2.2, slope: 0.25, level: -0.6, fx: 0.55, fz: 0.83, speed: 0.1 };
 const pondU = (x, z) => Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz);
 // Mulde mit weichem Übergang zum Ufer (Kosinusform)
 const bowl = (u) => 0.5 * (1 + Math.cos(Math.PI * Math.min(1, u)));
@@ -81,6 +81,21 @@ class River {
       z0 = Math.min(z0, zs[i]); z1 = Math.max(z1, zs[i]);
     }
     this.box = [x0, x1, z0, z1];
+    // Raster (4 m) mit den Abschnitten in Reichweite: Abfragen müssen nicht den ganzen Fluss absuchen
+    const GC = 4, R = 12;
+    this.gx0 = x0 - R; this.gz0 = z0 - R;
+    const gw = (this.gw = Math.ceil((x1 - x0 + 2 * R) / GC) + 1), gh = (this.gh = Math.ceil((z1 - z0 + 2 * R) / GC) + 1);
+    const cells = Array.from({ length: gw * gh }, () => []);
+    for (let i = 0; i < n - 1; i++) {
+      const ax = Math.min(xs[i], xs[i + 1]) - R, bx = Math.max(xs[i], xs[i + 1]) + R;
+      const az = Math.min(zs[i], zs[i + 1]) - R, bz = Math.max(zs[i], zs[i + 1]) + R;
+      for (let cz = Math.floor((az - this.gz0) / GC); cz <= Math.floor((bz - this.gz0) / GC); cz++) {
+        for (let cx = Math.floor((ax - this.gx0) / GC); cx <= Math.floor((bx - this.gx0) / GC); cx++) {
+          if (cx >= 0 && cz >= 0 && cx < gw && cz < gh) cells[cz * gw + cx].push(i);
+        }
+      }
+    }
+    this.cells = cells.map((c) => Int32Array.from(c));
   }
   // Abstand zur Mittellinie, Wasserspiegel und Fließrichtung am nächsten Punkt
   near(x, z, maxD, out) {
@@ -88,7 +103,15 @@ class River {
     if (x < b[0] - maxD || x > b[1] + maxD || z < b[2] - maxD || z > b[3] + maxD) return false;
     let best = maxD * maxD, bi = -1, bt = 0;
     const X = this.x, Z = this.z;
-    for (let i = 0; i < this.n - 1; i++) {
+    let list = null;
+    if (maxD <= 12) {
+      const cx = Math.floor((x - this.gx0) / 4), cz = Math.floor((z - this.gz0) / 4);
+      if (cx < 0 || cz < 0 || cx >= this.gw || cz >= this.gh) return false;
+      list = this.cells[cz * this.gw + cx];
+    }
+    const cnt = list ? list.length : this.n - 1;
+    for (let q = 0; q < cnt; q++) {
+      const i = list ? list[q] : q;
       const ax = X[i], az = Z[i];
       const ex = x - ax, ez = z - az;
       if (ex * ex + ez * ez > best + 1.2 * Math.sqrt(best) + 0.4) continue;
@@ -116,20 +139,21 @@ class River {
 }
 
 const RIVERS = [
-  new River({ name: 'Fluss', pts: [[4, -32], [4, -27], [6.5, -20], [10, -13], [11, -5], [14, 2], [19, 8], [26, 11], [32, 11]], w: 2.6, depth: 1.1, slope: 0.3, l0: -0.3, l1: -0.52, speed: 0.75, fords: [[16.6, 5.0, 2.5], [6.3, -20.5, 2.5]] }),
-  new River({ name: 'Bach', pts: [[-32, -12], [-27, -12], [-20, -9], [-12, -12], [-4, -8], [2, -6], [7, -5]], w: 1.1, depth: 0.5, slope: 0.35, l0: -0.12, l1: -0.4, speed: 0.55 }),
+  new River({ name: 'Fluss', pts: [[6, -64], [6, -58], [10, -50], [7, -41], [3, -33], [5, -24], [11, -15], [16, -6], [20, 2], [24, 8], [29, 14], [35, 20], [42, 25], [50, 29], [57, 31], [64, 31]], w: 2.8, depth: 1.2, slope: 0.3, l0: -0.32, l1: -1.0, speed: 0.75, fords: [[4.2, -36, 3], [46, 27, 3]] }),
+  new River({ name: 'Bach', pts: [[-64, -16], [-58, -16], [-50, -11], [-41, -14], [-32, -8], [-24, -12], [-15, -6], [-6, -9], [2, -4], [9, -1], [13, 3]], w: 1.2, depth: 0.55, slope: 0.35, l0: -0.22, l1: -0.6, speed: 0.55, fords: [[-3.6, -7.8, 1.5]] }),
+  new River({ name: 'Wiesenbach', pts: [[-22, 64], [-22, 57], [-15, 49], [-6, 42], [1, 35], [8, 28], [14, 20], [18, 13]], w: 1.0, depth: 0.45, slope: 0.35, l0: -0.2, l1: -0.6, speed: 0.45, fords: [[5.4, 30.8, 1.5]] }),
 ];
 
 // Enden am Spielfeldrand: dort laufen Flussbett und Wasser in die Kulisse weiter
-const EXITS = [
-  { rv: RIVERS[0], end: 0 },
-  { rv: RIVERS[0], end: 1 },
-  { rv: RIVERS[1], end: 0 },
-].map((e) => {
-  const r = e.rv, i = e.end ? r.n - 1 : 0;
-  const s = e.end ? 1 : -1;
-  return { rv: r, x: r.x[i], z: r.z[i], dx: r.tx[i] * s, dz: r.tz[i] * s, lv: r.lv[i], flow: s };
-});
+const EXITS = [];
+for (const r of RIVERS) {
+  for (const end of [0, 1]) {
+    const i = end ? r.n - 1 : 0;
+    if (Math.max(Math.abs(r.x[i]), Math.abs(r.z[i])) < HALF - 0.01) continue; // endet im See
+    const s = end ? 1 : -1;
+    EXITS.push({ rv: r, x: r.x[i], z: r.z[i], dx: r.tx[i] * s, dz: r.tz[i] * s, lv: r.lv[i], flow: s });
+  }
+}
 // halbe Breite des Flussbetts bis zur Grasnarbe
 const corridor = (rv, lv) => rv.w + (0.02 - lv) / rv.slope;
 
@@ -159,25 +183,55 @@ export function waterAt(x, z, maxD = 10, out = {}) {
 
 // ---------------- Gelände ----------------
 const HILLS = [
-  { x: -22, z: 16, h: 3.2, r2: 70 },
-  { x: 24, z: -22, h: 2.6, r2: 60 },
-  { x: -14, z: -25, h: 2.0, r2: 50 },
-  { x: 26, z: 26, h: 1.5, r2: 40 },
+  { x: -42, z: 36, h: 6.0, r2: 320 },
+  { x: 40, z: -40, h: 5.0, r2: 260 },
+  { x: -34, z: -40, h: 3.5, r2: 200 },
+  { x: 46, z: 50, h: 3.0, r2: 160 },
+  { x: -50, z: 6, h: 2.2, r2: 120 },
+  { x: 14, z: 46, h: 2.0, r2: 45 },
+  { x: 26, z: -24, h: 1.6, r2: 50 },
 ];
-const HEAP = { x: -4, z: 24, r: 4.5, h: 2.2 };
-const GRAVEL = { x: 9, z: 21, r: 4.2, h: 1.9 };
+const HEAPS = [{ x: -6, z: 22, r: 5, h: 2.4 }, { x: 24, z: -32, r: 4, h: 1.8 }];
+const HEAP = HEAPS[0];
+const PIT = { x: -30, z: 30, r: 10, floor: 0.4 }; // Kiesgrube in den Hang gegraben
+const GRAVELS = [{ x: -32, z: 33, r: 4.5, h: 2.3 }, { x: -24, z: 28, r: 3.2, h: 1.5 }, { x: -34, z: 24, r: 2.6, h: 1.1 }];
+const GRAVEL = GRAVELS[0];
+// Feldwege (Mittellinien), halbe Breite 1,5 m
+const PATHS = [
+  [[-8, 4], [-14, 14], [-20, 22], [-25, 25]],
+  [[-8, 4], [-6, -8], [-1, -20], [3, -31], [4.2, -36], [6, -42], [14, -48], [26, -50], [36, -46]],
+  [[-8, 4], [0, 14], [4, 24], [5.4, 30.8], [12, 36], [26, 36], [38, 34], [46, 27], [52, 20], [56, 12]],
+];
+function pathDist(x, z) {
+  let best = 1e9;
+  for (const P of PATHS) {
+    for (let i = 0; i < P.length - 1; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[i + 1];
+      const dx = bx - ax, dz = bz - az;
+      let t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
 export const NAT = {
-  starts: [[-9, 9, 2.86], [2, 15, Math.PI], [-11, 0, Math.PI / 2]],
-  fords: RIVERS[0].fords,
+  starts: [[-12, 1, 2.6], [-3, 8, Math.PI], [-16, 8, Math.PI / 2], [-20, -2, Math.PI / 2]],
+  fords: RIVERS.flatMap((r) => r.fords),
   pond: POND,
   heap: HEAP,
   gravel: GRAVEL,
+  half: HALF,
 };
 
 function forestMask(x, z) {
-  const nw = smoothstep(-13, -17, z + 3 * noise2(x * 0.15, 3.1)) * smoothstep(0, -4, x + 2.5 * noise2(z * 0.15, 7.3));
-  const e = smoothstep(16, 20, x + 3 * noise2(z * 0.12, 1.7)) * smoothstep(1, -3, z + 3 * noise2(x * 0.12, 5.2));
-  return Math.max(nw, e);
+  const nw = smoothstep(-26, -32, z + 5 * noise2(x * 0.08, 3.1)) * smoothstep(-8, -14, x + 5 * noise2(z * 0.08, 7.3));
+  const ne = smoothstep(28, 34, x + 5 * noise2(z * 0.07, 1.7)) * smoothstep(-2, -8, z + 5 * noise2(x * 0.07, 5.2));
+  const se = smoothstep(36, 42, z + 4 * noise2(x * 0.09, 2.2)) * smoothstep(30, 36, x + 4 * noise2(z * 0.09, 8.1));
+  const sw = smoothstep(46, 52, z + 4 * noise2(x * 0.09, 6.6)) * smoothstep(-44, -50, x + 4 * noise2(z * 0.09, 0.4));
+  const w = smoothstep(-50, -56, x + 3 * noise2(z * 0.1, 9.9)) * smoothstep(20, 14, Math.abs(z - 4));
+  return Math.max(nw, ne, se, sw, w);
 }
 
 const _wa = {};
@@ -185,39 +239,59 @@ export function genNatur(x, z) {
   let h = 0.3 * fbm(x / 20 + 3.3, z / 20 - 1.7, 3) + 0.09 * fbm(x / 6 + 8, z / 6 + 2, 2) + 0.12;
   for (const H of HILLS) h += H.h * Math.exp(-((x - H.x) ** 2 + (z - H.z) ** 2) / H.r2);
   const e = Math.max(Math.abs(x), Math.abs(z));
-  h = lerp(h, 0, smoothstep(27.5, 31.5, e));
+  h = lerp(h, 0, smoothstep(HALF - 4.5, HALF - 0.5, e));
   let surf = 0;
   if (forestMask(x, z) > 0.5) surf = SURF.FOREST;
-  // Flussbett, Teich und Bach einschneiden
+  // Kiesgrube: ebene Sohle, in den Hang geschnitten
+  const dp = Math.hypot(x - PIT.x, z - PIT.z);
+  let pit = 0;
+  if (dp < PIT.r + 3 && h > PIT.floor) {
+    pit = 1 - smoothstep(PIT.r - 1, PIT.r + 3, dp + 0.8 * noise2(x * 0.4, z * 0.4));
+    h = lerp(h, PIT.floor, pit);
+    if (pit > 0.5) surf = SURF.SAND; // sandige Grubensohle
+  }
+  // Feldweg
+  const pd = pathDist(x, z);
+  if (pd < 1.5 && pit < 0.5) surf = pd < 0.3 ? 0 : SURF.PATH;
+  // Flussbett, See und Bäche einschneiden
   const w = waterAt(x, z, 10, _wa);
   let bed = 0;
   if (w.y < h - 0.005) {
     h = w.y;
     if (w.y < w.lv - 0.03) { surf = SURF.BED; bed = 0.15 * smoothstep(w.lv - 0.03, w.lv - 0.2, w.y); }
     else if (w.y < w.lv + 0.5) surf = SURF.SAND;
-    else if (surf === SURF.FOREST && w.y < w.lv + 1.2) surf = 0;
+    else if ((surf === SURF.FOREST || surf === SURF.PATH) && w.y < w.lv + 1.2) surf = 0;
   }
   // Erdhaufen (loser Boden) für den Radlader
   let fill = 0;
-  const dh = Math.hypot(x - HEAP.x, z - HEAP.z);
-  if (dh < HEAP.r) {
-    fill = HEAP.h * Math.pow(1 - dh / HEAP.r, 1.15) * (0.92 + 0.08 * fbm(x, z, 1));
-    h += fill;
+  for (const HP of HEAPS) {
+    const dh = Math.hypot(x - HP.x, z - HP.z);
+    if (dh < HP.r) {
+      const f = HP.h * Math.pow(1 - dh / HP.r, 1.15) * (0.92 + 0.08 * fbm(x, z, 1));
+      fill += f; h += f;
+    }
   }
   let mat = fill ? MAT.SOIL : 0;
-  // Kieshaufen und Kies auf der Flusssohle (der Kies bleibt liegen, wenn das Wasser strömt)
-  const dg = Math.hypot(x - GRAVEL.x, z - GRAVEL.z);
-  if (dg < GRAVEL.r) {
-    const f = GRAVEL.h * Math.pow(1 - dg / GRAVEL.r, 1.1) * (0.94 + 0.06 * fbm(x * 1.3, z * 1.3, 1));
-    fill += f; h += f; mat = MAT.GRAVEL;
+  // Kieshaufen in der Grube, loser Kies auf der Grubensohle und auf der Flusssohle
+  for (const GR of GRAVELS) {
+    const dg = Math.hypot(x - GR.x, z - GR.z);
+    if (dg < GR.r) {
+      const f = GR.h * Math.pow(1 - dg / GR.r, 1.1) * (0.94 + 0.06 * fbm(x * 1.3, z * 1.3, 1));
+      fill += f; h += f; mat = MAT.GRAVEL;
+    }
+  }
+  // verstreuter Kies auf der Grubensohle (Flecken)
+  if (pit > 0.6 && !fill) {
+    const f = 0.22 * smoothstep(0.05, 0.35, fbm(x * 0.35 + 4, z * 0.35 - 2, 2)) * smoothstep(0.6, 0.9, pit);
+    if (f > 0.005) { fill = f; h += f; mat = MAT.GRAVEL; }
   }
   if (bed > 0.01 && !fill) { fill = bed; mat = MAT.GRAVEL; }
   return { h, surf, fill, fillMat: mat, zone: 0 };
 }
 
 export function createNaturVehicles(world) {
-  const [a, b, c] = NAT.starts;
-  return [new Excavator(world, a[0], a[1], a[2]), new WheelLoader(world, b[0], b[1], b[2]), new DumpTruck(world, c[0], c[1], c[2])];
+  const [a, b, c, d] = NAT.starts;
+  return [new Excavator(world, a[0], a[1], a[2]), new WheelLoader(world, b[0], b[1], b[2]), new DumpTruck(world, c[0], c[1], c[2]), new ArticulatedDumper(world, d[0], d[1], d[2])];
 }
 
 // ---------------- Kulisse ----------------
@@ -255,16 +329,20 @@ export function buildNaturScenery(world) {
   // Wiese rund um das Spielfeld, mit Aussparungen für die Flussbetten
   const P = (x, z) => new THREE.Vector2(x, -z);
   const ex = EXITS.map((e) => ({ ...e, C: corridor(e.rv, e.lv) + 0.05 }));
-  const north = ex.find((e) => e.dz < -0.5), east = ex.find((e) => e.dx > 0.5), west = ex.find((e) => e.dx < -0.5);
-  const hole = [
-    P(-hh, -hh),
-    P(north.x - north.C, -hh), P(north.x - north.C, -F), P(north.x + north.C, -F), P(north.x + north.C, -hh),
-    P(hh, -hh),
-    P(hh, east.z - east.C), P(F, east.z - east.C), P(F, east.z + east.C), P(hh, east.z + east.C),
-    P(hh, hh),
-    P(-hh, hh),
-    P(-hh, west.z + west.C), P(-F, west.z + west.C), P(-F, west.z - west.C), P(-hh, west.z - west.C),
-  ];
+  // Rand ablaufen (N → O → S → W) und für jeden Flussausgang eine Aussparung nach außen einfügen
+  const side = (e) => (e.dz < -0.5 ? 0 : e.dx > 0.5 ? 1 : e.dz > 0.5 ? 2 : 3);
+  const hole = [];
+  const corner = [P(-hh, -hh), P(hh, -hh), P(hh, hh), P(-hh, hh)];
+  for (let sd = 0; sd < 4; sd++) {
+    hole.push(corner[sd]);
+    const list = ex.filter((e) => side(e) === sd).sort((a, b) => (sd === 0 ? a.x - b.x : sd === 1 ? a.z - b.z : sd === 2 ? b.x - a.x : b.z - a.z));
+    for (const e of list) {
+      if (sd === 0) hole.push(P(e.x - e.C, -hh), P(e.x - e.C, -F), P(e.x + e.C, -F), P(e.x + e.C, -hh));
+      else if (sd === 1) hole.push(P(hh, e.z - e.C), P(F, e.z - e.C), P(F, e.z + e.C), P(hh, e.z + e.C));
+      else if (sd === 2) hole.push(P(e.x + e.C, hh), P(e.x + e.C, F), P(e.x - e.C, F), P(e.x - e.C, hh));
+      else hole.push(P(-hh, e.z + e.C), P(-F, e.z + e.C), P(-F, e.z - e.C), P(-hh, e.z - e.C));
+    }
+  }
   const sh = new THREE.Shape([P(-S, -S), P(S, -S), P(S, S), P(-S, S)]);
   sh.holes.push(new THREE.Path(hole));
   const gTex = noiseTexture(256, { base: 200, amp: 60, seed: 5 });
@@ -274,6 +352,14 @@ export function buildNaturScenery(world) {
   outer.position.y = -0.03;
   outer.receiveShadow = true;
   scene.add(outer);
+  // Unterlage: feine Fugen zwischen Spielfeld, Rand und Flussbetten zeigen Wiese statt Himmel
+  const ush = new THREE.Shape([P(-S, -S), P(S, -S), P(S, S), P(-S, S)]);
+  const ui = HALF - 0.6;
+  ush.holes.push(new THREE.Path([P(-ui, -ui), P(ui, -ui), P(ui, ui), P(-ui, ui)]));
+  const under = new THREE.Mesh(new THREE.ShapeGeometry(ush), new THREE.MeshBasicMaterial({ color: col(0x45602a) }));
+  under.rotation.x = -Math.PI / 2;
+  under.position.y = -3;
+  scene.add(under);
   // Flussbetten außerhalb des Spielfelds (gleicher Querschnitt wie am Rand)
   const cBed = col(0x4e463a), cSand = col(0xa89a78), cGrass = col(0x5d7a35);
   for (const e of ex) {
@@ -305,12 +391,12 @@ export function buildNaturScenery(world) {
     return along > -1 && across < e.C + 3.5;
   });
   const dec = [], con = [];
-  for (let i = 0; i < 520; i++) {
-    const a = R() * Math.PI * 2, d = 36 + Math.pow(R(), 1.6) * 240;
+  for (let i = 0; i < 640; i++) {
+    const a = R() * Math.PI * 2, d = HALF + 4 + Math.pow(R(), 1.6) * 240;
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (inCorr(x, z)) continue;
     // Waldstreifen im Norden und Osten dichter, im Süden Wiese mit einzelnen Bäumen
-    if (z > 40 && R() < 0.55) continue;
+    if (z > HALF + 8 && R() < 0.55) continue;
     (R() < 0.45 ? con : dec).push([x, z, 0.8 + R() * 0.7, R()]);
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), cc = new THREE.Color();
@@ -331,7 +417,8 @@ export function buildNaturScenery(world) {
       const base = cg === conCrown ? col(0x24402a) : col(0x3f6a2c);
       cm.setColorAt(i, cc.copy(base).lerp(cg === conCrown ? col(0x2f4f2c) : col(0x60802e), r));
     });
-    tm.castShadow = cm.castShadow = true;
+    // Kulisse liegt außerhalb des Schattenbereichs; Hülle der Einzelgeometrie passt nicht zum ganzen Wald
+    tm.frustumCulled = cm.frustumCulled = false;
     scene.add(tm, cm);
   }
   // sanfte Hügel am Horizont
@@ -347,16 +434,16 @@ export function buildNaturScenery(world) {
 
 // ---------------- Wasseroberfläche ----------------
 const WATER_VS = `
-attribute vec3 aFlow;
+attribute vec4 aW; // Höhe, Strömung x/z, Tiefe
 attribute float aSed;
 varying vec3 vW;
 varying vec3 vFlow;
 varying float vSed;
 #include <fog_pars_vertex>
 void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vec4 wp = modelMatrix * vec4(position.x, aW.x, position.z, 1.0);
   vW = wp.xyz;
-  vFlow = aFlow;
+  vFlow = aW.yzw;
   vSed = aSed;
   vec4 mvPosition = viewMatrix * wp;
   gl_Position = projectionMatrix * mvPosition;
@@ -438,18 +525,33 @@ class Water {
       return w.y < w.lv - 0.004 ? w.lv : null;
     });
     const sim = this.sim, n = sim.n;
-    // Oberfläche über dem ganzen Spielfeld, Höhe und Strömung je Bild aus der Simulation
-    const g = new THREE.BufferGeometry();
-    this.aPos = new THREE.BufferAttribute(new Float32Array(n * n * 3), 3);
-    this.aFlow = new THREE.BufferAttribute(new Float32Array(n * n * 3), 3);
-    this.aSed = new THREE.BufferAttribute(new Float32Array(n * n), 1);
-    for (const a of [this.aPos, this.aFlow, this.aSed]) a.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('position', this.aPos);
-    g.setAttribute('aFlow', this.aFlow);
-    g.setAttribute('aSed', this.aSed);
-    g.setIndex(gridIndex(n, n));
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), HALF * 1.5);
-    this.nGrid = n * n;
+    // Oberfläche in Kacheln (32×32 Zellen): nur Kacheln mit Wasser werden berechnet, hochgeladen und gezeichnet
+    const TS = (this.TS = 32), tn = (this.tn = Math.ceil((n - 1) / TS));
+    this.tiles = [];
+    const idxCache = new Map();
+    for (let tj = 0; tj < tn; tj++) {
+      for (let ti = 0; ti < tn; ti++) {
+        const i0 = ti * TS, j0 = tj * TS, w = Math.min(TS, n - 1 - i0) + 1, h = Math.min(TS, n - 1 - j0) + 1;
+        const pos = new Float32Array(w * h * 3);
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+          const q = j * w + i;
+          pos[q * 3] = sim.x(i0 + i);
+          pos[q * 3 + 2] = sim.x(j0 + j);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const aW = new THREE.BufferAttribute(new Float32Array(w * h * 4), 4).setUsage(THREE.DynamicDrawUsage);
+        const aSed = new THREE.BufferAttribute(new Float32Array(w * h), 1).setUsage(THREE.DynamicDrawUsage);
+        g.setAttribute('aW', aW);
+        g.setAttribute('aSed', aSed);
+        const key = w + 'x' + h;
+        if (!idxCache.has(key)) idxCache.set(key, new THREE.BufferAttribute(new Uint16Array(gridIndex(h, w)), 1));
+        g.setIndex(idxCache.get(key));
+        const cx = sim.x(i0 + (w - 1) / 2), cz = sim.x(j0 + (h - 1) / 2), ext = ((Math.max(w, h) - 1) * sim.c) / 2;
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 0, cz), Math.hypot(ext * Math.SQRT2, 8));
+        this.tiles.push({ i0, j0, w, h, g, aW, aSed, mesh: null });
+      }
+    }
     // Fortsetzung außerhalb: gerade Strecken bis zum Horizont (fester Spiegel wie am Rand)
     const pos = [], flow = [], sedA = [], idx = [];
     for (const e of EXITS) {
@@ -461,7 +563,7 @@ class Water {
           const d = -half + (2 * half * c) / (cols - 1);
           pos.push(e.x + e.dx * a + sx * d, e.lv, e.z + e.dz * a + sz * d);
           const sp = rv.speed * (1 - 0.5 * clamp(Math.abs(d) / rv.w, 0, 1)) * e.flow;
-          flow.push(e.dx * sp, e.dz * sp, e.lv - Math.min(-0.03, rv.profile(Math.abs(d), e.lv)));
+          flow.push(e.lv, e.dx * sp, e.dz * sp, e.lv - Math.min(-0.03, rv.profile(Math.abs(d), e.lv)));
           sedA.push(0);
         }
       }
@@ -470,7 +572,7 @@ class Water {
     }
     const g2 = new THREE.BufferGeometry();
     g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g2.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 3));
+    g2.setAttribute('aW', new THREE.Float32BufferAttribute(flow, 4));
     g2.setAttribute('aSed', new THREE.Float32BufferAttribute(sedA, 1));
     g2.setIndex(idx);
     g2.computeBoundingSphere();
@@ -485,12 +587,15 @@ class Water {
       uMud: { value: col(0x7a5a3a) },
     }]);
     this.mat = new THREE.ShaderMaterial({ uniforms, vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide });
-    for (const geo of [g, g2]) {
+    const mk = (geo) => {
       const m = new THREE.Mesh(geo, this.mat);
-      m.frustumCulled = false;
       m.renderOrder = 1;
       world.scene.add(m);
-    }
+      return m;
+    };
+    for (const t of this.tiles) { t.mesh = mk(t.g); t.mesh.visible = false; }
+    mk(g2).frustumCulled = false;
+    this.syncT = 0;
     this.t = 0;
     this.syncMesh();
     // Nässe des Bodens als Textur für das Gelände (dunkle, nasse Ufer)
@@ -513,43 +618,55 @@ class Water {
     return this.sim.levelAt(x, z);
   }
   syncMesh() {
-    const sim = this.sim, n = sim.n, P = this.aPos.array, F = this.aFlow.array, S = this.aSed.array;
+    const sim = this.sim, n = sim.n;
     const { b, d, vx, vz } = sim, sed = sim.sed;
-    for (let j = 0, k = 0; j < n; j++) {
-      const z = sim.x(j);
-      for (let i = 0; i < n; i++, k++) {
-        const dk = d[k];
-        const wet = dk > 0.004;
-        let y = b[k] + dk;
-        if (!wet) {
-          // Trockener Randpunkt: Wasserfläche flach ins Ufer verlängern, das Gelände schneidet sie ab
-          // (sonst ziehen sich schräge Wasserfetzen die Böschung hinauf)
-          let lv = -1e9;
-          for (let q = 0; q < 8; q++) {
-            const ni = i + NB8[q * 2], nj = j + NB8[q * 2 + 1];
-            if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
-            const m = nj * n + ni;
-            if (d[m] > 0.004 && b[m] + d[m] > lv) lv = b[m] + d[m];
-          }
-          y = lv > -1e8 ? Math.min(b[k] - 0.12, lv - 0.03) : b[k] - 0.12;
-        }
-        P[k * 3] = sim.x(i);
-        P[k * 3 + 1] = y;
-        P[k * 3 + 2] = z;
-        F[k * 3] = vx[k];
-        F[k * 3 + 1] = vz[k];
-        F[k * 3 + 2] = wet ? dk : 0;
-        S[k] = sed[k];
+    for (const t of this.tiles) {
+      // Kachel ohne Wasser (samt Rand): ausblenden, nichts rechnen
+      let any = false;
+      const ia = Math.max(0, t.i0 - 1), ib = Math.min(n - 1, t.i0 + t.w), ja = Math.max(0, t.j0 - 1), jb = Math.min(n - 1, t.j0 + t.h);
+      for (let j = ja; j <= jb && !any; j++) {
+        const row = j * n;
+        for (let i = ia; i <= ib; i++) if (d[row + i] > 0.004) { any = true; break; }
       }
+      t.mesh.visible = any;
+      if (!any) continue;
+      const W = t.aW.array, S = t.aSed.array;
+      for (let jj = 0, q = 0; jj < t.h; jj++) {
+        const j = t.j0 + jj;
+        for (let ii = 0; ii < t.w; ii++, q++) {
+          const i = t.i0 + ii, k = j * n + i;
+          const dk = d[k];
+          const wet = dk > 0.004;
+          let y = b[k] + dk;
+          if (!wet) {
+            // Trockener Randpunkt: Wasserfläche flach ins Ufer verlängern, das Gelände schneidet sie ab
+            // (sonst ziehen sich schräge Wasserfetzen die Böschung hinauf)
+            let lv = -1e9;
+            for (let e = 0; e < 8; e++) {
+              const ni = i + NB8[e * 2], nj = j + NB8[e * 2 + 1];
+              if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+              const m = nj * n + ni;
+              if (d[m] > 0.004 && b[m] + d[m] > lv) lv = b[m] + d[m];
+            }
+            y = lv > -1e8 ? Math.min(b[k] - 0.12, lv - 0.03) : b[k] - 0.12;
+          }
+          W[q * 4] = y;
+          W[q * 4 + 1] = vx[k];
+          W[q * 4 + 2] = vz[k];
+          W[q * 4 + 3] = wet ? dk : 0;
+          S[q] = sed[k];
+        }
+      }
+      t.aW.needsUpdate = true;
+      t.aSed.needsUpdate = true;
     }
-    this.aPos.needsUpdate = true;
-    this.aFlow.needsUpdate = true;
-    this.aSed.needsUpdate = true;
   }
   update(dt) {
     this.t += dt;
     this.mat.uniforms.uTime.value = this.t;
-    if (this.sim.update(dt)) this.syncMesh();
+    // Oberfläche mit höchstens 20 Hz nachführen (spart Rechenzeit und Grafikspeicher-Uploads)
+    this.syncT -= dt;
+    if (this.sim.update(dt) && this.syncT <= 0) { this.syncT = 0.05; this.syncMesh(); }
     this.wetT -= dt;
     if (this.wetT <= 0) { this.wetT = 0.3; this.syncWet(); }
   }
@@ -610,6 +727,19 @@ function treeGeometries() {
   const root = shade(jitterGeo(new THREE.CylinderGeometry(0.95, 0.7, 0.45, 9, 1), 0.22, 91), -0.3, 0.3, 0.7, 1.1).translate(0, -0.3, 0);
   return { dTrunk, dCrown, cTrunk, cCrown, root };
 }
+// Vereinfachte Bäume für die Ferne (gleiche Umrisse, viel weniger Dreiecke)
+function treeGeometriesLow() {
+  const dTrunk = shade(new THREE.CylinderGeometry(0.17, 0.3, 4.4, 5).translate(0, 2.2, 0), 0, 5, 1, 1);
+  const blobs = [[0, 5.2, 0, 1.95], [0.9, 4.6, 0.3, 1.4], [-0.85, 4.7, 0.4, 1.35], [0.1, 4.6, -1.0, 1.4]];
+  const dCrown = mergeGeometries(blobs.map(([x, y, z, r], i) => shade(jitterGeo(new THREE.IcosahedronGeometry(r, 0), r * 0.2, 17 + i * 7, 0.8).translate(x, y, z), 3.4, 7.2)));
+  const cTrunk = shade(new THREE.CylinderGeometry(0.06, 0.32, 12, 5).translate(0, 6, 0), 0, 1, 1, 1);
+  const cones = [];
+  for (let i = 0; i < 3; i++) {
+    const y0 = 2.2 + i * 2.9, r = 2.5 * (1 - i / 3.4) + 0.3, hgt = 3.6;
+    cones.push(shade(new THREE.ConeGeometry(r, hgt, 7, 1).translate(0, y0 + hgt / 2, 0), y0, y0 + hgt, 0.55, 1.08));
+  }
+  return { dTrunk, dCrown, cTrunk, cCrown: mergeGeometries(cones) };
+}
 function rockGeo(seed) {
   const g = new THREE.IcosahedronGeometry(1, 1);
   const r = rng(seed);
@@ -669,8 +799,9 @@ export class Nature {
     const R = rng(4242);
     const cand = [];
     // Wald: Nadelwald im Nordwesten, Mischwald im Osten
-    for (let gz = -30; gz <= 30; gz += 3.1) {
-      for (let gx = -30; gx <= 30; gx += 3.1) {
+    const L = HALF - 2;
+    for (let gz = -L; gz <= L; gz += 3.1) {
+      for (let gx = -L; gx <= L; gx += 3.1) {
         const x = gx + (R() - 0.5) * 2.4, z = gz + (R() - 0.5) * 2.4;
         const f = forestMask(x, z);
         if (f < 0.55 || R() > 0.82) continue;
@@ -695,16 +826,28 @@ export class Nature {
       cand.push([POND.x + Math.cos(a) * POND.rx * u, POND.z + Math.sin(a) * POND.rz * u, R() < 0.2]);
     }
     // einzelne Bäume auf der Wiese
-    for (const [x, z] of [[-20, 4], [16, 24], [-27, 26], [24, 18], [-1, 3], [-16, 15], [10, 27]]) cand.push([x, z, false]);
+    for (const [x, z] of [[-22, 6], [18, 28], [-40, 18], [28, 24], [0, 2], [-18, 14], [8, 42], [-46, -24], [-20, -32], [40, -16], [30, 46], [-8, 50], [52, 6], [-30, 4], [18, -40], [-52, 26]]) cand.push([x, z, false]);
+    // lockere Baumgruppen auf den Wiesen
+    for (let q = 0; q < 26; q++) {
+      const cx = (R() * 2 - 1) * (HALF - 10), cz = (R() * 2 - 1) * (HALF - 10);
+      for (let m = 0; m < 3; m++) cand.push([cx + (R() - 0.5) * 7, cz + (R() - 0.5) * 7, R() < 0.3]);
+    }
     const w = {};
     for (const [x, z, con] of cand) {
-      if (Math.abs(x) > 30.2 || Math.abs(z) > 30.2) continue;
+      if (Math.abs(x) > HALF - 1.8 || Math.abs(z) > HALF - 1.8) continue;
+      if (pathDist(x, z) < 3) continue; // Feldwege frei
+      if (Math.hypot(x - PIT.x, z - PIT.z) < PIT.r + 4) continue;
+      // nicht an steile Kanten (würde sofort als „untergraben“ umkippen)
+      const g0 = T.height(x, z);
+      let steep = false;
+      for (let a = 0; a < 6 && !steep; a++) steep = g0 - T.height(x + Math.cos(a * 1.047) * 1.2, z + Math.sin(a * 1.047) * 1.2) > 0.5;
+      if (steep) continue;
       waterAt(x, z, 10, w);
       if (w.y < w.lv + 0.55) continue; // nicht im Wasser oder an der Böschungskante
       if (NAT.starts.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 7)) continue;
       if (NAT.fords.some(([fx, fz]) => Math.hypot(x - fx, z - fz) < 7)) continue; // Zufahrt zur Furt frei
-      if (Math.hypot(x - HEAP.x, z - HEAP.z) < HEAP.r + 1.5) continue;
-      if (Math.hypot(x - GRAVEL.x, z - GRAVEL.z) < GRAVEL.r + 1.5) continue;
+      if (HEAPS.some((H) => Math.hypot(x - H.x, z - H.z) < H.r + 1.5)) continue;
+      if (GRAVELS.some((G) => Math.hypot(x - G.x, z - G.z) < G.r + 1.5)) continue;
       if (this.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 2.4)) continue;
       const s = con ? 0.7 + R() * 0.45 : 0.75 + R() * 0.5;
       const y = T.height(x, z) - 0.05;
@@ -717,37 +860,56 @@ export class Nature {
     }
   }
 
+  // Bäume in 32-m-Feldern: jedes Feld hat eigene Instanz-Meshes mit eigener Hülle, damit Felder
+  // außerhalb des Blickfelds (und außerhalb des Schattenbereichs) gar nicht gezeichnet werden
   buildTreeMeshes() {
-    const G0 = treeGeometries();
-    const dec = this.trees.filter((t) => !t.con), con = this.trees.filter((t) => t.con);
-    dec.forEach((t, k) => (t.k = k));
-    con.forEach((t, k) => (t.k = k));
+    const G0 = treeGeometries(), G1 = treeGeometriesLow();
     const bark = noiseTexture(128, { base: 150, amp: 80, scale: 2, seed: 13 });
     bark.repeat.set(1, 3);
     const trunkMat = new THREE.MeshLambertMaterial({ color: col(0x6a5038), map: bark, vertexColors: true });
     const leafMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-    const rootMat = new THREE.MeshLambertMaterial({ color: col(0x4a3524), vertexColors: true });
-    const mk = (geo, mat, n, shadow) => {
-      const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
-      m.count = n;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.frustumCulled = false;
-      m.castShadow = shadow;
-      m.receiveShadow = false;
-      this.world.scene.add(m);
-      return m;
-    };
-    this.mDT = mk(G0.dTrunk, trunkMat, dec.length, true);
-    this.mDC = mk(G0.dCrown, leafMat, dec.length, true);
-    this.mCT = mk(G0.cTrunk, trunkMat, con.length, true);
-    this.mCC = mk(G0.cCrown, leafMat, con.length, true);
-    this.mRoot = mk(G0.root, rootMat, this.trees.length, false);
-    const c = new THREE.Color();
+    const rootMat = new THREE.MeshLambertMaterial({ color: col(0x5a4330), vertexColors: true, emissive: col(0x2e2116) });
+    const RS = 32, rn = Math.ceil((2 * HALF) / RS);
+    const groups = Array.from({ length: rn * rn }, () => ({ dec: [], con: [], all: [] }));
     for (const t of this.trees) {
-      if (t.con) this.mCC.setColorAt(t.k, c.copy(col(0x27462c)).lerp(col(0x3a5a30), t.tint));
-      else this.mDC.setColorAt(t.k, c.copy(col(0x47732f)).lerp(col(0x6f8a34), t.tint));
-      this.setMatrix(t);
+      const ri = clamp(Math.floor((t.x + HALF) / RS), 0, rn - 1), rj = clamp(Math.floor((t.z + HALF) / RS), 0, rn - 1);
+      t.reg = rj * rn + ri;
+      const g = groups[t.reg];
+      t.k = t.con ? g.con.length : g.dec.length;
+      (t.con ? g.con : g.dec).push(t);
+      t.kr = g.all.length;
+      g.all.push(t);
     }
+    const view = (geo, sphere) => {
+      const g = new THREE.BufferGeometry();
+      for (const name in geo.attributes) g.setAttribute(name, geo.attributes[name]);
+      g.setIndex(geo.index);
+      g.boundingSphere = sphere;
+      return g;
+    };
+    const c = new THREE.Color();
+    this.regions = groups.map((g, q) => {
+      if (!g.all.length) return null;
+      const cx = ((q % rn) + 0.5) * RS - HALF, cz = (Math.floor(q / rn) + 0.5) * RS - HALF;
+      const sphere = new THREE.Sphere(new THREE.Vector3(cx, 4, cz), RS * 0.71 + 15);
+      const mk = (geo, mat, n, shadow, low) => {
+        if (!n) return null;
+        const m = new THREE.InstancedMesh(view(geo, sphere), mat, n);
+        m.userData.lod = low ? [m.geometry, view(low, sphere)] : null;
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        m.castShadow = shadow;
+        m.receiveShadow = false;
+        this.world.scene.add(m);
+        return m;
+      };
+      const R = { sphere, dirty: true, far: false, dT: mk(G0.dTrunk, trunkMat, g.dec.length, true, G1.dTrunk), dC: mk(G0.dCrown, leafMat, g.dec.length, true, G1.dCrown),
+        cT: mk(G0.cTrunk, trunkMat, g.con.length, true, G1.cTrunk), cC: mk(G0.cCrown, leafMat, g.con.length, true, G1.cCrown), root: mk(G0.root, rootMat, g.all.length, false) };
+      R.meshes = [R.dT, R.dC, R.cT, R.cC, R.root].filter(Boolean);
+      for (const t of g.con) R.cC.setColorAt(t.k, c.copy(col(0x27462c)).lerp(col(0x3a5a30), t.tint));
+      for (const t of g.dec) R.dC.setColorAt(t.k, c.copy(col(0x47732f)).lerp(col(0x6f8a34), t.tint));
+      return R;
+    });
+    for (const t of this.trees) this.setMatrix(t);
   }
 
   setMatrix(t) {
@@ -759,19 +921,26 @@ export class Nature {
       _q.premultiply(_q2);
     }
     _m.compose(_p.set(t.x, t.y, t.z), _q, _s.set(t.s, t.s, t.s));
-    if (t.con) { this.mCT.setMatrixAt(t.k, _m); this.mCC.setMatrixAt(t.k, _m); }
-    else { this.mDT.setMatrixAt(t.k, _m); this.mDC.setMatrixAt(t.k, _m); }
-    this.mRoot.setMatrixAt(t.i, _m);
+    const R = this.regions[t.reg];
+    if (t.con) { R.cT.setMatrixAt(t.k, _m); R.cC.setMatrixAt(t.k, _m); }
+    else { R.dT.setMatrixAt(t.k, _m); R.dC.setMatrixAt(t.k, _m); }
+    R.root.setMatrixAt(t.kr, _m);
+    // weit weggeschobener Stamm: Hülle des Feldes mitwachsen lassen
+    const sp = R.sphere, dd = Math.hypot(t.x - sp.center.x, t.z - sp.center.z) + 14;
+    if (dd > sp.radius) sp.radius = dd;
+    R.dirty = true;
     this.dirty = true;
   }
 
   placeRocks() {
     const T = this.world.terrain;
     const geos = [rockGeo(5), rockGeo(23), rockGeo(61)];
-    const list = [[-14, 4, 0.75], [16, 21, 0.9], [-26, -3, 0.65], [25, -11, 0.8], [-6, -21, 0.7], [27, 25, 0.6], [-1, 8, 0.55], [-21, 24, 0.7]];
+    const list = [[-24, 2, 0.75], [20, 32, 0.9], [-36, -2, 0.65], [36, -10, 0.8], [-10, -22, 0.7], [44, 40, 0.6], [-2, 1, 0.55], [-38, 26, 0.9],
+      [-22, 38, 0.7], [-44, -30, 0.8], [30, -40, 0.75], [52, -26, 0.6], [-56, 40, 0.85], [10, 54, 0.7], [-14, -46, 0.65], [56, 48, 0.7], [-24, 25, 0.6], [-35, 36, 1.0]];
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     this.rockMeshes = geos.map((g) => {
       const m = new THREE.InstancedMesh(g, mat, list.length);
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
       m.count = 0;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.frustumCulled = false;
@@ -1038,24 +1207,37 @@ export class Nature {
     }
   }
 
+  // Baumfelder in der Ferne mit einfachen Modellen zeichnen
+  updateLod(cam) {
+    for (const R of this.regions) {
+      if (!R) continue;
+      const d = Math.hypot(cam.x - R.sphere.center.x, cam.z - R.sphere.center.z) - 23;
+      const far = R.far ? d > 30 : d > 36;
+      if (far === R.far) continue;
+      R.far = far;
+      R.root.visible = !far;
+      for (const m of R.meshes) if (m.userData.lod) m.geometry = m.userData.lod[far ? 1 : 0];
+    }
+  }
+
   update(dt) {
     this.t += dt;
     // Bugwellen: fahrende Maschinen und der Löffel schieben Wasser vor sich her
-    const sim = this.water.sim, ps = dt / WATER_DT;
+    const sim = this.water.sim;
     for (const v of this.world.vehicles) {
       const sp = v.speed || 0;
       if (Math.abs(sp) > 0.15) {
         const f = v.footprint();
-        sim.push(f.x, f.z, f.hw, f.hl, v.yaw, Math.sin(v.yaw) * sp, Math.cos(v.yaw) * sp, 0.3 * ps);
+        sim.push(f.x, f.z, f.hw, f.hl, v.yaw, Math.sin(v.yaw) * sp, Math.cos(v.yaw) * sp, 0.75);
       }
       const b = v.bucket;
       if (b && b.vel.lengthSq() > 0.09) {
         const lv = sim.levelAt(b.tip.x, b.tip.z);
-        if (lv !== null && b.tip.y < lv) sim.push(b.tip.x, b.tip.z, b.width * 0.5, 0.45, Math.atan2(b.vel.x, b.vel.z), b.vel.x, b.vel.z, 0.5 * ps);
+        if (lv !== null && b.tip.y < lv) sim.push(b.tip.x, b.tip.z, b.width * 0.5, 0.45, Math.atan2(b.vel.x, b.vel.z), b.vel.x, b.vel.z, 0.9);
       }
     }
     const w = this.world.walker;
-    if (w && w.active && Math.abs(w.speed) > 0.3) sim.push(w.pos.x, w.pos.z, 0.3, 0.3, w.yaw, Math.sin(w.yaw) * w.speed, Math.cos(w.yaw) * w.speed, 0.25 * ps);
+    if (w && w.active && Math.abs(w.speed) > 0.3) sim.push(w.pos.x, w.pos.z, 0.3, 0.3, w.yaw, Math.sin(w.yaw) * w.speed, Math.cos(w.yaw) * w.speed, 0.6);
     this.water.update(dt);
     for (const t of this.trees) {
       if (t.state === 0) {
@@ -1086,7 +1268,11 @@ export class Nature {
     }
     if (this.dirty) {
       this.dirty = false;
-      for (const m of [this.mDT, this.mDC, this.mCT, this.mCC, this.mRoot]) m.instanceMatrix.needsUpdate = true;
+      for (const R of this.regions) {
+        if (!R || !R.dirty) continue;
+        R.dirty = false;
+        for (const m of R.meshes) m.instanceMatrix.needsUpdate = true;
+      }
     }
     // Spritzwasser: Maschinen fahren durchs Wasser, Löffel taucht ein
     this.splashT -= dt;

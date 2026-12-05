@@ -164,6 +164,39 @@ export function pebbleTexture() {
   return pebbleTex;
 }
 
+let grassTex = null;
+// Wiese von oben: dichte Halme in hellen und dunklen Grüntönen, dazwischen Schatten. Kachel ≈ 1,2 m.
+export function grassTexture() {
+  if (grassTex) return grassTex;
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const r = rng(57);
+  g.fillStyle = 'rgb(70,78,60)';
+  g.fillRect(0, 0, S, S);
+  g.lineCap = 'round';
+  for (let i = 0; i < 5200; i++) {
+    const x = r() * S, y = r() * S;
+    const len = 4 + r() * 11, a = r() * Math.PI * 2;
+    const dx = Math.cos(a) * len, dy = Math.sin(a) * len * 0.8;
+    // Halme zur Sonne heller
+    const lit = 0.5 + 0.5 * Math.max(-1, Math.min(1, (dx * SUN[0] + dy * SUN[1]) / len));
+    const v = 95 + r() * 90 + lit * 40;
+    const yel = r() < 0.12 ? 30 : 0;
+    g.strokeStyle = `rgb(${Math.round(v * 0.86 + yel)},${Math.round(v)},${Math.round(v * 0.62)})`;
+    g.lineWidth = 0.8 + r() * 1.3;
+    wrapped(S, x, y, 16, (px, py) => {
+      g.beginPath();
+      g.moveTo(px, py);
+      g.quadraticCurveTo(px + dx * 0.5 + (r() - 0.5) * 3, py + dy * 0.5, px + dx, py + dy);
+      g.stroke();
+    });
+  }
+  grassTex = finish(c, S);
+  return grassTex;
+}
+
 // Shader-Bausteine für das Gelände (MeshLambertMaterial): Detail je nach losem Material
 export const DETAIL_VS_DECL = `
 attribute vec2 loose;
@@ -177,6 +210,7 @@ vTN = normal;`;
 export const DETAIL_FS_DECL = `
 uniform sampler2D uClod;
 uniform sampler2D uPebble;
+uniform sampler2D uGrass;
 uniform vec3 uWall;
 uniform sampler2D uWet;
 uniform vec4 uWetMap; // halbe Kartengröße, 1/Zellgröße, Zellen, an/aus
@@ -206,6 +240,19 @@ if (wallW > 0.01) {
   float big = texture2D(uClod, P.xz * 0.137 + vec2(0.31, 0.77)).g;
   vec3 det = mix(cl, pb, vLoose.y) * 2.0 * (0.82 + 0.36 * big);
   diffuseColor.rgb *= mix(vec3(1.0), det, wallW);
+}
+// Wiese: Halmstruktur (nur auf grünem, unberührtem Boden), in der Ferne ausgeblendet gegen Flimmern
+{
+  float gw = clamp((vColor.g - vColor.r) * 14.0 - 0.15, 0.0, 1.0) * (1.0 - wallW) * (1.0 - steep);
+  float camD = length(cameraPosition - vTW);
+  gw *= 1.0 - smoothstep(30.0, 70.0, camD) * 0.75;
+  if (gw > 0.01) {
+    vec3 g1 = texture2D(uGrass, vTW.xz * 0.83).rgb;
+    vec3 g2 = texture2D(uGrass, vTW.xz * 0.29 + vec2(0.37, 0.11)).rgb;
+    float patchy = texture2D(uClod, vTW.xz * 0.061).g;
+    vec3 det = mix(g1, g2, 0.35) * 2.0 * (0.86 + 0.28 * patchy);
+    diffuseColor.rgb *= mix(vec3(1.0), det, gw);
+  }
 }
 // nasser Boden ist dunkler (Ufer, Matsch, überflutete Wiese)
 if (uWetMap.w > 0.5) {

@@ -136,3 +136,33 @@ export function distPointSeg2(px, pz, ax, az, bx, bz) {
 
 export const V3 = () => new THREE.Vector3();
 export const tmpV = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector3());
+
+// Spielstand kompakt: Bytes mit Null-Läufen (meist unverändertes Gelände) lauflängenkodiert, dann Base64
+export function packBytes(u8) {
+  const out = [];
+  for (let i = 0; i < u8.length; ) {
+    if (u8[i] !== 0) { out.push(u8[i++]); continue; }
+    let n = 0;
+    while (i < u8.length && u8[i] === 0) { n++; i++; }
+    out.push(0);
+    while (n >= 128) { out.push((n & 127) | 128); n >>>= 7; }
+    out.push(n);
+  }
+  const b = Uint8Array.from(out);
+  let s = '';
+  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+  return btoa(s);
+}
+export function unpackBytes(str, len) {
+  const bin = atob(str);
+  const u8 = new Uint8Array(len);
+  let o = 0;
+  for (let i = 0; i < bin.length && o < len; ) {
+    const c = bin.charCodeAt(i++);
+    if (c !== 0) { u8[o++] = c; continue; }
+    let n = 0, sh = 0, v;
+    do { v = bin.charCodeAt(i++); n |= (v & 127) << sh; sh += 7; } while (v & 128);
+    o += n; // Nullen stehen schon im Feld
+  }
+  return u8;
+}

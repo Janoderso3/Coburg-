@@ -3,7 +3,7 @@
 // Am Kartenrand halten Zu- und Abfluss den Wasserspiegel (Fluss läuft weiter).
 // Schnell strömendes Wasser spült lose Erde fort und lagert sie im ruhigen Wasser wieder ab;
 // Kies ist schwer und bleibt liegen.
-import { clamp } from './util.js';
+import { clamp, packBytes, unpackBytes } from './util.js';
 import { MAT } from './terrain.js';
 
 const G = 9.81;
@@ -175,6 +175,11 @@ export class WaterSim {
         const inL = i > 0 ? fR[k - 1] : 0, inR = i < n - 1 ? fL[k + 1] : 0;
         const inT = j > 0 ? fB[k - n] : 0, inB = j < n - 1 ? fT[k + n] : 0;
         const d0 = d[k];
+        if (d0 <= 0 && inL + inR + inT + inB === 0) {
+          // trocken und kein Zufluss: nichts zu tun (häufigster Fall auf großen Karten)
+          if (vx[k] !== 0 || vz[k] !== 0) vx[k] = vz[k] = 0;
+          continue;
+        }
         let d1 = d0 + (dt * (inL + inR + inT + inB - fL[k] - fR[k] - fT[k] - fB[k])) / area;
         if (d1 < 0.012) d1 = Math.max(0, d1 - dt * 0.004); // dünner Film versickert
         const dm = Math.max(0.05, (d0 + d1) * 0.5);
@@ -217,9 +222,11 @@ export class WaterSim {
         const dx = this.x(i) - cx, dz = this.x(j) - cz;
         const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
         if (Math.abs(lx) > hw || Math.abs(lz) > hl) continue;
+        // Fluss höchstens auf Schiebegeschwindigkeit anheben (nicht je Bild aufsummieren,
+        // sonst schaukelt sich die Welle bis zur Grenzgeschwindigkeit auf)
         const q = c * Math.min(d[k], 0.8) * strength;
-        if (ux > 0) this.fR[k] += ux * q; else this.fL[k] -= ux * q;
-        if (uz > 0) this.fB[k] += uz * q; else this.fT[k] -= uz * q;
+        if (ux > 0) this.fR[k] = Math.max(this.fR[k], ux * q); else this.fL[k] = Math.max(this.fL[k], -ux * q);
+        if (uz > 0) this.fB[k] = Math.max(this.fB[k], uz * q); else this.fT[k] = Math.max(this.fT[k], -uz * q);
         any = true;
       }
     }
@@ -230,10 +237,13 @@ export class WaterSim {
   erode(dt) {
     const T = this.T, V = T.V, st = this.stride, n = this.n;
     const { d, vx, vz, sed } = this;
-    let i0 = 1e9, i1 = -1, j0 = 1e9, j1 = -1;
+    // berührte Stellen in 4-m-Kacheln sammeln (nicht ein Kasten über die ganze Karte)
+    const TS = 16, tn = Math.ceil(V / TS);
+    const tiles = this._tiles || (this._tiles = new Uint8Array(tn * tn));
+    let anyT = false;
     const touch = (ti, tj) => {
-      if (ti < i0) i0 = ti; if (ti > i1) i1 = ti;
-      if (tj < j0) j0 = tj; if (tj > j1) j1 = tj;
+      tiles[((tj / TS) | 0) * tn + ((ti / TS) | 0)] = 1;
+      anyT = true;
     };
     let total = 0;
     for (let j = 0; j < n; j++) {
@@ -280,9 +290,14 @@ export class WaterSim {
     }
     this.sedTotal = total;
     if (total > 1e-5) this._advect(dt);
-    if (i1 >= 0) {
-      T.markDirty(Math.max(0, i0 - 1), Math.max(0, j0 - 1), Math.min(T.N, i1 + 1), Math.min(T.N, j1 + 1));
-      T.markRelax(Math.max(0, i0 - 2), Math.max(0, j0 - 2), Math.min(T.N, i1 + 2), Math.min(T.N, j1 + 2));
+    if (anyT) {
+      for (let q = 0; q < tiles.length; q++) {
+        if (!tiles[q]) continue;
+        tiles[q] = 0;
+        const i0 = (q % tn) * TS, j0 = ((q / tn) | 0) * TS, i1 = i0 + TS - 1, j1 = j0 + TS - 1;
+        T.markDirty(Math.max(0, i0 - 1), Math.max(0, j0 - 1), Math.min(T.N, i1 + 1), Math.min(T.N, j1 + 1));
+        T.markRelax(Math.max(0, i0 - 2), Math.max(0, j0 - 2), Math.min(T.N, i1 + 2), Math.min(T.N, j1 + 2));
+      }
     }
   }
 
@@ -332,22 +347,26 @@ export class WaterSim {
   serialize() {
     const n = this.d.length, u = new Uint16Array(n);
     for (let k = 0; k < n; k++) u[k] = Math.min(65535, Math.round(this.d[k] * 1000));
-    const bytes = new Uint8Array(u.buffer);
-    let s = '';
-    for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
-    return btoa(s);
+    return { z: 1, n, d: packBytes(new Uint8Array(u.buffer)) };
   }
 
   deserialize(str) {
     if (!str) return;
     try {
-      const s = atob(str);
-      if (s.length !== this.d.length * 2) return;
-      const bytes = new Uint8Array(s.length);
-      for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
-      const u = new Uint16Array(bytes.buffer);
+      let u;
+      if (typeof str === 'object') {
+        if (str.n !== this.d.length) return;
+        u = new Uint16Array(unpackBytes(str.d, str.n * 2).buffer);
+      } else {
+        const s = atob(str);
+        if (s.length !== this.d.length * 2) return;
+        const bytes = new Uint8Array(s.length);
+        for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+        u = new Uint16Array(bytes.buffer);
+      }
       for (let k = 0; k < u.length; k++) this.d[k] = u[k] / 1000;
       this.fL.fill(0); this.fR.fill(0); this.fT.fill(0); this.fB.fill(0);
+      this.vx.fill(0); this.vz.fill(0);
       this.sed.fill(0);
       this.readGround(false);
       this.moist.fill(0);

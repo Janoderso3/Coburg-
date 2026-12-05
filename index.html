@@ -24,7 +24,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 #ui{position:fixed;inset:0;pointer-events:none}
 #ui.play .hud-layer{display:block}
 .hud-layer{display:none}
-#ui button,#ui .stick,#menu,#placebar,#splash{pointer-events:auto}
+#ui button,#ui .stick,#ui .zone,#menu,#placebar,#splash{pointer-events:auto}
+/* große Griffbereiche für die schwebenden Joysticks (nur Touch) */
+.zone{display:none;position:absolute;bottom:0;width:40vw;height:60vh;touch-action:none}
+body.touch .zone{display:block}
+#zoneL{left:0}#zoneR{right:0}
 .cond{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif}
 
 /* Fahrzeugleiste */
@@ -164,6 +168,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       <button class="tool" id="btnSound" aria-label="Ton"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/></svg><span>Ton an</span></button>
       <button class="tool" id="btnMenu" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Bauen</span></button>
     </div>
+    <div class="zone" id="zoneL"></div><div class="zone" id="zoneR"></div>
     <div id="task" hidden><div id="taskTitle"></div><div id="taskDetail"></div><div class="prog"><div id="taskBar"></div></div></div>
     <div id="toasts"></div>
     <div id="stats"></div>
@@ -203,6 +208,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       </div>
       </div>
       <h3>Einstellungen</h3>
+      <div class="row"><label for="optSimple">Bagger einfach steuern<small>Linker Stick: drehen und Löffel vor/zurück, rechter Stick: Löffel hoch/runter und kippen – Ausleger und Stiel bewegen sich von selbst passend</small></label><input type="checkbox" id="optSimple"></div>
       <div class="row"><label for="optIso">ISO-Steuerung<small>Wie im echten Bagger: Joystick nach vorn = Ausleger senken</small></label><input type="checkbox" id="optIso"></div>
       <div class="row"><label for="optSound">Ton<small>Diesel, Hydraulik, Rückfahrwarner</small></label><input type="checkbox" id="optSound"></div>
       <div class="row"><label for="optQuality">Grafik<small>Bei Ruckeln auf „niedrig“ stellen</small></label><select id="optQuality"><option value="hoch">hoch</option><option value="mittel">mittel</option><option value="niedrig">niedrig</option></select></div>
@@ -221,16 +227,18 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
         <p><b>Gegenverkehr:</b> Der Verkehr läuft in 4+0-Führung auf der anderen Fahrbahn – die Betonschutzwand trennt dich davon.</p>
         </div>
         <div data-for="natur">
-        <p><b>Natur:</b> Bagger, Radlader und Kipper – und alles darf kaputt gehen. Bäume fallen, wenn du lange genug dagegen drückst: mit dem Radlader dagegenfahren oder mit dem Bagger-Löffel gegen den Stamm (je höher, desto mehr Hebel). Gräbst du die Wurzeln frei, kippt der Baum von selbst um. Liegende Stämme und Findlinge lassen sich wegschieben.</p>
+        <p><b>Natur:</b> Bagger, Radlader, Kipper und Dumper auf 128 × 128 m – und alles darf kaputt gehen. Bäume fallen, wenn du lange genug dagegen drückst: mit dem Radlader dagegenfahren oder mit dem Bagger-Löffel gegen den Stamm (je höher, desto mehr Hebel). Gräbst du die Wurzeln frei, kippt der Baum von selbst um. Liegende Stämme und Findlinge lassen sich wegschieben.</p>
         <p><b>Wasser:</b> Das Wasser fließt wirklich. Grab einen Graben vom Fluss weg – er läuft voll. Schütte einen Damm – das Wasser staut sich, und läuft es über, reißt es eine Lücke hinein. Lose Erde spült die Strömung weg (das Wasser wird braun), Kies bleibt liegen: Kies vom Kieshaufen in den Bach kippen, schon hast du eine Furt.</p>
-        <p><b>Einsinken:</b> Lose Erde und nasser Boden am Wasser sind weich – Reifen und Ketten drücken Spurrillen hinein, die Maschine sinkt ein und kommt schwer voran. Ketten verteilen das Gewicht besser als Reifen, ein voller Kipper sinkt am tiefsten. Kies trägt: Schütte dir einen Kiesweg.</p>
-        <p><b>Bagger:</b> Links: vor/zurück = Stiel aus/ein, seitlich = Oberwagen drehen. Rechts: vor/zurück = Ausleger, seitlich = Löffel ein/aus. „Fahren“ schaltet auf das Kettenfahrwerk um.</p>
+        <p><b>Einsinken:</b> Lose Erde und nasser Boden am Wasser sind weich – Reifen und Ketten drücken Spurrillen hinein, die Maschine sinkt ein und kommt schwer voran. Ketten verteilen das Gewicht besser als Reifen, ein voller Kipper sinkt am tiefsten. Kies trägt: Schütte dir einen Kiesweg. Der knickgelenkte Dumper mit sechs Geländereifen kommt durch, wo der Kipper stecken bleibt.</p>
+        <p><b>Feldwege:</b> Vom Startplatz führen Feldwege zur Kiesgrube, zum Wald und an den Fluss. Auf der Wiese wächst hohes Gras – wo du fährst oder gräbst, ist es weg.</p>
         </div>
         <div data-for="baustelle">
         <p><b>Ablauf Neubau:</b> 1. Bauplatz mit Planierraupe oder Bagger einebnen (Abweichung ≤ 15 cm). 2. Fahrmischer mit dem Heck an die Schalung, „Beton ablassen“. Leer? Am Betonwerk unter das Silo fahren. 3. Beton härtet aus. 4. Fertigteile vom Lagerplatz mit dem Kran in die grünen Positionen heben, absetzen, „Ablassen“.</p>
         <p><b>Abriss:</b> Mit dem Bagger-Löffel oder der Abrissbirne Wände einreißen. Ohne Auflager stürzen Decken und Dach ein. Trümmer werden zu Bauschutt – mit Bagger oder Radlader auf den Kipper laden und in der Deponie abkippen.</p>
-        <p><b>Bagger:</b> Links: vor/zurück = Stiel aus/ein, seitlich = Oberwagen drehen. Rechts: vor/zurück = Ausleger, seitlich = Löffel ein/aus. „Fahren“ schaltet auf das Kettenfahrwerk um. Ein voller Löffel gräbt nicht weiter; gekippt verliert er Material.</p>
+        <p>Ein voller Löffel gräbt nicht weiter; gekippt verliert er Material.</p>
         </div>
+        <p><b>Bagger (einfach):</b> Links: vor/zurück = Löffel vor/heran, seitlich = Oberwagen drehen. Rechts: vor/zurück = Löffel hoch/runter, seitlich = Löffel ein/aus. Ausleger und Stiel bewegen sich von selbst passend, der Löffel behält seinen Winkel. „Fahren“ schaltet auf das Kettenfahrwerk um. <b>Profi-Steuerung</b> (im Menü „Bagger einfach steuern“ ausschalten): links = Stiel und Drehen, rechts = Ausleger und Löffel wie im echten Bagger.</p>
+        <p><b>Joysticks:</b> Auf dem Handy erscheint der Stick dort, wo dein Daumen in der linken oder rechten Bildschirmhälfte aufsetzt. Beim Fahren schwenkt die Kamera nach kurzer Zeit von selbst wieder hinter die Maschine.</p>
         <p><b>Kran:</b> Last pendelt – sanft anfahren und abbremsen. Die Traglast sinkt mit der Ausladung (10 t bis 14 m, dann 140 t·m). Lasten nicht aus der Höhe ausklinken: sie zerbrechen.</p>
         <p><b>Kamera:</b> Mit einem Finger auf dem Bild wischen = drehen, zwei Finger = zoomen. Kamera-Knopf: Verfolgen → Kabine → Frei.</p>
         <p><b>Aussteigen:</b> Knopf „Aussteigen“ oben (Taste F). Zu Fuß: linker Stick laufen, ganz nach vorn = rennen, rechter Stick umschauen. Neben einer Maschine „Einsteigen“ tippen. Kamera-Knopf = Ego-Sicht.</p>
@@ -258,9 +266,9 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       </ul>
       </div>
       <div data-for="natur">
-      <p>Hügel, Wald, ein Fluss mit Teich und ein Bach – mit Bagger, Radlader und Kipper. Hier darfst du alles kaputt machen: Bäume umschieben oder untergraben, Gräben ziehen, Dämme schütten, Kies in den Bach kippen.</p>
+      <p>Große Karte mit Hügeln, Wald, Kiesgrube, Feldwegen, einem Fluss mit See und zwei Bächen – mit Bagger, Radlader, Kipper und Dumper. Hier darfst du alles kaputt machen: Bäume umschieben oder untergraben, Gräben ziehen, Dämme schütten, Kies in den Bach kippen.</p>
       <ul>
-        <li>Bagger, Radlader &amp; Kipper</li>
+        <li>Bagger, Radlader, Kipper &amp; Dumper</li>
         <li>Wasser fließt echt</li>
         <li>Erde, Kies &amp; Wasser</li>
         <li>Bäume kippen echt um</li>

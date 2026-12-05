@@ -12,6 +12,15 @@ const _n = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const _mb = new THREE.Matrix4();
 
+// Kotflügel als Bogen aus kurzen Blechstücken (YZ-Ebene um Radmitte cy/cz, Winkel ab vorne nach oben)
+function fenderArc(pb, mat, x, cy, cz, r, w, a0, a1, n = 6, t = 0.05) {
+  const seg = 2 * r * Math.sin((a1 - a0) / n / 2) + 0.03;
+  for (let i = 0; i < n; i++) {
+    const a = a0 + ((a1 - a0) * (i + 0.5)) / n;
+    pb.box(mat, w, t, seg, x, cy + Math.sin(a) * r, cz + Math.cos(a) * r, Math.PI / 2 - a, 0, 0);
+  }
+}
+
 // Werkzeug mit Schneidkante (Tieflöffel / Ladeschaufel)
 class Bucket {
   constructor(vehicle, group, o) {
@@ -521,46 +530,102 @@ export class Excavator extends Vehicle {
   build() {
     const pb = new PartBuilder();
     const Y = MATS.yellow, D = MATS.dark, B = MATS.black, S = MATS.steel;
-    // Unterwagen
+    // Unterwagen: Mittelstück mit Drehkranz, Kettenrahmen mit Lauf- und Tragrollen, Turas hinten, Leitrad vorne
     const under = new THREE.Group();
     this.root.add(under);
-    pb.box(D, 1.9, 0.55, 2.3, 0, 0.62, 0);
+    pb.rbox(D, 1.9, 0.55, 2.3, 0.14, 0, 0.62, 0);
+    pb.box(D, 2.1, 0.3, 0.9, 0, 0.62, 0);
+    pb.cyl(D, 1.0, 1.06, 0.2, 28, 0, 0.98, 0);
+    pb.cyl(S, 1.02, 1.02, 0.04, 28, 0, 1.07, 0);
     for (const sx of [-1.2, 1.2]) {
-      pb.box(D, 0.36, 0.42, 3.7, sx, 0.48, 0);
-      pb.cylX(S, 0.34, 0.5, 12, sx, 0.4, 1.85);
-      pb.cylX(D, 0.38, 0.52, 12, sx, 0.42, -1.85);
-      for (let i = 0; i < 6; i++) pb.cylX(S, 0.12, 0.45, 8, sx, 0.15, -1.4 + i * 0.56);
-      pb.cylX(S, 0.09, 0.4, 8, sx, 0.8, 0.7);
-      pb.cylX(S, 0.09, 0.4, 8, sx, 0.8, -0.7);
+      pb.profileX(D, [[-1.6, 0.22], [1.6, 0.22], [1.78, 0.42], [1.55, 0.66], [-1.55, 0.66], [-1.78, 0.42]], 0.34, sx);
+      // Turas (Antriebsrad) mit Zähnen
+      pb.cylX(D, 0.33, 0.44, 14, sx, 0.42, -1.85);
+      pb.cylX(S, 0.16, 0.5, 10, sx, 0.42, -1.85);
+      for (let i = 0; i < 11; i++) {
+        const a = (i / 11) * Math.PI * 2;
+        pb.box(S, 0.16, 0.1, 0.1, sx, 0.42 + Math.sin(a) * 0.36, -1.85 + Math.cos(a) * 0.36, -a, 0, 0);
+      }
+      // Leitrad
+      pb.cylX(S, 0.36, 0.3, 16, sx, 0.42, 1.85);
+      pb.cylX(D, 0.38, 0.12, 16, sx, 0.42, 1.85);
+      pb.cylX(D, 0.14, 0.52, 8, sx, 0.42, 1.85);
+      // Laufrollen unten, Tragrollen oben
+      for (let i = 0; i < 7; i++) {
+        pb.cylX(S, 0.12, 0.42, 10, sx, 0.14, -1.42 + i * 0.473);
+        pb.cylX(D, 0.06, 0.5, 6, sx, 0.14, -1.42 + i * 0.473);
+      }
+      for (const z of [-0.7, 0.7]) pb.cylX(S, 0.08, 0.36, 8, sx, 0.75, z);
+      // Kettenschutz an der Außenseite
+      pb.box(D, 0.04, 0.16, 2.9, sx + Math.sign(sx) * 0.24, 0.26, 0);
     }
-    pb.cyl(D, 1.0, 1.0, 0.18, 20, 0, 0.98, 0);
     pb.build(under);
     this.tracks = [makeTrack(under, 1.2, 0.42, 4.5, 0.42, 0.6), makeTrack(under, -1.2, 0.42, 4.5, 0.42, 0.6)];
     // Oberwagen (dreht sich)
     const upper = (this.upper = new THREE.Group());
     upper.position.y = 1.08;
     this.root.add(upper);
-    pb.box(D, 2.7, 0.22, 4.2, 0, 0.11, -0.45);
-    pb.box(Y, 2.75, 0.95, 1.9, 0, 0.7, -1.55); // Motorhaube
-    pb.profileX(D, [[-2.25, 0.25], [-2.6, 0.45], [-2.62, 1.15], [-2.3, 1.3], [-1.9, 1.3], [-1.9, 0.25]], 2.85); // Gegengewicht
-    pb.box(Y, 1.1, 0.95, 1.6, -0.82, 0.7, 0.55); // Werkzeugkasten rechts
+    const C = MATS.black, CH = MATS.chrome;
+    pb.box(D, 2.7, 0.22, 4.15, 0, 0.11, -0.45); // Drehbühne
+    // Motorhaube mit runden Kanten, Lüftungsgittern oben und seitlich
+    pb.rbox(Y, 2.72, 0.95, 1.8, 0.22, 0, 0.7, -1.45);
+    for (let i = 0; i < 8; i++) pb.box(D, 1.15, 0.025, 0.07, -0.5, 1.18, -2.1 + i * 0.13);
+    for (let i = 0; i < 9; i++) pb.box(D, 0.025, 0.42, 0.055, -1.37, 0.74, -2.15 + i * 0.1);
+    pb.box(D, 0.02, 0.85, 0.02, -1.365, 0.7, -0.8);
+    // Gegengewicht: gerundet, unten dunkel abgesetzt, mit Rückleuchten
+    pb.profileX(Y, [[-2.05, 0.26], [-2.42, 0.3], [-2.62, 0.5], [-2.7, 0.92], [-2.62, 1.2], [-2.38, 1.33], [-2.05, 1.33]], 2.82);
+    pb.profileX(D, [[-2.05, 0.04], [-2.45, 0.08], [-2.6, 0.3], [-2.05, 0.3]], 2.7);
+    for (const sx of [-1.05, 1.05]) {
+      pb.box(MATS.tail, 0.2, 0.1, 0.04, sx, 0.95, -2.7);
+      pb.box(MATS.light, 0.12, 0.08, 0.04, sx * 0.78, 0.95, -2.705);
+    }
+    // Werkzeugkasten rechts: Türfugen, Griffe, Hydrauliktank, Geländer
+    pb.rbox(Y, 1.1, 0.95, 1.62, 0.1, -0.82, 0.7, 0.55);
+    pb.box(D, 0.02, 0.84, 0.02, -1.375, 0.7, 0.5);
+    for (const z of [0.15, 0.95]) pb.box(S, 0.03, 0.04, 0.16, -1.385, 0.86, z);
     pb.box(Y, 0.4, 0.5, 0.9, -0.15, 0.45, 1.0);
-    pb.box(B, 2.6, 0.06, 1.8, 0, 1.2, -1.55);
-    pb.cyl(S, 0.06, 0.06, 0.6, 8, -0.7, 1.45, -1.3);
-    // Kabine (links = +X)
-    pb.box(Y, 1.0, 0.25, 1.75, 0.82, 0.35, 0.55);
-    pb.box(Y, 1.0, 0.08, 1.75, 0.82, 2.05, 0.55);
-    for (const [x, z] of [[0.34, 1.4], [1.3, 1.4], [0.34, -0.3], [1.3, -0.3]]) pb.box(Y, 0.07, 1.65, 0.07, x, 1.22, z);
-    pb.box(B, 0.6, 0.6, 0.5, 0.82, 0.75, 0.25); // Sitz
-    pb.box(MATS.steel, 0.06, 0.06, 1.0, 1.36, 1.0, -0.8);
+    pb.tube(S, 0.022, [[-1.33, 1.17, 1.28], [-1.33, 1.5, 1.28], [-1.33, 1.5, -0.15], [-1.33, 1.17, -0.15]]);
+    pb.tube(S, 0.022, [[-1.33, 1.17, -0.75], [-1.33, 1.45, -0.75], [-1.33, 1.45, -2.0], [-1.33, 1.17, -2.0]]);
+    for (const [y, z] of [[0.08, 1.2], [0.5, 1.33]]) pb.box(D, 0.32, 0.04, 0.24, -1.15, y, z); // Trittstufen
+    // Auspuff (Chrom) und Vorfilter
+    pb.cyl(CH, 0.06, 0.07, 0.68, 10, -0.7, 1.5, -1.3);
+    pb.cyl(D, 0.075, 0.075, 0.04, 10, -0.7, 1.84, -1.3);
+    pb.cyl(D, 0.1, 0.1, 0.28, 10, -0.15, 1.3, -1.0);
+    pb.cyl(MATS.glass, 0.085, 0.085, 0.12, 10, -0.15, 1.48, -1.0);
+    // Kabine (links = +X): Sockel, schwarzer Rahmen, gelbes Dach mit Überstand, Glas rundum
+    pb.rbox(Y, 1.0, 0.3, 1.8, 0.07, 0.82, 0.36, 0.55);
+    for (const x of [0.36, 1.28]) {
+      pb.beamYZ(C, 0.07, 0.08, 0.5, 1.42, 2.02, 1.3, x);
+      pb.box(C, 0.07, 1.55, 0.08, x, 1.27, -0.28);
+    }
+    pb.box(C, 0.06, 1.55, 0.06, 1.29, 1.27, 0.42); // Türsäule
+    pb.box(C, 0.94, 0.08, 0.08, 0.82, 0.55, 1.42);
+    pb.box(C, 0.94, 0.12, 0.06, 0.82, 0.62, -0.28);
+    pb.rbox(Y, 1.08, 0.13, 1.96, 0.06, 0.82, 2.09, 0.55);
+    pb.box(C, 1.0, 0.06, 0.05, 0.82, 2.0, 1.33);
+    for (const x of [0.5, 1.14]) { pb.box(C, 0.18, 0.12, 0.09, x, 2.08, 1.55); pb.box(MATS.light, 0.14, 0.08, 0.02, x, 2.08, 1.6); }
+    pb.box(C, 0.02, 0.55, 0.02, 0.95, 0.95, 1.43, 0, 0, 0.5); // Wischer
+    pb.box(S, 0.025, 0.035, 0.16, 1.33, 1.25, 0.85); // Türgriff
+    pb.tube(S, 0.02, [[1.33, 0.75, 1.15], [1.36, 0.75, 1.15], [1.36, 1.7, 1.15], [1.33, 1.7, 1.15]]);
+    // Spiegel
+    pb.tube(S, 0.015, [[-1.3, 1.17, 1.3], [-1.32, 1.62, 1.36]]);
+    pb.box(C, 0.04, 0.24, 0.16, -1.34, 1.7, 1.36);
+    pb.tube(S, 0.015, [[1.3, 1.9, 1.3], [1.47, 1.95, 1.3]]);
+    pb.box(C, 0.04, 0.22, 0.15, 1.5, 1.85, 1.3);
+    // Fahrersitz, Konsolen, Joysticks
+    pb.rbox(C, 0.5, 0.18, 0.5, 0.05, 0.82, 0.68, 0.25);
+    pb.rbox(C, 0.48, 0.7, 0.12, 0.05, 0.82, 1.05, -0.02, 0.15, 0, 0);
+    for (const x of [0.5, 1.14]) {
+      pb.box(D, 0.14, 0.35, 0.55, x, 0.68, 0.35);
+      pb.cyl(C, 0.025, 0.02, 0.2, 6, x, 0.95, 0.5);
+    }
+    // Glas (Front leicht geneigt)
+    pb.box(MATS.glass, 0.86, 1.46, 0.02, 0.82, 1.27, 1.36, -0.08, 0, 0);
+    pb.box(MATS.glass, 0.02, 1.45, 1.6, 1.3, 1.28, 0.56);
+    pb.box(MATS.glass, 0.02, 1.45, 1.6, 0.34, 1.28, 0.56);
+    pb.box(MATS.glass, 0.86, 1.2, 0.02, 0.82, 1.38, -0.3);
     pb.build(upper);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.55, 1.68), MATS.glass);
-    glass.position.set(0.82, 1.2, 0.55);
-    upper.add(glass);
-    this.beacon = makeBeacon(upper, 0.82, 2.1, 0.1);
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.08), MATS.light);
-    lamp.position.set(0.82, 2.0, 1.45);
-    upper.add(lamp);
+    this.beacon = makeBeacon(upper, 0.82, 2.16, 0.0);
     this.cabEye = new THREE.Vector3(0.82, 1.75, 0.7);
     this.exhaustParent = upper;
     this.exhaustL = new THREE.Vector3(-0.7, 1.8, -1.3);
@@ -573,6 +638,12 @@ export class Excavator extends Vehicle {
     pb.box(Y, 0.6, 0.35, 0.5, 0, 1.2, 2.9);
     pb.cylX(S, 0.14, 0.75, 10, 0, 0, 0);
     pb.cylX(S, 0.12, 0.62, 10, 0, 0, 5.7);
+    // Hydraulikschläuche auf dem Ausleger, Arbeitsscheinwerfer
+    for (const x of [-0.12, 0.12]) pb.tube(B, 0.035, [[x, 0.45, 0.25], [x, 0.62, 0.55], [x, 1.63, 2.8], [x, 0.4, 5.35], [x, 0.3, 5.75]], 5);
+    pb.box(B, 0.22, 0.16, 0.12, 0.33, 1.25, 2.4);
+    pb.box(MATS.light, 0.17, 0.11, 0.02, 0.33, 1.25, 2.47);
+    pb.box(Y, 0.04, 0.5, 1.6, 0.3, 0.95, 2.1, -0.4, 0, 0);
+    pb.box(Y, 0.04, 0.5, 1.6, -0.3, 0.95, 2.1, -0.4, 0, 0);
     pb.build(boom);
     this.boomLen = 5.7;
     // Stiel
@@ -582,6 +653,9 @@ export class Excavator extends Vehicle {
     pb.beamYZ(Y, 0.42, 0.48, 0.25, -0.6, 0, 2.95);
     pb.box(Y, 0.44, 0.3, 0.4, 0, 0.35, -0.5);
     pb.cylX(S, 0.1, 0.5, 10, 0, 0, 2.95);
+    for (const x of [-0.14, 0.14]) pb.tube(B, 0.03, [[x, 0.55, -0.45], [x, 0.38, 0.4], [x, 0.3, 0.6]], 5);
+    // Umlenkhebel zum Löffel
+    for (const x of [-0.2, 0.2]) pb.beamYZ(S, 0.05, 0.14, 0.05, 2.6, 0.35, 2.95, x);
     pb.build(stick);
     this.stickLen = 2.95;
     // Löffel
@@ -638,6 +712,13 @@ export class Excavator extends Vehicle {
 
   controls() {
     const iso = this.world.settings.iso;
+    if (this.world.settings.digSimple) {
+      // Einfach: man bewegt den Löffel selbst, Ausleger und Stiel rechnen sich passend dazu
+      const right = { up: 'Löffel hoch', down: 'Löffel runter', left: 'Löffel ein', right: 'Löffel aus' };
+      if (this.mode === 'drive')
+        return { left: { up: 'Vor', down: 'Zurück', left: 'Links', right: 'Rechts' }, right, buttons: [{ id: 'mode', label: 'Arbeiten', hint: 'Modus' }] };
+      return { left: { up: 'Löffel vor', down: 'Löffel ran', left: 'Drehen L', right: 'Drehen R' }, right, buttons: [{ id: 'mode', label: 'Fahren', hint: 'Modus' }] };
+    }
     if (this.mode === 'drive')
       return {
         left: { up: 'Vor', down: 'Zurück', left: 'Links', right: 'Rechts' },
@@ -658,14 +739,31 @@ export class Excavator extends Vehicle {
     }
   }
 
+  // Einfache Steuerung: gewünschte Löffelbewegung (vor/zurück, hoch/runter in m/s) -> Ausleger- und Stielgeschwindigkeit
+  simpleArm(vr, vy) {
+    const L1 = this.boomLen, L2 = this.stickLen, b = this.boom, s = this.stick;
+    const a = -L1 * Math.sin(b) - L2 * Math.sin(b - s), bq = L2 * Math.sin(b - s);
+    const c = L1 * Math.cos(b) + L2 * Math.cos(b - s), d = -L2 * Math.cos(b - s);
+    const det = a * d - bq * c; // = L1·L2·sin(Stielwinkel), im Arbeitsbereich nie 0
+    let db = (d * vr - bq * vy) / det, ds = (-c * vr + a * vy) / det;
+    let bm = db / 0.42, sk = ds / 0.62;
+    const m = Math.max(Math.abs(bm), Math.abs(sk));
+    if (m > 1) { bm /= m; sk /= m; }
+    // am Anschlag nicht seitlich wegrutschen: lieber stehen bleiben
+    if ((bm > 0 && b >= 0.99) || (bm < 0 && b <= -0.61) || (sk > 0 && s >= 2.59) || (sk < 0 && s <= 0.51)) bm = sk = 0;
+    return [bm, sk];
+  }
+
   update(dt, inp) {
     const iso = this.world.settings.iso;
+    const simple = !!this.world.settings.digSimple;
     let thr = 0, st = 0, sw = 0, sk = 0, bm = 0, bk = 0;
     if (inp) {
       if (this.mode === 'drive') { thr = inp.ly; st = inp.lx; }
       else { sw = -inp.lx; sk = -inp.ly; }
       bm = iso ? -inp.ry : inp.ry;
       bk = -inp.rx;
+      if (simple) [bm, sk] = this.simpleArm(this.mode === 'drive' ? 0 : inp.ly * 2.4, inp.ry * 2.2);
     }
     // Hydraulik: Pumpenförderstrom wird auf die Funktionen aufgeteilt
     const demand = Math.abs(sw) + Math.abs(sk) + Math.abs(bm) + Math.abs(bk) + (Math.abs(thr) + Math.abs(st)) * 0.8;
@@ -681,7 +779,9 @@ export class Excavator extends Vehicle {
     this.swing += this.swingV * dt;
     this.boom = clamp(this.boom + this.boomV * dt, -0.62, 1.0);
     this.stick = clamp(this.stick + this.stickV * dt, 0.5, 2.6);
-    this.buck = clamp(this.buck + this.buckV * dt, -0.85, 2.25);
+    // Einfach: Löffel behält seinen Winkel zum Boden, wenn der Arm sich bewegt (nur Kippen ändert ihn)
+    const keep = simple ? this.boom - prev[1] - (this.stick - prev[2]) : 0;
+    this.buck = clamp(this.buck + this.buckV * dt + keep, -0.85, 2.25);
     if (this.boom <= -0.62 || this.boom >= 1.0) this.boomV = 0;
     this.applyJoints();
     // Fahren
@@ -764,38 +864,82 @@ export class WheelLoader extends Vehicle {
   build() {
     const pb = new PartBuilder();
     const Y = MATS.yellow, D = MATS.dark, B = MATS.black, S = MATS.steel;
-    // Hinterwagen (Ursprung = Knickgelenk)
+    // Hinterwagen (Ursprung = Knickgelenk): schmale Motorhaube zwischen den Rädern, Kotflügel darüber,
+    // gerundetes Heck-Gegengewicht mit Kühlergrill, Kabine mit schwarzem Rahmen
+    const C = MATS.black, CH = MATS.chrome;
     const rear = (this.rearG = new THREE.Group());
     this.root.add(rear);
     pb.box(D, 1.0, 0.5, 3.0, 0, 0.95, -1.5);
-    pb.box(Y, 1.9, 1.15, 2.1, 0, 1.6, -2.35); // Motor
-    pb.box(Y, 2.2, 0.5, 0.6, 0, 1.1, -3.45); // Gegengewicht
-    pb.box(D, 2.3, 0.12, 2.6, 0, 1.12, -1.6); // Kotflügel
-    pb.box(Y, 2.3, 0.1, 1.5, 0, 1.2, -1.75);
-    pb.box(Y, 1.35, 0.25, 1.4, 0, 1.38, -0.75); // Kabinenboden
-    pb.box(Y, 1.35, 0.1, 1.45, 0, 3.15, -0.8);
-    for (const [x, z] of [[0.64, -0.08], [-0.64, -0.08], [0.64, -1.5], [-0.64, -1.5]]) pb.box(Y, 0.07, 1.65, 0.07, x, 2.32, z);
-    pb.box(B, 0.5, 0.6, 0.5, 0, 1.85, -0.9);
-    pb.box(B, 1.7, 0.06, 1.0, 0, 2.18, -2.9);
+    pb.profileX(Y, [[-1.45, 1.0], [-1.45, 2.2], [-2.9, 2.18], [-3.2, 2.08], [-3.3, 1.9], [-3.3, 1.0]], 1.36);
+    for (const sx of [-0.69, 0.69]) for (let i = 0; i < 9; i++) pb.box(D, 0.02, 0.5, 0.05, sx, 1.75, -2.05 - i * 0.11);
+    pb.box(D, 0.02, 1.05, 0.02, 0.685, 1.6, -1.85);
+    pb.box(D, 0.02, 1.05, 0.02, -0.685, 1.6, -1.85);
+    pb.profileX(Y, [[-3.2, 0.72], [-3.2, 1.95], [-3.5, 1.9], [-3.72, 1.62], [-3.78, 1.05], [-3.62, 0.72]], 2.2);
+    for (let i = 0; i < 6; i++) pb.box(D, 1.5, 0.035, 0.05, 0, 1.62 + i * 0.045, -3.62 - i * 0.025, 0.6, 0, 0);
+    pb.box(D, 2.25, 0.18, 0.2, 0, 0.78, -3.68);
+    for (const sx of [-0.85, 0.85]) {
+      pb.box(MATS.tail, 0.18, 0.1, 0.04, sx, 1.5, -3.77);
+      pb.box(MATS.light, 0.12, 0.08, 0.04, sx * 0.8, 1.38, -3.775);
+    }
+    // Kotflügel über den Hinterrädern mit Trittfläche
+    for (const sx of [-1.0, 1.0]) fenderArc(pb, Y, sx, 0.8, -1.65, 0.95, 0.72, 0.2, Math.PI - 0.25, 7);
+    pb.box(D, 2.1, 0.06, 0.9, 0, 1.73, -2.85);
+    // Auspuff, Ansaugrohr, Geländer
+    pb.cyl(CH, 0.06, 0.07, 0.8, 10, -0.45, 2.6, -2.6);
+    pb.cyl(D, 0.07, 0.07, 0.05, 10, -0.45, 3.02, -2.6);
+    pb.cyl(D, 0.1, 0.1, 0.4, 10, 0.4, 2.4, -2.0);
+    pb.tube(S, 0.022, [[0.68, 2.2, -1.6], [0.68, 2.5, -1.6], [0.68, 2.5, -2.9], [0.68, 2.18, -2.9]]);
+    // Kabine
+    pb.rbox(Y, 1.35, 0.26, 1.45, 0.06, 0, 1.38, -0.78);
+    for (const x of [-0.64, 0.64]) {
+      pb.beamYZ(C, 0.07, 0.08, 1.5, -0.02, 3.1, -0.14, x);
+      pb.box(C, 0.07, 1.6, 0.08, x, 2.3, -1.5);
+    }
+    pb.box(C, 1.3, 0.08, 0.08, 0, 1.55, -0.03);
+    pb.rbox(Y, 1.48, 0.14, 1.65, 0.06, 0, 3.17, -0.8);
+    for (const [x, z, d] of [[-0.45, 0.02, 1], [0.45, 0.02, 1], [-0.45, -1.62, -1], [0.45, -1.62, -1]]) {
+      pb.box(C, 0.18, 0.12, 0.09, x, 3.16, z);
+      pb.box(MATS.light, 0.14, 0.08, 0.02, x, 3.16, z + d * 0.05);
+    }
+    pb.box(MATS.glass, 1.22, 1.5, 0.02, 0, 2.3, -0.08, -0.08, 0, 0);
+    pb.box(MATS.glass, 0.02, 1.5, 1.38, 0.64, 2.32, -0.78);
+    pb.box(MATS.glass, 0.02, 1.5, 1.38, -0.64, 2.32, -0.78);
+    pb.box(MATS.glass, 1.22, 1.3, 0.02, 0, 2.4, -1.5);
+    pb.rbox(C, 0.5, 0.16, 0.5, 0.05, 0, 1.75, -0.95);
+    pb.rbox(C, 0.48, 0.65, 0.12, 0.05, 0, 2.1, -1.2, 0.15, 0, 0);
+    pb.cyl(C, 0.18, 0.18, 0.04, 14, 0, 2.15, -0.45, 0.9, 0, 0); // Lenkrad
+    pb.box(D, 0.12, 0.3, 0.45, 0.36, 1.75, -0.85);
+    pb.box(C, 0.02, 0.6, 0.02, 0.15, 2.0, 0.0, 0, 0, 0.5); // Wischer
+    // Aufstieg links mit Haltegriff, Spiegel
+    for (let i = 0; i < 3; i++) pb.box(D, 0.36, 0.04, 0.22, 0.9, 0.55 + i * 0.32, -0.5);
+    pb.box(D, 0.04, 1.1, 0.04, 1.06, 0.9, -0.5);
+    pb.tube(S, 0.02, [[0.7, 1.6, -0.3], [0.74, 1.6, -0.3], [0.74, 2.8, -0.3], [0.7, 2.8, -0.3]]);
+    for (const sx of [-1, 1]) {
+      pb.tube(S, 0.015, [[sx * 0.66, 2.9, -0.15], [sx * 0.95, 2.95, -0.15]]);
+      pb.box(C, 0.04, 0.24, 0.16, sx * 0.98, 2.82, -0.15);
+    }
     pb.build(rear);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.55, 1.35), MATS.glass);
-    glass.position.set(0, 2.32, -0.8);
-    rear.add(glass);
-    this.beacon = makeBeacon(rear, 0, 3.2, -1.1);
+    this.beacon = makeBeacon(rear, 0, 3.24, -1.2);
     this.cabEye = new THREE.Vector3(0, 2.45, -0.75);
-    // Vorderwagen
+    // Vorderwagen: Rahmen, Hubgerüst-Türme, Kotflügel, Scheinwerfer
     const front = (this.frontG = new THREE.Group());
     this.root.add(front);
     pb.box(D, 1.1, 0.55, 2.2, 0, 0.95, 1.1);
-    pb.box(Y, 1.3, 0.5, 0.9, 0, 1.3, 0.55);
-    pb.box(D, 2.3, 0.12, 1.0, 0, 1.12, 1.65);
+    pb.box(D, 1.36, 0.45, 0.8, 0, 1.25, 0.5);
+    for (const sx of [-0.62, 0.62]) pb.profileX(Y, [[0.1, 0.8], [0.95, 0.8], [0.95, 1.4], [0.85, 2.15], [0.45, 2.2], [0.25, 1.6]], 0.14, sx);
+    pb.cylX(S, 0.12, 1.6, 10, 0, 2.0, 0.65);
+    for (const sx of [-1.0, 1.0]) fenderArc(pb, D, sx, 0.8, 1.65, 0.95, 0.68, 0.55, Math.PI - 0.55, 5);
+    for (const sx of [-0.55, 0.55]) {
+      pb.box(C, 0.2, 0.15, 0.12, sx, 1.62, 1.1);
+      pb.box(MATS.light, 0.16, 0.11, 0.02, sx, 1.62, 1.17);
+    }
     pb.build(front);
     // Räder
     this.wheels = [];
     const wr = 0.8;
     for (const [g, z] of [[front, 1.65], [rear, -1.65]]) {
       for (const sx of [-1, 1]) {
-        const w = makeWheel(wr, 0.6);
+        const w = makeWheel(wr, 0.6, MATS.yellow, 0.55, { lugs: 18 });
         w.position.set(sx * 1.0, wr, z);
         g.add(w);
         this.wheels.push(w);
@@ -807,8 +951,10 @@ export class WheelLoader extends Vehicle {
     arm.position.set(0, 2.0, 0.65);
     front.add(arm);
     for (const sx of [-0.62, 0.62]) pb.beamYZ(Y, 0.2, 0.42, 0, 0, -0.35, 2.75, sx);
-    pb.box(Y, 1.4, 0.3, 0.3, 0, -0.2, 1.4);
+    pb.rbox(Y, 1.4, 0.3, 0.32, 0.08, 0, -0.2, 1.4);
     pb.cylX(S, 0.1, 1.5, 8, 0, 0, 0);
+    pb.cylX(S, 0.08, 1.5, 8, 0, -0.35, 2.75);
+    for (const sx of [-0.62, 0.62]) pb.box(D, 0.24, 0.1, 0.3, sx, -0.08, 1.4); // Zylinderaugen
     pb.build(arm);
     // Schaufel
     const bk = (this.bucketG = new THREE.Group());
@@ -1112,35 +1258,72 @@ class Truck extends Vehicle {
   }
   buildChassis(cabMat) {
     const pb = new PartBuilder();
-    const D = MATS.dark, B = MATS.black, S = MATS.steel, W = cabMat;
+    const D = MATS.dark, B = MATS.black, S = MATS.steel, W = cabMat, CH = MATS.chrome;
     const ch = (this.chassis = new THREE.Group());
     this.root.add(ch);
-    pb.box(D, 0.9, 0.3, 8.0, 0, 0.95, -0.3);
+    // Leiterrahmen mit Querträgern
+    for (const sx of [-0.42, 0.42]) pb.box(D, 0.14, 0.3, 8.0, sx, 0.95, -0.3);
+    for (const z of [3.9, 2.2, 0.4, -1.5, -2.85, -4.1]) pb.box(D, 0.84, 0.18, 0.12, 0, 0.95, z);
     for (const z of [3.3, -1.5, -2.85]) pb.cylX(D, 0.08, 2.0, 6, 0, 0.55, z);
-    // Fahrerhaus
-    pb.box(W, 2.45, 1.75, 1.9, 0, 2.15, 3.15);
-    pb.box(W, 2.45, 0.45, 2.0, 0, 3.2, 3.05);
-    pb.box(B, 2.3, 0.5, 0.12, 0, 1.35, 4.12); // Stoßstange
-    pb.box(D, 2.35, 0.45, 0.1, 0, 1.85, 4.12); // Grill
-    pb.box(W, 2.5, 0.35, 1.4, 0, 1.2, 3.35);
-    pb.box(B, 0.08, 0.45, 0.25, 1.35, 2.6, 3.95);
-    pb.box(B, 0.08, 0.45, 0.25, -1.35, 2.6, 3.95);
-    pb.box(S, 0.6, 0.5, 1.0, 0.8, 1.15, 1.5); // Tank
-    pb.box(B, 0.5, 0.45, 0.8, -0.8, 1.15, 1.6);
-    pb.cyl(S, 0.07, 0.07, 1.3, 8, -0.9, 2.8, 2.25);
+    // Fahrerhaus mit runden Kanten, Hochdach, Sonnenblende
+    pb.rbox(W, 2.45, 1.75, 1.9, 0.14, 0, 2.15, 3.15);
+    pb.rbox(W, 2.42, 0.42, 1.92, 0.16, 0, 3.2, 3.06);
+    pb.rbox(W, 2.5, 0.35, 1.4, 0.06, 0, 1.2, 3.35);
+    pb.box(D, 2.3, 0.05, 0.32, 0, 3.0, 4.18, -0.25, 0, 0);
+    // Fensterrahmen, Türfugen, Griffe
+    pb.box(B, 2.34, 0.06, 0.04, 0, 2.99, 4.1);
+    pb.box(B, 2.34, 0.06, 0.04, 0, 2.11, 4.1);
+    for (const sx of [-1, 1]) {
+      pb.box(B, 0.06, 0.92, 0.04, sx * 1.15, 2.55, 4.1);
+      pb.box(D, 0.012, 1.6, 0.02, sx * 1.232, 2.12, 2.45);
+      pb.box(D, 0.012, 1.6, 0.02, sx * 1.232, 2.12, 3.95);
+      pb.box(D, 0.012, 0.02, 1.5, sx * 1.232, 1.33, 3.2);
+      pb.box(S, 0.03, 0.04, 0.18, sx * 1.24, 2.05, 2.7);
+      // Trittstufen unter der Tür
+      pb.box(B, 0.34, 0.05, 0.5, sx * 1.08, 0.92, 3.25);
+      pb.box(B, 0.34, 0.05, 0.5, sx * 1.08, 0.58, 3.25);
+      pb.box(D, 0.04, 0.4, 0.5, sx * 1.24, 0.75, 3.25);
+      // Spiegel am Ausleger
+      pb.tube(B, 0.02, [[sx * 1.22, 2.95, 3.95], [sx * 1.45, 2.95, 4.0], [sx * 1.45, 2.3, 4.0], [sx * 1.22, 2.3, 3.95]]);
+      pb.rbox(B, 0.06, 0.5, 0.26, 0.05, sx * 1.5, 2.62, 4.02);
+      pb.rbox(B, 0.06, 0.22, 0.22, 0.04, sx * 1.42, 2.05, 4.12);
+      // Kotflügel vorne, Schmutzfänger hinten
+      fenderArc(pb, B, sx * 1.02, 0.53, 3.3, 0.64, 0.48, 0.08, 0.85, 3);
+      fenderArc(pb, B, sx * 1.02, 0.53, 3.3, 0.64, 0.48, Math.PI - 0.85, Math.PI - 0.08, 3);
+      pb.box(B, 0.5, 0.04, 2.15, sx * 1.02, 1.17, -2.17);
+      pb.box(B, 0.46, 0.5, 0.02, sx * 1.02, 0.7, -3.5);
+      // Seitenmarkierungsleuchten
+      for (const z of [1.2, -0.6, -2.2]) pb.box(MATS.beacon, 0.03, 0.06, 0.1, sx * 0.5, 0.9, z);
+    }
+    // Kühlergrill, Stoßstange mit Scheinwerfern, Abschlepphaken
+    for (let i = 0; i < 6; i++) pb.box(i % 2 ? D : S, 1.9, 0.05, 0.04, 0, 1.6 + i * 0.1, 4.12);
+    pb.rbox(D, 2.42, 0.42, 0.2, 0.05, 0, 1.3, 4.12);
+    pb.box(B, 2.2, 0.18, 0.12, 0, 0.98, 4.1);
+    pb.box(S, 0.2, 0.08, 0.1, 0, 1.0, 4.2);
+    for (const sx of [-1, 1]) {
+      pb.box(B, 0.4, 0.2, 0.06, sx * 0.88, 1.38, 4.2);
+      pb.box(MATS.beacon, 0.08, 0.1, 0.04, sx * 1.12, 1.38, 4.23);
+    }
+    // Dachleuchten
+    for (const x of [-0.6, -0.2, 0.2, 0.6]) pb.box(MATS.beacon, 0.12, 0.07, 0.08, x, 3.43, 4.0);
+    // Tank (rund), Batteriekasten, Auspuff hinter dem Fahrerhaus
+    pb.cyl(S, 0.3, 0.3, 1.0, 16, 0.85, 1.15, 1.5, Math.PI / 2, 0, 0);
+    pb.box(B, 0.5, 0.45, 0.8, -0.85, 1.15, 1.6);
+    pb.cyl(CH, 0.07, 0.07, 1.35, 10, -0.9, 2.85, 2.2);
+    pb.box(S, 0.2, 0.6, 0.06, -0.9, 2.6, 2.28);
+    // Rückleuchten-Träger
+    pb.box(B, 2.3, 0.12, 0.08, 0, 1.0, -4.28);
     pb.build(ch);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.85, 0.08), MATS.glass);
-    glass.position.set(0, 2.55, 4.08);
-    glass.rotation.x = -0.08;
-    const sideG = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.7, 1.1), MATS.glass);
-    sideG.position.set(0, 2.55, 3.35);
-    ch.add(glass, sideG);
-    for (const sx of [-0.85, 0.85]) {
-      const l = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.18, 0.06), MATS.light);
-      l.position.set(sx, 1.65, 4.17);
+    // Glas: Frontscheibe und Seitenfenster einzeln (nicht durch das ganze Haus)
+    pb.box(MATS.glass, 2.24, 0.84, 0.02, 0, 2.55, 4.11, -0.08, 0, 0);
+    for (const sx of [-1, 1]) pb.box(MATS.glass, 0.02, 0.68, 1.15, sx * 1.235, 2.58, 3.3);
+    pb.build(ch);
+    for (const sx of [-0.88, 0.88]) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.04), MATS.light);
+      l.position.set(sx, 1.38, 4.235);
       ch.add(l);
       const t = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.15, 0.05), MATS.tail);
-      t.position.set(sx * 1.2, 1.0, -4.3);
+      t.position.set(sx * 1.2, 1.0, -4.33);
       ch.add(t);
     }
     this.beacon = makeBeacon(ch, 0.6, 3.45, 3.4);
@@ -1151,7 +1334,7 @@ class Truck extends Vehicle {
     const r = 0.53;
     for (const z of [3.3, -1.5, -2.85]) {
       for (const sx of [-1, 1]) {
-        const w = makeWheel(r, 0.42, MATS.steel, 0.6);
+        const w = makeWheel(r, 0.42, MATS.steel, 0.6, { lugs: 20 });
         w.position.set(sx * 1.02, r, z);
         ch.add(w);
         this.wheels.push(w);
@@ -1183,12 +1366,12 @@ class Truck extends Vehicle {
 
 // ---------------- Dreiseitenkipper / Muldenkipper ----------------
 export class DumpTruck extends Truck {
-  constructor(world, x, z, yaw) {
-    super(world, { name: 'Kipper-Lkw', short: 'Kipper', x, z, yaw, mass: 13 });
+  constructor(world, x, z, yaw, o = {}) {
+    super(world, { name: 'Kipper-Lkw', short: 'Kipper', x, z, yaw, mass: 13, ...o });
     this.bedA = 0; this.bedV = 0;
     this.cargo = 0;
     this.cargoMat = MAT.SOIL;
-    this.cap = 12;
+    this.cap = o.cap || 12;
     this.spillAcc = 0;
     this.build();
     world.catchers.push(this);
@@ -1425,7 +1608,8 @@ export class DumpTruck extends Truck {
       setLooseKind(this.cargoMesh.material, this.cargoMat === MAT.GRAVEL || this.cargoMat === MAT.MILLINGS);
     }
     const wp = (x, y, z, g) => new THREE.Vector3(x, y, z).applyMatrix4(g.matrixWorld);
-    this.ram.update(wp(0, 1.05, 1.45, this.chassis), wp(0, 0.05, 5.2, this.bedG));
+    const ra = this.ramA || [0, 1.05, 1.45], rb = this.ramB || [0, 0.05, 5.2];
+    this.ram.update(wp(ra[0], ra[1], ra[2], this.chassis), wp(rb[0], rb[1], rb[2], this.bedG));
     this.ram.setVisible(this.bedA > 0.02);
     this.spinWheels(dt);
     this.hyd = Math.abs(this.bedV) * 5;
@@ -1447,6 +1631,178 @@ export class DumpTruck extends Truck {
     super.deserialize(d);
     this.cargo = d.c || 0;
     this.cargoMat = d.cm || 1;
+  }
+}
+
+// ---------------- Knickgelenkter Dumper (6×6, Muldenkipper fürs Gelände) ----------------
+// Vorderwagen mit Kabine und Motor lenkt über das Knickgelenk, Hinterwagen mit Pendel-Tandemachse und Mulde.
+export class ArticulatedDumper extends DumpTruck {
+  constructor(world, x, z, yaw) {
+    super(world, x, z, yaw, {
+      name: 'Knickgelenkter Dumper', short: 'Dumper', kind: 'articulated', mass: 20, cap: 15,
+      hl: 2.45, hw: 1.1, colHL: 4.45, colHW: 1.35, colOff: 0.25, maxSpeed: 10, revSpeed: 4, height: 3.6,
+      audio: { idle: 680, max: 2050, cyl: 6, vol: 1 },
+    });
+    this.wheelbase = 4.9;
+    this.accel = 1.7;
+    this.tireW = 0.66;
+  }
+  build() {
+    const pb = new PartBuilder();
+    const Y = MATS.yellow, D = MATS.dark, B = MATS.black, S = MATS.steel, CH = MATS.chrome;
+    const R = 0.78, TW = 0.62;
+    // ----- Hinterwagen (Ursprung) -----
+    const rear = (this.chassis = this.rearG = new THREE.Group());
+    this.root.add(rear);
+    pb.box(D, 0.9, 0.6, 0.5, 0, 1.0, 0.75);
+    for (const sx of [-0.4, 0.4]) pb.box(D, 0.25, 0.4, 4.7, sx, 1.05, -1.65);
+    for (const z of [-0.6, -2.45, -3.9]) pb.box(D, 0.8, 0.2, 0.14, 0, 1.05, z);
+    // Pendel-Tandem: Achsen und Schwingen
+    for (const z of [-1.75, -3.15]) {
+      pb.cylX(D, 0.15, 2.0, 8, 0, R, z);
+      pb.rbox(D, 0.5, 0.45, 0.5, 0.08, 0, R, z);
+    }
+    for (const sx of [-0.66, 0.66]) {
+      pb.rbox(D, 0.2, 0.32, 1.95, 0.1, sx, R + 0.05, -2.45);
+      pb.cylX(S, 0.12, 0.3, 10, sx, R + 0.05, -2.45);
+    }
+    // Kotflügel über dem Tandem, Rückleuchten, Anhängebock
+    for (const sx of [-1.1, 1.1]) {
+      pb.box(D, 0.74, 0.05, 2.7, sx, R + 0.92, -2.45);
+      pb.box(D, 0.74, 0.05, 0.5, sx, R + 0.75, -0.95, 0.6, 0, 0);
+      pb.box(D, 0.74, 0.05, 0.5, sx, R + 0.75, -3.95, -0.6, 0, 0);
+      pb.box(D, 0.05, 0.3, 2.6, sx + Math.sign(sx) * 0.37, R + 0.8, -2.45);
+    }
+    for (const sx of [-0.75, 0.75]) {
+      pb.box(B, 0.3, 0.2, 0.08, sx, 1.15, -4.05);
+      pb.box(MATS.tail, 0.22, 0.12, 0.04, sx, 1.15, -4.1);
+    }
+    pb.box(D, 0.5, 0.25, 0.3, 0, 0.85, -4.05);
+    pb.build(rear);
+    // ----- Mulde: Drehpunkt hinten, offenes Heck mit hochgezogenem Boden, Schutzdach vorne -----
+    const bed = (this.bedG = new THREE.Group());
+    bed.position.set(0, 1.72, -3.95);
+    rear.add(bed);
+    const L = 4.8, Wd = 2.5, H = 1.3;
+    this.bedDims = { L, W: Wd, H, z0: 0.15 };
+    pb.box(Y, Wd, 0.14, L - 0.5, 0, 0.07, L / 2 + 0.25);
+    pb.box(Y, Wd, 0.14, 0.75, 0, 0.18, 0.3, 0.35, 0, 0); // hochgezogener Heckboden
+    for (const sx of [-1, 1]) {
+      pb.profileX(Y, [[0.0, 0.05], [L, 0.05], [L, H + 0.25], [0.6, H + 0.1], [0.0, H - 0.25]], 0.1, sx * (Wd / 2 - 0.05));
+      pb.rbox(Y, 0.16, 0.14, L - 0.5, 0.05, sx * (Wd / 2 - 0.02), H + 0.06, L / 2 + 0.3);
+      for (let i = 0; i < 4; i++) pb.box(D, 0.08, H * 0.85, 0.12, sx * (Wd / 2 + 0.03), H * 0.5, 0.9 + i * 1.1);
+    }
+    pb.box(Y, Wd, H + 0.5, 0.12, 0, (H + 0.5) / 2, L);
+    pb.box(Y, Wd + 0.1, 0.1, 0.45, 0, H + 0.5, L + 0.2); // Schutzdach
+    for (let i = 0; i < 3; i++) pb.box(D, Wd * 0.9, 0.08, 0.1, 0, 0.4 + i * 0.4, L + 0.07);
+    for (const sx of [-0.45, 0.45]) pb.box(D, 0.18, 0.22, L - 0.4, sx, -0.1, L / 2 + 0.2); // Längsträger unten
+    pb.build(bed);
+    this.gateG = new THREE.Group(); // offenes Heck, keine Klappe
+    bed.add(this.gateG);
+    const cg = new THREE.BoxGeometry(Wd - 0.25, 1, L - 0.5, 4, 1, 6);
+    const pos = cg.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      if (pos.getY(i) > 0) {
+        const x = pos.getX(i) / (Wd / 2), z = pos.getZ(i) / (L / 2);
+        pos.setY(i, 0.5 + 0.4 * (1 - x * x) * (1 - z * z * 0.6));
+      }
+    }
+    cg.computeVertexNormals();
+    cg.translate(0, 0.5, 0);
+    this.cargoMesh = new THREE.Mesh(cg, looseMaterial(0x5a4030));
+    this.cargoMesh.position.set(0, 0.12, L / 2 + 0.25);
+    this.cargoMesh.castShadow = true;
+    this.cargoMesh.visible = false;
+    bed.add(this.cargoMesh);
+    this.ram = new HydCylinder(this.world.scene, 0.13, 0.09, 1.6, MATS.steel);
+    this.ramA = [0, 0.9, -0.6];
+    this.ramB = [0, -0.05, 2.9];
+    this.bedInv = new THREE.Matrix4();
+    // ----- Vorderwagen (dreht im Knickgelenk) -----
+    const front = (this.frontG = new THREE.Group());
+    front.position.z = 1.0;
+    this.root.add(front);
+    pb.cyl(D, 0.22, 0.22, 0.75, 12, 0, 1.0, 0);
+    pb.box(D, 0.8, 0.5, 2.9, 0, 1.0, 1.35);
+    pb.cylX(D, 0.16, 2.0, 8, 0, R, 1.45);
+    pb.rbox(D, 0.5, 0.45, 0.5, 0.08, 0, R, 1.45);
+    // Motorhaube mit Kühlergrill vorne, Seitenlüftung
+    pb.profileX(Y, [[2.1, 1.25], [2.1, 2.72], [3.25, 2.55], [3.6, 2.35], [3.72, 2.0], [3.72, 1.25]], 1.5);
+    for (let i = 0; i < 7; i++) pb.box(D, 1.2, 0.05, 0.04, 0, 1.45 + i * 0.1, 3.74);
+    for (const sx of [-0.76, 0.76]) for (let i = 0; i < 6; i++) pb.box(D, 0.02, 0.45, 0.05, sx, 2.0, 2.45 + i * 0.12);
+    pb.rbox(D, 2.3, 0.32, 0.28, 0.06, 0, 1.12, 3.8);
+    for (const sx of [-0.62, 0.62]) {
+      pb.box(B, 0.22, 0.16, 0.06, sx, 2.12, 3.68);
+      pb.box(MATS.light, 0.17, 0.11, 0.02, sx, 2.12, 3.72);
+    }
+    // Kotflügel vorne mit Trittfläche
+    for (const sx of [-1.1, 1.1]) fenderArc(pb, Y, sx, R, 1.45, 0.98, 0.72, 0.3, Math.PI - 0.3, 7);
+    pb.box(D, 2.95, 0.06, 0.7, 0, R + 0.95, 1.45);
+    // Kabine mittig über der Vorderachse
+    pb.rbox(Y, 1.7, 0.3, 1.5, 0.06, 0, 1.72, 1.45);
+    for (const sx of [-0.8, 0.8]) {
+      pb.beamYZ(B, 0.07, 0.08, 1.85, 2.15, 3.35, 2.02, sx);
+      pb.box(B, 0.07, 1.55, 0.08, sx, 2.62, 0.75);
+    }
+    pb.box(B, 1.6, 0.08, 0.08, 0, 1.9, 2.15);
+    pb.rbox(Y, 1.82, 0.14, 1.66, 0.06, 0, 3.42, 1.42);
+    for (const x of [-0.55, 0.55]) {
+      pb.box(B, 0.18, 0.12, 0.09, x, 3.42, 2.27);
+      pb.box(MATS.light, 0.14, 0.08, 0.02, x, 3.42, 2.32);
+    }
+    pb.box(MATS.glass, 1.54, 1.42, 0.02, 0, 2.62, 2.09, -0.08, 0, 0);
+    for (const sx of [-0.8, 0.8]) pb.box(MATS.glass, 0.02, 1.4, 1.3, sx, 2.64, 1.42);
+    pb.box(MATS.glass, 1.54, 1.2, 0.02, 0, 2.72, 0.76);
+    pb.rbox(B, 0.5, 0.16, 0.5, 0.05, 0, 2.05, 1.3);
+    pb.rbox(B, 0.48, 0.65, 0.12, 0.05, 0, 2.4, 1.05, 0.15, 0, 0);
+    pb.cyl(B, 0.18, 0.18, 0.04, 14, 0, 2.45, 1.75, 0.9, 0, 0);
+    pb.box(B, 0.02, 0.6, 0.02, 0.2, 2.3, 2.12, 0, 0, 0.5);
+    // Aufstieg links hinter dem Vorderrad, Spiegel, Auspuff
+    for (let i = 0; i < 3; i++) pb.box(D, 0.36, 0.04, 0.24, 0.98, 0.55 + i * 0.36, 0.42);
+    pb.box(D, 0.04, 1.2, 0.04, 1.15, 0.95, 0.42);
+    pb.tube(S, 0.02, [[0.82, 1.9, 0.6], [0.86, 1.9, 0.6], [0.86, 3.1, 0.6], [0.82, 3.1, 0.6]]);
+    for (const sx of [-1, 1]) {
+      pb.tube(S, 0.015, [[sx * 0.82, 3.2, 2.0], [sx * 1.2, 3.25, 2.05]]);
+      pb.box(B, 0.05, 0.3, 0.18, sx * 1.24, 3.1, 2.05);
+    }
+    pb.cyl(CH, 0.07, 0.08, 0.9, 10, -0.6, 3.0, 2.3);
+    pb.cyl(D, 0.085, 0.085, 0.05, 10, -0.6, 3.47, 2.3);
+    pb.build(front);
+    this.beacon = makeBeacon(front, 0, 3.49, 1.0);
+    this.cabEye = new THREE.Vector3(0, 2.8, 1.4);
+    this.exhaustParent = front;
+    this.exhaustL = new THREE.Vector3(-0.6, 3.55, 2.3);
+    // Räder: 2 vorne am Vorderwagen, 4 hinten am Tandem
+    this.wheels = [];
+    this.steerWheels = [];
+    for (const [g, z] of [[front, 1.45], [rear, -1.75], [rear, -3.15]]) {
+      for (const sx of [-1, 1]) {
+        const w = makeWheel(R, TW, MATS.yellow, 0.55, { lugs: 18 });
+        w.position.set(sx * 1.1, R, z);
+        g.add(w);
+        this.wheels.push(w);
+      }
+    }
+    this.wheelR = R;
+    const sc = this.world.scene;
+    this.steerCyl = [new HydCylinder(sc, 0.06, 0.035, 0.45, MATS.dark), new HydCylinder(sc, 0.06, 0.035, 0.45, MATS.dark)];
+  }
+  spinWheels(dt) {
+    super.spinWheels(dt);
+    // Knicklenkung und Lenkzylinder
+    this.frontG.rotation.y = this.steer;
+    this.frontG.updateMatrixWorld(true);
+    const wp = (x, y, z, g) => new THREE.Vector3(x, y, z).applyMatrix4(g.matrixWorld);
+    this.steerCyl[0].update(wp(0.42, 1.0, 0.2, this.rearG), wp(0.38, 1.0, 0.75, this.frontG));
+    this.steerCyl[1].update(wp(-0.42, 1.0, 0.2, this.rearG), wp(-0.38, 1.0, 0.75, this.frontG));
+  }
+  cameraTarget(out) {
+    return out.set(this.pos.x, this.pos.y + 2.6, this.pos.z);
+  }
+  cabin(out, look) {
+    this.frontG.updateWorldMatrix(true, false);
+    out.copy(this.cabEye).applyMatrix4(this.frontG.matrixWorld);
+    look.set(0, -0.12, 1).transformDirection(this.frontG.matrixWorld);
   }
 }
 
