@@ -25,6 +25,14 @@ export const AB = {
   goals: { mill: 120, brk: 6, pave: 100 },
 };
 
+// Fahrbahndarstellung im Gelände-Shader (Markierungen, Reifenspuren)
+export const ROAD_FX = {
+  lines: [{ z: 1.25, w: 0.15 }, { z: 5.0, w: 0.15, dash: 6, period: 18 }, { z: 8.5, w: 0.3 }],
+  dashOff: 640,
+  rect: AB.breakRect,
+  lanes: [3.12, 6.75, -4, -7, -10, -13],
+};
+
 function boxDist(x, z, x0, x1, z0, z1) {
   const dx = Math.max(0, x0 - x, x - x1), dz = Math.max(0, z0 - z, z - z1);
   return Math.sqrt(dx * dx + dz * dz);

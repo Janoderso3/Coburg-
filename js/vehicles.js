@@ -336,7 +336,7 @@ export class Vehicle {
       this.speed = v;
     } else {
       const maxSteer = this.kind === 'articulated' ? 0.7 : 0.6;
-      this.steer = approach(this.steer, -steer * maxSteer, dt * (this.kind === 'articulated' ? 0.9 : 1.6));
+      this.steer = approach(this.steer, -steer * maxSteer, dt * (this.steerRate || (this.kind === 'articulated' ? 0.9 : 1.6)));
       const vmax = throttle >= 0 ? this.maxSpeed : this.revSpeed;
       const target = throttle * vmax * (1 - resist * 0.8);
       const engAcc = (this.accel || 1.8) * loadF;
@@ -1188,6 +1188,88 @@ export class DumpTruck extends Truck {
     this.cargo += o.vol;
     return true;
   }
+  // Andock-Ziele: Maschinen mit dockPose(truck) (Fertiger-Kübel, Platz vor der Fräse)
+  findDock() {
+    let best = null, bd = 1e9;
+    for (const v of this.world.vehicles) {
+      if (v === this || !v.dockPose) continue;
+      const P = v.dockPose(this);
+      if (!P) continue;
+      const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+      const dx = this.pos.x - P.x, dz = this.pos.z - P.z;
+      const s = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
+      const dy = Math.abs(wrapAngle(this.yaw - P.yaw));
+      if (Math.abs(s) > 35 || lat > 7 || dy > 0.9) continue;
+      if (lat > Math.abs(s) * 0.6 + 0.6) continue; // zu weit seitlich für eine Kurve
+      const d = Math.abs(s) + lat * 2;
+      if (d < bd) { bd = d; best = { v, label: P.label }; }
+    }
+    return best;
+  }
+  // Automatisch fahren wie ein Lkw-Fahrer: auf die Zielspur einschwenken, langsam ranfahren
+  autoDock(dt) {
+    const P = this.dock.v.dockPose(this);
+    this.dock.t = (this.dock.t || 0) + dt;
+    if (!P || this.dock.t > 60) {
+      this.dock = null;
+      this.speed = 0;
+      return;
+    }
+    const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+    const dx = this.pos.x - P.x, dz = this.pos.z - P.z;
+    const s = dx * fx + dz * fz;
+    const lat = dx * fz - dz * fx;
+    const yawErr = wrapAngle(this.yaw - P.yaw);
+    const dir = s > 0 ? -1 : 1; // rückwärts, wenn der Lkw vor dem Ziel steht
+    const done = Math.abs(s) < 0.06 && Math.abs(lat) < 0.25 && Math.abs(yawErr) < 0.06;
+    if (done || (this.dock.blockedT || 0) > 0.6) {
+      const ok = Math.abs(s) < 0.7 && Math.abs(lat) < 0.5;
+      this.dock = null;
+      this.speed = 0;
+      this.world.audio.shot('clank', 0.4, 0.05);
+      this.world.ui.toast(ok ? P.done : 'Andocken nicht möglich – Weg frei machen oder näher heranfahren.', ok ? 'ok' : 'warn');
+      return;
+    }
+    // Zielpunkt auf der Spur, etwas näher am Ziel (Lenkung wie beim Rangieren)
+    const L = Math.min(Math.abs(s), 5);
+    const ts = s - Math.sign(s) * L;
+    const px = P.x + fx * ts, pz = P.z + fz * ts;
+    let mx = px - this.pos.x, mz = pz - this.pos.z;
+    const ml = Math.hypot(mx, mz);
+    let wantYaw = P.yaw;
+    if (ml > 0.2) wantYaw = dir > 0 ? Math.atan2(mx, mz) : Math.atan2(-mx, -mz);
+    const vT = clamp(Math.abs(s) * 0.5, 0.35, 1.8);
+    this.speed = approach(this.speed, dir * vT, dt * 1.5);
+    const v = Math.abs(this.speed);
+    const yawRate = clamp(wrapAngle(wantYaw - this.yaw) * 1.5, -v * 0.17, v * 0.17);
+    const nyaw = this.yaw + yawRate * dt;
+    const nx = this.pos.x + Math.sin(nyaw) * this.speed * dt, nz = this.pos.z + Math.cos(nyaw) * this.speed * dt;
+    this.steer = clamp(dir * yawRate * 4.2 / Math.max(v, 0.3), -0.6, 0.6);
+    if (this.world.vehicleBlocked(this, nx, nz, nyaw)) {
+      this.dock.blockedT = (this.dock.blockedT || 0) + dt;
+      this.speed = 0;
+    } else {
+      this.dock.blockedT = 0;
+      this.pos.x = nx; this.pos.z = nz; this.yaw = nyaw;
+    }
+  }
+  onButton(id) {
+    if (id === 'dock') {
+      const d = this.findDock();
+      if (!d) return true;
+      if (this.bedA > 0.05) { this.world.ui.toast('Erst die Mulde ganz senken.', 'warn'); return true; }
+      this.dock = { v: d.v, t: 0 };
+      this.follow = null;
+      this.world.ui.toast(`${d.label} – der Fahrer rangiert. Stick bewegen zum Abbrechen.`, 'info');
+      return true;
+    }
+    if (id === 'dockstop') {
+      this.dock = null;
+      this.speed = 0;
+      return true;
+    }
+    return false;
+  }
   // Ladung bleibt in der Mulde, wenn darunter ein voller Behälter steht (z. B. Fertiger-Kübel)
   dumpHeld() {
     const p = _v.set(0, 0.4, -0.1).applyMatrix4(this.bedG.matrixWorld);
@@ -1195,7 +1277,13 @@ export class DumpTruck extends Truck {
     return false;
   }
   controls() {
-    return { left: this.controlsBase(), right: { up: 'Mulde heben', down: 'Mulde senken', left: '', right: '' }, buttons: [] };
+    let buttons = [];
+    if (this.dock) buttons = [{ id: 'dockstop', label: 'Stopp', hint: 'Andocken' }];
+    else if (this.world.map === 'autobahn') {
+      const d = this.findDock();
+      if (d) buttons = [{ id: 'dock', label: d.label, hint: 'Automatik' }];
+    }
+    return { left: this.controlsBase(), right: { up: 'Mulde heben', down: 'Mulde senken', left: '', right: '' }, buttons };
   }
   update(dt, inp) {
     let thr = 0, st = 0, bd = 0;
@@ -1206,7 +1294,12 @@ export class DumpTruck extends Truck {
       this.follow.t -= dt;
       if (this.follow.t <= 0) this.follow = null;
     }
-    this.drive(dt, thr, st, 0);
+    if (this.dock && (Math.abs(thr) > 0.3 || Math.abs(st) > 0.3) && inp) {
+      this.dock = null;
+      this.world.ui.toast('Andocken abgebrochen.', 'info');
+    }
+    if (this.dock) this.autoDock(dt);
+    else this.drive(dt, thr, st, 0);
     this.updateGround(dt);
     this.bedV = approach(this.bedV, bd > 0.2 ? 0.16 : bd < -0.2 ? -0.22 : 0, dt * 1.5);
     this.bedA = clamp(this.bedA + this.bedV * dt, 0, 0.9);

@@ -27,7 +27,7 @@ const C = {
   asphWorn: lin(0.33, 0.33, 0.33),
   asphCrack: lin(0.17, 0.17, 0.17),
   asphFresh: lin(0.15, 0.15, 0.155),
-  milled: lin(0.58, 0.57, 0.545),
+  milled: lin(0.47, 0.465, 0.45),
   milledGroove: lin(0.43, 0.425, 0.415),
   base: lin(0.56, 0.54, 0.50),
   white: lin(0.93, 0.93, 0.9),
@@ -70,8 +70,9 @@ export class Terrain {
   }
 
   // Asphaltschicht anlegen (Autobahn-Karte)
-  enablePavement() {
+  enablePavement(fx = null) {
     const n = this.V * this.V;
+    this.roadFx = fx; // Darstellung der Fahrbahn im Shader (Markierungen, Rillen, Körnung)
     this.pave = new Float32Array(n); // intakte Decke (Teil von h)
     this.pave0 = new Float32Array(n);
     this.crack = new Float32Array(n); // Risse 0..1 (bei 1 bricht die Decke)
@@ -153,11 +154,18 @@ export class Terrain {
     g.setAttribute('normal', this.aNor);
     g.setAttribute('color', this.aCol);
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if (this.roadFx) {
+      this.aRoad = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      this.aPaint = new THREE.BufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('road', this.aRoad);
+      g.setAttribute('paint', this.aPaint);
+    }
     g.setIndex(new THREE.BufferAttribute(index, 1));
     this.geo = g;
     const tex = noiseTexture(256, { base: 215, amp: 70, scale: 1, seed: 3 });
     tex.encoding = THREE.LinearEncoding;
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true, map: tex });
+    if (this.roadFx) this._roadShader(this.roadFx);
     this.mesh = new THREE.Mesh(g, this.material);
     this.mesh.receiveShadow = true;
     this.mesh.castShadow = false;
@@ -768,7 +776,7 @@ export class Terrain {
         out[o] = C.asphFresh[0] * (1 + t); out[o + 1] = C.asphFresh[1] * (1 + t); out[o + 2] = C.asphFresh[2] * (1 + t);
         return;
       }
-      if (this.milled[k]) c = j & 1 ? C.milled : C.milledGroove;
+      if (this.milled[k]) c = this.roadFx ? C.milled : j & 1 ? C.milled : C.milledGroove;
       else {
         const w = noise2(i * 0.05 + 3, j * 0.9) * 0.5 + 0.5;
         const t = 0.3 + nv * 0.5;
@@ -776,7 +784,7 @@ export class Terrain {
         out[o + 1] = lerp(C.asphWorn[1], C.asphOld[1], t * w + 0.2);
         out[o + 2] = lerp(C.asphWorn[2], C.asphOld[2], t * w + 0.2);
         const m = this.mark[k];
-        if (m) { const mc = m === 2 ? C.yellow : C.white; out[o] = mc[0]; out[o + 1] = mc[1]; out[o + 2] = mc[2]; }
+        if (m && !this.roadFx) { const mc = m === 2 ? C.yellow : C.white; out[o] = mc[0]; out[o + 1] = mc[1]; out[o + 2] = mc[2]; }
         const ck = Math.min(1, this.crack[k]);
         if (ck > 0.05) {
           out[o] = lerp(out[o], C.asphCrack[0], ck * 0.85); out[o + 1] = lerp(out[o + 1], C.asphCrack[1], ck * 0.85); out[o + 2] = lerp(out[o + 2], C.asphCrack[2], ck * 0.85);
@@ -848,6 +856,118 @@ export class Terrain {
     out[o] = r; out[o + 1] = g; out[o + 2] = b;
   }
 
+  // Fahrbahnzustand je Gitterpunkt für den Shader: alte Decke / gefräst / neu, Markierung weiß / gelb
+  _roadAttr(k) {
+    const r = this.aRoad.array, p = this.aPaint.array;
+    let old = 0, mil = 0, frs = 0, wh = 0, ye = 0;
+    const depth = this.h0[k] - (this.h[k] - this.fill[k]);
+    if (this.pave0[k] > 0 && depth < this.pave0[k] + 0.4 && this.pave[k] > 0.005) {
+      const fl = this.fill[k];
+      const cov = fl > 0.002 ? 1 - Math.min(1, fl / (this.fillMat[k] === MAT.HOTMIX ? 0.012 : 0.05)) : 1;
+      if (this.fresh[k]) frs = cov;
+      else if (this.milled[k]) mil = cov;
+      else {
+        old = cov;
+        const m = this.mark[k];
+        if (m) {
+          const v = cov * (1 - Math.min(1, this.crack[k]) * 0.85);
+          if (m === 2) ye = v; else wh = v;
+        }
+      }
+    }
+    r[k * 3] = old; r[k * 3 + 1] = mil; r[k * 3 + 2] = frs;
+    p[k * 2] = wh; p[k * 2 + 1] = ye;
+  }
+
+  _roadShader(fx) {
+    const lines = fx.lines || [];
+    const rect = fx.rect || { x0: 0, z0: 0, x1: 0, z1: 0 };
+    const lanes = (fx.lanes || []).slice(0, 6);
+    while (lanes.length < 6) lanes.push(1e4);
+    const m = this.material;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uLine = { value: lines.map((l) => new THREE.Vector4(l.z, l.w / 2, l.dash || 0, l.period || 1)) };
+      sh.uniforms.uDashOff = { value: fx.dashOff || 0 };
+      sh.uniforms.uRect = { value: new THREE.Vector4(rect.x0, rect.z0, rect.x1, rect.z1) };
+      sh.uniforms.uLanes = { value: lanes };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', `#include <common>
+attribute vec3 road;
+attribute vec2 paint;
+varying vec3 vRoad;
+varying vec2 vPaint;
+varying vec3 vWPos;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+vRoad = road;
+vPaint = paint;
+vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+#define NL ${Math.max(1, lines.length)}
+uniform vec4 uLine[NL];
+uniform float uDashOff;
+uniform vec4 uRect;
+uniform float uLanes[6];
+varying vec3 vRoad;
+varying vec2 vPaint;
+varying vec3 vWPos;
+float rh12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec2 P = vWPos.xz;
+  float camD = distance(cameraPosition, vWPos);
+  float n1 = 1.0 - smoothstep(3.0, 14.0, camD);
+  float n2 = 1.0 - smoothstep(8.0, 45.0, camD);
+  float asph = clamp(vRoad.x + vRoad.y + vRoad.z, 0.0, 1.0);
+  // Gesteinskörnung (fein + grob), neue Decke feiner
+  float g1 = rh12(floor(P * 48.0));
+  float g2 = rh12(floor(P * 13.0) + 17.0);
+  float grain = (g1 - 0.5) * 0.24 * n1 * (1.0 - 0.5 * vRoad.z) + (g2 - 0.5) * 0.1 * n2;
+  diffuseColor.rgb *= 1.0 + asph * grain;
+  // helle Splittkörner in der alten und gefrästen Decke
+  diffuseColor.rgb += vec3(0.05) * step(0.94, g1) * n1 * (vRoad.x + vRoad.y);
+  // Reifenspuren in den Fahrstreifen
+  float wp = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float dz = abs(abs(P.y - uLanes[i]) - 0.95);
+    wp = max(wp, 1.0 - smoothstep(0.12, 0.42, dz));
+  }
+  diffuseColor.rgb *= 1.0 - 0.13 * wp * vRoad.x;
+  // Fräsrillen in Fahrtrichtung
+  float gr = smoothstep(0.25, 0.95, 0.5 + 0.5 * sin(P.y * 104.7 + sin(P.x * 0.9) * 0.6));
+  float tooth = smoothstep(0.6, 1.0, 0.5 + 0.5 * sin((P.x + P.y * 0.6) * 42.0));
+  diffuseColor.rgb *= 1.0 - vRoad.y * (0.3 * gr + 0.08 * tooth) * n1 - vRoad.y * 0.06 * n2;
+  // Fahrbahnmarkierung (weiß) – scharfe Kanten unabhängig vom Gitter
+  float aa = 0.008 + camD * 0.0018;
+  float wm = 0.0;
+  for (int i = 0; i < NL; i++) {
+    vec4 L = uLine[i];
+    float mm = 1.0 - smoothstep(-aa, aa, abs(P.y - L.x) - L.y);
+    if (L.z > 0.0) {
+      float t = mod(P.x + uDashOff, L.w);
+      mm *= smoothstep(0.0, 2.0 * aa, t) * (1.0 - smoothstep(L.z - 2.0 * aa, L.z, t));
+    }
+    wm = max(wm, mm);
+  }
+  wm *= smoothstep(0.05, 0.3, vPaint.x) * (0.86 + 0.14 * g2);
+  // gelbe Sprühmarkierung um die Schadstelle
+  vec2 rc = (uRect.xy + uRect.zw) * 0.5, rhs = (uRect.zw - uRect.xy) * 0.5;
+  vec2 q = abs(P - rc) - rhs;
+  float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  float wob = sin(P.x * 7.3 + P.y * 3.1) * 0.012 + sin(P.y * 11.7 - P.x * 2.3) * 0.008;
+  float ym = (1.0 - smoothstep(0.05 - aa, 0.05 + aa + 0.015, abs(sd + 0.07 + wob))) * smoothstep(0.05, 0.3, vPaint.y);
+  vec3 paintW = vec3(0.68, 0.68, 0.63) * (0.9 + 0.2 * g1 * n1);
+  vec3 paintY = vec3(0.86, 0.47, 0.02) * (0.85 + 0.3 * g1 * n1);
+  diffuseColor.rgb = mix(diffuseColor.rgb, paintW, wm * 0.96);
+  diffuseColor.rgb = mix(diffuseColor.rgb, paintY, ym * 0.9);
+}`);
+    };
+  }
+
   updateRegion(i0, j0, i1, j1) {
     const { V, h, cell } = this;
     i0 = clamp(i0 - 1, 0, this.N); j0 = clamp(j0 - 1, 0, this.N);
@@ -863,12 +983,14 @@ export class Terrain {
         const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
         nor[k * 3] = nx / l; nor[k * 3 + 1] = ny / l; nor[k * 3 + 2] = nz / l;
         this._color(k, colr, k * 3);
+        if (this.aRoad) this._roadAttr(k);
       }
     }
     const off = j0 * V, cnt = (j1 - j0 + 1) * V;
-    for (const a of [this.aPos, this.aNor, this.aCol]) {
-      a.updateRange.offset = off * 3;
-      a.updateRange.count = cnt * 3;
+    for (const a of [this.aPos, this.aNor, this.aCol, this.aRoad, this.aPaint]) {
+      if (!a) continue;
+      a.updateRange.offset = off * a.itemSize;
+      a.updateRange.count = cnt * a.itemSize;
       a.needsUpdate = true;
     }
   }

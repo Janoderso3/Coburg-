@@ -8,7 +8,7 @@ import { BuildingSystem, ConstructionSite, DESIGNS, oldHouseBlueprint, oldGarage
 import { Excavator, WheelLoader, Dozer, DumpTruck, MixerTruck } from './vehicles.js';
 import { TowerCrane, WreckingCrane } from './crane.js';
 import { Input } from './input.js';
-import { AB, genAutobahn, buildAutobahnScenery, outerGround, createAutobahnVehicles, Traffic, AutobahnTasks, updateAmbient } from './autobahn.js';
+import { AB, ROAD_FX, genAutobahn, buildAutobahnScenery, outerGround, createAutobahnVehicles, Traffic, AutobahnTasks, updateAmbient } from './autobahn.js';
 
 const SET_KEY = 'bau-sandbox-settings-v1';
 const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -77,7 +77,7 @@ const world = {
 const terrain = new Terrain(scene, 64, 0.25);
 world.terrain = terrain;
 world.map = MAP;
-if (AUTOBAHN) terrain.enablePavement();
+if (AUTOBAHN) terrain.enablePavement(ROAD_FX);
 world.effects = new Effects(world);
 world.soil = new SoilParticles(world);
 world.clods = new Clods(world);
