@@ -19,10 +19,10 @@ const store = {
 };
 const settings = Object.assign({ iso: false, quality: isTouch ? 'mittel' : 'hoch', sound: true }, JSON.parse(store.get(SET_KEY) || '{}'));
 const saveSettings = () => store.set(SET_KEY, JSON.stringify(settings));
-// Karte: #autobahn / #baustelle in der Adresse, sonst zuletzt gewählte, sonst Autobahn
+// Karte: #autobahn / #baustelle in der Adresse, sonst zuletzt gewählte, sonst Baustelle
 const MAPS = ['autobahn', 'baustelle'];
 const hashMap = location.hash.replace('#', '');
-const MAP = MAPS.includes(hashMap) ? hashMap : MAPS.includes(settings.map) ? settings.map : 'autobahn';
+const MAP = MAPS.includes(hashMap) ? hashMap : MAPS.includes(settings.map) ? settings.map : 'baustelle';
 const AUTOBAHN = MAP === 'autobahn';
 const SAVE_KEY = AUTOBAHN ? 'bau-sandbox-autobahn-v1' : 'bau-sandbox-save-v1';
 
