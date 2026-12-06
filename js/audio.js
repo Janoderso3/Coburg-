@@ -1,9 +1,50 @@
 // Synthetischer Ton: Dieselmotor, Hydraulik, Rückfahrwarner, Kettenrasseln, Einschläge
+// Motor-Aufnahmen (z. B. Bus mit Cursor 9): Schleifen, deren Tonhöhe mit der Drehzahl mitgeht.
+// Jede Aufnahme: Datei, Drehzahl bei der Aufnahme; bei mehreren wird nach Drehzahl übergeblendet.
+export const ENGINE_SAMPLES = {
+  cursor9: [],
+};
+
 export class AudioSys {
   constructor() {
     this.ctx = null;
     this.enabled = true;
     this.lastShot = {};
+    this.smp = {};
+  }
+
+  // Aufnahmen laden (nur vorhandene Einträge, sonst bleibt der synthetische Motor)
+  loadSamples() {
+    for (const key of Object.keys(ENGINE_SAMPLES)) {
+      const list = ENGINE_SAMPLES[key];
+      if (!list.length || this.smp[key]) continue;
+      const S = (this.smp[key] = { ready: false, layers: [] });
+      Promise.all(list.map((e) => fetch(e.url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((b) => this.ctx.decodeAudioData(b))))
+        .then((bufs) => {
+          const ctx = this.ctx;
+          S.out = ctx.createGain();
+          S.out.gain.value = 0;
+          S.lp = ctx.createBiquadFilter();
+          S.lp.type = 'lowpass';
+          S.lp.frequency.value = 6000;
+          S.lp.connect(S.out).connect(this.master);
+          bufs.forEach((buf, i) => {
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.loop = true;
+            const e = list[i];
+            if (e.loopStart !== undefined) { src.loopStart = e.loopStart; src.loopEnd = e.loopEnd || buf.duration; }
+            const g = ctx.createGain();
+            g.gain.value = 0;
+            src.connect(g).connect(S.lp);
+            src.start(0, (e.loopStart || 0) + Math.random() * 0.2);
+            S.layers.push({ src, g, rpm: e.rpm, vol: e.vol || 1 });
+          });
+          S.layers.sort((a, b) => a.rpm - b.rpm);
+          S.ready = true;
+        })
+        .catch(() => { S.failed = true; });
+    }
   }
 
   init() {
@@ -158,6 +199,7 @@ export class AudioSys {
     wg.gain.value = 0.035;
     w.connect(wf).connect(wg).connect(this.master);
     w.start();
+    this.loadSamples();
   }
 
   setEnabled(on) {
@@ -172,17 +214,41 @@ export class AudioSys {
     const e = this.eng;
     const idle = s.idle || 750, max = s.max || 2100;
     const rpm = idle + (max - idle) * s.rpm;
+    // Aufnahme statt Synthese, sobald sie geladen ist
+    const S = s.sample && this.smp[s.sample];
+    for (const k in this.smp) {
+      const o = this.smp[k];
+      if (o.ready && o !== S) o.out.gain.setTargetAtTime(0, t, 0.1);
+    }
+    let sampled = false;
+    if (S && S.ready) {
+      sampled = true;
+      const L = S.layers;
+      // Überblendung zwischen den beiden Aufnahmen, deren Drehzahl die aktuelle einschließt
+      let k = 0;
+      while (k < L.length - 1 && L[k + 1].rpm < rpm) k++;
+      const a = L[k], b = L[Math.min(k + 1, L.length - 1)];
+      const f = a === b ? 0 : clamp01((rpm - a.rpm) / (b.rpm - a.rpm));
+      for (const l of L) {
+        const w = l === a ? Math.cos(f * Math.PI / 2) : l === b ? Math.sin(f * Math.PI / 2) : 0;
+        l.g.gain.setTargetAtTime(w * l.vol, t, 0.08);
+        l.src.playbackRate.setTargetAtTime(rpm / l.rpm, t, 0.06);
+      }
+      S.lp.frequency.setTargetAtTime(2500 + 5000 * Math.max(s.load, s.rpm), t, 0.1);
+      S.out.gain.setTargetAtTime(s.on ? (0.55 + 0.25 * s.load) * (s.vol || 1) : 0, t, 0.12);
+    }
     const f = (rpm / 60) * (s.cyl || 6) / 2; // Zündfrequenz
     e.o1.frequency.setTargetAtTime(f, t, 0.06);
     e.o2.frequency.setTargetAtTime(f * 1.503, t, 0.06);
     e.o3.frequency.setTargetAtTime(f * 0.5, t, 0.06);
     e.lfo.frequency.setTargetAtTime(f * 0.5, t, 0.06);
-    e.lp.frequency.setTargetAtTime(220 + 700 * s.rpm + 900 * s.load, t, 0.08);
+    const deep = s.deep || 0, turbo = s.turbo || 1;
+    e.lp.frequency.setTargetAtTime((220 + 700 * s.rpm + 900 * s.load) * (1 - 0.3 * deep), t, 0.08);
     e.bp.frequency.setTargetAtTime(500 + 900 * s.rpm, t, 0.1);
     e.ng.gain.setTargetAtTime(0.04 + 0.12 * s.load, t, 0.1);
     e.tb.frequency.setTargetAtTime(1800 + 3500 * s.rpm, t, 0.3);
-    e.tbG.gain.setTargetAtTime(0.004 + 0.012 * s.load * s.rpm, t, 0.3);
-    e.out.gain.setTargetAtTime(s.on ? (0.16 + 0.16 * s.rpm + 0.1 * s.load) * (s.vol || 1) : 0, t, 0.12);
+    e.tbG.gain.setTargetAtTime((0.004 + 0.012 * s.load * s.rpm) * turbo, t, 0.3);
+    e.out.gain.setTargetAtTime(s.on && !sampled ? (0.16 + 0.16 * s.rpm + 0.1 * s.load) * (s.vol || 1) : 0, t, 0.12);
 
     const h = this.hyd;
     h.o.frequency.setTargetAtTime(600 + 500 * s.hyd + 200 * s.rpm, t, 0.1);
@@ -225,6 +291,24 @@ export class AudioSys {
     if (kind === 'soil') { dur = 0.6; freq = 500; vol = 0.12 * strength; type = 'bandpass'; }
     if (kind === 'glass') { dur = 0.4; freq = 4200; vol = 0.25 * strength; type = 'highpass'; }
     if (kind === 'clank') { dur = 0.15; freq = 2400; vol = 0.2 * strength; type = 'bandpass'; }
+    if (kind === 'air') { dur = 0.75; freq = 3200; vol = 0.22 * strength; type = 'highpass'; } // Druckluft
+    if (kind === 'chime') {
+      // Türwarnton: drei kurze Töne
+      for (let i = 0; i < 3; i++) {
+        const o = ctx.createOscillator();
+        o.type = 'square';
+        o.frequency.value = 880;
+        const og = ctx.createGain();
+        const t0 = now + i * 0.28;
+        og.gain.setValueAtTime(0.0001, now);
+        og.gain.setValueAtTime(0.05 * strength, t0);
+        og.gain.setValueAtTime(0.0001, t0 + 0.14);
+        o.connect(og).connect(this.master);
+        o.start(now);
+        o.stop(t0 + 0.16);
+      }
+      return;
+    }
     f.type = type;
     f.frequency.value = freq;
     f.Q.value = type === 'bandpass' ? 1.2 : 0.7;
@@ -247,3 +331,5 @@ export class AudioSys {
     }
   }
 }
+
+const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);

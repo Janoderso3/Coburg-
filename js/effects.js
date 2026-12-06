@@ -194,7 +194,7 @@ export class Effects {
 // ---------------- Erdbrocken ----------------
 // Abgebrochene Brocken (Böschungsbruch, Löffel, Mulde): fallen, prallen ab, rollen den Hang hinunter
 // und zerfallen dann zu losem Boden – oder zerspringen beim harten Aufprall.
-const CLOD_COLOR = {
+export const CLOD_COLOR = {
   [MAT.SOIL]: [0x834f3c, 0x76463a, 0x925a45, 0x663b2c, 0x9c6550],
   [MAT.RUBBLE]: [0x8f8a84, 0xa09890, 0x9a5a44],
   [MAT.GRAVEL]: [0xb4b7ba, 0x9a9da2, 0xcfd0d0],
@@ -205,7 +205,7 @@ const CLOD_COLOR = {
 };
 const _cq = new THREE.Quaternion(), _cv = new THREE.Vector3(), _cn = new THREE.Vector3(), _cs = new THREE.Vector3(), _cm = new THREE.Matrix4(), _cw = new THREE.Vector3();
 
-function rockGeometry(seed) {
+export function rockGeometry(seed) {
   const g = new THREE.IcosahedronGeometry(1, 1);
   const pos = g.attributes.position;
   const jit = new Map();
@@ -319,7 +319,7 @@ export class Clods {
   }
 
   // Löffel/Schaufel nimmt Brocken auf
-  scoop(c, r, room) {
+  scoop(c, r, room, onTake) {
     let got = 0;
     for (let i = 0; i < this.c.length && got < room; i++) {
       const o = this.c[i];
@@ -328,6 +328,7 @@ export class Clods {
       if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
       if (o.vol > room * 1.5) continue;
       got += o.vol;
+      if (onTake) onTake(o);
       this.c.splice(i, 1);
       i--;
     }

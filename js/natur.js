@@ -7,6 +7,7 @@ import { MAT, SURF } from './terrain.js';
 import { mergeGeometries } from './models.js';
 import { Excavator, WheelLoader, DumpTruck, ArticulatedDumper } from './vehicles.js';
 import { WaterSim } from './water.js';
+import { CityBus } from './bus.js';
 
 const G = 9.81;
 const HALF = 128;
@@ -484,7 +485,10 @@ export function genNatur(x, z) {
 
 export function createNaturVehicles(world) {
   const [a, b, c, d] = NAT.starts;
-  return [new Excavator(world, a[0], a[1], a[2]), new WheelLoader(world, b[0], b[1], b[2]), new DumpTruck(world, c[0], c[1], c[2]), new ArticulatedDumper(world, d[0], d[1], d[2])];
+  // Bus unten an der Serpentinenstraße, in Fahrtrichtung bergauf
+  const P = ROAD.pts, i0 = Math.min(P.length - 1, 4), q = P[i0], q2 = P[Math.min(P.length - 1, i0 + 3)];
+  const bus = new CityBus(world, q[0], q[1], Math.atan2(q2[0] - q[0], q2[1] - q[1]));
+  return [new Excavator(world, a[0], a[1], a[2]), new WheelLoader(world, b[0], b[1], b[2]), new DumpTruck(world, c[0], c[1], c[2]), new ArticulatedDumper(world, d[0], d[1], d[2]), bus];
 }
 
 // ---------------- Kulisse ----------------

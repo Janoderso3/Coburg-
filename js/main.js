@@ -7,6 +7,7 @@ import { initMaterials, MATS, PartBuilder, textTexture, mergeGeometries } from '
 import { BuildingSystem, ConstructionSite, DESIGNS, oldHouseBlueprint, oldGarageBlueprint, Blueprint } from './buildings.js';
 import { Excavator, WheelLoader, Dozer, DumpTruck, MixerTruck } from './vehicles.js';
 import { TowerCrane, WreckingCrane } from './crane.js';
+import { CityBus } from './bus.js';
 import { Input } from './input.js';
 import { AB, ROAD_FX, genAutobahn, buildAutobahnScenery, outerGround, createAutobahnVehicles, Traffic, AutobahnTasks, updateAmbient } from './autobahn.js';
 import { genNatur, buildNaturScenery, createNaturVehicles, Nature, NaturTasks } from './natur.js';
@@ -405,8 +406,9 @@ if (AUTOBAHN) {
     new DumpTruck(world, 3, 16.5, -2.4),
     new MixerTruck(world, -16, 19.5, 1.57),
     new WreckingCrane(world, -3, -14, Math.PI / 2),
+    new CityBus(world, -16, 8, 0),
   ];
-  CONTROLLABLE = [...VEH.slice(0, 5), crane, VEH[5]];
+  CONTROLLABLE = [...VEH.slice(0, 5), crane, VEH[5], VEH[6]];
 }
 world.vehicles = VEH;
 if (NATUR) {
@@ -521,6 +523,7 @@ const ICONS = {
   Fertiger: '<path d="M3 17h11a2 2 0 010 4H3z"/><path d="M4 16v-5h7v5z"/><path d="M6 10V6h4v4z"/><path d="M14 11h6l2 5h-8z"/><path d="M1 18h2v3H1z"/>',
   Walze: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M5 12h14v2H5z"/><path d="M9 11V6h6v5z"/>',
   Hammer: '<path d="M3 17h13a2 2 0 010 4H3a2 2 0 010-4z"/><path d="M5 16v-4h6v4z"/><path d="M11 10l6-6 3 3-1.5 1.5-1.5-1.5-4 4z"/><path d="M18.5 9h2v7h-2z"/><path d="M19 16h1l-.5 3z"/>',
+  Bus: '<path d="M2 6a2 2 0 012-2h15a3 3 0 013 3v10H2z"/><circle cx="6.5" cy="18.5" r="2"/><circle cx="17.5" cy="18.5" r="2"/><path fill="#000" fill-opacity=".35" d="M4 6h4v5H4zM9 6h4v5H9zM14 6h4v5h-4zM19 7h1.5v6H19z"/>',
 };
 const baseKey = (k) => (k || '').replace(/ \d+$/, '');
 const icon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ICONS[baseKey(k)] || ''}</svg>`;
@@ -613,7 +616,7 @@ class UI {
 
 // ---------------- Kamera ----------------
 const camState = { mode: 'follow', yawOff: 0, pitch: 0.42, dist: 14, tgt: new THREE.Vector3(), yaw: 0, look: { yaw: 0, pitch: 0 }, init: false, freeTarget: null };
-const DEF_DIST = { 'Zu Fuß': 5.5, Bagger: 13, Radlader: 13, Raupe: 12, Kipper: 15, Dumper: 16, Mischer: 15, Kran: 34, Birne: 26, Fräse: 18, Fertiger: 15, Walze: 12, Hammer: 14 };
+const DEF_DIST = { 'Zu Fuß': 5.5, Bagger: 13, Radlader: 13, Raupe: 12, Kipper: 15, Dumper: 16, Mischer: 15, Kran: 34, Birne: 26, Fräse: 18, Fertiger: 15, Walze: 12, Hammer: 14, Bus: 22 };
 
 // ---------------- Spiel ----------------
 const game = {
@@ -663,6 +666,7 @@ const HELP = {
   Fertiger: 'Fertiger: Kipper 2 rückwärts an den Kübel, Mulde heben. Dann „Einbau an“ und langsam vorwärts. Rechts = Schichtdicke und Bohlenbreite.',
   Walze: 'Tandemwalze: „Vibration an“ und mehrmals über das frische, dunkle Mischgut fahren, bis es fest ist.',
   Hammer: 'Hammer-Bagger: „Hammer an“, Meißel mit dem Ausleger auf die Decke setzen. Die gelb markierte Schadstelle reißt und zerbricht in Schollen.',
+  Bus: 'Linienbus Crossway LE: Links = Gas/Bremse und Lenken, Automatik schaltet selbst. „Türen auf/zu“ nur im Stand – mit offenen Türen hält die Haltestellenbremse den Bus. Kamera „Kabine“ = Fahrerplatz.',
 };
 const HELP_NAT = {
   Bagger: 'Bagger: Mit dem Löffel gegen einen Stamm drücken – je höher, desto mehr Hebel. Oder die Wurzeln freigraben, dann kippt der Baum von selbst. Ufer und Flussbett lassen sich abgraben.',

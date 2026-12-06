@@ -3,6 +3,7 @@ import { clamp, lerp, approach, damp, wrapAngle } from './util.js';
 import { MAT, MAT_NAME, MAT_DENSITY, MAT_HEX } from './terrain.js';
 import { MATS, PartBuilder, makeTrack, makeWheel, HydCylinder, makeBeacon } from './models.js';
 import { looseMaterial, setLooseKind } from './soiltex.js';
+import { BucketFx, BedHeap } from './loadfx.js';
 
 const G = 9.81;
 const _v = new THREE.Vector3();
@@ -53,6 +54,8 @@ class Bucket {
     this.content.visible = false;
     this.content.castShadow = true;
     group.add(this.content);
+    // sichtbare Brocken: rollen beim Graben hinein und liegen als Haufen im Löffel
+    this.fx = new BucketFx(this, { chunkR: o.chunkR || 0.1 });
   }
 
   computePoints(dt) {
@@ -121,6 +124,7 @@ class Bucket {
           if (this.load < 0.01 || r.vol > this.load * 0.25) this.mat = r.mat;
           this.load += r.vol;
           this.cutRate = r.vol / dt;
+          this.fx.onCut(r.vol, r.mat);
           if (Math.random() < 0.15) this.world.effects.dust(this.tip.x, g, this.tip.z, 1, 0x8f7a5c, 0.6);
         }
         this.resist = clamp(depth * 1.4, 0, 0.8);
@@ -138,7 +142,7 @@ class Bucket {
     // Erdbrocken aufnehmen
     if (room > 0.01 && speed > 0.05 && this.world.clods && this.world.clods.c.length) {
       const mid = _v2.addVectors(this.tip, this.heel).multiplyScalar(0.5);
-      const got = this.world.clods.scoop(mid, this.width * 0.5, room);
+      const got = this.world.clods.scoop(mid, this.width * 0.5, room, (o) => this.fx.launch(o.x, o.y, o.z, o.r * 0.85, o.col, o.q));
       if (got > 0) this.load += got;
     }
     // Trümmer aufnehmen
@@ -178,6 +182,7 @@ class Bucket {
       this.content.material.color.setHex(MAT_HEX[this.mat] || 0x5a4030).convertSRGBToLinear();
       setLooseKind(this.content.material, this.mat === MAT.GRAVEL || this.mat === MAT.MILLINGS);
     }
+    this.fx.update(dt);
   }
 
   commitDepth() {
@@ -206,8 +211,9 @@ class Bucket {
     }
     // ein Teil fällt als zusammenhängende Brocken heraus
     this.clodAcc = (this.clodAcc || 0) + vol;
-    if (this.clodAcc > 0.3 && this.mat !== MAT.CONCRETE && this.world.clods) {
-      const cv = this.clodAcc * 0.3;
+    const tipped = this.holdFraction() < 0.6;
+    if (this.clodAcc > (tipped ? 0.1 : 0.3) && this.mat !== MAT.CONCRETE && this.world.clods) {
+      const cv = this.clodAcc * (tipped ? 0.55 : 0.3);
       this.clodAcc = 0;
       this.spillAcc -= cv;
       const t = (Math.random() - 0.5) * this.width * 0.6;
@@ -671,7 +677,7 @@ export class Excavator extends Vehicle {
     this.bucket = new Bucket(this, bucket, {
       cap: 1.0, width: W, tip: new THREE.Vector3(0, -0.24, 1.66), heel: new THREE.Vector3(0, 0.72, 0.8),
       open: new THREE.Vector3(0, -1, 0.15).normalize(), tipDir: new THREE.Vector3(0, -0.45, 1).normalize(), power: 140,
-      contentPos: new THREE.Vector3(0, 0.25, 0.75), contentR: new THREE.Vector3(0.5, 0.42, 0.6),
+      contentPos: new THREE.Vector3(0, 0.25, 0.75), contentR: new THREE.Vector3(0.5, 0.42, 0.6), chunkR: 0.1,
     });
     // Hydraulikzylinder
     const sc = this.world.scene;
@@ -969,7 +975,7 @@ export class WheelLoader extends Vehicle {
     this.bucket = new Bucket(this, bk, {
       cap: 2.8, width: W, tip: new THREE.Vector3(0, -1.08, 1.2), heel: new THREE.Vector3(0, -0.95, 0.1),
       open: new THREE.Vector3(0, 0.55, 1).normalize(), tipDir: new THREE.Vector3(0, -0.05, 1).normalize(), power: 45,
-      contentPos: new THREE.Vector3(0, -0.6, 0.6), contentR: new THREE.Vector3(1.25, 0.5, 0.6),
+      contentPos: new THREE.Vector3(0, -0.6, 0.6), contentR: new THREE.Vector3(1.25, 0.5, 0.6), chunkR: 0.14,
     });
     const sc = this.world.scene;
     this.cyl = { liftL: new HydCylinder(sc, 0.1, 0.06, 1.0), liftR: new HydCylinder(sc, 0.1, 0.06, 1.0), tilt: new HydCylinder(sc, 0.12, 0.07, 1.1), steerL: new HydCylinder(sc, 0.06, 0.035, 0.45, MATS.dark), steerR: new HydCylinder(sc, 0.06, 0.035, 0.45, MATS.dark) };
@@ -1256,96 +1262,144 @@ class Truck extends Vehicle {
     this.wheelbase = 4.2;
     this.accel = 1.9;
   }
-  buildChassis(cabMat) {
+  // Kipper-Fahrerhaus im Stil eines modernen schweren Bau-Lkw (kantiges Tagesfahrerhaus,
+  // großer dunkler Grill, Scheinwerfer mit V-Tagfahrlicht, Stahlstoßfänger mit Unterfahrschutz),
+  // 8x4: zwei gelenkte Vorderachsen und Tandem hinten. Kein Markenzeichen.
+  buildChassis(cabMat, accent = MATS.blue) {
     const pb = new PartBuilder();
-    const D = MATS.dark, B = MATS.black, S = MATS.steel, W = cabMat, CH = MATS.chrome;
+    const D = MATS.dark, B = MATS.black, S = MATS.steel, W = cabMat, A = accent, CH = MATS.chrome;
     const ch = (this.chassis = new THREE.Group());
     this.root.add(ch);
-    // Leiterrahmen mit Querträgern
+    const AX = [3.3, 1.85, -1.5, -2.85];
+    // Leiterrahmen mit Querträgern und Achsen
     for (const sx of [-0.42, 0.42]) pb.box(D, 0.14, 0.3, 8.0, sx, 0.95, -0.3);
-    for (const z of [3.9, 2.2, 0.4, -1.5, -2.85, -4.1]) pb.box(D, 0.84, 0.18, 0.12, 0, 0.95, z);
-    for (const z of [3.3, -1.5, -2.85]) pb.cylX(D, 0.08, 2.0, 6, 0, 0.55, z);
-    // Fahrerhaus mit runden Kanten, Hochdach, Sonnenblende
-    pb.rbox(W, 2.45, 1.75, 1.9, 0.14, 0, 2.15, 3.15);
-    pb.rbox(W, 2.42, 0.42, 1.92, 0.16, 0, 3.2, 3.06);
-    pb.rbox(W, 2.5, 0.35, 1.4, 0.06, 0, 1.2, 3.35);
-    pb.box(D, 2.3, 0.05, 0.32, 0, 3.0, 4.18, -0.25, 0, 0);
-    // Fensterrahmen, Türfugen, Griffe
-    pb.box(B, 2.34, 0.06, 0.04, 0, 2.99, 4.1);
-    pb.box(B, 2.34, 0.06, 0.04, 0, 2.11, 4.1);
+    for (const z of [3.9, 2.6, 1.1, -0.3, -1.5, -2.85, -4.1]) pb.box(D, 0.84, 0.18, 0.12, 0, 0.95, z);
+    for (const z of AX) pb.cylX(D, 0.08, 2.0, 6, 0, 0.55, z);
+    for (const z of [-1.5, -2.85]) pb.box(D, 0.5, 0.36, 0.5, 0, 0.55, z); // Differentiale
+    // Fahrerhaus: Seitenprofil mit geneigter Frontscheibe, kantig
+    const CW = 2.32, FZ = 4.12;
+    pb.profileX(W, [[2.2, 1.28], [FZ, 1.28], [FZ, 2.16], [4.09, 2.22], [3.96, 3.12], [3.86, 3.3], [2.26, 3.3], [2.2, 3.22]], CW);
+    // Dach mit leicht abgesetzter Kappe
+    pb.rbox(W, CW - 0.1, 0.1, 1.5, 0.05, 0, 3.34, 3.02);
+    // Blaue Zierlinie rundum (Seiten und Front unter dem Grill)
     for (const sx of [-1, 1]) {
-      pb.box(B, 0.06, 0.92, 0.04, sx * 1.15, 2.55, 4.1);
-      pb.box(D, 0.012, 1.6, 0.02, sx * 1.232, 2.12, 2.45);
-      pb.box(D, 0.012, 1.6, 0.02, sx * 1.232, 2.12, 3.95);
-      pb.box(D, 0.012, 0.02, 1.5, sx * 1.232, 1.33, 3.2);
-      pb.box(S, 0.03, 0.04, 0.18, sx * 1.24, 2.05, 2.7);
-      // Trittstufen unter der Tür
-      pb.box(B, 0.34, 0.05, 0.5, sx * 1.08, 0.92, 3.25);
-      pb.box(B, 0.34, 0.05, 0.5, sx * 1.08, 0.58, 3.25);
-      pb.box(D, 0.04, 0.4, 0.5, sx * 1.24, 0.75, 3.25);
-      // Spiegel am Ausleger
-      pb.tube(B, 0.02, [[sx * 1.22, 2.95, 3.95], [sx * 1.45, 2.95, 4.0], [sx * 1.45, 2.3, 4.0], [sx * 1.22, 2.3, 3.95]]);
-      pb.rbox(B, 0.06, 0.5, 0.26, 0.05, sx * 1.5, 2.62, 4.02);
-      pb.rbox(B, 0.06, 0.22, 0.22, 0.04, sx * 1.42, 2.05, 4.12);
-      // Kotflügel vorne, Schmutzfänger hinten
-      fenderArc(pb, B, sx * 1.02, 0.53, 3.3, 0.64, 0.48, 0.08, 0.85, 3);
-      fenderArc(pb, B, sx * 1.02, 0.53, 3.3, 0.64, 0.48, Math.PI - 0.85, Math.PI - 0.08, 3);
+      pb.box(A, 0.012, 0.13, 1.9, sx * (CW / 2 + 0.006), 1.56, 3.17);
+      pb.box(A, 0.012, 0.035, 1.9, sx * (CW / 2 + 0.006), 1.7, 3.17);
+    }
+    // Ecken der Front leicht abgerundet (senkrechte Kantenleisten)
+    for (const sx of [-1, 1]) pb.cyl(W, 0.07, 0.07, 0.88, 8, sx * (CW / 2 - 0.03), 1.72, FZ - 0.03);
+    // Sonnenblende über der Scheibe
+    pb.box(D, CW - 0.04, 0.05, 0.36, 0, 3.2, 4.0, -0.22, 0, 0);
+    for (const x of [-0.75, -0.25, 0.25, 0.75]) pb.box(MATS.beacon, 0.14, 0.06, 0.07, x, 3.26, 4.12);
+    // Grill: große dunkle Fläche mit waagrechten Lamellen und Rahmen
+    pb.box(B, 1.66, 0.62, 0.03, 0, 1.83, FZ + 0.012);
+    for (let i = 0; i < 6; i++) pb.box(i === 3 ? CH : S, 1.58, i === 3 ? 0.07 : 0.045, 0.03, 0, 1.58 + i * 0.1, FZ + 0.03);
+    pb.box(CH, 1.74, 0.04, 0.04, 0, 2.15, FZ + 0.02);
+    for (const sx of [-1, 1]) pb.box(S, 0.05, 0.62, 0.04, sx * 0.85, 1.83, FZ + 0.02);
+    // Tritt im Grill zum Scheibenputzen + Griffe an der A-Säule
+    pb.box(S, 0.7, 0.04, 0.16, 0, 1.52, FZ + 0.08);
+    for (const sx of [-1, 1]) pb.tube(B, 0.022, [[sx * 1.12, 2.3, 4.08], [sx * 1.17, 2.32, 4.02], [sx * 1.17, 2.95, 3.92]]);
+    // Scheinwerfer in den unteren Ecken mit V-förmigem Tagfahrlicht
+    for (const sx of [-1, 1]) {
+      pb.box(B, 0.3, 0.3, 0.04, sx * 1.0, 1.43, FZ + 0.015);
+      pb.box(A, 0.3, 0.07, 0.03, sx * 1.0, 1.31, FZ + 0.03);
+    }
+    // Stoßfänger: dreiteilig aus Stahl, mittig Abschleppbolzen, darunter Unterfahrschutz
+    pb.rbox(D, 1.3, 0.32, 0.26, 0.05, 0, 1.06, FZ + 0.08);
+    for (const sx of [-1, 1]) {
+      pb.rbox(D, 0.56, 0.32, 0.26, 0.05, sx * 0.92, 1.06, FZ + 0.02, 0, sx * 0.12, 0);
+      pb.box(B, 0.22, 0.04, 0.16, sx * 0.95, 0.94, FZ + 0.12); // Trittmulde in der Ecke
+      pb.box(MATS.light, 0.16, 0.07, 0.02, sx * 0.88, 1.08, FZ + 0.16); // Nebelscheinwerfer
+    }
+    pb.box(S, 0.18, 0.12, 0.12, 0, 1.0, FZ + 0.23);
+    pb.cyl(S, 0.04, 0.04, 0.22, 8, 0, 1.0, FZ + 0.27);
+    pb.beamYZ(S, 1.9, 0.06, 0.88, FZ + 0.06, 0.56, FZ - 0.55);
+    for (const sx of [-0.7, 0.7]) pb.box(S, 0.06, 0.12, 0.5, sx, 0.68, FZ - 0.25, 0.55, 0, 0);
+    // Wischer
+    for (const sx of [-0.5, 0.5]) pb.box(B, 0.72, 0.025, 0.03, sx, 2.27, 4.11, 0, 0, sx * 0.12);
+    for (const sx of [-1, 1]) {
+      const X = sx * (CW / 2);
+      // Türfugen, Griffe, Fensterrahmen
+      pb.box(D, 0.012, 1.86, 0.02, X + sx * 0.006, 2.25, 2.75);
+      pb.box(D, 0.012, 1.0, 0.02, X + sx * 0.006, 1.78, 4.0);
+      pb.box(D, 0.012, 0.02, 1.25, X + sx * 0.006, 1.29, 3.38);
+      pb.box(S, 0.03, 0.04, 0.2, X + sx * 0.02, 2.2, 2.95);
+      // Einstiegstreppe hinter der Lenkachse
+      pb.box(B, 0.34, 0.05, 0.5, sx * 1.04, 1.0, 2.55);
+      pb.box(B, 0.34, 0.05, 0.5, sx * 1.04, 0.62, 2.55);
+      pb.box(D, 0.04, 0.48, 0.52, X + sx * 0.02, 0.84, 2.55);
+      pb.tube(B, 0.02, [[X + sx * 0.03, 1.4, 2.3], [X + sx * 0.05, 2.6, 2.3]]);
+      // Große Spiegel an Rohrauslegern, Weitwinkel darunter, Rampenspiegel vorn
+      pb.tube(B, 0.022, [[X, 3.0, 3.85], [X + sx * 0.3, 3.05, 3.9], [X + sx * 0.3, 2.2, 3.95], [X, 2.25, 3.9]]);
+      pb.rbox(B, 0.07, 0.48, 0.26, 0.05, X + sx * 0.36, 2.74, 3.95);
+      pb.rbox(B, 0.07, 0.24, 0.24, 0.04, X + sx * 0.32, 2.3, 4.0);
+      pb.rbox(B, 0.26, 0.06, 0.2, 0.03, sx * 0.85, 3.3, 4.22);
+      // Kotflügel über beiden Lenkachsen, Spritzlappen
+      for (const z of [3.3, 1.85]) {
+        fenderArc(pb, B, sx * 1.02, 0.53, z, 0.64, 0.5, 0.08, 0.9, 3);
+        fenderArc(pb, B, sx * 1.02, 0.53, z, 0.64, 0.5, Math.PI - 0.9, Math.PI - 0.08, 3);
+      }
       pb.box(B, 0.5, 0.04, 2.15, sx * 1.02, 1.17, -2.17);
       pb.box(B, 0.46, 0.5, 0.02, sx * 1.02, 0.7, -3.5);
-      // Seitenmarkierungsleuchten
-      for (const z of [1.2, -0.6, -2.2]) pb.box(MATS.beacon, 0.03, 0.06, 0.1, sx * 0.5, 0.9, z);
+      pb.box(B, 0.46, 0.4, 0.02, sx * 1.02, 0.75, 1.05);
+      // Seitenschutz zwischen den Achsen, Seitenmarkierungsleuchten
+      pb.box(D, 0.04, 0.05, 2.0, sx * 1.08, 0.88, 0.25);
+      pb.box(D, 0.04, 0.05, 2.0, sx * 1.08, 0.62, 0.25);
+      for (const z of [0.9, -0.6, -2.2]) pb.box(MATS.beacon, 0.03, 0.06, 0.1, sx * 1.1, 0.9, z);
     }
-    // Kühlergrill, Stoßstange mit Scheinwerfern, Abschlepphaken
-    for (let i = 0; i < 6; i++) pb.box(i % 2 ? D : S, 1.9, 0.05, 0.04, 0, 1.6 + i * 0.1, 4.12);
-    pb.rbox(D, 2.42, 0.42, 0.2, 0.05, 0, 1.3, 4.12);
-    pb.box(B, 2.2, 0.18, 0.12, 0, 0.98, 4.1);
-    pb.box(S, 0.2, 0.08, 0.1, 0, 1.0, 4.2);
-    for (const sx of [-1, 1]) {
-      pb.box(B, 0.4, 0.2, 0.06, sx * 0.88, 1.38, 4.2);
-      pb.box(MATS.beacon, 0.08, 0.1, 0.04, sx * 1.12, 1.38, 4.23);
-    }
-    // Dachleuchten
-    for (const x of [-0.6, -0.2, 0.2, 0.6]) pb.box(MATS.beacon, 0.12, 0.07, 0.08, x, 3.43, 4.0);
-    // Tank (rund), Batteriekasten, Auspuff hinter dem Fahrerhaus
-    pb.cyl(S, 0.3, 0.3, 1.0, 16, 0.85, 1.15, 1.5, Math.PI / 2, 0, 0);
-    pb.box(B, 0.5, 0.45, 0.8, -0.85, 1.15, 1.6);
-    pb.cyl(CH, 0.07, 0.07, 1.35, 10, -0.9, 2.85, 2.2);
-    pb.box(S, 0.2, 0.6, 0.06, -0.9, 2.6, 2.28);
+    // Tank (rund) und Batteriekasten zwischen 2. Achse und Tandem, Auspuff und Luftansaugung hinter dem Haus
+    pb.cyl(S, 0.27, 0.27, 1.1, 16, 0.8, 0.98, 0.25, Math.PI / 2, 0, 0);
+    pb.box(B, 0.5, 0.45, 0.8, -0.82, 0.98, 0.25);
+    pb.cyl(CH, 0.07, 0.07, 1.4, 10, -0.92, 2.9, 2.06);
+    pb.box(S, 0.2, 0.6, 0.06, -0.92, 2.6, 2.14);
+    pb.rbox(D, 0.34, 1.3, 0.28, 0.08, 0.92, 2.6, 2.04);
+    pb.rbox(D, 0.4, 0.12, 0.4, 0.05, 0.92, 3.3, 2.04);
     // Rückleuchten-Träger
     pb.box(B, 2.3, 0.12, 0.08, 0, 1.0, -4.28);
     pb.build(ch);
-    // Glas: Frontscheibe und Seitenfenster einzeln (nicht durch das ganze Haus)
-    pb.box(MATS.glass, 2.24, 0.84, 0.02, 0, 2.55, 4.11, -0.08, 0, 0);
-    for (const sx of [-1, 1]) pb.box(MATS.glass, 0.02, 0.68, 1.15, sx * 1.235, 2.58, 3.3);
+    // Glas: Frontscheibe geneigt, Seitenfenster mit nach vorn abfallender Unterkante
+    pb.box(MATS.glass, 2.1, 0.86, 0.02, 0, 2.67, 4.04, -0.135, 0, 0);
+    const win = [[2.95, 2.34], [3.5, 2.34], [3.74, 2.08], [3.97, 2.08], [3.87, 3.0], [2.95, 3.0]];
+    for (const sx of [-1, 1]) pb.profileX(MATS.glass, win, 0.02, sx * (CW / 2 + 0.008));
     pb.build(ch);
-    for (const sx of [-0.88, 0.88]) {
-      const l = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.04), MATS.light);
-      l.position.set(sx, 1.38, 4.235);
+    for (const sx of [-1, 1]) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.13, 0.03), MATS.light);
+      l.position.set(sx * 1.05, 1.44, FZ + 0.04);
       ch.add(l);
+      // V-Tagfahrlicht: zwei schräge Leisten innen am Scheinwerfer
+      for (const k of [-1, 1]) {
+        const v = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.2, 0.02), MATS.light);
+        v.position.set(sx * 0.9 + k * 0.038, 1.45, FZ + 0.045);
+        v.rotation.z = -k * 0.38;
+        ch.add(v);
+      }
       const t = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.15, 0.05), MATS.tail);
       t.position.set(sx * 1.2, 1.0, -4.33);
       ch.add(t);
     }
-    this.beacon = makeBeacon(ch, 0.6, 3.45, 3.4);
-    this.cabEye = new THREE.Vector3(0.55, 2.75, 3.2);
-    // Räder: Lenkachse vorne, Tandem hinten
+    this.beacon = makeBeacon(ch, 0.62, 3.42, 3.3);
+    this.cabEye = new THREE.Vector3(0.55, 2.78, 3.15);
+    // Räder: zwei Lenkachsen vorn (hintere lenkt weniger), Tandem hinten
     this.wheels = [];
     this.steerWheels = [];
-    const r = 0.53;
-    for (const z of [3.3, -1.5, -2.85]) {
+    const r = 0.53, rearMid = (AX[2] + AX[3]) / 2;
+    for (const z of AX) {
       for (const sx of [-1, 1]) {
         const w = makeWheel(r, 0.42, MATS.steel, 0.6, { lugs: 20 });
         w.position.set(sx * 1.02, r, z);
         ch.add(w);
         this.wheels.push(w);
-        if (z > 0) this.steerWheels.push(w);
+        if (z > 0) {
+          w.userData.steerK = (z - rearMid) / (AX[0] - rearMid);
+          this.steerWheels.push(w);
+        }
       }
     }
     this.wheelR = r;
   }
   spinWheels(dt) {
     for (const w of this.wheels) w.userData.spin.rotation.x += (this.speed * dt) / this.wheelR;
-    for (const w of this.steerWheels) w.rotation.y = this.steer;
+    for (const w of this.steerWheels) w.rotation.y = w.userData.steerK ? Math.atan(Math.tan(this.steer) * w.userData.steerK) : this.steer;
   }
   controlsBase() {
     return { up: 'Gas', down: 'Bremse/Rück', left: 'Lenken L', right: 'Lenken R' };
@@ -1377,9 +1431,9 @@ export class DumpTruck extends Truck {
     world.catchers.push(this);
   }
   build() {
-    this.buildChassis(MATS.white);
+    this.buildChassis(MATS.white, MATS.blue);
     const pb = new PartBuilder();
-    const Y = MATS.orange, D = MATS.dark;
+    const Y = MATS.blue, D = MATS.dark;
     // Mulde mit Kipppunkt am Heck
     const bed = (this.bedG = new THREE.Group());
     bed.position.set(0, 1.2, -3.85);
@@ -1395,6 +1449,12 @@ export class DumpTruck extends Truck {
       pb.box(D, 0.1, H * 0.9, 0.1, Wd / 2 + 0.03, H / 2 + 0.1, 0.15 + (L * i) / 5);
       pb.box(D, 0.1, H * 0.9, 0.1, -Wd / 2 - 0.03, H / 2 + 0.1, 0.15 + (L * i) / 5);
     }
+    // Obergurt und Bodenkante (Stahlprofile), Hilfsrahmen unter der Mulde
+    for (const sx of [-1, 1]) {
+      pb.box(MATS.steel, 0.14, 0.1, L + 0.02, sx * (Wd / 2 + 0.01), H + 0.12, L / 2 + 0.15);
+      pb.box(D, 0.12, 0.12, L, sx * (Wd / 2 - 0.02), 0.06, L / 2 + 0.15);
+      pb.box(D, 0.14, 0.16, L - 0.3, sx * 0.42, -0.06, L / 2 + 0.2);
+    }
     pb.build(bed);
     // Heckklappe (hängt oben)
     const gate = (this.gateG = new THREE.Group());
@@ -1402,22 +1462,8 @@ export class DumpTruck extends Truck {
     bed.add(gate);
     pb.box(Y, Wd, H, 0.08, 0, -H / 2, 0);
     pb.build(gate);
-    // Ladung
-    const cg = new THREE.BoxGeometry(Wd - 0.2, 1, L - 0.25, 4, 1, 6);
-    const pos = cg.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      if (pos.getY(i) > 0) {
-        const x = pos.getX(i) / (Wd / 2), z = (pos.getZ(i)) / (L / 2);
-        pos.setY(i, 0.5 + 0.35 * (1 - x * x) * (1 - z * z * 0.6));
-      }
-    }
-    cg.computeVertexNormals();
-    cg.translate(0, 0.5, 0);
-    this.cargoMesh = new THREE.Mesh(cg, looseMaterial(0x5a4030));
-    this.cargoMesh.position.set(0, 0.12, L / 2 + 0.15);
-    this.cargoMesh.castShadow = true;
-    this.cargoMesh.visible = false;
-    bed.add(this.cargoMesh);
+    // Ladung: Haufen als Höhenfeld mit Brocken obenauf
+    this.heap = new BedHeap(bed, { W: Wd - 0.2, L: L - 0.25, z0: 0.275, floorY: 0.12 });
     this.ram = new HydCylinder(this.world.scene, 0.13, 0.09, 1.0, MATS.steel);
     this.bedInv = new THREE.Matrix4();
   }
@@ -1430,8 +1476,8 @@ export class DumpTruck extends Truck {
     const L = this.bedDims.L, W = this.bedDims.W;
     _v.set(o.x, o.y, o.z).applyMatrix4(this.bedInv);
     if (Math.abs(_v.x) > W / 2 - 0.05 || _v.z < 0.2 || _v.z > L + 0.1) return false;
-    const fill = this.cargo / this.cap;
-    const top = 0.15 + fill * 1.35;
+    const H = this.heap;
+    const top = H.fy + H.heightAt(_v.x, _v.z);
     if (_v.y > top + 0.25 || _v.y < -0.4) return false;
     if (this.cargo >= this.cap * 1.05) {
       // überläuft seitlich
@@ -1439,6 +1485,10 @@ export class DumpTruck extends Truck {
       return false;
     }
     if (this.cargo < 0.05 || o.vol > this.cargo * 0.1) this.cargoMat = o.mat;
+    // landet genau dort, wo es hinfällt; Brocken bleiben obenauf liegen
+    H.addAt(_v.x, _v.z, o.vol, this.cargoMat);
+    if (o.q) H.addChunk(_v.x, _v.z, o.r * 0.85, o.col, o.q);
+    else if (o.sz > 0.08 && o.mat !== MAT.CONCRETE && o.mat !== MAT.HOTMIX && Math.random() < 0.35) H.addChunk(_v.x, _v.z, o.sz * 0.9, o.col);
     this.cargo += o.vol;
     return true;
   }
@@ -1563,7 +1613,9 @@ export class DumpTruck extends Truck {
     this.root.updateMatrixWorld(true);
     this.bedInv.copy(this.bedG.matrixWorld).invert();
     // Abkippen: Material rutscht ab ca. 22°
+    let dumping = false;
     if (this.cargo > 0 && this.bedA > 0.38 && !this.dumpHeld()) {
+      dumping = true;
       const flow = Math.min(this.cargo, this.cap * 0.32 * (this.bedA - 0.36) * dt * 3);
       this.cargo -= flow;
       this.spillAcc += flow;
@@ -1601,12 +1653,7 @@ export class DumpTruck extends Truck {
       this.world.effects.dust(p.x, p.y, p.z, 1, 0xe4e2dc, 0.7);
     }
     const f = this.cargo / this.cap;
-    this.cargoMesh.visible = f > 0.01;
-    if (this.cargoMesh.visible) {
-      this.cargoMesh.scale.y = Math.max(0.05, f * 1.15);
-      this.cargoMesh.material.color.setHex(MAT_HEX[this.cargoMat] || 0x5a4030).convertSRGBToLinear();
-      setLooseKind(this.cargoMesh.material, this.cargoMat === MAT.GRAVEL || this.cargoMat === MAT.MILLINGS);
-    }
+    this.heap.update(dt, this.cargo, this.cargoMat, this.bedA, dumping);
     const wp = (x, y, z, g) => new THREE.Vector3(x, y, z).applyMatrix4(g.matrixWorld);
     const ra = this.ramA || [0, 1.05, 1.45], rb = this.ramB || [0, 0.05, 5.2];
     this.ram.update(wp(ra[0], ra[1], ra[2], this.chassis), wp(rb[0], rb[1], rb[2], this.bedG));
@@ -1699,21 +1746,7 @@ export class ArticulatedDumper extends DumpTruck {
     pb.build(bed);
     this.gateG = new THREE.Group(); // offenes Heck, keine Klappe
     bed.add(this.gateG);
-    const cg = new THREE.BoxGeometry(Wd - 0.25, 1, L - 0.5, 4, 1, 6);
-    const pos = cg.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      if (pos.getY(i) > 0) {
-        const x = pos.getX(i) / (Wd / 2), z = pos.getZ(i) / (L / 2);
-        pos.setY(i, 0.5 + 0.4 * (1 - x * x) * (1 - z * z * 0.6));
-      }
-    }
-    cg.computeVertexNormals();
-    cg.translate(0, 0.5, 0);
-    this.cargoMesh = new THREE.Mesh(cg, looseMaterial(0x5a4030));
-    this.cargoMesh.position.set(0, 0.12, L / 2 + 0.25);
-    this.cargoMesh.castShadow = true;
-    this.cargoMesh.visible = false;
-    bed.add(this.cargoMesh);
+    this.heap = new BedHeap(bed, { W: Wd - 0.25, L: L - 0.5, z0: 0.5, floorY: 0.14 });
     this.ram = new HydCylinder(this.world.scene, 0.13, 0.09, 1.6, MATS.steel);
     this.ramA = [0, 0.9, -0.6];
     this.ramB = [0, -0.05, 2.9];
@@ -1821,7 +1854,7 @@ export class MixerTruck extends Truck {
     this.build();
   }
   build() {
-    this.buildChassis(MATS.blue);
+    this.buildChassis(MATS.blue, MATS.white);
     const pb = new PartBuilder();
     // Trommel, geneigt
     const drumG = (this.drumG = new THREE.Group());

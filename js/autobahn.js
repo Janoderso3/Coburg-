@@ -4,6 +4,7 @@ import { MAT } from './terrain.js';
 import { MATS, PartBuilder, textTexture, mergeGeometries } from './models.js';
 import { Excavator, WheelLoader, DumpTruck } from './vehicles.js';
 import { ColdMill, Paver, Roller, HammerExcavator } from './roadmachines.js';
+import { CityBus } from './bus.js';
 
 // Querschnitt (z) – Verkehr der gesperrten Fahrbahn liefe in +x
 export const AB = {
@@ -99,7 +100,8 @@ export function createAutobahnVehicles(world) {
   k2.cargoMat = MAT.HOTMIX;
   const exc = new Excavator(world, 4.5, 17.2, Math.PI / 2);
   const loader = new WheelLoader(world, 21, 17.5, -Math.PI / 2);
-  return [mill, k1, paver, roller, hammer, k2, exc, loader];
+  const bus = new CityBus(world, -8, 21, Math.PI / 2);
+  return [mill, k1, paver, roller, hammer, k2, exc, loader, bus];
 }
 
 // Wiese rund um das Spielfeld – mit Aussparung, damit Gruben und Frässpuren im Spielfeld sichtbar bleiben
