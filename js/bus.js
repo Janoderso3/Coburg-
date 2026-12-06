@@ -30,6 +30,7 @@ function mats() {
     seam: std(0x8e949a, 0.6, 0.1),
     liner: std(0x111214, 0.95, 0, { side: DS }),
     glass: new THREE.MeshStandardMaterial({ color: col(0x0f161b), roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.62, side: DS, depthWrite: false }),
+    sideGlass: new THREE.MeshStandardMaterial({ color: col(0x0c1216), roughness: 0.04, metalness: 0.75, transparent: true, opacity: 0.74, side: DS, depthWrite: false }),
     wind: new THREE.MeshStandardMaterial({ color: col(0x1b2328), roughness: 0.04, metalness: 0.55, transparent: true, opacity: 0.3, side: DS, depthWrite: false }),
     lens: std(0xd3d9de, 0.14, 0.3),
     logo: std(0xc9cdd1, 0.3, 0.35),
@@ -39,6 +40,9 @@ function mats() {
     tailLens: std(0x8a1010, 0.16, 0.25),
     rearGlass: new THREE.MeshStandardMaterial({ color: col(0x161d22), roughness: 0.06, metalness: 0.55, transparent: true, opacity: 0.8, side: DS, depthWrite: false }),
     louvre: std(0xa9aeb3, 0.45, 0.5),
+    capChrome: std(0xf2f4f6, 0.1, 0.32),
+    rim: std(0x3a3d42, 0.5, 0.4),
+    flap: std(0x16171a, 0.95, 0),
     seat: std(0x2c3a58, 0.95, 0, { emissive: col(0x0b1020) }),
     seatShell: std(0x3b3e44, 0.7, 0.1),
     floor: std(0x55595d, 0.9, 0),
@@ -378,6 +382,75 @@ class Shell {
   }
 }
 
+// Busrad 275/70 R22.5: Reifen mit runder Flanke, Stahlfelge, außen Chrom-Radkappe mit Lochkranz und IVECO-Mitte
+let CAP_TEX = null;
+function capTexture() {
+  if (CAP_TEX) return CAP_TEX;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1b1d21';
+  g.beginPath(); g.arc(128, 128, 127, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#3b3f45'; g.lineWidth = 6; g.stroke();
+  g.fillStyle = '#e8ebee';
+  g.font = 'bold 62px Arial, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('IVECO', 128, 120);
+  g.fillRect(44, 158, 168, 4);
+  CAP_TEX = new THREE.CanvasTexture(c);
+  CAP_TEX.anisotropy = 4;
+  return CAP_TEX;
+}
+function busWheel(width, cap, side) {
+  const m = mats();
+  const g = new THREE.Group(), spin = new THREE.Group();
+  g.add(spin);
+  g.userData.spin = spin;
+  const R = WR, rb = 0.288, hw = width / 2;
+  const pb = new PartBuilder();
+  // Reifen als Drehkörper: Wulst, Flanke, Schulter, Lauffläche
+  const P = (r, y) => new THREE.Vector2(r, y);
+  const prof = [P(rb, -hw * 0.8), P(rb + 0.03, -hw * 0.96), P(R - 0.08, -hw), P(R - 0.025, -hw * 0.9), P(R, -hw * 0.68),
+    P(R, hw * 0.68), P(R - 0.025, hw * 0.9), P(R - 0.08, hw), P(rb + 0.03, hw * 0.96), P(rb, hw * 0.8)];
+  const tire = new THREE.LatheGeometry(prof, 36);
+  tire.rotateZ(Math.PI / 2);
+  pb.add(tire, MATS.rubber);
+  const tread = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.003, R + 0.003, width * 1.32, 36, 1, true), MATS.tread);
+  tread.rotation.z = Math.PI / 2;
+  spin.add(tread);
+  // Felge (dunkles Stahlbett) und Nabe
+  pb.add(new THREE.CylinderGeometry(rb, rb, width * 0.9, 24).rotateZ(Math.PI / 2), m.rim);
+  pb.add(new THREE.CylinderGeometry(0.09, 0.11, width * 1.05, 12).rotateZ(Math.PI / 2), MATS.dark);
+  if (cap) {
+    const cg = new PartBuilder();
+    const x0 = hw * 0.93;
+    // Chromring, gewölbte Kappe, Lochkranz, schwarze Mitte mit Schriftzug
+    cg.add(new THREE.RingGeometry(0.232, 0.298, 40).rotateY(Math.PI / 2), m.capChrome, x0 + 0.004, 0, 0);
+    const dome = new THREE.LatheGeometry([P(0.238, 0), P(0.215, 0.02), P(0.17, 0.038), P(0.11, 0.05), P(0.0, 0.056)], 40);
+    dome.rotateZ(-Math.PI / 2);
+    cg.add(dome, m.capChrome, x0, 0, 0);
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2, r = 0.203;
+      cg.add(new THREE.BoxGeometry(0.008, 0.042, 0.017), MATS.dark, x0 + 0.03, Math.cos(a) * r, Math.sin(a) * r, a, 0, 0);
+    }
+    const center = new THREE.Mesh(new THREE.CircleGeometry(0.094, 32).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ map: capTexture(), roughness: 0.45, metalness: 0.2 }));
+    center.position.x = x0 + 0.06;
+    const capG = new THREE.Group();
+    cg.build(capG);
+    capG.add(center);
+    if (side < 0) capG.rotation.y = Math.PI;
+    spin.add(capG);
+  } else {
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      for (const sx of [-1, 1]) pb.add(new THREE.CylinderGeometry(0.014, 0.014, 0.03, 6).rotateZ(Math.PI / 2), MATS.steel, sx * hw * 0.48, Math.cos(a) * 0.14, Math.sin(a) * 0.14);
+    }
+  }
+  pb.build(spin);
+  spin.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
 export class CityBus extends Vehicle {
   constructor(world, x, z, yaw) {
     super(world, {
@@ -675,7 +748,7 @@ export class CityBus extends Vehicle {
     const ZK0 = 4.85, ZK1 = 3.5; // Keil unter dem Fahrerfenster
     for (const side of ['L', 'R']) {
       const sx = side === 'L' ? 1 : -1;
-      const X0 = sx > 0 ? HW - 0.04 : -HW;
+      const X0 = sx * (HW - 0.02); // Wand von |x| = HW - 0,04 bis HW
       if (side === 'L') {
         pb.profileX(B, [...bottom(ZSR, ZSF), [ZSF, 1.0], [ZK0, 1.0], [ZK1, SILL], [ZSR, SILL]], 0.04, X0);
         pb.profileX(G, [[ZSF, 1.0], [ZK0, 1.0], [ZK1, SILL], [ZSF, SILL]], 0.025, HW - 0.045);
@@ -693,6 +766,13 @@ export class CityBus extends Vehicle {
         pts.unshift([sx * (HW + 0.004), SKIRT, c + ARCH_R + 0.005]);
         pts.push([sx * (HW + 0.004), SKIRT, c - ARCH_R - 0.005]);
         pb.tube(T, 0.018, pts, 6);
+        // breite schwarze Radlaufblende aus Kunststoff
+        const flare = new THREE.RingGeometry(ARCH_R + 0.004, ARCH_R + 0.062, 28, 1, 0, Math.PI);
+        flare.rotateY(sx > 0 ? Math.PI / 2 : -Math.PI / 2);
+        pb.add(flare, m.flap, sx * (HW + 0.007), WR, c);
+        for (const e of [-1, 1]) pb.box(m.flap, 0.012, WR - SKIRT + 0.01, 0.058, sx * (HW + 0.007), (WR + SKIRT) / 2, c + e * (ARCH_R + 0.033));
+        // Schmutzfänger (Bürstenlappen) hinter dem Rad
+        pb.box(m.flap, c === AXF ? 0.3 : 0.62, 0.34, 0.015, sx * (c === AXF ? 1.08 : 0.92), SKIRT - 0.08, c - ARCH_R + 0.02);
         const xi = c === AXF ? 0.9 : 0.58, ll = HW - xi; // Innenwand: vorn hinter dem Einzelrad, hinten hinter der Zwillingsbereifung
         const liner = new THREE.CylinderGeometry(ARCH_R, ARCH_R, ll, 18, 1, true, 0, Math.PI);
         pb.add(liner, m.liner, sx * (xi + ll / 2), WR, c, 0, 0, Math.PI / 2);
@@ -706,10 +786,17 @@ export class CityBus extends Vehicle {
         : [[ZSR + 0.3, -4.6], [-4.6, -3.4], [-3.4, -2.1], [-2.1, DOORS[0].z0 - 0.03], [DOORS[0].z1 + 0.03, 1.95], [1.95, 3.2], [3.2, DOORS[1].z0 - 0.03]];
       const tilt = side === 'L' ? [2, 5] : [2, 5];
       panes.forEach(([a, b], i) => {
-        pb.box(m.glass, 0.02, WT - SILL - 0.02, b - a - 0.04, XG, (WT + SILL) / 2, (a + b) / 2);
-        pb.box(G, 0.03, WT - SILL, 0.08, sx * (HW - 0.012), (WT + SILL) / 2, a);
-        pb.box(G, 0.03, WT - SILL, 0.08, sx * (HW - 0.012), (WT + SILL) / 2, b);
-        if (tilt.includes(i)) pb.box(G, 0.03, 0.035, b - a, sx * (HW - 0.004), 2.43, (a + b) / 2); // Kippfenster
+        pb.box(m.sideGlass, 0.02, WT - SILL - 0.02, b - a - 0.04, XG, (WT + SILL) / 2, (a + b) / 2);
+        pb.box(G, 0.03, WT - SILL, 0.06, sx * (HW - 0.012), (WT + SILL) / 2, a);
+        pb.box(G, 0.03, WT - SILL, 0.06, sx * (HW - 0.012), (WT + SILL) / 2, b);
+        if (tilt.includes(i)) {
+          // Kippfenster oben: schmaler Rahmen rundum, Griffleiste
+          const zc = (a + b) / 2, L = b - a - 0.16;
+          pb.box(G, 0.03, 0.03, L, sx * (HW - 0.002), 2.42, zc);
+          pb.box(G, 0.03, 0.022, L, sx * (HW - 0.002), WT - 0.04, zc);
+          for (const e of [-1, 1]) pb.box(G, 0.03, WT - 2.42 - 0.04, 0.022, sx * (HW - 0.002), (WT + 2.42) / 2 - 0.02, zc + e * L / 2);
+          pb.box(T, 0.03, 0.018, 0.16, sx * (HW + 0.002), 2.44, zc);
+        }
       });
       // schwarze C-Säule hinten
       pb.box(G, 0.03, WT - SILL, 0.3, sx * (HW - 0.012), (WT + SILL) / 2, ZSR + 0.15);
@@ -721,6 +808,17 @@ export class CityBus extends Vehicle {
       const marks = side === 'L' ? [5.2, 2.1, 0.9, -0.6, -1.7, -4.3, -5.4] : [2.1, 1.2, -1.7, -4.3, -5.45];
       for (const zz of marks) pb.box(MATS.beacon, 0.02, 0.045, 0.1, sx * (HW + 0.006), 0.4, zz);
       pb.box(MATS.beacon, 0.02, 0.05, 0.13, sx * (HW + 0.006), 1.05, AXF - 0.95);
+      // Kamera-/Leuchtengehäuse über dem Vorderrad
+      pb.rbox(G, 0.05, 0.1, 0.28, 0.03, sx * (HW + 0.02), WR + ARCH_R + 0.2, AXF + 0.45);
+      if (sx < 0) {
+        // Türtaster (gelb mit dunkler Mitte) und Rollstuhltaster neben den Türen
+        for (const d of DOORS) {
+          const zb = d.z0 - 0.12;
+          pb.cyl(m.yellow, 0.04, 0.04, 0.02, 14, -(HW + 0.01), 1.2, zb, 0, 0, Math.PI / 2);
+          pb.cyl(T, 0.022, 0.022, 0.024, 12, -(HW + 0.012), 1.2, zb, 0, 0, Math.PI / 2);
+        }
+        pb.cyl(m.pict, 0.03, 0.03, 0.02, 12, -(HW + 0.01), 1.0, DOORS[0].z0 - 0.12, 0, 0, Math.PI / 2);
+      }
       // Klappenfugen der Seitenverkleidung
       const seams = side === 'L' ? [2.62, 1.75, 0.35, -0.93, -1.6, -3.66, -4.45, -4.96] : [2.62, 1.75, -1.6, -1.05];
       for (const zz of seams) pb.box(m.seam, 0.006, SILL - SKIRT - 0.08, 0.01, sx * (HW + 0.002), (SILL + SKIRT) / 2 - 0.02, zz);
@@ -740,9 +838,22 @@ export class CityBus extends Vehicle {
     // DACH: gerundete Längskanten, Klimaanlage, Dachluken
     // =====================================================================
     pb.rbox(B, ZSF - ZSR + 0.04, 0.34, 2 * HW, RR, 0, ROOF - 0.17, (ZSF + ZSR) / 2, 0, Math.PI / 2, 0);
-    pb.rbox(B, 2.7, 0.21, 1.86, 0.08, 0, ROOF + 0.1, 1.2, 0, Math.PI / 2, 0);
-    for (const z of [0.45, 1.95]) pb.cyl(T, 0.27, 0.27, 0.02, 20, 0, ROOF + 0.205, z);
-    for (const z of [0.45, 1.95]) pb.cyl(m.seam, 0.08, 0.08, 0.03, 10, 0, ROOF + 0.21, z);
+    {
+      // Klimaanlage: flache Haube mit runden Kanten über der vorderen Hälfte
+      const ZA = 1.5, LA = 3.7;
+      pb.rbox(B, LA, 0.24, 1.9, 0.11, 0, ROOF + 0.11, ZA, 0, Math.PI / 2, 0);
+      pb.rbox(B, 1.9, 0.24, LA, 0.11, 0, ROOF + 0.11, ZA);
+      for (const z of [ZA - 1.1, ZA, ZA + 1.1]) {
+        pb.cyl(T, 0.25, 0.25, 0.02, 24, 0, ROOF + 0.232, z);
+        for (let k = 0; k < 6; k++) pb.box(m.seam, 0.48, 0.012, 0.014, 0, ROOF + 0.244, z - 0.19 + k * 0.076);
+        pb.cyl(m.seam, 0.06, 0.06, 0.03, 10, 0, ROOF + 0.246, z);
+      }
+      // seitliche Ansauggitter
+      for (const sx of [-1, 1]) {
+        pb.box(T, 0.02, 0.1, LA - 0.8, sx * 0.952, ROOF + 0.1, ZA);
+        for (let k = 0; k < 18; k++) pb.box(m.seam, 0.024, 0.08, 0.012, sx * 0.955, ROOF + 0.1, ZA - (LA - 0.9) / 2 + k * ((LA - 0.9) / 17));
+      }
+    }
     for (const z of [4.1, -2.6]) {
       pb.rbox(m.seam, 0.85, 0.06, 0.85, 0.03, 0, ROOF + 0.02, z);
       pb.rbox(m.glass, 0.6, 0.02, 0.6, 0.01, 0, ROOF + 0.055, z);
@@ -1048,13 +1159,22 @@ export class CityBus extends Vehicle {
         ch.add(g);
         const lp = new PartBuilder();
         const w = half - 0.01;
-        lp.box(m.glass, 0.02, 2.16, w - 0.08, 0, 1.6, 0);
+        // Flügel: oben großes Glas, schwarzer Querholm, unten Glas bis knapp über den Boden
+        const yTop = WT - 0.08, yMid = 1.08, yLow = FLOOR + 0.2;
+        lp.box(m.sideGlass, 0.016, yTop - yMid - 0.05, w - 0.08, 0, (yTop + yMid + 0.05) / 2, 0);
+        lp.box(m.sideGlass, 0.016, yMid - 0.05 - yLow, w - 0.08, 0, (yMid - 0.05 + yLow) / 2, 0);
         lp.box(G, 0.045, WT - FLOOR - 0.04, 0.045, 0, (WT + FLOOR) / 2, w / 2 - 0.022);
         lp.box(G, 0.045, WT - FLOOR - 0.04, 0.045, 0, (WT + FLOOR) / 2, -(w / 2 - 0.022));
-        lp.box(G, 0.045, 0.06, w, 0, WT - 0.05, 0);
-        lp.box(G, 0.045, 0.16, w, 0, FLOOR + 0.1, 0);
-        lp.box(T, 0.05, 0.02, 0.02, 0, 1.3, -s * (w / 2 - 0.012)); // Gummi Mittelkante
+        lp.box(G, 0.045, 0.07, w, 0, WT - 0.05, 0);
+        lp.box(G, 0.045, 0.1, w, 0, yMid, 0); // Querholm
+        lp.box(G, 0.045, 0.18, w, 0, FLOOR + 0.1, 0); // Trittschutz
+        lp.box(MATS.steel, 0.05, 0.035, w - 0.06, 0.004, FLOOR + 0.13, 0); // Stoßleiste
+        // Gummidichtung an der Schließkante, über die ganze Höhe
+        lp.box(MATS.rubber, 0.05, WT - FLOOR - 0.1, 0.03, 0.002, (WT + FLOOR) / 2, -s * (w / 2 + 0.004));
+        for (const y of [yTop, yMid + 0.05, yMid - 0.05, yLow]) lp.box(MATS.rubber, 0.03, 0.012, w - 0.08, 0.004, y, 0);
+        // Haltegriffe innen + Notentriegelung außen
         lp.tube(MATS.steel, 0.016, [[0.06, 0.85, -s * (w / 2 - 0.1)], [0.06, 1.95, -s * (w / 2 - 0.1)]], 6);
+        lp.box(MATS.steel, 0.012, 0.05, 0.12, -0.03, yMid, -s * (w / 2 - 0.12));
         lp.build(g);
         this.leaves.push({ g, zc, s, half });
       }
@@ -1071,13 +1191,13 @@ export class CityBus extends Vehicle {
     this.wheels = [];
     this.steerWheels = [];
     for (const sx of [-1, 1]) {
-      const w = makeWheel(WR, 0.28, MATS.steel, 0.6, {});
+      const w = busWheel(0.28, true, sx);
       w.position.set(sx * 1.08, WR, AXF);
       ch.add(w);
       this.wheels.push(w);
       this.steerWheels.push(w);
       for (const x of [1.05, 0.76]) {
-        const r = makeWheel(WR, 0.27, MATS.steel, 0.6, {});
+        const r = busWheel(0.27, x > 1, sx);
         r.position.set(sx * x, WR, AXR);
         ch.add(r);
         this.wheels.push(r);
