@@ -246,19 +246,20 @@ function baseHeight(x, z) {
 // ---------------- Serpentinenstraße ----------------
 // Die Straße steigt gleichmäßig (10 %) und sucht sich dabei am Hang die passende Richtung;
 // nach jedem Abschnitt eine Spitzkehre bergauf. Am Gipfel ein ebener Platz.
-const ROAD_HW = 2.7, ROAD_BLEND = 6;
+const ROAD_HW = 2.7, ROAD_BLEND = 6, HAIRPIN_W = 1.6;
 const ROAD = (() => {
   const M = MOUNTAINS[0];
   const grade = 0.1, RHO = 7, OFF = -0.8;
   const fa = M.face; // Seite zur Kartenmitte
   const P = (r, th) => [M.x + Math.cos(fa + th) * r, M.z + Math.sin(fa + th) * r];
   const f = (r, th = 0) => { const [x, z] = P(r, th); return baseHeight(x, z); };
-  const pts2 = [];
+  const pts2 = [], wid = [];
   let len = 0;
-  const add = (p) => {
+  const add = (p, w = ROAD_HW) => {
     const q = pts2[pts2.length - 1];
     if (q) len += Math.hypot(p[0] - q[0], p[1] - q[1]);
     pts2.push(p);
+    wid.push(w);
   };
   // Zufahrt von außen gerade auf den Hang
   const rOut = M.r * (1 + M.stretch) * 1.02;
@@ -282,7 +283,8 @@ const ROAD = (() => {
     const C = [M.x + er[0] * (r - RHO), M.z + er[1] * (r - RHO)];
     for (let q = 1; q <= 12; q++) {
       const ph = (Math.PI * q) / 12;
-      add([C[0] + RHO * (Math.cos(ph) * er[0] + Math.sin(ph) * et[0]), C[1] + RHO * (Math.cos(ph) * er[1] + Math.sin(ph) * et[1])]);
+      // Kurvenverbreiterung: in der Kehre braucht ein 12-m-Bus fast die doppelte Fahrbahnbreite
+      add([C[0] + RHO * (Math.cos(ph) * er[0] + Math.sin(ph) * et[0]), C[1] + RHO * (Math.cos(ph) * er[1] + Math.sin(ph) * et[1])], ROAD_HW + HAIRPIN_W);
     }
     r = r1;
     dir = -dir;
@@ -291,15 +293,21 @@ const ROAD = (() => {
   const last = pts2[pts2.length - 1];
   const sm = [M.x + Math.cos(fa) * 4, M.z + Math.sin(fa) * 4];
   for (let q = 1; q <= 8; q++) add([lerp(last[0], sm[0], q / 8), lerp(last[1], sm[1], q / 8)]);
-  const pts = [];
+  const pts = [], sA = [];
   let acc = 0;
   for (let q = 0; q < pts2.length; q++) {
     if (q) acc += Math.hypot(pts2[q][0] - pts2[q - 1][0], pts2[q][1] - pts2[q - 1][1]);
-    pts.push([pts2[q][0], pts2[q][1], y0 + grade * acc]);
+    sA.push(acc);
+  }
+  for (let q = 0; q < pts2.length; q++) {
+    // Verbreiterung läuft vor und nach der Kehre über 8 m aus
+    let w = wid[q];
+    for (let o = 0; o < pts2.length; o++) if (wid[o] > ROAD_HW) w = Math.max(w, wid[o] - (HAIRPIN_W * Math.abs(sA[o] - sA[q])) / 8);
+    pts.push([pts2[q][0], pts2[q][1], y0 + grade * sA[q], w]);
   }
   const x = sm[0], z = sm[1], y = pts[pts.length - 1][2];
   // Raster 4 m: Abschnitte in Reichweite
-  const GC = 4, R = ROAD_HW + ROAD_BLEND + 1;
+  const GC = 4, R = ROAD_HW + HAIRPIN_W + ROAD_BLEND + 1;
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
   const gx0 = x0 - R, gz0 = z0 - R, gw = Math.ceil((x1 - x0 + 2 * R) / GC) + 1, gh = Math.ceil((z1 - z0 + 2 * R) / GC) + 1;
@@ -315,10 +323,10 @@ const ROAD = (() => {
   return { pts, top: y, summit: [x, z], gx0, gz0, gw, gh, cells: cells.map((c) => Int32Array.from(c)), start: pts[0] };
 })();
 // Straße an einer Stelle: w = Anteil Straße (1 auf der Fahrbahn), y = Fahrbahnhöhe, d = Abstand zur Mitte
-const _rd = { w: 0, y: 0, d: 1e9 };
+const _rd = { w: 0, y: 0, d: 1e9, hw: ROAD_HW };
 function roadAt(x, z) {
   const R = ROAD;
-  _rd.w = 0; _rd.d = 1e9;
+  _rd.w = 0; _rd.d = 1e9; _rd.hw = ROAD_HW;
   const cx = Math.floor((x - R.gx0) / 4), cz = Math.floor((z - R.gz0) / 4);
   if (cx < 0 || cz < 0 || cx >= R.gw || cz >= R.gh) return _rd;
   const list = R.cells[cz * R.gw + cx];
@@ -329,8 +337,11 @@ function roadAt(x, z) {
     let t = ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1e-6);
     t = t < 0 ? 0 : t > 1 ? 1 : t;
     const d = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
-    if (d < _rd.d) _rd.d = d;
-    let w = d <= ROAD_HW ? 1 : 1 - (d - ROAD_HW) / ROAD_BLEND;
+    const hw = a[3] + (b[3] - a[3]) * t;
+    // Abstand relativ zur (verbreiterten) Fahrbahn: d - hw + ROAD_HW
+    const dr = d - hw + ROAD_HW;
+    if (dr < _rd.d) { _rd.d = dr; _rd.hw = hw; }
+    let w = d <= hw ? 1 : 1 - (d - hw) / ROAD_BLEND;
     if (w <= 0) continue;
     w = w * w * (3 - 2 * w);
     sw += w; swy += w * (a[2] + (b[2] - a[2]) * t);

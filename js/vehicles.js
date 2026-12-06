@@ -367,18 +367,42 @@ export class Vehicle {
       if (Math.abs(throttle) < 0.05) a = -Math.sign(this.speed) * Math.min(Math.abs(this.speed) / dt, 1.5);
       else if (Math.sign(target) !== Math.sign(this.speed) && Math.abs(this.speed) > 0.1) a = -Math.sign(this.speed) * 6;
       else a = clamp((target - this.speed) * 2, -6, engAcc);
+      // Grip des Untergrunds begrenzt Antrieb und Bremse (Allrad: ganze Last)
+      const mu = this.world.terrain.gripAt(this.pos.x, this.pos.z);
+      a = clamp(a, -mu * G * 1.05, mu * G);
       // Hangabtrieb
       a -= G * Math.sin(Math.atan(slope)) * (Math.abs(throttle) < 0.05 ? 0.15 : 1) * 0.6;
+      // am nassen, steilen Hang rutscht die Maschine trotz Bremse talwärts
+      const cs = 1 / Math.sqrt(1 + slope * slope), sn = slope * cs;
+      const slideA = G * Math.abs(sn) - mu * G * cs;
+      if (slideA > 0) a -= Math.sign(sn) * slideA;
       this.speed += a * dt;
-      if (Math.abs(throttle) < 0.05 && Math.abs(this.speed) < 0.05) this.speed = 0;
+      if (Math.abs(throttle) < 0.05 && Math.abs(this.speed) < 0.05 && slideA <= 0) this.speed = 0;
       moveF = this.speed;
       if (this.kind === 'articulated') moveYaw = (this.speed * Math.sin(this.steer)) / (this.wheelbase / 2 * (1 + Math.cos(this.steer)));
       else moveYaw = (this.speed * Math.tan(this.steer)) / this.wheelbase;
     }
-    // Bewegung mit Kollisionsprüfung
+    this.applyMove(dt, moveF, moveYaw);
+    this.groundWork(dt, moveF, moveYaw, throttle);
+    return { moveF, moveYaw };
+  }
+
+  // Bewegung mit Kollisionsprüfung. pivotZ: Längsposition des Lenkdrehpunkts (z. B. Hinterachse),
+  // der der Fahrtrichtung folgt – der Rest des Fahrzeugs schwenkt darum, das Heck schert aus.
+  applyMove(dt, moveF, moveYaw) {
     const nyaw = this.yaw + moveYaw * dt;
-    const nx = this.pos.x + Math.sin(nyaw) * moveF * dt;
-    const nz = this.pos.z + Math.cos(nyaw) * moveF * dt;
+    let nx, nz;
+    const pz = this.pivotZ || 0;
+    if (pz) {
+      const mid = this.yaw + moveYaw * dt * 0.5;
+      const px = this.pos.x + Math.sin(this.yaw) * pz + Math.sin(mid) * moveF * dt;
+      const pzz = this.pos.z + Math.cos(this.yaw) * pz + Math.cos(mid) * moveF * dt;
+      nx = px - Math.sin(nyaw) * pz;
+      nz = pzz - Math.cos(nyaw) * pz;
+    } else {
+      nx = this.pos.x + Math.sin(nyaw) * moveF * dt;
+      nz = this.pos.z + Math.cos(nyaw) * moveF * dt;
+    }
     if (this.world.vehicleBlocked(this, nx, nz, nyaw)) {
       if (Math.abs(moveF) > 0.5) this.world.audio.shot('thud', Math.min(1, Math.abs(moveF) * 0.3), 0.4);
       this.speed *= -0.15;
@@ -392,7 +416,10 @@ export class Vehicle {
       this.pos.z = nz;
       this.yaw = nyaw;
     }
-    // Spurrillen in der Grasnarbe
+  }
+
+  // Spurrillen, Auflast an Grubenkanten, Einsinken
+  groundWork(dt, moveF, moveYaw, throttle) {
     const sp = Math.abs(moveF) + Math.abs(moveYaw) * this.hw;
     const T = this.world.terrain;
     // Auflast: schwere Maschine nahe einer Grubenkante lässt die Wand eher abbrechen
@@ -414,7 +441,6 @@ export class Vehicle {
       if (sp > 1.5 && Math.random() < 0.15) this.world.effects.dust(this.pos.x - Math.sin(this.yaw) * this.hl, this.pos.y + 0.2, this.pos.z - Math.cos(this.yaw) * this.hl, 1, 0xa08d70, 1.0);
     }
     this.sinkIn(dt, sp, throttle);
-    return { moveF, moveYaw };
   }
 
   // Wasserwiderstand: je tiefer die Maschine im Wasser steht, desto langsamer (0..0,8)

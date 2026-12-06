@@ -100,7 +100,7 @@ export function createAutobahnVehicles(world) {
   k2.cargoMat = MAT.HOTMIX;
   const exc = new Excavator(world, 4.5, 17.2, Math.PI / 2);
   const loader = new WheelLoader(world, 21, 17.5, -Math.PI / 2);
-  const bus = new CityBus(world, -8, 21, Math.PI / 2);
+  const bus = new CityBus(world, -5.5, 21, Math.PI); // Blick zur Lücke in der Schutzplanke, dahinter die gesperrte Fahrbahn
   return [mill, k1, paver, roller, hammer, k2, exc, loader, bus];
 }
 

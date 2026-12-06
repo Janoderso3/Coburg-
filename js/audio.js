@@ -291,6 +291,7 @@ export class AudioSys {
     if (kind === 'soil') { dur = 0.6; freq = 500; vol = 0.12 * strength; type = 'bandpass'; }
     if (kind === 'glass') { dur = 0.4; freq = 4200; vol = 0.25 * strength; type = 'highpass'; }
     if (kind === 'clank') { dur = 0.15; freq = 2400; vol = 0.2 * strength; type = 'bandpass'; }
+    if (kind === 'scrape') { dur = 0.55; freq = 1400; vol = 0.2 * strength; type = 'bandpass'; } // Aufsetzen
     if (kind === 'air') { dur = 0.75; freq = 3200; vol = 0.22 * strength; type = 'highpass'; } // Druckluft
     if (kind === 'chime') {
       // Türwarnton: drei kurze Töne

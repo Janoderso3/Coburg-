@@ -3,7 +3,7 @@
 // Gesicht in Wagenfarbe mit neuem IVECO-Logo, Fensterlinie mit Keil unter dem Fahrerfenster, Kühlergitter hinten rechts,
 // C-förmige Rückleuchten, Motorklappe. Low-Entry, Türen vorne und Mitte (rechts), Heckmotor Cursor 9.
 // Koordinaten: z nach vorn, +x = links (Fahrerseite), Ursprung Mitte Bus auf Fahrbahnhöhe.
-import { clamp, approach, smoothstep, col } from './util.js';
+import { clamp, approach, smoothstep, damp, col } from './util.js';
 import { MATS, PartBuilder, makeWheel, mergeGeometries } from './models.js';
 import { Vehicle } from './vehicles.js';
 
@@ -17,6 +17,15 @@ const DOORS = [{ z0: -0.55, z1: 0.65 }, { z0: 4.43, z1: ZSF - 0.015 }]; // Mitte
 const ARCHES = [AXR, AXF], ARCH_R = 0.6;
 const GEARS = [3.36, 1.91, 1.42, 1.0, 0.72, 0.62], AXLE = 5.4, REV = 4.0;
 const IDLE = 600, RMAX = 2200;
+const GRAV = 9.81;
+// Unterboden-Prüfpunkte [x, Bodenfreiheit, z]: Frontschürze, Heckschürze, Bauch zwischen den Achsen
+const BELLY = [
+  [0.95, 0.31, ZF - 0.12], [-0.95, 0.31, ZF - 0.12], [0, 0.33, ZF - 0.04],
+  [0.95, 0.37, ZR + 0.12], [-0.95, 0.37, ZR + 0.12], [0, 0.39, ZR + 0.04],
+  [0, 0.25, AXF - 1.3], [0.9, 0.27, (AXF + AXR) / 2], [-0.9, 0.27, (AXF + AXR) / 2], [0, 0.25, AXR + 1.25],
+];
+const XWF = 1.08, XWR = 0.92; // Radaufstandspunkte vorn / hinten (Zwillingsrad-Mitte)
+const _bq = new THREE.Quaternion(), _e = new THREE.Euler(), _pv = new THREE.Vector3(), _pv2 = new THREE.Vector3();
 
 let M = null;
 function mats() {
@@ -451,6 +460,15 @@ function busWheel(width, cap, side) {
   return g;
 }
 
+function surfName(mu, sink) {
+  if (sink > 0.12) return 'Matsch';
+  if (mu >= 0.8) return 'Asphalt';
+  if (mu >= 0.62) return 'Schotter/Weg';
+  if (mu >= 0.5) return 'Wiese/Erde';
+  if (mu >= 0.34) return 'weicher Boden';
+  return 'rutschig';
+}
+
 export class CityBus extends Vehicle {
   constructor(world, x, z, yaw) {
     super(world, {
@@ -469,6 +487,14 @@ export class CityBus extends Vehicle {
     this.doorsOpen = false;
     this.parked = true;
     this.dashT = 0;
+    // Fahrphysik: Lenkdrehpunkt Hinterachse, Luftfederung, Grip, Aufsetzen
+    this.pivotZ = AXR;
+    this.body = { h: 0, vh: 0, r: 0, vr: 0, p: 0, vp: 0 };
+    this.kneel = 0;
+    this.ax = 0; this.ay = 0;
+    this.muF = 0.8; this.muR = 0.8; this.rollRes = 0;
+    this.fc = 1; this.rc = 1; this.belly = 0; this.spin = 0; this.slide = 0;
+    this.stuckT = 0; this.goodPos = []; this.goodT = 0;
     this.build();
   }
 
@@ -1188,18 +1214,23 @@ export class CityBus extends Vehicle {
     }
 
     // ---------- Räder: vorn einzeln (gelenkt), hinten Zwillingsbereifung ----------
+    // Räder hängen nicht an der Karosserie, sondern am Achsrahmen: die Karosserie federt darüber
     this.wheels = [];
     this.steerWheels = [];
+    const ax = (this.axleG = new THREE.Group());
+    this.root.add(ax);
     for (const sx of [-1, 1]) {
       const w = busWheel(0.28, true, sx);
       w.position.set(sx * 1.08, WR, AXF);
-      ch.add(w);
+      w.userData.base = { x: sx * 1.08, front: true, side: sx };
+      ax.add(w);
       this.wheels.push(w);
       this.steerWheels.push(w);
       for (const x of [1.05, 0.76]) {
         const r = busWheel(0.27, x > 1, sx);
         r.position.set(sx * x, WR, AXR);
-        ch.add(r);
+        r.userData.base = { x: sx * x, front: false, side: sx };
+        ax.add(r);
         this.wheels.push(r);
       }
     }
@@ -1283,10 +1314,28 @@ export class CityBus extends Vehicle {
     return {
       left: { up: 'Gas', down: 'Bremse/Rück', left: 'Lenken L', right: 'Lenken R' },
       right: { up: '', down: '', left: '', right: '' },
-      buttons: [{ id: 'doors', label: this.doorsOpen ? 'Türen zu' : 'Türen auf', hint: 'Druckluft' }],
+      buttons: [
+        { id: 'doors', label: this.doorsOpen ? 'Türen zu' : 'Türen auf', hint: 'Druckluft' },
+        ...(this.stuckT > 2.5 ? [{ id: 'free', label: 'Befreien', hint: 'Abschleppen' }] : []),
+      ],
     };
   }
+  // Abschlepphilfe: setzt den festsitzenden Bus an die letzte Stelle zurück, an der er sauber stand
+  free() {
+    const h = this.goodPos;
+    let p = null;
+    for (let i = h.length - 1; i >= 0; i--) {
+      if (Math.hypot(h[i].x - this.pos.x, h[i].z - this.pos.z) > 8) { p = h[i]; break; }
+    }
+    if (!p) p = { x: this.pos.x - Math.sin(this.yaw) * 12, z: this.pos.z - Math.cos(this.yaw) * 12, yaw: this.yaw };
+    this.pos.x = p.x; this.pos.z = p.z; this.yaw = p.yaw;
+    this.speed = 0; this.steer = 0; this.stuckT = 0; this.belly = 0;
+    this.susp.init = false;
+    this.goodPos.length = 0;
+    this.world.ui.toast('Abgeschleppt – der Bus steht wieder auf festem Grund.', 'info');
+  }
   onButton(id) {
+    if (id === 'free') { this.free(); return true; }
     if (id !== 'doors') return false;
     if (!this.doorsOpen && Math.abs(this.speed) > 0.4) {
       this.world.ui.toast('Erst anhalten – die Türen öffnen nur im Stand.', 'warn');
@@ -1307,15 +1356,13 @@ export class CityBus extends Vehicle {
       const now = performance.now();
       if (now - (this.doorWarnT || 0) > 5000) { this.doorWarnT = now; this.world.ui.toast('Haltestellenbremse: erst die Türen schließen.', 'warn'); }
     }
-    // Automatik: beim Schalten kurz weniger Zugkraft
     this.shiftT = Math.max(0, this.shiftT - dt);
-    const acc0 = 1.35;
-    this.accel = this.shiftT > 0 ? acc0 * 0.25 : acc0 * (this.gear === 0 ? 1.15 : 1.0 - this.gear * 0.08);
     const prevSp = this.speed;
-    this.drive(dt, thr, st, 0);
+    this.busDrive(dt, thr, st);
     this.updateGround(dt);
-    // Getriebe ZF 6-Gang: Motordrehzahl aus Geschwindigkeit, Wandler im 1. Gang
-    const v = Math.abs(this.speed);
+    this.updateBody(dt);
+    // Getriebe ZF 6-Gang: Motordrehzahl aus Geschwindigkeit (bei durchdrehenden Rädern höher), Wandler im 1. Gang
+    const v = Math.abs(this.speed) + this.spin * 4;
     const wheelRpm = (v / (2 * Math.PI * WR)) * 60 * AXLE;
     const tp = Math.max(0, Math.abs(thr));
     let rpm;
@@ -1342,15 +1389,224 @@ export class CityBus extends Vehicle {
       L.g.position.x = -HW + 0.012 - 0.17 * smoothstep(0, 0.35, t);
       L.g.position.z = L.zc + L.s * (L.half - 0.02) * smoothstep(0.25, 1, t);
     }
-    // Räder, Lenkrad
-    for (const w of this.wheels) w.userData.spin.rotation.x += (this.speed * dt) / WR;
-    for (const w of this.steerWheels) w.rotation.y = this.steer;
+    // Räder (Antrieb hinten dreht bei Schlupf schneller), Lenkrad
+    const vr = this.speed + Math.sign(thr || this.speed) * this.spin * 4;
+    for (const w of this.wheels) w.userData.spin.rotation.x += ((w.userData.base.front ? this.speed : vr) * dt) / WR;
+    // Ackermann: das kurveninnere Rad schlägt stärker ein
+    const t = Math.tan(this.steer), wb = AXF - AXR;
+    for (const w of this.steerWheels) w.rotation.y = Math.atan(t / (1 - (w.userData.base.x * t) / wb));
     this.steerWheelG.rotation.z = -this.steer * 6;
     // Anzeige im Cockpit
     this.dashT -= dt;
     if (this.active && this.dashT <= 0) { this.dashT = 0.2; this.drawDash(); }
     this.load = clamp(thr > 0 ? thr * (this.shiftT > 0 ? 0.3 : 1) : 0, 0, 1);
     this.updateCommon(dt, (this.engRpm - IDLE) / (RMAX - IDLE));
+  }
+
+  // Längs- und Querdynamik. Antrieb Hinterachse (Cursor 9, 265 kW, Wandler-Automatik), Grip je Untergrund,
+  // ABS-Bremse, Haltestellenbremse, Lenken nach dem Fahrradmodell um die Hinterachse.
+  busDrive(dt, thr, st) {
+    const v = this.speed, av = Math.abs(v);
+    const sl = this.pitchSlope || 0, cosS = 1 / Math.sqrt(1 + sl * sl), sinS = sl * cosS;
+    const fc = this.fc, rc = this.rc, muF = this.muF, muR = this.muR;
+    const mud = clamp((this.sinkD || 0) / 0.35, 0, 1);
+    const water = this.waterDrag();
+    // Servolenkung: voller Einschlag (innen ~58°, Wendekreis ~21,5 m) nur bei Schritttempo
+    const vs = Math.max(0, av - 1.5);
+    const lim = 0.88 / (1 + (vs * vs) / 55);
+    this.steer = approach(this.steer, -st * lim, dt * this.steerRate);
+    // Antrieb
+    const shiftF = this.shiftT > 0 ? 0.3 : 1;
+    let aDrive = 0, aBrake = 0;
+    if (thr > 0.05) {
+      // Wandler + 1. Gang: am Berg mehr Zugkraft, sonst sanftes Anfahren; oben begrenzt die Leistung
+      if (v < -0.15) aBrake = 6.0 * thr;
+      else if (v < this.maxSpeed) aDrive = thr * Math.min(2.0 + Math.max(0, GRAV * sinS) * 0.9, 4.0, 18 / Math.max(av, 0.1)) * shiftF;
+    } else if (thr < -0.05) {
+      if (v > 0.15) aBrake = 6.0 * -thr;
+      else if (v > -this.revSpeed) aDrive = thr * 1.3;
+    }
+    // Achslast hinten mit Gewichtsverlagerung (bergauf, beim Anfahren mehr)
+    const rearShare = clamp(0.62 + 0.18 * (sinS + this.ax / GRAV), 0.4, 0.85);
+    const tract = muR * GRAV * cosS * rearShare * rc;
+    let spin = 0;
+    if (Math.abs(aDrive) > tract) {
+      spin = (Math.abs(aDrive) - tract) / Math.abs(aDrive);
+      aDrive = Math.sign(aDrive) * tract;
+    }
+    // Bremsen mit ABS: nie mehr, als der Grip hergibt
+    const brakeMax = GRAV * cosS * (0.38 * muF * fc + 0.62 * muR * rc);
+    if (Math.abs(thr) < 0.05) aBrake = av < 0.6 ? 9 : 0.55; // Retarder beim Rollen, Bremse hält im Stand
+    if (this.doorT > 0.02) aBrake = 9; // Haltestellenbremse
+    aBrake = Math.min(aBrake, brakeMax);
+    // Widerstände: Rollen (Untergrund, Spurrillen im Matsch), Luft, Wasser, Aufsetzen
+    const res = (0.011 + this.rollRes + 0.3 * mud) * GRAV * cosS + water * 3 + 0.00024 * v * v + aBrake + this.belly * 0.6 * GRAV;
+    const push = aDrive - GRAV * sinS;
+    let nv;
+    if (av < 0.03) nv = Math.abs(push) <= res ? 0 : v + (push - Math.sign(push) * res) * dt;
+    else {
+      nv = v + (push - Math.sign(v) * res) * dt;
+      if (Math.sign(nv) !== Math.sign(v) && Math.abs(push) <= res) nv = 0;
+    }
+    this.ax = damp(this.ax, (nv - v) / dt, 10, dt);
+    this.speed = nv;
+    this.spin = damp(this.spin, spin * (Math.abs(thr) > 0.05 ? 1 : 0), 8, dt);
+    // Gierrate um die Hinterachse; Seitenführung begrenzt (Untersteuern), Vorderachse in der Luft lenkt kaum
+    let yawRate = (nv * Math.tan(this.steer)) / this.wheelbase;
+    const ayMax = muF * GRAV * 0.92 * (0.3 + 0.7 * fc);
+    this.slide = 0;
+    if (Math.abs(nv * yawRate) > ayMax) {
+      this.slide = 1 - ayMax / Math.abs(nv * yawRate);
+      yawRate = (Math.sign(yawRate) * ayMax) / Math.max(Math.abs(nv), 0.1);
+    }
+    yawRate *= 0.15 + 0.85 * fc;
+    this.ay = damp(this.ay, nv * yawRate, 8, dt);
+    this.applyMove(dt, nv, yawRate);
+    this.groundWork(dt, nv, yawRate, thr * (1 + 2 * this.spin));
+    // durchdrehende Räder schleudern Dreck, aufsetzender Unterboden kratzt
+    if (this.spin > 0.15 && rc > 0.2) {
+      this.spinFxT = (this.spinFxT || 0) - dt;
+      if (this.spinFxT <= 0) {
+        this.spinFxT = 0.08;
+        const c = Math.cos(this.yaw), s = Math.sin(this.yaw), back = thr > 0 ? -1 : 1;
+        const colr = muR > 0.75 ? 0x9a9a98 : muR > 0.45 ? 0x7a6448 : 0x4a3626;
+        for (const sx of [-1, 1]) {
+          const lz = AXR + back * 0.7, lx = sx * XWR;
+          const x = this.pos.x + s * lz + c * lx, z = this.pos.z + c * lz - s * lx;
+          this.world.effects.dust(x, this.pos.y + 0.3, z, 1, colr, 0.5 + this.spin * 0.8);
+        }
+      }
+    }
+    if (this.belly > 0.05 && av > 0.3) {
+      this.world.audio.shot('scrape', Math.min(1, this.belly + av * 0.15), 0.35);
+      this.scrFxT = (this.scrFxT || 0) - dt;
+      if (this.scrFxT <= 0 && this.bellyPt) {
+        this.scrFxT = 0.1;
+        this.world.effects.dust(this.bellyPt.x, this.bellyPt.y + 0.1, this.bellyPt.z, 1, 0x8a7a66, 0.7);
+      }
+    }
+    if (this.belly > 0.5 && av < 0.2 && Math.abs(thr) > 0.3) {
+      const now = performance.now();
+      if (now - (this.bellyWarnT || 0) > 6000) { this.bellyWarnT = now; this.world.ui.toast('Der Bus sitzt auf – die Antriebsräder haben keinen Halt mehr.', 'warn'); }
+    }
+    // festgefahren (aufgesetzt oder im Matsch)? Nach ein paar Sekunden gibt es die Abschlepphilfe
+    const stuck = Math.abs(this.speed) < 0.3 && Math.abs(thr) > 0.3 && (this.belly > 0.3 || this.spin > 0.5 || (this.sinkD || 0) > 0.2);
+    this.stuckT = stuck ? this.stuckT + dt : Math.max(0, this.stuckT - dt * 0.5);
+    this.goodT -= dt;
+    if (this.goodT <= 0 && this.belly === 0 && this.fc > 0.9 && this.rc > 0.9 && this.spin < 0.1 && av > 0.5) {
+      this.goodT = 0.5;
+      this.goodPos.push({ x: this.pos.x, z: this.pos.z, yaw: this.yaw });
+      if (this.goodPos.length > 60) this.goodPos.shift();
+    }
+  }
+
+  // Bodenkontakt über die echten Radaufstandspunkte. Setzt Front, Heck oder Bauch auf, kippt der Rahmen
+  // um die andere Achse: die Räder hängen in der Luft und verlieren Zugkraft.
+  updateGround(dt) {
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    const maxY = this.pos.y + 0.8;
+    const T = this.world.terrain;
+    const gAt = (lx, lz) => this.groundAt(this.pos.x + s * lz + c * lx, this.pos.z + c * lz - s * lx, maxY);
+    const muAt = (lx, lz, g) => {
+      const x = this.pos.x + s * lz + c * lx, z = this.pos.z + c * lz - s * lx;
+      return g > T.height(x, z) + 0.05 ? 0.8 : T.gripAt(x, z);
+    };
+    const FL = gAt(XWF, AXF), FR = gAt(-XWF, AXF), RL = gAt(XWR, AXR), RR = gAt(-XWR, AXR);
+    this.muF = (muAt(XWF, AXF, FL) + muAt(-XWF, AXF, FR)) / 2;
+    this.muR = (muAt(XWR, AXR, RL) + muAt(-XWR, AXR, RR)) / 2;
+    this.rollRes = Math.max(0, 0.82 - (this.muF + this.muR) / 2) * 0.09;
+    const wb = AXF - AXR;
+    let sf = ((FL + FR) / 2 - (RL + RR) / 2) / wb;
+    let sl = ((FL - FR) / (2 * XWF) + (RL - RR) / (2 * XWR)) / 2;
+    let y0 = (RL + RR) / 2 + sf * -AXR;
+    // Aufsetzen: Unterboden darf nicht in den Boden
+    let pen = 0, best = 0;
+    for (let it = 0; it < 2; it++) {
+      for (const [bx, cl, bz] of BELLY) {
+        const g = gAt(bx, bz);
+        const d = g - (y0 + sf * bz + sl * bx + cl);
+        if (d <= 0.002) continue;
+        if (it === 0) {
+          pen += d;
+          if (d > best) { best = d; (this.bellyPt || (this.bellyPt = new THREE.Vector3())).set(this.pos.x + s * bz + c * bx, g, this.pos.z + c * bz - s * bx); }
+        }
+        if (bz > AXF) { sf += d / (bz - AXR); y0 += (d * -AXR) / (bz - AXR); } // kippt um die Hinterachse
+        else if (bz < AXR) { sf -= d / (AXF - bz); y0 += (d * AXF) / (AXF - bz); } // kippt um die Vorderachse
+        else y0 += d; // Bauch: hebt den ganzen Bus an
+      }
+    }
+    sf = clamp(sf, -0.9, 0.9);
+    sl = clamp(sl, -0.9, 0.9);
+    const S = this.susp;
+    if (!S.init) { S.y = y0; S.sf = sf; S.sl = sl; S.init = true; }
+    const k = 170, d = 20;
+    if (S.y < y0) {
+      S.vy += (k * (y0 - S.y) - d * S.vy) * dt;
+      if (S.y < y0 - 0.2) { S.y = y0 - 0.2; S.vy = Math.max(S.vy, 0); }
+    } else {
+      S.vy -= GRAV * dt;
+      S.vy += (k * (y0 - S.y) * 0.3 - d * S.vy * 0.3) * dt;
+    }
+    S.y += S.vy * dt;
+    if (S.y < y0 - 0.02 && S.vy < 0) S.vy *= 0.5;
+    S.vsf += (k * 0.8 * (sf - S.sf) - d * S.vsf) * dt;
+    S.vsl += (k * 0.8 * (sl - S.sl) - d * S.vsl) * dt;
+    S.sf += S.vsf * dt;
+    S.sl += S.vsl * dt;
+    this.pos.y = S.y;
+    // Räder folgen dem Boden (Federweg), hängende Räder verlieren Last
+    const ph = (lx, lz) => S.y + S.sf * lz + S.sl * lx;
+    const hang = (g, lx, lz) => ph(lx, lz) - g;
+    const hF = [hang(FL, XWF, AXF), hang(FR, -XWF, AXF)], hR = [hang(RL, XWR, AXR), hang(RR, -XWR, AXR)];
+    const con = (h) => clamp(1 - (h - 0.02) / 0.1, 0, 1);
+    this.fc = (con(hF[0]) + con(hF[1])) / 2;
+    this.rc = (con(hR[0]) + con(hR[1])) / 2;
+    for (const w of this.wheels) {
+      const b = w.userData.base, h = b.front ? hF[b.side > 0 ? 0 : 1] : hR[b.side > 0 ? 0 : 1];
+      w.position.y = WR - clamp(h, -0.08, 0.1);
+    }
+    // Last, die den Rädern fehlt, trägt der Unterboden (schleift)
+    this.belly = pen > 0.002 ? clamp(1 - (0.38 * this.fc + 0.62 * this.rc) + pen * 2, 0, 1) : 0;
+    // Orientierung des Achsrahmens
+    const fx = s, fz = c, lx = c, lz = -s;
+    _pv.set(0, 1, 0).addScaledVector(_pv2.set(lx, 0, lz), -S.sl).addScaledVector(_pv2.set(fx, 0, fz), -S.sf).normalize();
+    this.up.copy(_pv);
+    const fwd = _pv.set(fx, 0, fz);
+    const left = _pv2.crossVectors(this.up, fwd).normalize();
+    fwd.crossVectors(left, this.up).normalize();
+    this.fwd.copy(fwd);
+    const mb = this._mb || (this._mb = new THREE.Matrix4());
+    mb.makeBasis(left, this.up, fwd);
+    this.root.quaternion.setFromRotationMatrix(mb);
+    this.root.position.copy(this.pos);
+    this.tilt = Math.acos(clamp(this.up.y, -1, 1));
+    this.pitchSlope = S.sf;
+  }
+
+  // Luftfederung: Karosserie wankt in Kurven nach außen, nickt beim Bremsen/Anfahren, senkt sich an der
+  // Haltestelle rechts ab (Kneeling). Feder-Dämpfer je Freiheitsgrad, Drehpunkt in Achsmitte.
+  updateBody(dt) {
+    const B = this.body;
+    const kneelT = this.doorsOpen && Math.abs(this.speed) < 0.1 ? 1 : 0;
+    const prevK = this.kneel;
+    this.kneel = approach(this.kneel, kneelT, dt / 1.8);
+    if (prevK === 0 && this.kneel > 0) this.world.audio.shot('air', 0.6, 0.5);
+    const kn = smoothstep(0, 1, this.kneel);
+    const rT = clamp(this.ay * 0.013, -0.06, 0.06) + kn * 0.032;
+    const pT = clamp(-this.ax * 0.006, -0.035, 0.035);
+    const hT = -kn * 0.035 - this.belly * 0.02;
+    const spring = (x, vx, tgt, w, z) => vx + (w * w * (tgt - x) - 2 * z * w * vx) * dt;
+    B.vr = spring(B.r, B.vr, rT, 5.5, 0.4); B.r += B.vr * dt;
+    B.vp = spring(B.p, B.vp, pT, 6.5, 0.5); B.p += B.vp * dt;
+    // Stöße vom Achsrahmen schaukeln die Karosserie leicht nach
+    B.vh = spring(B.h, B.vh, hT, 8, 0.35) - this.susp.vy * 0.4 * dt * 8; B.h += B.vh * dt;
+    B.h = clamp(B.h, -0.09, 0.07);
+    _bq.setFromEuler(_e.set(B.p, 0, B.r));
+    const ch = this.chassis;
+    ch.quaternion.copy(_bq);
+    _pv.set(0, 0.6, (AXF + AXR) / 2);
+    _pv2.copy(_pv).applyQuaternion(_bq);
+    ch.position.set(_pv.x - _pv2.x, _pv.y - _pv2.y + B.h, _pv.z - _pv2.z);
   }
 
   soundState() {
@@ -1363,14 +1619,17 @@ export class CityBus extends Vehicle {
     return out.set(this.pos.x, this.pos.y + 2.0, this.pos.z);
   }
   cabin(out, look) {
-    out.copy(this.cabEye).applyMatrix4(this.root.matrixWorld);
-    look.set(0, -0.1, 1).transformDirection(this.root.matrixWorld);
+    // Fahrersicht schaukelt mit der Karosserie
+    this.chassis.updateMatrixWorld();
+    out.copy(this.cabEye).applyMatrix4(this.chassis.matrixWorld);
+    look.set(0, -0.1, 1).transformDirection(this.chassis.matrixWorld);
   }
   hud() {
     return [
       ['Tempo', `${(Math.abs(this.speed) * 3.6).toFixed(0)} km/h`, this.speed < -0.1 ? 'rückwärts' : this.parked ? 'steht' : `Gang ${this.gear + 1}/6`],
       ['Motor', `${Math.round(this.engRpm / 10) * 10} U/min`, 'Cursor 9, 360 PS'],
-      ['Türen', this.doorT > 0.98 ? 'offen' : this.doorT > 0.02 ? 'bewegen' : 'zu', this.doorT > 0.02 ? 'Haltestellenbremse' : ''],
+      ['Türen', this.doorT > 0.98 ? 'offen' : this.doorT > 0.02 ? 'bewegen' : 'zu', this.doorT > 0.02 ? (this.kneel > 0.5 ? 'Haltestellenbremse, abgesenkt' : 'Haltestellenbremse') : ''],
+      ['Boden', surfName(this.muR, this.sinkD || 0), this.belly > 0.05 ? 'aufgesetzt!' : this.spin > 0.2 ? 'Räder drehen durch' : this.slide > 0.1 ? 'schiebt über die Vorderräder' : `Grip ${Math.round(this.muR * 100)} %`],
     ];
   }
   serialize() {

@@ -507,6 +507,33 @@ export class Terrain {
     return s + this.wetAt(k) * 1.4 * wetF;
   }
 
+  // Haftreibung Reifen/Boden (µ): Asphalt griffig, Schotter und Feldweg gut, Wiese mittel,
+  // lose Erde und Sand weniger, nasser Boden/Matsch rutschig
+  gripAt(x, z) {
+    const i = clamp(Math.round(this.gx(x)), 0, this.N), j = clamp(Math.round(this.gx(z)), 0, this.N);
+    const k = j * this.V + i;
+    const fl = this.fill[k];
+    let mu, wetF = 1;
+    if (fl > 0.03) {
+      const m = this.fillMat[k];
+      if (m === MAT.SOIL) mu = 0.5;
+      else if (m === MAT.GRAVEL) { mu = 0.6; wetF = 0.25; }
+      else if (m === MAT.HOTMIX) { mu = 0.7; wetF = 0.2; }
+      else if (m === MAT.MILLINGS) { mu = 0.66; wetF = 0.3; }
+      else { mu = 0.55; wetF = 0.5; }
+    } else if (this.pave && this.pave[k] > 0.005) { mu = 0.85; wetF = 0.3; }
+    else {
+      const surf = this.surf[k];
+      if (surf === MAT.CONCRETE) { mu = 0.8; wetF = 0.3; }
+      else if (surf === MAT.GRAVEL) { mu = 0.68; wetF = 0.25; }
+      else if (surf === SURF.PATH) { mu = 0.64; wetF = 0.6; }
+      else if (surf === SURF.SAND) mu = 0.42;
+      else if (surf === SURF.BED) { mu = 0.4; wetF = 0.8; }
+      else mu = this.h0[k] - (this.h[k] - fl) > 0.04 ? 0.48 : 0.58; // aufgerissener Boden / Wiese
+    }
+    return clamp(mu * (1 - 0.62 * Math.min(1, this.wetAt(k) * 1.3) * wetF), 0.14, 0.9);
+  }
+
   // Reifen oder Kettenabschnitt drückt eine Spurrille in weichen Boden. Der verdrängte Boden
   // quillt seitlich als Wulst heraus, ein Teil wird verdichtet. (fx, fz) = Fahrtrichtung.
   // Rückgabe: mittlere Rillentiefe unter dem Kontakt (m)
