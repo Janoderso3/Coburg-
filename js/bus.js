@@ -47,6 +47,16 @@ function mats() {
     pole: std(0xe8b416, 0.4, 0.3),
     dash: std(0x41454b, 0.75, 0.05),
     dashDark: std(0x232529, 0.7, 0.1),
+    dashTop: std(0x2a2d31, 0.72, 0.08),
+    dashTopDS: std(0x2a2d31, 0.72, 0.08, { side: DS }),
+    dashLow: std(0x5a636d, 0.78, 0.05),
+    btn: std(0x15171a, 0.5, 0.1),
+    fabric: std(0x36393d, 0.97, 0, { emissive: col(0x0c0d0e) }),
+    wheel: std(0x1d1f22, 0.55, 0.05),
+    hub: std(0x2e3034, 0.5, 0.08),
+    redBtn: std(0xc8170f, 0.35, 0.1, { emissive: col(0x300000) }),
+    yellow: std(0xe3b31a, 0.5, 0.1),
+    lcd: std(0x2b6f7c, 0.3, 0.1, { emissive: col(0x0b3a44) }),
     led: new THREE.MeshBasicMaterial({ color: col(0xfff6e6) }),
     drl: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: col(0xeaf4ff), emissiveIntensity: 1.4, roughness: 0.2 }),
     brake: new THREE.MeshStandardMaterial({ color: col(0x5a0505), emissive: col(0xff1a10), emissiveIntensity: 0.35, roughness: 0.3 }),
@@ -797,28 +807,128 @@ export class CityBus extends Vehicle {
     for (const [x, z] of [[-0.3, 4.2], [-0.95, 4.33], [-0.95, 0.75], [-0.95, -0.65], [0.3, 1.2], [-0.3, 2.0], [0.3, -0.9], [-0.3, -0.9]]) pole(x, FLOOR, z);
     for (const z of [-2.3, -3.9]) { pole(0.3, FLOOR_R, z); pole(-0.3, FLOOR_R, z); }
 
-    // ---------- Fahrerplatz (grau, digitales Kombiinstrument, Seitenkonsolen) ----------
-    pb.box(F, 1.0, 0.24, 1.3, 0.72, FLOOR + 0.12, 5.1); // Podest
-    pb.box(m.seatShell, 0.5, 0.08, 0.48, 0.72, 0.98, 4.95);
-    pb.box(m.seat, 0.48, 0.1, 0.46, 0.72, 1.04, 4.95);
-    pb.box(m.seat, 0.5, 0.72, 0.1, 0.72, 1.42, 4.66, -0.18, 0, 0);
-    pb.box(m.seat, 0.3, 0.18, 0.08, 0.72, 1.88, 4.6, -0.18, 0, 0);
-    pb.cyl(m.seatShell, 0.05, 0.08, 0.36, 8, 0.72, 0.76, 4.95);
-    // Armaturenbrett umlaufend
-    pb.rbox(m.dash, 2.3, 0.4, 0.5, 0.12, 0.05, 1.12, ZF - 0.36);
-    pb.box(m.dashDark, 2.2, 0.03, 0.4, 0.05, 1.34, ZF - 0.32, 0.22, 0, 0);
-    pb.box(m.dashDark, 0.6, 0.3, 0.2, 0.72, 1.45, 5.66); // Kombiinstrument
-    pb.rbox(m.dashDark, 0.66, 0.04, 0.2, 0.02, 0.72, 1.62, 5.6); // Blendschutz
-    pb.rbox(m.dash, 0.28, 0.52, 0.66, 0.06, 1.0, 1.0, 5.2); // Seitenkonsole links
-    pb.box(m.dashDark, 0.22, 0.02, 0.5, 1.0, 1.265, 5.2);
-    pb.rbox(m.dash, 0.42, 0.62, 0.5, 0.06, 0.2, 0.95, 5.5); // Mittelkonsole rechts
-    for (let i = 0; i < 18; i++) {
-      const bx = 0.93 + (i % 3) * 0.065, bz = 4.98 + Math.floor(i / 3) * 0.075;
-      pb.box(m.dashDark, 0.05, 0.016, 0.055, bx, 1.276, bz);
-      if (i % 4 !== 1) pb.box(i % 5 === 0 ? MATS.beacon : MATS.light, 0.012, 0.006, 0.006, bx, 1.286, bz + 0.016);
+    // ---------- Fahrerplatz ab 2024: Armaturenbrett anthrazit/schiefergrau, Kombiinstrument mit Rundtacho und
+    // Farbdisplay, Seitenkonsole links mit Schalterfeldern, Feststellbremse, Becherhaltern und Not-Aus ----------
+    const D1 = m.dashTop, D2 = m.dashLow, KB = m.btn;
+    // Bauteile auf einer gedrehten Platte: lokale Lage -> Fahrzeug
+    const panel = (cx, cy, cz, rx, ry) => {
+      const e = new THREE.Euler(rx, ry, 0), v = new THREE.Vector3();
+      return (mat, w, h, d, lx, ly, lz, rr = 0) => {
+        v.set(lx, ly, lz).applyEuler(e);
+        if (rr) pb.rbox(mat, w, h, d, rr, cx + v.x, cy + v.y, cz + v.z, rx, ry, 0);
+        else pb.box(mat, w, h, d, cx + v.x, cy + v.y, cz + v.z, rx, ry, 0);
+      };
+    };
+    // Podest mit Alu-Kantenschutz
+    pb.box(F, 1.0, 0.24, 1.3, 0.72, FLOOR + 0.12, 5.1);
+    pb.box(m.chrome, 0.014, 0.022, 1.3, 0.222, FLOOR + 0.235, 5.1);
+    pb.box(m.chrome, 1.0, 0.022, 0.014, 0.72, FLOOR + 0.235, 4.452);
+    const PT = FLOOR + 0.24;
+    // Fahrersitz: Stoff anthrazit, Luftfederung, hohe Lehne, rotes Gurtschloss
+    pb.cyl(KB, 0.07, 0.11, 0.26, 10, 0.72, PT + 0.13, 4.95);
+    pb.rbox(KB, 0.44, 0.06, 0.44, 0.02, 0.72, PT + 0.3, 4.96);
+    pb.rbox(m.fabric, 0.5, 0.11, 0.5, 0.045, 0.72, PT + 0.39, 4.98);
+    for (const sx of [-1, 1]) pb.rbox(m.fabric, 0.07, 0.05, 0.46, 0.02, 0.72 + sx * 0.215, PT + 0.46, 4.98);
+    pb.rbox(m.fabric, 0.5, 0.72, 0.13, 0.05, 0.72, PT + 0.84, 4.69, -0.16, 0, 0);
+    for (const sx of [-1, 1]) pb.rbox(m.fabric, 0.07, 0.6, 0.1, 0.03, 0.72 + sx * 0.215, PT + 0.8, 4.73, -0.16, 0, 0);
+    pb.rbox(m.fabric, 0.3, 0.2, 0.11, 0.04, 0.72, PT + 1.33, 4.61, -0.16, 0, 0);
+    pb.box(m.redBtn, 0.035, 0.02, 0.05, 0.43, PT + 0.43, 4.86);
+    // obere Ablage unter der Frontscheibe
+    pb.rbox(D1, 2.3, 0.07, 0.4, 0.03, 0, 1.285, 5.75);
+    // Türseite: Frontteil schiefergrau mit dunkler Leiste, Luftdüse und Handschuhfach-Fuge
+    pb.rbox(D2, 1.3, 0.9, 0.24, 0.05, -0.5, 0.8, 5.83);
+    pb.box(D1, 1.28, 0.07, 0.02, -0.5, 1.2, 5.705);
+    pb.box(KB, 0.24, 0.07, 0.02, -0.2, 1.11, 5.705);
+    for (let i = 0; i < 5; i++) pb.box(D1, 0.23, 0.006, 0.012, -0.2, 1.085 + i * 0.013, 5.695);
+    pb.box(m.seam, 0.5, 0.006, 0.01, -0.62, 0.98, 5.708);
+    pb.box(m.seam, 0.006, 0.3, 0.01, -0.87, 0.83, 5.708);
+    pb.box(m.seam, 0.006, 0.3, 0.01, -0.37, 0.83, 5.708);
+    // schräge Platte rechts neben dem Lenkrad (zum Fahrer gedreht): Luftdüse, Warnblinkschalter, Tasten
+    {
+      const P = panel(0.29, 0.98, 5.67, 0, -0.5);
+      P(D1, 0.3, 0.6, 0.1, 0, 0, 0, 0.03);
+      P(KB, 0.17, 0.08, 0.02, 0, 0.18, -0.05);
+      for (let i = 0; i < 5; i++) P(D1, 0.16, 0.006, 0.01, 0, 0.155 + i * 0.012, -0.058);
+      P(KB, 0.08, 0.2, 0.02, 0.06, -0.06, -0.05);
+      P(m.redBtn, 0.04, 0.035, 0.012, 0.06, 0.0, -0.062);
+      for (let i = 0; i < 3; i++) P(KB, 0.045, 0.03, 0.012, 0.06, -0.06 - i * 0.045, -0.062);
     }
-    for (const [i, c] of [[0, MATS.light], [1, m.dashDark], [2, MATS.beacon]]) pb.box(c, 0.065, 0.05, 0.03, 0.12 + i * 0.075, 1.12, 5.24); // D N R
-    pb.box(m.dashDark, 0.3, 0.08, 0.03, 0.2, 1.0, 5.24); // Radio
+    // Fahrerteil: Knieblende schiefergrau, Haube und Rahmen des Kombiinstruments anthrazit
+    pb.rbox(D2, 0.8, 0.55, 0.14, 0.05, 0.72, PT + 0.3, 5.67);
+    pb.rbox(D1, 0.82, 0.18, 0.32, 0.05, 0.72, 1.2, 5.72);
+    pb.box(m.gloss, 0.62, 0.28, 0.04, 0.72, 1.45, 5.66, 0.15, 0, 0);
+    {
+      // gewölbte Haube über dem Kombiinstrument (überstehend, Seitenwangen)
+      const hood = new THREE.CylinderGeometry(0.21, 0.21, 0.7, 18, 1, true, -0.15, 2.2);
+      hood.rotateZ(Math.PI / 2);
+      pb.add(hood, m.dashTopDS, 0.72, 1.4, 5.69);
+      pb.add(new THREE.CylinderGeometry(0.2, 0.2, 0.69, 18, 1, true, -0.15, 2.2).rotateZ(Math.PI / 2), m.dashTopDS, 0.72, 1.4, 5.69);
+      for (const x of [0.37, 1.07]) {
+        const sideG = new THREE.CircleGeometry(0.21, 18, -0.15, 2.2);
+        sideG.rotateY(-Math.PI / 2);
+        pb.add(sideG, m.dashTopDS, x, 1.4, 5.69);
+      }
+    }
+    for (let i = 0; i < 8; i++) {
+      pb.box(KB, 0.036, 0.02, 0.016, 0.57 + i * 0.043, 1.32, 5.585);
+      if (i % 3 === 1) pb.box(MATS.light, 0.008, 0.004, 0.004, 0.57 + i * 0.043, 1.325, 5.576);
+    }
+    // Pedale (Bremse links, Fahrpedal rechts)
+    pb.rbox(KB, 0.11, 0.2, 0.025, 0.01, 0.83, PT + 0.14, 5.5, -0.75, 0, 0);
+    pb.rbox(KB, 0.08, 0.24, 0.025, 0.01, 0.6, PT + 0.13, 5.52, -0.85, 0, 0);
+    // Seitenkonsole links: Unterteil schiefergrau, Deckel anthrazit
+    pb.rbox(D2, 0.25, 0.52, 1.02, 0.05, 1.085, PT + 0.26, 5.22);
+    pb.rbox(D1, 0.28, 0.05, 1.02, 0.02, 1.08, PT + 0.535, 5.22, -0.05, 0, 0);
+    pb.box(KB, 0.2, 0.2, 0.02, 1.08, PT + 0.18, 4.705);
+    // schräges Schalterfeld vorne auf der Konsole (3 Reihen), roter Kippschalter, Gang-Tasten D N R
+    {
+      const P = panel(1.075, 1.17, 5.5, -0.32, 0);
+      P(D1, 0.27, 0.1, 0.38, 0, 0, 0, 0.02);
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) {
+        const lx = -0.08 + r * 0.08, lz = -0.11 + k * 0.05;
+        P(KB, 0.064, 0.018, 0.042, lx, 0.055, lz);
+        if ((r * 4 + k) % 4 === 1) P(MATS.beacon, 0.012, 0.004, 0.006, lx, 0.066, lz - 0.012);
+        else if ((r * 4 + k) % 3 === 0) P(MATS.light, 0.012, 0.004, 0.006, lx, 0.066, lz - 0.012);
+      }
+      P(m.redBtn, 0.03, 0.03, 0.05, -0.08, 0.07, -0.165);
+      const gearC = [MATS.light, m.lcd, MATS.beacon];
+      for (let i = 0; i < 3; i++) {
+        P(KB, 0.066, 0.024, 0.06, -0.08 + i * 0.08, 0.058, 0.12);
+        P(gearC[i], 0.022, 0.004, 0.022, -0.08 + i * 0.08, 0.072, 0.12);
+      }
+    }
+    // Tastenfeld (Fahrscheindrucker/Funk), Feststellbremse mit Manschette, zwei Becherhalter
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) pb.box(KB, 0.026, 0.012, 0.026, 1.04 + k * 0.032, PT + 0.565, 5.14 + r * 0.032);
+    pb.box(m.lcd, 0.09, 0.006, 0.04, 1.075, PT + 0.565, 5.29);
+    pb.cyl(KB, 0.045, 0.03, 0.06, 10, 1.07, PT + 0.585, 5.02);
+    pb.cyl(KB, 0.012, 0.012, 0.13, 8, 1.07, PT + 0.66, 5.0, -0.3, 0, 0);
+    pb.cyl(KB, 0.022, 0.018, 0.05, 10, 1.07, PT + 0.73, 4.98, -0.3, 0, 0);
+    for (const [x, z] of [[1.11, 4.86], [1.03, 4.86]]) {
+      pb.cyl(m.gloss, 0.036, 0.036, 0.012, 14, x, PT + 0.56, z);
+      pb.cyl(D1, 0.042, 0.042, 0.008, 14, x, PT + 0.553, z);
+    }
+    // Aufsatz vorne links an der A-Säule: Schalterfeld, Klima-/Lichtbedienung, Not-Aus (rot auf gelb), Luftdüse
+    {
+      const P = panel(1.05, 1.33, 5.68, 0, 0.45);
+      P(D1, 0.3, 0.4, 0.12, 0, 0, 0, 0.03);
+      for (let r = 0; r < 5; r++) for (let k = 0; k < 4; k++) {
+        P(KB, 0.05, 0.032, 0.014, -0.09 + k * 0.06, 0.16 - r * 0.042, -0.065);
+        if ((r + k) % 3 === 0) P(MATS.light, 0.012, 0.005, 0.004, -0.09 + k * 0.06, 0.165 - r * 0.042, -0.073);
+      }
+      P(KB, 0.26, 0.07, 0.016, 0, -0.08, -0.066);
+      P(m.lcd, 0.09, 0.03, 0.006, 0.02, -0.08, -0.077);
+      P(KB, 0.26, 0.05, 0.016, 0, -0.155, -0.066);
+      P(D1, 0.05, 0.27, 0.05, 0.17, 0.05, -0.02);
+      for (let i = 0; i < 5; i++) P(KB, 0.04, 0.012, 0.012, 0.17, -0.02 + i * 0.03, -0.05);
+      P(m.yellow, 0.07, 0.02, 0.07, 0.09, 0.21, 0.0);
+    }
+    {
+      const v = new THREE.Vector3(0.09, 0.23, 0).applyEuler(new THREE.Euler(0, 0.45, 0));
+      pb.cyl(m.redBtn, 0.028, 0.03, 0.035, 14, 1.05 + v.x, 1.33 + v.y, 5.68 + v.z);
+      // Drehschalter Licht
+      const w = new THREE.Vector3(-0.1, -0.155, -0.08).applyEuler(new THREE.Euler(0, 0.45, 0));
+      pb.cyl(KB, 0.022, 0.022, 0.03, 14, 1.05 + w.x, 1.33 + w.y, 5.68 + w.z, Math.PI / 2, 0.45, 0);
+    }
     // Trennwand hinter dem Fahrer
     pb.box(G, 0.05, 1.5, 0.05, 0.28, 1.1, 4.45);
     pb.box(m.glass, 0.9, 1.1, 0.02, 0.73, 1.35, 4.45);
@@ -853,25 +963,63 @@ export class CityBus extends Vehicle {
     for (const sx of [-1, 1]) add(new THREE.PlaneGeometry(0.62, 0.062), nameMat, sx * (HW + 0.006), (WT + FRIT) / 2, ZF - 1.55, 0, sx * Math.PI / 2, 0);
     // Fahrerdisplay
     const dc = (this.dashCanvas = document.createElement('canvas'));
-    dc.width = 256; dc.height = 128;
+    dc.width = 512; dc.height = 208;
     this.dashTex = new THREE.CanvasTexture(dc);
-    add(new THREE.PlaneGeometry(0.48, 0.24), new THREE.MeshBasicMaterial({ map: this.dashTex }), 0.72, 1.45, 5.555, 0.12, Math.PI, 0);
+    add(new THREE.PlaneGeometry(0.56, 0.23), new THREE.MeshBasicMaterial({ map: this.dashTex }), 0.72, 1.45, 5.636, 0.15, Math.PI, 0);
     this.drawDash();
-    // Lenkrad (dreht mit): Kranz, zwei untere Speichen und Querspeiche, Prallplatte
+    // Lenkrad ab 2024 (dreht mit): dicker Kranz, große Prallplatte mit Schriftzug, silberner Bogen unten,
+    // Tastenfelder auf den Querspeichen, zwei untere Speichen mit Durchgriff
     const sw = (this.steerWheelG = new THREE.Group());
     sw.position.set(0.72, 1.3, 5.3);
     sw.rotation.x = 1.0;
     ch.add(sw);
-    sw.add(new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.028, 8, 30), m.dashDark));
-    const spokes = new PartBuilder();
-    for (const a of [Math.PI * 7 / 6, -Math.PI / 6, -Math.PI / 2]) spokes.box(m.dashDark, 0.06, 0.22, 0.025, Math.cos(a) * 0.11, Math.sin(a) * 0.11, 0, 0, 0, a - Math.PI / 2);
-    spokes.cyl(m.dash, 0.085, 0.085, 0.06, 16, 0, 0, 0.01, Math.PI / 2, 0, 0);
-    spokes.cyl(m.logo, 0.03, 0.03, 0.065, 12, 0, 0, 0.01, Math.PI / 2, 0, 0);
-    spokes.build(sw);
-    const col1 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.42, 8), m.dashDark);
+    {
+      const wb = new PartBuilder();
+      wb.add(new THREE.TorusGeometry(0.235, 0.025, 10, 44), m.wheel);
+      const rrShape = (w, h, r, k = 5) => {
+        const pts = [];
+        for (const [cx, cy, a0] of [[w / 2 - r, -h / 2 + r, -Math.PI / 2], [w / 2 - r, h / 2 - r, 0], [-w / 2 + r, h / 2 - r, Math.PI / 2], [-w / 2 + r, -h / 2 + r, Math.PI]])
+          for (let i = 0; i <= k; i++) { const t = a0 + (i / k) * (Math.PI / 2); pts.push(new THREE.Vector2(cx + r * Math.cos(t), cy + r * Math.sin(t))); }
+        return new THREE.Shape(pts);
+      };
+      const hub = new THREE.ExtrudeGeometry(rrShape(0.2, 0.15, 0.05), { depth: 0.04, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.012, bevelSegments: 2, curveSegments: 4 });
+      hub.translate(0, -0.012, -0.07);
+      wb.add(hub, m.hub);
+      const lg = lettering('IVECO', 0.024, 0.004);
+      lg.rotateY(Math.PI);
+      wb.add(lg, m.logo, 0, 0.0, -0.086);
+      // silberner U-Bogen um die Unterseite der Prallplatte
+      const u = [];
+      for (let i = 0; i <= 14; i++) {
+        const t = Math.PI + (i / 14) * Math.PI;
+        u.push([Math.cos(t) * 0.118, -0.03 + Math.sin(t) * 0.075, -0.074]);
+      }
+      wb.tube(m.chrome, 0.006, [[-0.118, 0.02, -0.074], ...u, [0.118, 0.02, -0.074]], 6);
+      // Querspeichen mit Tastenfeldern
+      for (const sx of [-1, 1]) {
+        wb.box(m.wheel, 0.14, 0.055, 0.03, sx * 0.165, 0.0, -0.03);
+        wb.rbox(KB, 0.07, 0.055, 0.014, 0.01, sx * 0.16, 0.004, -0.05);
+        for (const [bx, by] of [[-0.016, 0.014], [0.016, 0.014], [-0.016, -0.012], [0.016, -0.012]])
+          wb.box(m.dashLow, 0.022, 0.018, 0.008, sx * 0.16 + bx, 0.004 + by, -0.059);
+        // silberne Einfassung des Tastenfelds
+        wb.tube(m.chrome, 0.003, [[sx * 0.122, 0.034, -0.058], [sx * 0.2, 0.034, -0.058], [sx * 0.2, -0.026, -0.058], [sx * 0.122, -0.026, -0.058]], 5);
+      }
+      // untere Speichen
+      for (const sx of [-1, 1]) {
+        const ax = sx * 0.07, ay = -0.09, bx = sx * 0.1, by = -0.213;
+        const len = Math.hypot(bx - ax, by - ay), rz = Math.atan2(by - ay, bx - ax) - Math.PI / 2;
+        wb.box(m.wheel, 0.04, len, 0.026, (ax + bx) / 2, (ay + by) / 2, -0.03, 0, 0, rz);
+      }
+      wb.build(sw);
+    }
+    const col1 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.42, 8), m.btn);
     col1.position.set(0.72, 1.115, 5.42);
     col1.rotation.x = -0.57;
     ch.add(col1);
+    const colShroud = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.16, 10), m.dashTop);
+    colShroud.position.set(0.72, 1.17, 5.39);
+    colShroud.rotation.x = -0.57;
+    ch.add(colShroud);
 
     // ---------- Türen: je zwei Flügel (Schwenkschiebetüren), fast ganz verglast ----------
     this.leaves = [];
@@ -925,38 +1073,74 @@ export class CityBus extends Vehicle {
   }
 
   drawDash() {
+    // Kombiinstrument: Rundtacho links, 7-Zoll-Farbdisplay in der Mitte, Drehzahlmesser rechts
     const g = this.dashCanvas.getContext('2d');
-    g.fillStyle = '#070b10';
-    g.fillRect(0, 0, 256, 128);
-    // Drehzahlbogen
-    const r01 = clamp((this.engRpm - IDLE) / (RMAX - IDLE), 0, 1);
-    g.lineWidth = 9;
-    g.strokeStyle = '#1d2a36';
-    g.beginPath(); g.arc(60, 74, 42, Math.PI * 0.8, Math.PI * 2.2); g.stroke();
-    g.strokeStyle = r01 > 0.85 ? '#ff5a3a' : '#43b4ff';
-    g.beginPath(); g.arc(60, 74, 42, Math.PI * 0.8, Math.PI * (0.8 + 1.4 * r01)); g.stroke();
-    g.fillStyle = '#cfe6ff';
-    g.font = 'bold 20px Arial, sans-serif';
+    const kmh = Math.abs(this.speed) * 3.6;
+    g.fillStyle = '#050608';
+    g.fillRect(0, 0, 512, 208);
     g.textAlign = 'center';
-    g.fillText(String(Math.round(this.engRpm / 10) * 10), 60, 80);
-    g.font = '11px Arial, sans-serif';
-    g.fillText('1/min', 60, 96);
-    // Geschwindigkeit
-    g.font = 'bold 52px Arial, sans-serif';
-    g.fillStyle = '#ffffff';
-    g.fillText(String(Math.round(Math.abs(this.speed) * 3.6)), 170, 78);
-    g.font = '13px Arial, sans-serif';
-    g.fillStyle = '#9fb3c8';
-    g.fillText('km/h', 170, 98);
-    // Gang und Türen
-    g.font = 'bold 18px Arial, sans-serif';
-    g.fillStyle = '#7dff9a';
-    g.fillText(this.speed < -0.05 ? 'R' : this.parked ? 'N' : 'D' + (this.gear + 1), 232, 26);
-    g.fillStyle = this.doorT > 0.02 ? '#ffb21a' : '#3a4a5a';
-    g.fillRect(12, 10, 40, 16);
-    g.fillStyle = '#070b10';
-    g.font = 'bold 11px Arial, sans-serif';
-    g.fillText('TÜR', 32, 22);
+    g.textBaseline = 'middle';
+    const dial = (cx, cy, r, max, step, val, label) => {
+      g.fillStyle = '#0b0d10';
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#30353b'; g.lineWidth = 3; g.stroke();
+      const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+      g.strokeStyle = '#e8edf2'; g.fillStyle = '#e8edf2';
+      g.font = `bold ${Math.round(r * 0.17)}px Arial, sans-serif`;
+      for (let v = 0; v <= max + 1e-6; v += step / 2) {
+        const a = a0 + ((a1 - a0) * v) / max, major = Math.abs(v / step - Math.round(v / step)) < 0.01;
+        const r0 = r * (major ? 0.79 : 0.86);
+        g.lineWidth = major ? 3 : 1.5;
+        g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * r * 0.93, cy + Math.sin(a) * r * 0.93); g.stroke();
+        if (major) g.fillText(String(v), cx + Math.cos(a) * r * 0.63, cy + Math.sin(a) * r * 0.63);
+      }
+      g.font = `${Math.round(r * 0.13)}px Arial, sans-serif`;
+      g.fillStyle = '#9aa4ae';
+      g.fillText(label, cx, cy + r * 0.42);
+      const a = a0 + (a1 - a0) * clamp(val / max, 0, 1);
+      g.strokeStyle = '#ff6a1a'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(cx - Math.cos(a) * r * 0.12, cy - Math.sin(a) * r * 0.12); g.lineTo(cx + Math.cos(a) * r * 0.86, cy + Math.sin(a) * r * 0.86); g.stroke();
+      g.fillStyle = '#1c1e21';
+      g.beginPath(); g.arc(cx, cy, r * 0.1, 0, Math.PI * 2); g.fill();
+    };
+    dial(98, 104, 94, 120, 20, kmh, 'km/h');
+    dial(430, 108, 74, 25, 5, this.engRpm / 100, 'x100 1/min');
+    // Farbdisplay
+    const tx = 200, tw = 146;
+    const grd = g.createLinearGradient(0, 16, 0, 192);
+    grd.addColorStop(0, '#0f2a42'); grd.addColorStop(1, '#061019');
+    g.fillStyle = grd;
+    g.fillRect(tx, 16, tw, 176);
+    g.strokeStyle = '#3f8cc9'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(tx + 14, 176); g.lineTo(tx + 34, 66); g.stroke();
+    g.beginPath(); g.moveTo(tx + 58, 176); g.lineTo(tx + 44, 66); g.stroke();
+    g.fillStyle = 'rgba(80,170,255,0.25)';
+    g.beginPath(); g.moveTo(tx + 16, 176); g.lineTo(tx + 35, 66); g.lineTo(tx + 43, 66); g.lineTo(tx + 56, 176); g.fill();
+    const gear = this.speed < -0.05 ? 'R' : this.parked ? 'N' : 'D';
+    g.fillStyle = '#ffffff'; g.font = 'bold 46px Arial, sans-serif';
+    g.fillText(gear, tx + 102, 84);
+    if (gear === 'D') { g.font = 'bold 16px Arial, sans-serif'; g.fillStyle = '#8fd0ff'; g.fillText(String(this.gear + 1), tx + 128, 66); }
+    g.fillStyle = '#ffffff'; g.font = 'bold 26px Arial, sans-serif';
+    g.fillText(String(Math.round(kmh)), tx + 102, 134);
+    g.font = '11px Arial, sans-serif'; g.fillStyle = '#8aa0b4';
+    g.fillText('km/h', tx + 102, 154);
+    const open = this.doorT > 0.02;
+    g.fillStyle = open ? '#ffb21a' : '#1b2b3b';
+    g.fillRect(tx + 6, 22, 36, 15);
+    g.fillStyle = open ? '#1a1000' : '#5a6a7a'; g.font = 'bold 10px Arial, sans-serif';
+    g.fillText('TÜR', tx + 24, 30);
+    const d = new Date();
+    g.fillStyle = '#cfd8e0'; g.font = '12px Arial, sans-serif';
+    g.fillText(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, tx + tw - 22, 30);
+    g.fillText('+18 °C', tx + tw - 26, 180);
+    // Kontrollleuchten über den Rundinstrumenten
+    if (this.parked) {
+      g.strokeStyle = '#ff3020'; g.lineWidth = 2;
+      g.beginPath(); g.arc(186, 22, 9, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#ff3020'; g.font = 'bold 11px Arial, sans-serif'; g.fillText('P', 186, 23);
+    }
+    g.fillStyle = '#2fd060';
+    g.beginPath(); g.moveTo(364, 22); g.lineTo(374, 16); g.lineTo(374, 28); g.fill();
     this.dashTex.needsUpdate = true;
   }
 
