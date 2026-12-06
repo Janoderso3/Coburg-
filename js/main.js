@@ -91,6 +91,12 @@ if (AUTOBAHN) terrain.enablePavement(ROAD_FX);
 world.effects = new Effects(world);
 world.soil = new SoilParticles(world);
 world.clods = new Clods(world);
+// angespannte Wand rieselt an der Kante: Krümel und etwas Staub als Vorwarnung
+terrain.onCrumble = (x, y, z, dx, dz) => {
+  const l = Math.hypot(dx, dz) || 1;
+  world.soil.spawn(x + (dx / l) * 0.1, y + 0.02, z + (dz / l) * 0.1, (dx / l) * 0.4, 0.3, (dz / l) * 0.4, 0, MAT.SOIL, 0.05); // nur Optik, das Material bewegt terrain selbst
+  if (Math.random() < 0.4) world.effects.dust(x, y, z, 1, 0x8a7458, 0.4);
+};
 // Böschungsbruch: Keil bricht als Brocken ab, die den Hang hinunterrollen und zerfallen
 terrain.onClod = (x, y, z, vol, mat, dx, dz) => {
   world.clods.burst(x, y, z, vol, mat, dx, dz, 1.2);

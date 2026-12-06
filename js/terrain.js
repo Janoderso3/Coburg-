@@ -11,6 +11,10 @@ export const MAT_DENSITY = { 1: 1.6, 2: 1.45, 3: 1.75, 4: 2.3, 5: 1.6, 6: 1.5, 7
 export const MAT_HEX = { 1: 0x834f3c, 2: 0x8d8780, 3: 0xa4a7ab, 4: 0x9a9a96, 5: 0x56544f, 6: 0x3b3936, 7: 0x1c1b1a };
 // Zusätzliche Oberflächen der Natur-Karte (Feld surf)
 export const SURF = { SAND: 8, BED: 9, FOREST: 10, PATH: 11 };
+// Schüttwinkel je Material (trocken, Grad) und wie stark Nässe ihn senkt (Erde: von 37° auf ~22°)
+const REPOSE = { 1: [37, 0.42], 2: [40, 0.15], 3: [33, 0.08], 4: [39, 0.1], 5: [38, 0.1], 6: [35, 0.12], 7: [31, 0] };
+const TAN_REP = new Float32Array(8), WET_REP = new Float32Array(8);
+for (let m = 0; m < 8; m++) { const r = REPOSE[m] || REPOSE[1]; TAN_REP[m] = Math.tan((r[0] * Math.PI) / 180); WET_REP[m] = r[1]; }
 
 const lin = (r, g, b) => [srgbToLinear(r), srgbToLinear(g), srgbToLinear(b)];
 const C = {
@@ -65,6 +69,8 @@ export class Terrain {
     this.surf = new Uint8Array(n); // Oberflächenart des gewachsenen Bodens (0 Gras, 3 Schotter)
     this.wear = new Float32Array(n); // Abnutzung der Grasnarbe 0..1
     this.zone = new Uint8Array(n); // 1 = Deponie
+    this.dens = new Uint8Array(n); // Verdichtung 0..255: loses Material bzw. befahrene Oberfläche wird fest
+    this.rockD = new Float32Array(n); // Tiefe der Felsoberkante unter dem gewachsenen Gelände
     this.tanLoose = Math.tan((34 * Math.PI) / 180); // Schüttwinkel loser Boden (trockener Sand/Erde)
     this.tanNatural = Math.tan((78 * Math.PI) / 180); // Überhang: bricht sofort nach
     this.bulking = 1.25; // gelöster Boden lockert um 25 % auf
@@ -80,6 +86,7 @@ export class Terrain {
     this.cand = new Set(); // Zellen, die auf Böschungsbruch geprüft werden
     this.collapseT = 0;
     this.onClod = null; // (x, y, z, vol, mat, dirX, dirZ) → abgebrochene Brocken
+    this.onCrumble = null; // (x, y, z, dirX, dirZ) → Wand rieselt, bevor sie bricht
     this.dirty = []; // geänderte Bereiche (Kästen), werden in flush() hochgeladen
     this.relaxBoxes = []; // Bereiche, in denen loses Material noch rutscht
     this.scene = scene;
@@ -127,6 +134,8 @@ export class Terrain {
         this.fill[k] = r.fill || 0;
         this.fillMat[k] = r.fillMat || 0;
         this.zone[k] = r.zone || 0;
+        // Bodenschichten: Mutterboden, Lehm, darunter Fels (Karte kann die Tiefe vorgeben)
+        this.rockD[k] = r.rock !== undefined ? r.rock : 4.2 + 0.9 * noise2(this.wx(i) * 0.07 + 5.3, this.wx(j) * 0.07 - 2.1);
         if (this.pave) {
           this.pave[k] = this.pave0[k] = r.pave || 0;
           this.mark[k] = r.mark || 0;
@@ -354,7 +363,7 @@ export class Terrain {
 
   // Schneidet Boden entlang einer Strecke (Schneidkante) bis auf Höhe y ab.
   // Gibt entnommenes Volumen und überwiegendes Material zurück.
-  cutSegment(ax, az, bx, bz, y, halfThick, maxVol) {
+  cutSegment(ax, az, bx, bz, y, halfThick, maxVol, frac = 1) {
     const out = { vol: 0, mat: MAT.SOIL };
     if (maxVol <= 0) return out;
     const r = Math.max(Math.abs(bx - ax), Math.abs(bz - az)) * 0.5 + halfThick + this.cell;
@@ -389,7 +398,8 @@ export class Terrain {
       }
     }
     if (!list.length) return out;
-    const f = Math.min(1, maxVol / (avail * this.area));
+    // frac < 1: harter Boden – die Schneide löst nur einen Teil des überstrichenen Materials
+    const f = Math.min(1, maxVol / (avail * this.area)) * frac;
     const mv = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
     for (let q = 0; q < list.length; q += 2) {
       const k = list[q], d = list[q + 1] * f;
@@ -415,10 +425,15 @@ export class Terrain {
     }
     const nat = d - fromFill;
     const base = this.pave ? this.pave0[k] : 0;
-    if (nat > 0) mv[this.surf[k] === MAT.GRAVEL && this.h0[k] - (this.h[k] - fl) < 0.3 + base ? MAT.GRAVEL : MAT.SOIL] += nat * this.bulking;
+    if (nat > 0) {
+      // was unter der Felsoberkante liegt, bricht als Schotter (Bruchstein)
+      const bottom = this.h0[k] - (this.h[k] - fl - nat), rockPart = clamp(bottom - this.rockD[k], 0, nat);
+      if (rockPart > 0) mv[MAT.GRAVEL] += rockPart * 1.45;
+      if (nat > rockPart) mv[this.surf[k] === MAT.GRAVEL && this.h0[k] - (this.h[k] - fl) < 0.3 + base ? MAT.GRAVEL : MAT.SOIL] += (nat - rockPart) * this.bulking;
+    }
     this.h[k] -= d;
     this.wear[k] = 1;
-    if (this.fill[k] < 0.001) this.fillMat[k] = 0;
+    if (this.fill[k] < 0.001) { this.fillMat[k] = 0; this.dens[k] = 0; }
   }
 
   // Ausgehobenes Volumen (gewachsener Boden unter der Ursprungshöhe) in einem Rechteck
@@ -466,10 +481,15 @@ export class Terrain {
           }
           continue;
         }
-        if (fl < 0.02) continue;
-        // loses Material sackt um bis zu 12 % ein
-        const cmp = Math.min(fl * 0.12, pressure * dt * 0.05);
-        if (cmp <= 0.0005) continue;
+        const d0 = this.dens[k] / 255;
+        if (d0 >= 0.996) continue;
+        // Verdichtung je Überfahrt; Walze mit Vibration schafft es in wenigen Übergängen
+        const dd = Math.min(1 - d0, (pressure * 0.05 + vib * 1.4) * dt);
+        if (dd < 0.002) continue;
+        this.dens[k] = Math.min(255, Math.round((d0 + dd) * 255));
+        if (fl < 0.02) continue; // gewachsener Boden: wird nur fester
+        // loses Material setzt sich bis zur vollen Verdichtung um ~13 %
+        const cmp = fl * 0.13 * dd;
         this.fill[k] -= cmp; this.h[k] -= cmp; any = true;
       }
     }
@@ -504,7 +524,27 @@ export class Terrain {
       else if (surf === SURF.BED) { s = 0.15; wetF = 0.45; }
       else s = this.h0[k] - (this.h[k] - fl) > 0.04 ? 0.3 : 0.03; // aufgerissener Boden / Grasnarbe
     }
-    return s + this.wetAt(k) * 1.4 * wetF;
+    // verdichteter Boden trägt (festgefahrene Spur, gewalzte Schüttung)
+    return (s + this.wetAt(k) * 1.4 * wetF) * (1 - 0.7 * (this.dens[k] / 255));
+  }
+
+  // Wie schwer lässt sich hier graben? (Löffelspitze auf Höhe y)
+  // lose Schüttung 0,35 · Mutterboden 0,6 · Lehm 1,0–1,3 · Fels 4 · nass weicher, verdichtet fester
+  hardAt(x, z, y) {
+    const i = clamp(Math.round(this.gx(x)), 0, this.N), j = clamp(Math.round(this.gx(z)), 0, this.N);
+    const k = j * this.V + i;
+    const fl = this.fill[k];
+    if (this.h[k] - y <= fl + 0.03 && fl > 0.03) return 0.35 * (1 + 0.6 * (this.dens[k] / 255));
+    const depth = this.h0[k] - y;
+    const s = this.surf[k];
+    let hd;
+    if (depth > this.rockD[k]) hd = 4;
+    else if (s === SURF.SAND || s === SURF.BED) hd = 0.5;
+    else if ((s === MAT.GRAVEL || s === MAT.CONCRETE) && depth < 0.4) hd = 1.3; // Tragschicht
+    else if (depth < 0.35) hd = 0.6;
+    else hd = 1.0 + 0.3 * clamp((depth - 0.35) / 1.5, 0, 1);
+    if (hd < 4) hd *= 1 - 0.3 * Math.min(1, this.wetAt(k)) + 0.3 * (this.dens[k] / 255);
+    return hd;
   }
 
   // Haftreibung Reifen/Boden (µ): Asphalt griffig, Schotter und Feldweg gut, Wiese mittel,
@@ -531,6 +571,7 @@ export class Terrain {
       else if (surf === SURF.BED) { mu = 0.4; wetF = 0.8; }
       else mu = this.h0[k] - (this.h[k] - fl) > 0.04 ? 0.48 : 0.58; // aufgerissener Boden / Wiese
     }
+    mu += (0.7 - mu) * 0.35 * (this.dens[k] / 255) * (mu < 0.7 ? 1 : 0); // festgefahren greift besser
     return clamp(mu * (1 - 0.62 * Math.min(1, this.wetAt(k) * 1.3) * wetF), 0.14, 0.9);
   }
 
@@ -576,6 +617,8 @@ export class Terrain {
       fill[k] = fl - fromFill;
       if (fill[k] < 0.001) { fill[k] = 0; this.fillMat[k] = 0; }
       h[k] -= dz;
+      // die Rillensohle wird zusammengedrückt: weitere Überfahrten sinken kaum noch tiefer
+      this.dens[k] = Math.min(255, this.dens[k] + Math.round(dz * 900));
       // nasser Boden lässt sich kaum verdichten: fast alles quillt heraus
       push += dz * (0.5 + 0.35 * Math.min(1, this.wetAt(k)));
     }
@@ -634,6 +677,8 @@ export class Terrain {
     if (this.zone[k] === 1) { this.disposed[mat] = (this.disposed[mat] || 0) + dh * this.area; return; }
     // ein Haufen anderes Material deckt die Stelle ab (z. B. Erde rutscht auf das Kiesbett)
     if (!this.fillMat[k] || (mat !== this.fillMat[k] && dh > 0.2 * this.fill[k])) this.fillMat[k] = mat;
+    // frisch geschüttetes Material ist locker: Verdichtung mischt sich anteilig
+    if (dh > 0) this.dens[k] = Math.round((this.dens[k] * this.fill[k]) / (this.fill[k] + dh));
     this.fill[k] += dh;
     this.h[k] += dh;
   }
@@ -885,11 +930,8 @@ export class Terrain {
     }
   }
   _relaxBox(box, iterations) {
-    const { V, h, fill, cell, rough } = this;
+    const { V, h, fill, cell, rough, dens } = this;
     const diagD = cell * Math.SQRT2;
-    const limL = this.tanLoose * cell, limLd = this.tanLoose * diagD;
-    const limW = this.tanWet * cell, limWd = this.tanWet * diagD;
-    const limN = this.tanNatural * cell, limNd = this.tanNatural * diagD;
     const W = this.water, wst = W ? W.stride : 1, wn = W ? W.n : 0;
     const NB = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, -1, 1, -1, -1, 1];
     for (let it = 0; it < iterations && box; it++) {
@@ -901,21 +943,33 @@ export class Terrain {
         for (let ii = i0; ii <= i1; ii++) {
           const i = odd ? i1 - (ii - i0) : ii;
           const k = j * V + i;
+          // Schüttwinkel dieser Stelle: je Material, nass flacher, verdichtet etwas steiler
+          const mk = fill[k] > 0.01 ? this.fillMat[k] || 1 : 1;
+          let tk = TAN_REP[mk];
+          let tNat = this.tanNatural;
+          if (W) {
+            const wi = Math.round(j / wst) * wn + Math.round(i / wst);
+            const wt = W.moist ? Math.min(1, W.moist[wi]) : 0;
+            tk *= 1 - WET_REP[mk] * wt;
+            // Erde unter Wasser ist nass und breitet sich flach aus (Kies nicht)
+            if (fill[k] > 0.01 && mk !== MAT.GRAVEL && W.d[wi] > 0.05) tk = Math.min(tk, this.tanWet);
+            // durchnässter gewachsener Hang wird zum Schlammrutsch
+            if (wt > 0.3) tNat = Math.min(tNat, lerp(this.tanNatural, 1.0, (wt - 0.3) / 0.7));
+          }
+          tk *= (1 + 0.22 * (dens[k] / 255)) * rough[k];
+          const limK = tk * cell, limKd = tk * diagD;
           for (let q = 0; q < 16; q += 2) {
             const ni = i + NB[q], nj = j + NB[q + 1];
             if (ni < 1 || nj < 1 || ni >= this.N || nj >= this.N) continue;
             const n = nj * V + ni;
             const diff = h[k] - h[n];
             const diag = q >= 8;
-            let lim = diag ? limLd : limL;
-            // Erde unter Wasser ist nass und breitet sich flach aus (Kies nicht)
-            if (W && fill[k] > 0.01 && this.fillMat[k] !== MAT.GRAVEL && W.d[Math.round(j / wst) * wn + Math.round(i / wst)] > 0.05) lim = diag ? limWd : limW;
-            lim *= rough[k];
+            const lim = diag ? limKd : limK;
             if (diff <= lim) continue;
             // Sand fließt zügig: ~30 % des Überschusses je Schritt
             let amt = (diff - lim) * 0.3;
-            // loses Material rutscht; gewachsener Boden nur bei Überhang
-            const limNat = diag ? limNd : limN;
+            // loses Material rutscht; gewachsener Boden nur bei Überhang (nass schon früher)
+            const limNat = tNat * (diag ? diagD : cell);
             let movable = fill[k];
             if (diff > limNat) movable += (diff - limNat) * 0.35;
             if (amt > movable) amt = movable;
@@ -959,6 +1013,8 @@ export class Terrain {
       const i = k % V, j = (k / V) | 0;
       if (i < 3 || j < 3 || i > this.N - 3 || j > this.N - 3) continue;
       const natTop = h[k] - fill[k];
+      // Fels steht senkrecht – nur Boden darüber kann nachbrechen
+      if (this.h0[k] - natTop > this.rockD[k] + 0.05) { this.stress[k] = 0; continue; }
       let worst = 0, wn = -1, wq = 0;
       for (let q = 0; q < 8; q += 2) {
         const n = (j + NB4[q + 1]) * V + (i + NB4[q]);
@@ -976,9 +1032,22 @@ export class Terrain {
       }
       // Spannung wächst, je steiler und vor allem je höher die Wand ist
       // (bindiger Boden: ~1 m hohe Wände stehen lange, ab ~2 m bricht es nach Sekunden nach)
-      const over = slope / this.crit[k];
+      // nasse Wände (Ufer, Grundwasser) halten deutlich weniger
+      const wet = this.water ? Math.min(1, this.wetAt(k)) : 0;
+      const over = slope / (this.crit[k] * (1 - 0.32 * wet));
       const hf = Math.min(wall, 4) / 1.5;
-      this.stress[k] += step * (Math.max(0, over - 0.8) * 0.045 * hf * hf + (over > 1 ? 0.004 : 0));
+      this.stress[k] += step * (Math.max(0, over - 0.8) * 0.045 * hf * hf * (1 + wet) + (over > 1 ? 0.004 : 0));
+      // Vorwarnung: angespannte Wand rieselt an der Kante
+      if (this.stress[k] > 0.45 && Math.random() < step * 0.3 * this.stress[k]) {
+        const n = wn, crumb = Math.min(0.008, Math.max(0, natTop - h[n]) * 0.04);
+        if (crumb > 0.002) {
+          h[k] -= crumb;
+          this._add(n, crumb * this.bulking, MAT.SOIL);
+          this.markDirty(i - 1, j - 1, i + 1, j + 1);
+          this.markRelax(i - 2, j - 2, i + 2, j + 2);
+        }
+        if (this.onCrumble) this.onCrumble(this.wx(i), h[k], this.wx(j), this.wx(n % V) - this.wx(i), this.wx((n / V) | 0) - this.wx(j));
+      }
       if (this.stress[k] < 1 || events > 5) { this.cand.add(k); continue; }
       this.stress[k] = 0;
       events++;
@@ -1293,7 +1362,7 @@ float rh12(vec2 p) {
       const t = Math.min(1, fl / 0.04);
       const mw = m === MAT.HOTMIX ? 0 : m === MAT.SOIL ? 1 : m === MAT.GRAVEL ? 1 : m === MAT.MILLINGS ? 0.8 : 0.7;
       const mp = m === MAT.GRAVEL || m === MAT.MILLINGS ? 1 : m === MAT.RUBBLE || m === MAT.CONCRETE ? 0.45 : m === MAT.ASPHALT ? 0.3 : 0;
-      w = lerp(w, mw, t);
+      w = lerp(w, mw * (1 - 0.55 * (this.dens[k] / 255)), t); // verdichtet: glatter, weniger Krümel
       peb = lerp(peb, mp, t);
     }
     out[o] = w;
@@ -1383,7 +1452,7 @@ float rh12(vec2 p) {
       wr[k] = Math.round(this.wear[k] * 255);
       sf[k] = this.surf[k] ^ G.sf[k];
     }
-    const out = { z: 1, n, dh: b8(dh), h0: b8(dh0), fl: b8(fl), fm: b8(fm), wr: b8(wr), sf: b8(sf), disp: this.disposed, mv: this.moved };
+    const out = { z: 1, n, dh: b8(dh), h0: b8(dh0), fl: b8(fl), fm: b8(fm), wr: b8(wr), sf: b8(sf), dn: b8(this.dens), disp: this.disposed, mv: this.moved };
     if (this.pave) {
       const pv = new Uint16Array(n), ck = new Uint8Array(n), cp = new Uint8Array(n);
       for (let k = 0; k < n; k++) {
@@ -1418,6 +1487,8 @@ float rh12(vec2 p) {
       this.wear[k] = wr[k] / 255;
       this.surf[k] = sf[k];
     }
+    if (d.dn) this.dens.set(get(d.dn, Uint8Array));
+    else this.dens.fill(0);
     if (d.disp) Object.assign(this.disposed, d.disp);
     this.moved = d.mv || 0;
     if (this.pave && d.pv) {

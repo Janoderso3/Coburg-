@@ -491,7 +491,10 @@ export function genNatur(x, z) {
     if (f > 0.005) { fill = f; h += f; mat = MAT.GRAVEL; }
   }
   if (bed > 0.01 && !fill) { fill = bed; mat = MAT.GRAVEL; }
-  return { h, surf, fill, fillMat: mat, zone: 0 };
+  // Fels: in den Bergen dicht unter der Oberfläche, sonst tief unter Lehm
+  const mh = mountainH(x, z);
+  const rock = clamp(3.0 - mh * 0.45 + 0.6 * noise2(x * 0.09 + 11, z * 0.09 - 4), 0.25, 3.6);
+  return { h, surf, fill, fillMat: mat, zone: 0, rock };
 }
 
 export function createNaturVehicles(world) {

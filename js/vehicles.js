@@ -23,6 +23,14 @@ function fenderArc(pb, mat, x, cy, cz, r, w, a0, a1, n = 6, t = 0.05) {
 }
 
 // Werkzeug mit Schneidkante (Tieflöffel / Ladeschaufel)
+// Bodenschicht nach Härte (für die Anzeige)
+function soilName(hd) {
+  if (hd >= 3) return 'Fels';
+  if (hd >= 0.95) return 'Lehm, zäh';
+  if (hd >= 0.5) return 'Mutterboden';
+  return 'lose Erde';
+}
+
 class Bucket {
   constructor(vehicle, group, o) {
     this.v = vehicle;
@@ -35,6 +43,8 @@ class Bucket {
     this.openL = o.open; // Öffnungsrichtung (lokal)
     this.tipDirL = o.tipDir;
     this.power = o.power; // Abbruchkraft
+    this.dig = o.dig || (o.power >= 100 ? 1 : 0.75); // Reißkraft beim Graben (Bagger 1, Radlader-Schaufel 0,75)
+    this.hardness = 0;
     this.load = 0;
     this.mat = MAT.SOIL;
     this.tip = new THREE.Vector3();
@@ -84,12 +94,25 @@ class Bucket {
     }
   }
 
+  // Zähne kratzen über Fels: Funken, Klirren, Hinweis
+  rockHit(depth) {
+    if (Math.random() < 0.25) this.world.audio.shot('clank', 0.5, 0.12);
+    if (Math.random() < 0.2) this.world.effects.dust(this.tip.x, this.tip.y + 0.1, this.tip.z, 1, 0xb4b2aa, 0.5);
+    const now = performance.now();
+    if (depth > 0.05 && now - (this.world.rockToastT || 0) > 12000) {
+      this.world.rockToastT = now;
+      this.world.ui.toast('Fels! Der Löffel kommt nur Stück für Stück voran – ausgebrochenes Gestein ist Schotter.', 'warn');
+    }
+  }
+
   wouldBlock() {
     const T = this.world.terrain;
     const depth = T.height(this.tip.x, this.tip.z) - this.tip.y;
     const prev = this.lastDepth || 0;
     if (depth <= prev + 0.004) return false;
     if (this.hard && depth > 0.03) return true;
+    // Fels: die Zähne dringen kaum ein, der Löffel kratzt an der Oberfläche entlang
+    if (this.hardness >= 3 && depth > prev + 0.0015 && depth > 0.08) return true;
     if (this.load >= this.cap * 1.1 && depth > 0.1) return true;
     if (depth > 1.3) return true;
     return false;
@@ -116,21 +139,26 @@ class Bucket {
       const ax = this.tip.x - this.side.x * hw, az = this.tip.z - this.side.z * hw;
       const bx = this.tip.x + this.side.x * hw, bz = this.tip.z + this.side.z * hw;
       const thick = clamp(speed * dt + 0.14, 0.14, 0.4);
+      // Bodenschicht an der Schneide: lose Schüttung schneidet sich leicht, Lehm zäh, Fels kaum
+      const hd = T.hardAt(this.tip.x, this.tip.z, this.tip.y - 0.05);
+      this.hardness = hd;
+      const eff = clamp(this.dig / hd, 0.07, 1.4);
       if (into > 0.12 && room > 0) {
-        const maxV = Math.min(room, 3.5 * this.cap * dt * clamp(into, 0.2, 1));
-        const r = T.cutSegment(ax, az, bx, bz, this.tip.y, thick, maxV);
+        const maxV = Math.min(room, 3.5 * this.cap * dt * clamp(into, 0.2, 1) * Math.min(1, eff));
+        const r = T.cutSegment(ax, az, bx, bz, this.tip.y, thick, maxV, Math.min(1, eff));
         if (r.hard) this.hardHit(depth);
         if (r.vol > 0) {
           if (this.load < 0.01 || r.vol > this.load * 0.25) this.mat = r.mat;
           this.load += r.vol;
           this.cutRate = r.vol / dt;
           this.fx.onCut(r.vol, r.mat);
-          if (Math.random() < 0.15) this.world.effects.dust(this.tip.x, g, this.tip.z, 1, 0x8f7a5c, 0.6);
+          if (Math.random() < 0.15) this.world.effects.dust(this.tip.x, g, this.tip.z, 1, hd >= 3 ? 0x9a9a96 : 0x8f7a5c, 0.6);
         }
-        this.resist = clamp(depth * 1.4, 0, 0.8);
+        this.resist = clamp(depth * 1.4 * Math.sqrt(hd / this.dig), 0, hd >= 3 ? 0.95 : 0.85);
+        if (hd >= 3) this.rockHit(depth);
       } else {
         // seitliches Schieben: Boden wird verdrängt
-        const r = T.cutSegment(ax, az, bx, bz, this.tip.y, thick, 0.6 * dt * this.cap * 2);
+        const r = T.cutSegment(ax, az, bx, bz, this.tip.y, thick, 0.6 * dt * this.cap * 2, Math.min(1, eff));
         if (r.hard) this.hardHit(depth);
         if (r.vol > 0) {
           const px = this.tip.x + vn.x * 0.6, pz = this.tip.z + vn.z * 0.6;
@@ -866,7 +894,7 @@ export class Excavator extends Vehicle {
     const depth = b.tip.y - this.pos.y;
     return [
       ['Löffel', `${b.load.toFixed(2)} / ${b.cap.toFixed(1)} m³`, b.spillT > 0 && b.load > 0.02 ? 'verliert Material!' : b.load > 0.02 ? MAT_NAME[b.mat] : 'leer'],
-      ['Schneidkante', `${depth >= 0 ? '+' : ''}${depth.toFixed(2)} m`, 'zum Planum'],
+      ['Schneidkante', `${depth >= 0 ? '+' : ''}${depth.toFixed(2)} m`, b.cutRate > 0 || b.resist > 0 ? soilName(b.hardness) : 'zum Planum'],
       ['Modus', this.mode === 'work' ? 'Arbeiten' : 'Fahren', `${(Math.abs(this.speed) * 3.6).toFixed(1)} km/h`],
     ];
   }
