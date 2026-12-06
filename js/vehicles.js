@@ -1022,7 +1022,7 @@ export class WheelLoader extends Vehicle {
     const prev = [this.lift, this.tiltA];
     const px = this.pos.x, pz = this.pos.z, pyaw = this.yaw;
     this.lift = clamp(this.lift + this.liftV * dt, -0.27, 1.05);
-    this.tiltA = clamp(this.tiltA + this.tiltV * dt, -0.85, 0.75);
+    this.tiltA = clamp(this.tiltA + this.tiltV * dt, -1.15, 0.75);
     this.drive(dt, thr, st, res * 0.6);
     this.applyJoints();
     this.updateGround(dt);
@@ -1473,12 +1473,23 @@ export class DumpTruck extends Truck {
   // Fängt fallendes Material in der Mulde auf
   tryCatch(o) {
     if (o.mat === MAT.CONCRETE && o.vol <= 0) return false;
-    const L = this.bedDims.L, W = this.bedDims.W;
+    const L = this.bedDims.L, W = this.bedDims.W, Hw = this.bedDims.H;
     _v.set(o.x, o.y, o.z).applyMatrix4(this.bedInv);
-    if (Math.abs(_v.x) > W / 2 - 0.05 || _v.z < 0.2 || _v.z > L + 0.1) return false;
+    if (_v.z < 0.2 || _v.z > L + 0.1 || _v.y < -0.4) return false;
+    const ax = Math.abs(_v.x), inner = W / 2 - 0.05;
+    let rim = false;
+    if (ax > W / 2 + 0.22) return false;
+    if (ax > inner) {
+      if (ax > W / 2 + 0.02 || _v.y > Hw - 0.2) {
+        // schlägt auf die Bordwand-Oberkante und rutscht nach innen
+        if (_v.y > Hw + 0.25 || _v.y < Hw - 0.2) return false;
+        rim = true;
+      }
+      _v.x = Math.sign(_v.x) * (inner - 0.08);
+    }
     const H = this.heap;
     const top = H.fy + H.heightAt(_v.x, _v.z);
-    if (_v.y > top + 0.25 || _v.y < -0.4) return false;
+    if (!rim && _v.y > top + 0.25) return false;
     if (this.cargo >= this.cap * 1.05) {
       // überläuft seitlich
       o.vx += _v.x > 0 ? 1.5 : -1.5;
