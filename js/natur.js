@@ -1324,7 +1324,8 @@ export class Nature {
     const dpsi = clamp(((az * mx - ax * mz) * 6) / (L * L), -0.08, 0.08);
     const c = Math.cos(dpsi), s = Math.sin(dpsi);
     const ndx = t.dx * c + t.dz * s, ndz = -t.dx * s + t.dz * c;
-    const ncx = clamp(mcx + mx, -30.5, 30.5), ncz = clamp(mcz + mz, -30.5, 30.5);
+    const lim = this.world.terrain.half - 1.5;
+    const ncx = clamp(mcx + mx, -lim, lim), ncz = clamp(mcz + mz, -lim, lim);
     t.dx = ndx; t.dz = ndz;
     t.x = ncx - ndx * L * 0.5;
     t.z = ncz - ndz * L * 0.5;
@@ -1335,8 +1336,9 @@ export class Nature {
   pushRock(o, mx, mz) {
     const d = Math.hypot(mx, mz);
     if (d < 1e-5) return;
-    o.x = clamp(o.x + mx, -30.8, 30.8);
-    o.z = clamp(o.z + mz, -30.8, 30.8);
+    const lim = this.world.terrain.half - 1.2;
+    o.x = clamp(o.x + mx, -lim, lim);
+    o.z = clamp(o.z + mz, -lim, lim);
     _ax.set(mz / d, 0, -mx / d);
     _q2.setFromAxisAngle(_ax, d / o.r);
     o.q.premultiply(_q2);
@@ -1396,7 +1398,14 @@ export class Nature {
         const cy = w.terrain.inside(cx, cz) ? w.terrain.height(cx, cz) : 0;
         w.audio.shot('thud', clamp(t.thv * 0.35, 0.4, 1), 0.05);
         w.audio.shot('crash', 0.35, 0.05);
-        w.effects.dust(cx, cy + 0.4, cz, 5, 0x8f8468, 1.6);
+        // Krone schlägt ins Wasser: Platscher und Welle
+        const wl = this.water.levelAt(cx, cz);
+        if (wl !== null && cy < wl - 0.1) {
+          w.effects.dust(cx, wl + 0.2, cz, 6, 0xdfe8ec, 1.8);
+          w.effects.dust(t.x + t.dx * L * 0.4, wl + 0.1, t.z + t.dz * L * 0.4, 3, 0xdfe8ec, 1.2);
+          this.water.sim.push(cx, cz, 2.2, 2.2, Math.atan2(t.dx, t.dz), t.dx * 2.5, t.dz * 2.5, 1.0);
+          w.audio.shot('soil', 0.7, 0.1);
+        } else w.effects.dust(cx, cy + 0.4, cz, 5, 0x8f8468, 1.6);
         w.effects.dust(t.x + t.dx * L * 0.5, cy + 0.2, t.z + t.dz * L * 0.5, 3, 0x8a7458, 1.2);
         t.thv = -t.thv * 0.16;
       } else if (Math.abs(t.thv) < 0.5) {
@@ -1426,6 +1435,84 @@ export class Nature {
       t.y = Math.min(t.y, g - 0.05);
       this.fall(t, true);
     }
+  }
+
+  // Schwimmender Stamm: Auftrieb, Strömung zieht an beiden Enden (dreht ihn längs zur Strömung),
+  // im flachen Wasser setzt er auf und strandet. true = Stamm schwimmt (kein Absetzen auf den Boden)
+  floatLog(t, dt) {
+    const sim = this.water.sim;
+    const L = this.logLen(t);
+    const mx = t.x + t.dx * L * 0.5, mz = t.z + t.dz * L * 0.5;
+    const k = sim.idx(mx, mz);
+    if (k < 0) return false;
+    const dep = sim.d[k];
+    const need = Math.max(0.2, t.r * 1.25);
+    if (!t.fl) {
+      if (dep < need) return false;
+      t.fl = 1; t.vx = 0; t.vz = 0; t.w = 0; t.bob = Math.random() * 6;
+      if (this.t - this.toastT > 8) { this.toastT = this.t; this.world.ui.toast('Der Stamm schwimmt auf und treibt mit der Strömung.', 'info'); }
+      this.world.audio.shot('soil', 0.3, 0.2);
+    } else if (dep < need * 0.7) {
+      // aufgelaufen: bleibt am Ufer oder auf der Sandbank liegen
+      t.fl = 0; t.vx = t.vz = t.w = 0; t.chk = 0;
+      return false;
+    }
+    // Strömung an Fuß und Spitze
+    const ka = sim.idx(t.x + t.dx * L * 0.1, t.z + t.dz * L * 0.1), kb = sim.idx(t.x + t.dx * L * 0.9, t.z + t.dz * L * 0.9);
+    const uax = ka >= 0 && sim.d[ka] > 0.05 ? sim.vx[ka] : 0, uaz = ka >= 0 && sim.d[ka] > 0.05 ? sim.vz[ka] : 0;
+    const ubx = kb >= 0 && sim.d[kb] > 0.05 ? sim.vx[kb] : 0, ubz = kb >= 0 && sim.d[kb] > 0.05 ? sim.vz[kb] : 0;
+    // Oberflächenströmung ist etwas schneller als das Mittel über die Tiefe
+    const ux = ((sim.vx[k] * 2 + uax + ubx) / 4) * 1.2, uz = ((sim.vz[k] * 2 + uaz + ubz) / 4) * 1.2;
+    // träge Masse: der Stamm nimmt die Strömungsgeschwindigkeit langsam an (quer stärker gebremst)
+    const rel = 1 - Math.exp(-dt * 0.9);
+    t.vx += (ux - t.vx) * rel; t.vz += (uz - t.vz) * rel;
+    // Drehung: Unterschied der Querströmung zwischen den Enden + Ausrichten längs der Strömung
+    const nx = t.dz, nz = -t.dx;
+    let wT = (((ubx - uax) * nx + (ubz - uaz) * nz) / Math.max(1, L * 0.8)) * 0.8;
+    const us = Math.hypot(ux, uz);
+    if (us > 0.08) {
+      const cr = (t.dx * uz - t.dz * ux) / us, dt2 = (t.dx * ux + t.dz * uz) / us;
+      wT -= cr * Math.sign(dt2 || 1) * 0.25 * Math.min(1, us);
+    }
+    t.w += (clamp(wT, -0.5, 0.5) - t.w) * Math.min(1, dt * 1.5);
+    const lv = sim.b[k] + dep;
+    const T = this.world.terrain;
+    // liegt ein Ende an Land auf? Dann dreht der Stamm um dieses Ende, die Strömung schwenkt das freie Ende
+    const ex = mx + t.dx * L * 0.5, ez = mz + t.dz * L * 0.5, fx = mx - t.dx * L * 0.5, fz = mz - t.dz * L * 0.5;
+    const hiE = T.inside(ex, ez, 0.5) ? T.height(ex, ez) : lv, hiF = T.inside(fx, fz, 0.5) ? T.height(fx, fz) : lv;
+    const top = lv - t.r * 0.3;
+    let pivot = 0;
+    if (Math.max(hiE, hiF) > top) {
+      pivot = hiE > hiF ? 1 : -1;
+      const uf = pivot > 0 ? uax * nx + uaz * nz : ubx * nx + ubz * nz;
+      t.w = clamp(((pivot > 0 ? -uf : uf) / (L * 0.5)) * 0.7, -0.3, 0.3);
+      t.vx *= 1 - Math.min(1, dt * 3); t.vz *= 1 - Math.min(1, dt * 3);
+    }
+    const dpsi = t.w * dt;
+    const c = Math.cos(dpsi), s = Math.sin(dpsi);
+    const ndx = t.dx * c + t.dz * s, ndz = -t.dx * s + t.dz * c;
+    let ncx, ncz;
+    if (pivot) {
+      // aufliegendes Ende bleibt, nur langsames Rutschen
+      const px = pivot > 0 ? ex : fx, pz = pivot > 0 ? ez : fz;
+      ncx = px - ndx * L * 0.5 * pivot + t.vx * dt * 0.3;
+      ncz = pz - ndz * L * 0.5 * pivot + t.vz * dt * 0.3;
+    } else {
+      ncx = mx + t.vx * dt; ncz = mz + t.vz * dt;
+    }
+    const lim = T.half - 1.5;
+    if (Math.abs(ncx) > lim || Math.abs(ncz) > lim) { ncx = clamp(ncx, -lim, lim); ncz = clamp(ncz, -lim, lim); t.vx = t.vz = 0; }
+    t.dx = ndx; t.dz = ndz;
+    t.x = ncx - ndx * L * 0.5;
+    t.z = ncz - ndz * L * 0.5;
+    // schwimmt flach im Wasser, wippt leicht
+    t.bob += dt * (1.3 + us);
+    t.y = lv - t.r * 0.45 + Math.sin(t.bob) * 0.025;
+    t.th = t.ground = Math.PI / 2 - 0.03 + Math.sin(t.bob * 0.7) * 0.012;
+    this.setMatrix(t);
+    // Wasser kräuselt sich vor dem Stamm
+    if (us > 0.25 && Math.random() < dt * 2) this.world.effects.dust(ncx, lv + 0.05, ncz, 1, 0xdfe8ec, 0.5);
+    return true;
   }
 
   // liegender Stamm folgt dem Gelände
@@ -1505,6 +1592,8 @@ export class Nature {
       } else if (t.state === 1) {
         this.stepFall(t, dt);
       } else {
+        // Treibholz: im tiefen Wasser schwimmt der Stamm auf und treibt mit der Strömung
+        if (this.floatLog(t, dt)) continue;
         t.chk -= dt;
         if (t.chk <= 0) {
           t.chk = 0.4;
@@ -1529,12 +1618,34 @@ export class Nature {
         const sp = Math.abs(v.speed || 0);
         if (sp > 0.35) {
           const lv = this.water.levelAt(v.pos.x, v.pos.z);
-          if (lv !== null && T.height(v.pos.x, v.pos.z) < lv - 0.06) {
-            const c = Math.cos(v.yaw), s = Math.sin(v.yaw);
-            for (const side of [1, -1]) {
-              E.dust(v.pos.x + s * v.hl + c * v.hw * side, lv + 0.1, v.pos.z + c * v.hl - s * v.hw * side, 2, 0xdfe8ec, 0.6 + sp * 0.15);
+          const dep = lv === null ? 0 : lv - T.height(v.pos.x, v.pos.z);
+          if (dep > 0.06) {
+            const c = Math.cos(v.yaw), s = Math.sin(v.yaw), dir = Math.sign(v.speed) || 1;
+            const k = sim.idx(v.pos.x, v.pos.z);
+            // Fahrt wühlt den Grund auf: das Wasser hinter der Maschine wird trüb
+            if (k >= 0 && T.hardAt(v.pos.x, v.pos.z, T.height(v.pos.x, v.pos.z) - 0.05) < 3) {
+              const a = 0.0006 * Math.min(3, sp) * Math.min(1, dep * 2);
+              sim.sed[k] += a;
+              // gleiche Menge fehlt dann am Grund (Erde bleibt erhalten)
+              const i = Math.round(T.gx(v.pos.x)), j = Math.round(T.gx(v.pos.z));
+              for (let dj = 0; dj < sim.stride; dj++) for (let di = 0; di < sim.stride; di++) {
+                const tk = (j + dj) * T.V + i + di;
+                T.h[tk] -= a;
+                if (T.fill[tk] > 0) T.fill[tk] = Math.max(0, T.fill[tk] - a);
+              }
             }
-            this.world.audio.shot('soil', 0.35, 0.25);
+            const muddy = k >= 0 && sim.sed[k] > 0.004;
+            const colr = muddy ? 0xb4a68c : 0xdfe8ec;
+            // Bugwelle: Gischt an den vorderen Ecken, mehr bei Tempo und Tiefe
+            const n = Math.min(5, 1 + Math.round(sp * Math.min(1, dep) * 2.2));
+            const size = 0.55 + sp * 0.18 + Math.min(0.8, dep) * 0.7;
+            const L = (v.colHL || v.hl) * 0.95 * dir, off = v.colOff || 0;
+            for (const side of [1, -1]) {
+              E.dust(v.pos.x + s * (L + off) + c * v.colHW * side, lv + 0.1, v.pos.z + c * (L + off) - s * v.colHW * side, n, colr, size);
+            }
+            // Kielwasser hinten bei zügiger Fahrt
+            if (sp > 1.5) E.dust(v.pos.x - s * (L - off), lv + 0.05, v.pos.z - c * (L - off), 1, colr, 0.6 + sp * 0.1);
+            this.world.audio.shot('soil', Math.min(0.6, 0.25 + sp * 0.05 + dep * 0.2), 0.25);
           }
         }
         const b = v.bucket;

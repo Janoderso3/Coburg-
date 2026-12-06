@@ -252,6 +252,9 @@ class Bucket {
   }
 }
 
+// Meter mit Komma, auf 5 cm gerundet
+const fmtM = (x) => String(Math.round(x * 20) / 20).replace('.', ',');
+
 // ---------------- Basisklasse ----------------
 export class Vehicle {
   constructor(world, o) {
@@ -283,6 +286,14 @@ export class Vehicle {
     this.load = 0;
     this.hyd = 0;
     this.engineOn = true;
+    // Wattiefe: so tief darf die Maschine ins Wasser, bevor der Motor Wasser ansaugt
+    this.wade = o.wade || (o.kind === 'tracked' ? 1.1 : o.kind === 'articulated' ? 0.95 : 0.75);
+    this.wadeD = 0;
+    this.drowned = false;
+    this.floodT = 0;
+    this.dryPos = [];
+    this.dryT = 0;
+    this.wadeWarnT = 0;
     this.active = false;
     this.beacon = null;
     this.beaconT = Math.random() * 6;
@@ -478,6 +489,84 @@ export class Vehicle {
     const lv = nat.water.levelAt(this.pos.x, this.pos.z);
     if (lv === null) return 0;
     return clamp((lv - this.world.terrain.height(this.pos.x, this.pos.z)) / 1.1, 0, 0.8);
+  }
+
+  // Wasser unter der Maschine messen (tiefste Stelle aus Mitte, vorn, hinten). Zu tief: der Motor
+  // saugt Wasser an und geht aus – dann hilft nur Abschleppen.
+  wadeUpdate(dt) {
+    const nat = this.world.nature;
+    let dep = 0;
+    if (nat) {
+      const T = this.world.terrain;
+      const L = Math.max(this.hl, this.colHL * 0.8);
+      const fx = Math.sin(this.yaw) * L, fz = Math.cos(this.yaw) * L;
+      for (let q = -1; q <= 1; q++) {
+        const x = this.pos.x + fx * q, z = this.pos.z + fz * q;
+        const lv = nat.water.levelAt(x, z);
+        if (lv === null) continue;
+        const g = q === 0 ? this.pos.y : Math.max(T.height(x, z), this.pos.y - 0.4);
+        dep = Math.max(dep, lv - g);
+      }
+    }
+    this.wadeD = damp(this.wadeD, dep, 5, dt);
+    if (this.drowned) return;
+    // trockene Stellen merken (dorthin wird abgeschleppt)
+    this.dryT -= dt;
+    if (dep < 0.03 && this.dryT <= 0) {
+      this.dryT = 0.5;
+      const h = this.dryPos, last = h[h.length - 1];
+      if (!last || Math.hypot(last.x - this.pos.x, last.z - this.pos.z) > 1) {
+        h.push({ x: this.pos.x, z: this.pos.z, yaw: this.yaw });
+        if (h.length > 80) h.shift();
+      }
+    }
+    const lim = this.wade;
+    this.wadeWarnT -= dt;
+    if (this.active && this.wadeD > lim * 0.72 && this.wadeWarnT <= 0) {
+      this.wadeWarnT = 7;
+      this.world.ui.toast(`Achtung: Wasser ${fmtM(this.wadeD)} m tief – ${this.short} verträgt höchstens ${fmtM(lim)} m!`, 'warn');
+    }
+    if (this.wadeD > lim) {
+      // unter Last saugt der Motor schneller Wasser
+      this.floodT += dt * (1 + (this.wadeD - lim) * 5) * (0.7 + this.rpm);
+      if (this.floodT > 1.2) this.stall();
+    } else this.floodT = Math.max(0, this.floodT - dt * 0.5);
+  }
+
+  stall() {
+    this.drowned = true;
+    this.engineOn = false;
+    this.speed = 0; this.trackL = 0; this.trackR = 0;
+    this.rpm = 0; this.load = 0;
+    const W = this.world;
+    W.audio.shot('thud', 0.5, 0.1);
+    W.effects.dust(this.exhaust.x, this.exhaust.y, this.exhaust.z, 3, 0xe8eef0, 1.0);
+    if (this.active) W.ui.toast(`Motor abgesoffen! Wasser ${fmtM(this.wadeD)} m tief – zu tief für ${this.short}. Abschleppen?`, 'warn');
+  }
+
+  // Abschleppen: zurück auf die letzte trockene, freie Stelle; Motor getrocknet
+  towOut() {
+    const W = this.world, nat = W.nature;
+    const dry = (x, z) => !nat || nat.water.levelAt(x, z) === null;
+    let p = null;
+    for (let i = this.dryPos.length - 1; i >= 0 && !p; i--) {
+      const q = this.dryPos[i];
+      if (dry(q.x, q.z) && !W.vehicleBlocked(this, q.x, q.z, q.yaw)) p = q;
+    }
+    for (let r = 4; r <= 40 && !p; r += 2) {
+      for (let a = 0; a < 16 && !p; a++) {
+        const x = this.pos.x + Math.cos((a / 16) * 6.283) * r, z = this.pos.z + Math.sin((a / 16) * 6.283) * r;
+        if (W.terrain.inside(x, z, 4) && dry(x, z) && !W.vehicleBlocked(this, x, z, this.yaw)) p = { x, z, yaw: this.yaw };
+      }
+    }
+    if (!p) return false;
+    this.pos.x = p.x; this.pos.z = p.z; this.yaw = p.yaw;
+    this.speed = 0; this.steer = 0; this.trackL = 0; this.trackR = 0;
+    this.susp.init = false;
+    this.drowned = false; this.engineOn = true; this.floodT = 0; this.wadeD = 0;
+    if (this.stuckT !== undefined) this.stuckT = 0;
+    W.ui.toast(`Abgeschleppt – Motor getrocknet, ${this.short} läuft wieder.`, 'info');
+    return true;
   }
 
   // Bodenkontakte in Weltkoordinaten: [x, z, Radius] je Reifen bzw. Kettenabschnitt
@@ -1907,7 +1996,7 @@ export class ArticulatedDumper extends DumpTruck {
 // ---------------- Fahrmischer ----------------
 export class MixerTruck extends Truck {
   constructor(world, x, z, yaw) {
-    super(world, { name: 'Fahrmischer', short: 'Mischer', x, z, yaw, mass: 14 });
+    super(world, { name: 'Fahrmischer', short: 'Mischer', x, z, yaw, mass: 14, wade: 0.7 });
     this.cap = 9;
     this.concrete = 9;
     this.pouring = false;

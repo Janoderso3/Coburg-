@@ -48,7 +48,20 @@ export class SoilParticles {
   }
 
   land(o) {
-    if (o.vol > 0) this.world.terrain.deposit(o.x, o.z, o.vol, o.mat, 0.32);
+    if (o.vol <= 0) return;
+    const T = this.world.terrain;
+    // ins Wasser gekippt: feine Erde trübt das Wasser und treibt mit, der Rest sinkt zu Boden
+    const sim = T.water;
+    if (sim && (o.mat === MAT.SOIL || o.mat === MAT.RUBBLE)) {
+      const k = sim.idx(o.x, o.z);
+      if (k >= 0 && sim.d[k] > 0.08) {
+        const f = o.mat === MAT.SOIL ? 0.35 : 0.12;
+        sim.sed[k] += (o.vol * f) / (sim.c * sim.c);
+        T.deposit(o.x, o.z, o.vol * (1 - f), o.mat, 0.45);
+        return;
+      }
+    }
+    T.deposit(o.x, o.z, o.vol, o.mat, 0.32);
   }
 
   update(dt) {
@@ -67,6 +80,20 @@ export class SoilParticles {
       if (o.vy < 0) {
         for (let c = 0; c < catchers.length; c++) {
           if (catchers[c].tryCatch(o)) { gone = true; break; }
+        }
+      }
+      if (!gone && terrain.water && o.vy < 0) {
+        // Eintauchen: Wasser bremst, kleiner Spritzer
+        const sim = terrain.water, k = sim.idx(o.x, o.z);
+        if (k >= 0 && sim.d[k] > 0.08 && o.y < sim.b[k] + sim.d[k]) {
+          if (!o.inW) {
+            o.inW = true;
+            if (Math.random() < 0.25) this.world.effects.dust(o.x, sim.b[k] + sim.d[k] + 0.05, o.z, 1, 0xdfe8ec, 0.35 + Math.min(0.5, -o.vy * 0.08));
+          }
+          const dr = Math.exp(-dt * 6);
+          o.vx *= dr; o.vz *= dr;
+          o.vy = Math.max(o.vy, -1.2);
+          o.vx += sim.vx[k] * dt * 4; o.vz += sim.vz[k] * dt * 4;
         }
       }
       if (!gone) {
@@ -349,6 +376,38 @@ export class Clods {
       o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
       let gone = false;
       if (!T.inside(o.x, o.z, 0.8)) { gone = true; }
+      // Wasser: Auftrieb und Widerstand (Brocken sinkt langsam), Strömung trägt ihn mit, Erde löst sich auf
+      const sim = T.water;
+      if (!gone && sim) {
+        const k = sim.idx(o.x, o.z);
+        const lv = k >= 0 && sim.d[k] > 0.08 ? sim.b[k] + sim.d[k] : null;
+        if (lv !== null && o.y < lv) {
+          if (!o.inW) {
+            o.inW = true;
+            // Platscher je nach Größe und Aufprall
+            const imp = Math.max(0, -o.vy);
+            W.effects.dust(o.x, lv + 0.05, o.z, Math.min(4, 1 + Math.round(o.vol * 20)), 0xdfe8ec, 0.5 + Math.min(1.2, imp * 0.15 + o.r));
+            if (imp > 1) W.audio.shot('soil', Math.min(0.6, imp / 10 + o.vol * 2), 0.3);
+            if (sim.d[k] > 0.15) sim.push(o.x, o.z, o.r + 0.3, o.r + 0.3, 0, o.vx, o.vz, 0.6);
+          }
+          const sub = clamp((lv - (o.y - o.r)) / (2 * o.r), 0, 1);
+          // Dichte Erde ~1,8 t/m³: netto sinkt er mit ~45 % g, Widerstand begrenzt auf ~0,5 m/s
+          o.vy += 9.81 * dt * 0.55 * sub;
+          const dr = Math.exp(-dt * 4 * sub);
+          o.vx = sim.vx[k] + (o.vx - sim.vx[k]) * dr;
+          o.vz = sim.vz[k] + (o.vz - sim.vz[k]) * dr;
+          o.vy *= dr;
+          o.wx *= dr; o.wy *= dr; o.wz *= dr;
+          // weiche Erde zerfällt im Wasser, die feinen Teile trüben es
+          if (o.mat === MAT.SOIL) {
+            const dv = Math.min(o.vol, dt * sub * (0.006 + 0.012 * Math.hypot(sim.vx[k], sim.vz[k])) * o.r);
+            o.vol -= dv;
+            sim.sed[k] += dv / (sim.c * sim.c);
+            o.r = Math.cbrt((o.vol * 3) / (4 * Math.PI)) * 1.08;
+            if (o.vol < 0.004) gone = true;
+          }
+        } else o.inW = false;
+      }
       // Auffangbehälter (Kippermulde)
       if (!gone && o.vy < 0) {
         for (let c = 0; c < W.catchers.length; c++) if (W.catchers[c].tryCatch(o)) { gone = true; break; }

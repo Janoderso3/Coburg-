@@ -364,7 +364,8 @@ export class WaterSim {
               const heavy = m === MAT.GRAVEL || m === MAT.RUBBLE || m === MAT.CONCRETE || m === MAT.ASPHALT;
               if (heavy && sp < 1.9) continue;
               if (m === MAT.HOTMIX) continue;
-              const e = Math.min(fl, (heavy ? 0.004 : 0.03) * (sp - 0.32) * dt);
+              // verdichteter Damm hält länger als frisch geschüttete Erde
+              const e = Math.min(fl, (heavy ? 0.004 : 0.03) * (sp - 0.32) * dt * (1 - 0.75 * (T.dens[tk] / 255)));
               T.fill[tk] = fl - e;
               T.h[tk] -= e;
               if (T.fill[tk] < 0.001) T.fillMat[tk] = 0;
@@ -373,7 +374,8 @@ export class WaterSim {
             }
           }
         } else if (sp < 0.22 && sed[k] > 0) {
-          const dep = sed[k] * Math.min(1, dt * 0.9);
+          // Schwebstoff sinkt langsam ab: eine Trübungswolke hält sich einige Sekunden
+          const dep = sed[k] * Math.min(1, dt * (sp < 0.08 ? 0.22 : 0.15));
           sed[k] -= dep;
           this._settle(i, j, dep, touch);
         }

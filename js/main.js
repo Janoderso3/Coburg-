@@ -534,6 +534,19 @@ const ICONS = {
 const baseKey = (k) => (k || '').replace(/ \d+$/, '');
 const icon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ICONS[baseKey(k)] || ''}</svg>`;
 
+// Steuerung je Fahrzeug; abgesoffener Motor: nur noch Abschleppen
+function ctlOf(v) {
+  if (!v.drowned) return v.controls();
+  return { left: {}, right: {}, buttons: [{ id: 'tow', label: 'Abschleppen', hint: 'Motor abgesoffen' }] };
+}
+function pressBtn(v, id) {
+  if (id === 'tow' && v.towOut) {
+    if (!v.towOut()) ui.toast('Kein trockener, freier Platz in der Nähe gefunden.', 'warn');
+    return true;
+  }
+  return v.onButton ? !!v.onButton(id) : false;
+}
+
 class UI {
   constructor() {
     this.bar = $('bar');
@@ -567,7 +580,7 @@ class UI {
     this.lastCtl = '';
   }
   updateControls(v) {
-    const c = v.controls();
+    const c = ctlOf(v);
     const key = JSON.stringify(c) + settings.iso + settings.digSimple;
     if (key === this.lastCtl) return;
     this.lastCtl = key;
@@ -583,7 +596,7 @@ class UI {
       btn.innerHTML = `<small>${b.hint}</small>${b.label}`;
       btn.addEventListener('click', () => {
         audio.init();
-        if (v.onButton && v.onButton(b.id)) this.lastCtl = '';
+        if (pressBtn(v, b.id)) this.lastCtl = '';
       });
       this.actions.appendChild(btn);
     }
@@ -597,6 +610,10 @@ class UI {
     const tilt = v.tilt !== undefined ? Math.round((v.tilt * 180) / Math.PI) : null;
     let html = rows.map(([a, b, c]) => `<div class="cell"><span class="k">${a}</span><b>${b}</b><span class="s">${c || ''}</span></div>`).join('');
     if (tilt !== null) html += `<div class="cell${tilt > 22 ? ' warn' : ''}"><span class="k">Neigung</span><b>${tilt}°</b><span class="s">${tilt > 22 ? 'Kippgefahr!' : 'stabil'}</span></div>`;
+    if (v.drowned || v.wadeD > 0.05) {
+      const hi = v.drowned || v.wadeD > v.wade * 0.72;
+      html += `<div class="cell${hi ? ' warn' : ''}"><span class="k">Wasser</span><b>${v.wadeD.toFixed(2).replace('.', ',')} m</b><span class="s">${v.drowned ? 'Motor abgesoffen' : 'max. ' + v.wade.toFixed(2).replace('.', ',') + ' m'}</span></div>`;
+    }
     this.hudEl.innerHTML = html;
     // Baustellenstatus
     const s = world.task || buildings.sites[0];
@@ -950,8 +967,8 @@ input.onKey = (code) => {
   const bi = code === 'Space' || code === 'KeyE' ? 0 : code === 'KeyQ' ? 1 : -1;
   if (bi >= 0) {
     const v = activeCtl();
-    const c = v.controls();
-    if (c.buttons[bi] && v.onButton) { v.onButton(c.buttons[bi].id); ui.lastCtl = ''; }
+    const c = ctlOf(v);
+    if (c.buttons[bi]) { pressBtn(v, c.buttons[bi].id); ui.lastCtl = ''; }
   }
   if (code === 'KeyC') $('btnCam').click();
   if (code === 'Escape') { cancelPlacing(); closeMenu(); }
@@ -1190,7 +1207,11 @@ function frame(now) {
   const steps = Math.min(3, Math.ceil(dt / 0.034));
   const h = dt / steps;
   for (let s = 0; s < steps; s++) {
-    for (const v of CONTROLLABLE) v.update(h, v === active && !game.placing ? inp : null);
+    for (const v of CONTROLLABLE) {
+      if (v.wadeUpdate) v.wadeUpdate(h);
+      // abgesoffener Motor: keine Fahr- und Hydraulikbefehle mehr
+      v.update(h, v === active && !game.placing && !v.drowned ? inp : null);
+    }
     if (walker.active) walker.update(h, game.onFoot && !game.placing ? inp : null);
     buildings.update(h);
     if (world.task) world.task.update(h);

@@ -473,7 +473,7 @@ export class CityBus extends Vehicle {
   constructor(world, x, z, yaw) {
     super(world, {
       name: 'Linienbus IVECO Crossway LE 12 m', short: 'Bus', kind: 'wheeled', x, z, yaw,
-      hl: 3.0, hw: 1.0, colHL: 6.05, colHW: 1.3, colOff: 0, maxSpeed: 22, revSpeed: 3, mass: 12.5, height: 3.3,
+      hl: 3.0, hw: 1.0, colHL: 6.05, colHW: 1.3, colOff: 0, maxSpeed: 22, revSpeed: 3, mass: 12.5, height: 3.3, wade: 0.35,
       exhaust: new THREE.Vector3(0.95, 0.28, -6.15),
       audio: { idle: IDLE, max: RMAX, cyl: 6, vol: 1.15, deep: 1, turbo: 1.6, sample: 'cursor9' },
     });
@@ -1493,7 +1493,7 @@ export class CityBus extends Vehicle {
     const stuck = Math.abs(this.speed) < 0.3 && Math.abs(thr) > 0.3 && (this.belly > 0.3 || this.spin > 0.5 || (this.sinkD || 0) > 0.2);
     this.stuckT = stuck ? this.stuckT + dt : Math.max(0, this.stuckT - dt * 0.5);
     this.goodT -= dt;
-    if (this.goodT <= 0 && this.belly === 0 && this.fc > 0.9 && this.rc > 0.9 && this.spin < 0.1 && av > 0.5) {
+    if (this.goodT <= 0 && this.belly === 0 && this.fc > 0.9 && this.rc > 0.9 && this.spin < 0.1 && av > 0.5 && this.wadeD < 0.05) {
       this.goodT = 0.5;
       this.goodPos.push({ x: this.pos.x, z: this.pos.z, yaw: this.yaw });
       if (this.goodPos.length > 60) this.goodPos.shift();
