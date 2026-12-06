@@ -492,12 +492,22 @@ export class CityBus extends Vehicle {
       pb.box(T, x1 - x0, 0.022, 0.018, (x0 + x1) / 2, WB + 0.06, p.z, 0, 0, 0.04);
       pb.box(T, 0.28, 0.035, 0.03, x0 + 0.14, WB + 0.03, p.z - 0.01, 0, 0, 0.18);
     }
-    // Rammbock-Spiegel an gebogenen Armen vom Dach
+    // Spiegel an gebogenen Armen vom Dach: Türseite weit ausgestellt, Fahrerseite dicht an der Scheibe
     for (const sx of [-1, 1]) {
-      pb.tube(G, 0.028, [[sx * 1.16, 3.0, ZF - 0.32], [sx * 1.36, 2.98, ZF - 0.12], [sx * 1.46, 2.9, ZF + 0.14], [sx * 1.48, 2.72, ZF + 0.3]], 8);
-      pb.rbox(G, 0.1, 0.44, 0.26, 0.05, sx * 1.48, 2.45, ZF + 0.32);
-      pb.box(m.glass, 0.02, 0.38, 0.21, sx * 1.48, 2.45, ZF + 0.19);
-      pb.rbox(G, 0.09, 0.2, 0.22, 0.04, sx * 1.47, 2.12, ZF + 0.31);
+      const X = sx < 0 ? 1.66 : 1.48;
+      const arm = sx < 0
+        ? [[-1.16, 3.0, ZF - 0.32], [-1.42, 2.99, ZF - 0.1], [-1.6, 2.92, ZF + 0.12], [-1.66, 2.74, ZF + 0.28]]
+        : [[1.16, 3.0, ZF - 0.32], [1.36, 2.98, ZF - 0.12], [1.46, 2.9, ZF + 0.14], [1.48, 2.72, ZF + 0.3]];
+      pb.tube(G, 0.028, arm, 8);
+      pb.rbox(G, 0.1, 0.44, 0.26, 0.05, sx * X, 2.45, ZF + 0.32);
+      pb.box(m.glass, 0.02, 0.38, 0.21, sx * X, 2.45, ZF + 0.19);
+      pb.rbox(G, 0.09, 0.2, 0.22, 0.04, sx * (X - 0.01), 2.12, ZF + 0.31);
+    }
+    // Begrenzungsleuchten oben an den Ecken der Frontscheibe
+    for (const sx of [-1, 1]) {
+      const u = FS.uAt(sx * 0.95, 2.8);
+      FS.point(u, 2.8, 0.012, p);
+      pb.rbox(MATS.light, 0.07, 0.026, 0.02, 0.008, p.x, p.y, p.z);
     }
 
     // =====================================================================
@@ -632,6 +642,11 @@ export class CityBus extends Vehicle {
     pb.box(T, 0.55, 0.13, 0.012, 0, 0.715, p.z + 0.006);
     // Auspuff links unter dem Stoßfänger
     pb.cyl(MATS.steel, 0.055, 0.055, 0.3, 12, 0.95, 0.28, ZR + 0.12, Math.PI / 2, 0, 0);
+    // Rückfahrkamera oben in der Mitte der Dachkappe, rote Rückstrahler unten an den Seiten
+    RS.point(0, 2.99, 0, p);
+    pb.rbox(G, 0.09, 0.05, 0.07, 0.02, 0, 2.99, p.z - 0.02);
+    pb.cyl(m.glass, 0.014, 0.014, 0.01, 10, 0, 2.985, p.z - 0.056, Math.PI / 2, 0, 0);
+    for (const sx of [-1, 1]) pb.box(m.tailLens, 0.008, 0.05, 0.09, sx * (HW + 0.004), 0.5, ZR + 0.55);
     // Liniennummer hinter der Heckscheibe (rechts oben)
     pb.box(T, 0.46, 0.26, 0.06, -0.52, 2.64, ZR + 0.16);
 
