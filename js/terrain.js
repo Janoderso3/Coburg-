@@ -1,6 +1,6 @@
 // Verformbares Gelände: Höhenfeld mit Bodenschichten, losem Material und Böschungswinkel
-import { clamp, lerp, srgbToLinear, noiseTexture, noise2, packBytes, unpackBytes } from './util.js';
-import { clodTexture, pebbleTexture, grassTexture, DETAIL_VS_DECL, DETAIL_VS, DETAIL_FS_DECL, DETAIL_FS } from './soiltex.js';
+import { clamp, lerp, smoothstep, srgbToLinear, noiseTexture, noise2, packBytes, unpackBytes } from './util.js';
+import { clodTexture, pebbleTexture, grassTexture, rockTexture, DETAIL_VS_DECL, DETAIL_VS, DETAIL_FS_DECL, DETAIL_FS } from './soiltex.js';
 
 // Materialarten für loses Material (fill)
 export const MAT = { NATURAL: 0, SOIL: 1, RUBBLE: 2, GRAVEL: 3, CONCRETE: 4, ASPHALT: 5, MILLINGS: 6, HOTMIX: 7 };
@@ -51,6 +51,10 @@ const C = {
   chunks: lin(0.36, 0.355, 0.345),
   millings: lin(0.25, 0.245, 0.24),
   hot: lin(0.07, 0.07, 0.07),
+  rock: lin(0.56, 0.55, 0.52),
+  rockDark: lin(0.42, 0.41, 0.39),
+  scree: lin(0.50, 0.47, 0.42),
+  alpine: lin(0.46, 0.50, 0.30),
 };
 
 export class Terrain {
@@ -165,6 +169,7 @@ export class Terrain {
       sh.uniforms.uClod = { value: clod };
       sh.uniforms.uPebble = { value: peb };
       sh.uniforms.uGrass = { value: grassTexture() };
+      sh.uniforms.uRock = { value: rockTexture() };
       sh.uniforms.uWall = { value: new THREE.Color(C.topsoil[0], C.topsoil[1], C.topsoil[2]) };
       sh.uniforms.uWet = this.wetTex;
       sh.uniforms.uWetMap = this.wetMap;
@@ -213,7 +218,8 @@ export class Terrain {
         ch.aNor = dyn(new Float32Array(m * 3), 3);
         ch.aCol = dyn(new Float32Array(m * 3), 3);
         // Detail für loses Material: x = Stärke, y = Anteil Kiesel (sonst Krümel)
-        ch.aLoose = dyn(new Float32Array(m * 2), 2);
+        // z: gewachsener Boden (1 + Felsanteil) oder 0 (gegraben/geschüttet)
+        ch.aLoose = dyn(new Float32Array(m * 3), 3);
         g.setAttribute('position', ch.aPos);
         g.setAttribute('normal', ch.aNor);
         g.setAttribute('color', ch.aCol);
@@ -1169,6 +1175,13 @@ export class Terrain {
       r = lerp(c1[0], c2[0], t); g = lerp(c1[1], c2[1], t); b = lerp(c1[2], c2[2], t);
       const surf = this.surf[k];
       if (surf === MAT.GRAVEL && depth < 0.3) { r = C.gravel[0] * 0.9; g = C.gravel[1] * 0.9; b = C.gravel[2] * 0.9; }
+      // bis auf den Fels gegraben: Gestein (zum Übergang hin verwittert)
+      const rd = this.rockD[k];
+      if (depth > rd - 0.15) {
+        const tr = clamp((depth - rd + 0.15) / 0.3, 0, 1);
+        const nv = noise2((k % this.V) * 0.4, ((k / this.V) | 0) * 0.4) * 0.5 + 0.5;
+        r = lerp(r, lerp(C.rockDark[0], C.rock[0], nv), tr); g = lerp(g, lerp(C.rockDark[1], C.rock[1], nv), tr); b = lerp(b, lerp(C.rockDark[2], C.rock[2], nv), tr);
+      }
     } else {
       const surf = this.surf[k];
       if (surf === MAT.GRAVEL) { r = C.gravel[0]; g = C.gravel[1]; b = C.gravel[2]; }
@@ -1199,6 +1212,29 @@ export class Terrain {
           const dry = Math.max(0, noise2(x * 0.08 + 9, z * 0.08)) * 0.8;
           r = lerp(C.grass1[0], C.grass2[0], nv); g = lerp(C.grass1[1], C.grass2[1], nv); b = lerp(C.grass1[2], C.grass2[2], nv);
           r = lerp(r, C.grassDry[0], dry); g = lerp(g, C.grassDry[1], dry); b = lerp(b, C.grassDry[2], dry);
+        }
+        // Berge: oben kürzeres, helleres Berggras; steile Flanken mit Erosionsrinnen, Geröll und Fels
+        const rd = this.rockD[k];
+        if (rd < 2.6 && surf !== SURF.SAND && surf !== SURF.BED && surf !== SURF.PATH) {
+          const sl = this._natSlope(k);
+          if (surf === SURF.FOREST) {
+            // am steilen Hang wachsen keine Bäume: statt Nadelstreu Bergwiese mit Moos
+            const gt = smoothstep(0.45, 0.8, sl);
+            const gr = lerp(C.grass1[0], C.alpine[0], nv), gg = lerp(C.grass1[1], C.alpine[1], nv), gb = lerp(C.grass1[2], C.alpine[2], nv);
+            r = lerp(r, gr, gt); g = lerp(g, gg, gt); b = lerp(b, gb, gt);
+          } else {
+            const alt = clamp((this.h0[k] - 4) / 12, 0, 0.7);
+            r = lerp(r, C.alpine[0], alt); g = lerp(g, C.alpine[1], alt); b = lerp(b, C.alpine[2], alt);
+          }
+          const ero = smoothstep(0.45, 0.85, sl) * clamp((2.2 - rd) / 1.5, 0, 1) * Math.max(0, noise2(x * 0.9 + 3, z * 0.25 - 1)) * 1.5;
+          if (ero > 0) { const e = Math.min(0.75, ero); r = lerp(r, C.scree[0], e); g = lerp(g, C.scree[1], e); b = lerp(b, C.scree[2], e); }
+          const rk = this._natural(k) ? this._rockAt(k) : 0;
+          if (rk > 0) {
+            const rv = noise2(x * 0.6 + 1.3, z * 0.6 + 8.1) * 0.5 + 0.5;
+            const cr = lerp(C.rockDark[0], C.rock[0], rv), cg = lerp(C.rockDark[1], C.rock[1], rv), cb = lerp(C.rockDark[2], C.rock[2], rv);
+            const t = Math.min(1, rk * 1.4);
+            r = lerp(r, cr, t); g = lerp(g, cg, t); b = lerp(b, cb, t);
+          }
         }
         const w = this.wear[k];
         if (w > 0) {
@@ -1367,6 +1403,42 @@ float rh12(vec2 p) {
     }
     out[o] = w;
     out[o + 1] = peb;
+    out[o + 2] = this._natural(k) ? 1 + this._rockAt(k) : 0;
+  }
+
+  // unberührter gewachsener Boden (auch keine gegrabene Stelle direkt daneben)
+  _natural(k) {
+    if (this.fill[k] > 0.002 || this.h0[k] - this.h[k] > 0.04) return false;
+    if (this.pave && this.pave0[k] > 0) return false;
+    const V = this.V, i = k % V, j = (k / V) | 0;
+    for (const q of [i > 0 ? k - 1 : k, i < this.N ? k + 1 : k, j > 0 ? k - V : k, j < this.N ? k + V : k]) {
+      if (this.h0[q] - (this.h[q] - this.fill[q]) > 0.04) return false;
+    }
+    return true;
+  }
+  // Steigung des gewachsenen Geländes (tan)
+  _natSlope(k) {
+    const V = this.V, N = this.N, i = k % V, j = (k / V) | 0, h = this.h0;
+    const dx = h[j * V + Math.min(N, i + 1)] - h[j * V + Math.max(0, i - 1)];
+    const dz = h[Math.min(N, j + 1) * V + i] - h[Math.max(0, j - 1) * V + i];
+    return Math.hypot(dx, dz) / (2 * this.cell);
+  }
+  // Fels tritt zutage: steil und dünne Bodendecke über dem Fels (Berge), sehr steil auch sonst
+  _rockAt(k) {
+    const rd = this.rockD[k];
+    if (rd > 2.6) return 0;
+    const s = this._natSlope(k);
+    if (s < 0.25) return 0;
+    const thin = clamp((1.5 - rd) / 1.15, 0, 1);
+    const V = this.V, x = (k % V) * this.cell, z = ((k / V) | 0) * this.cell;
+    const n = noise2(x * 0.16 + 7.7, z * 0.16 - 3.1);
+    // große Zonen: felsige und grasige Flanken wechseln sich ab
+    const zone = noise2(x * 0.035 - 2.2, z * 0.035 + 5.4) * 0.5 + 0.5;
+    // Felsbänder an den steilsten Stellen, dazu einzelne Felsköpfe
+    const band = smoothstep(0.85, 1.15, s + n * 0.3 + (zone - 0.5) * 0.4);
+    const knob = smoothstep(0.45, 0.75, n) * smoothstep(0.35, 0.65, s) * smoothstep(0.45, 0.8, zone);
+    const a = (band + knob * 0.85) * thin + smoothstep(1.1, 1.5, s) * 0.6;
+    return clamp(a, 0, 1);
   }
 
   // Darstellung eines Bereichs neu berechnen (Höhe, Normale, Farbe, Detail) und in die Kacheln schreiben
@@ -1399,7 +1471,7 @@ float rh12(vec2 p) {
             const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
             nor[q * 3] = nx / l; nor[q * 3 + 1] = ny / l; nor[q * 3 + 2] = nz / l;
             this._color(k, colr, q * 3);
-            this._looseAttr(k, loo, q * 2);
+            this._looseAttr(k, loo, q * 3);
             if (rd) this._roadAttr(k, rd, pt, q);
           }
         }

@@ -703,18 +703,28 @@ void main() {
   vec3 R = reflect(-V, n);
   vec3 sky = mix(uSkyHor, uSkyTop, pow(clamp(R.y, 0.0, 1.0), 0.6));
   float spec = pow(max(dot(R, uSun), 0.0), 220.0) * 3.0;
-  vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 1.3, depth));
+  // Licht wird mit der Tiefe geschluckt: flach klar und grünlich, tief dunkel
+  vec3 body = mix(uShallow, uDeep, 1.0 - exp(-depth * 1.5));
   float mud = clamp(vSed * 75.0, 0.0, 0.85);
   body = mix(body, uMud, mud);
   body *= 0.75 + 0.35 * max(dot(n, uSun), 0.0);
-  vec3 c = mix(body, sky, F * 0.85) + vec3(1.0, 0.95, 0.85) * spec;
-  float a = mix(0.4, 0.9, smoothstep(0.02, 0.9, depth));
+  // Lichtnetz (Kaustik) auf dem Grund im flachen, klaren Wasser
+  vec2 cp = p * 1.7 + g * 0.35;
+  float ca = abs(vn(cp + vec2(uTime * 0.31, uTime * 0.17)) - vn(cp * 1.3 - vec2(uTime * 0.23, -uTime * 0.27) + 4.1));
+  float caus = pow(1.0 - clamp(ca * 2.2, 0.0, 1.0), 5.0);
+  float shallowW = smoothstep(0.03, 0.12, depth) * (1.0 - smoothstep(0.35, 1.1, depth)) * (1.0 - mud);
+  body += vec3(0.55, 0.62, 0.5) * caus * shallowW * 0.6;
+  // Glitzern: kleine Wellenflächen werfen die Sonne zurück
+  float glint = pow(max(dot(R, uSun), 0.0), 40.0) * step(0.86, vn(p * 14.0 + g * 3.0 + uTime * 1.3));
+  vec3 c = mix(body, sky, F * 0.85) + vec3(1.0, 0.95, 0.85) * (spec + glint * 1.6);
+  float a = mix(0.3, 0.9, smoothstep(0.03, 1.0, depth));
   a = max(a, mud);
   a = max(a, F * 0.9);
-  // Schaum an der Uferlinie und in schneller Strömung
+  a = max(a, caus * shallowW * 0.5);
+  // Schaum: schmaler Saum an der Uferlinie und in schneller Strömung
   float fn = vn(p * 3.2 - fl * ph0 * C * 3.2) * w0 + vn(p * 3.2 - fl * ph1 * C * 3.2 + 1.3) * (1.0 - w0);
-  float shore = 1.0 - smoothstep(0.02, 0.16, depth);
-  float foam = smoothstep(0.55, 0.8, fn) * (shore * 0.9 + clamp(spd - 0.45, 0.0, 1.0) * 0.7);
+  float shore = 1.0 - smoothstep(0.015, 0.07, depth);
+  float foam = smoothstep(0.6, 0.85, fn) * (shore * 0.8 + clamp(spd - 0.45, 0.0, 1.0) * 0.8);
   c = mix(c, uFoam, foam * 0.8);
   a = max(a, foam * 0.85);
   a *= smoothstep(0.004, 0.05, depth);
@@ -791,7 +801,7 @@ class Water {
       uTime: { value: 0 },
       uSun: { value: new THREE.Vector3(0.45, 0.6, 0.35).normalize() },
       uDeep: { value: col(0x1c3434) },
-      uShallow: { value: col(0x58735f) },
+      uShallow: { value: col(0x5c8070) },
       uSkyTop: { value: col(0x6d9bd6) },
       uSkyHor: { value: col(0xc9d8e2) },
       uFoam: { value: col(0xe6ede8) },

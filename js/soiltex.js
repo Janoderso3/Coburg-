@@ -197,10 +197,58 @@ export function grassTexture() {
   return grassTex;
 }
 
+let rockTex = null;
+// Fels: kantige Platten mit Rissen, leichter Schichtung und Flechten. Kachel ≈ 4 m (seitlich projiziert).
+export function rockTexture() {
+  if (rockTex) return rockTex;
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const r = rng(313);
+  // gebrochenes Gestein: Voronoi-Flächen mit je eigener Neigung zur Sonne, dunkle Klüfte an den Rändern
+  const seeds = [];
+  for (let q = 0; q < 46; q++) {
+    // leicht waagrecht gestreckt (Schichtung)
+    const nx = r() - 0.5, ny = (r() - 0.5) * 0.6, nl = Math.hypot(nx, ny, 0.5);
+    seeds.push({ x: r() * S, y: r() * S, lit: 0.78 + 0.5 * ((nx * SUN[0] + ny * SUN[1]) / nl + 0.3) * 0.8 + (r() - 0.5) * 0.12, tint: 0.96 + r() * 0.08 });
+  }
+  const img = g.createImageData(S, S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      let d1 = 1e9, d2 = 1e9, best = null;
+      for (const sd of seeds) {
+        let dx = Math.abs(x - sd.x), dy = Math.abs(y - sd.y);
+        if (dx > S / 2) dx = S - dx;
+        if (dy > S / 2) dy = S - dy;
+        const d = dx * dx * 0.55 + dy * dy * 1.6;
+        if (d < d1) { d2 = d1; d1 = d; best = sd; } else if (d < d2) d2 = d;
+      }
+      const edge = Math.sqrt(d2) - Math.sqrt(d1);
+      const crack = edge < 1.4 ? 0.35 : edge < 3 ? 0.7 : 1;
+      const grain = 0.9 + r() * 0.2;
+      const v = 128 * best.lit * crack * grain;
+      const i = (y * S + x) * 4;
+      img.data[i] = v * 1.02 * best.tint; img.data[i + 1] = v; img.data[i + 2] = v * 0.95;
+      img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  // Flechten und Moos in Flecken
+  for (let q = 0; q < 140; q++) {
+    const x = r() * S, y = r() * S, rad = 1 + r() * 3.5;
+    const lich = r() < 0.6;
+    g.fillStyle = lich ? `rgba(200,196,160,${0.2 + r() * 0.25})` : `rgba(90,110,60,${0.2 + r() * 0.25})`;
+    wrapped(S, x, y, rad, (px, py) => { g.beginPath(); g.arc(px, py, rad, 0, 6.29); g.fill(); });
+  }
+  rockTex = finish(c, S);
+  return rockTex;
+}
+
 // Shader-Bausteine für das Gelände (MeshLambertMaterial): Detail je nach losem Material
 export const DETAIL_VS_DECL = `
-attribute vec2 loose;
-varying vec2 vLoose;
+attribute vec3 loose;
+varying vec3 vLoose;
 varying vec3 vTW;
 varying vec3 vTN;`;
 export const DETAIL_VS = `
@@ -211,16 +259,20 @@ export const DETAIL_FS_DECL = `
 uniform sampler2D uClod;
 uniform sampler2D uPebble;
 uniform sampler2D uGrass;
+uniform sampler2D uRock;
 uniform vec3 uWall;
 uniform sampler2D uWet;
 uniform vec4 uWetMap; // halbe Kartengröße, 1/Zellgröße, Zellen, an/aus
-varying vec2 vLoose;
+varying vec3 vLoose;
 varying vec3 vTW;
 varying vec3 vTN;`;
 export const DETAIL_FS = `
 vec3 an = abs(normalize(vTN));
+// gewachsener Hang (z >= 1): Farbe bleibt wie berechnet, z - 1 = Anteil Fels
+float natural = step(0.5, vLoose.z);
+float rockW = clamp(vLoose.z - 1.0, 0.0, 1.0);
 // steile Grubenwand: Grasfarbe der Oberkante nicht die Wand hinunterziehen
-float steep = smoothstep(0.8, 0.5, an.y);
+float steep = smoothstep(0.8, 0.5, an.y) * (1.0 - natural);
 float wallW = max(vLoose.x, steep * 0.7);
 if (steep > 0.0) {
   float green = clamp((vColor.g - vColor.r) * 20.0, 0.0, 1.0);
@@ -240,6 +292,18 @@ if (wallW > 0.01) {
   float big = texture2D(uClod, P.xz * 0.137 + vec2(0.31, 0.77)).g;
   vec3 det = mix(cl, pb, vLoose.y) * 2.0 * (0.82 + 0.36 * big);
   diffuseColor.rgb *= mix(vec3(1.0), det, wallW);
+}
+// Fels an steilen Bergflanken: seitlich projizierte Gesteinsstruktur
+if (rockW > 0.01) {
+  vec3 wt = an * an; wt *= wt;
+  wt /= (wt.x + wt.y + wt.z);
+  vec3 P = vTW;
+  vec3 rk = texture2D(uRock, P.xz * 0.13).rgb * wt.y
+    + texture2D(uRock, vec2(P.x, -P.y) * 0.16).rgb * wt.z
+    + texture2D(uRock, vec2(P.z, -P.y) * 0.16 + 0.37).rgb * wt.x;
+  float camR = length(cameraPosition - vTW);
+  float fade = 1.0 - smoothstep(60.0, 140.0, camR) * 0.6;
+  diffuseColor.rgb *= mix(vec3(1.0), rk * 2.0, rockW * fade);
 }
 // Wiese: Halmstruktur (nur auf grünem, unberührtem Boden), in der Ferne ausgeblendet gegen Flimmern
 {
