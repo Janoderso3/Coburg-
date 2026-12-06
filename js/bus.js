@@ -1,6 +1,6 @@
-// Linienbus IVECO Crossway LE 12 m, Facelift (2. Generation) – nach Fotos nachgebaut:
-// schwarzes Glasband vorn mit großer Scheibe, keilförmige LED-Scheinwerfer, weißes Frontteil mit
-// IVECO-Schriftzug, Fensterlinie mit Keil unter dem Fahrerfenster, Kühlergitter hinten rechts,
+// Linienbus IVECO Crossway LE 12 m, Front ab Modelljahr 2024 – nach Fotos nachgebaut:
+// schwarze Maske unter der großen Scheibe, schmale LED-Scheinwerfer mit J-Lichtleiter, Grill-Band,
+// Gesicht in Wagenfarbe mit neuem IVECO-Logo, Fensterlinie mit Keil unter dem Fahrerfenster, Kühlergitter hinten rechts,
 // C-förmige Rückleuchten, Motorklappe. Low-Entry, Türen vorne und Mitte (rechts), Heckmotor Cursor 9.
 // Koordinaten: z nach vorn, +x = links (Fahrerseite), Ursprung Mitte Bus auf Fahrbahnhöhe.
 import { clamp, approach, smoothstep, col } from './util.js';
@@ -31,10 +31,14 @@ function mats() {
     liner: std(0x111214, 0.95, 0, { side: DS }),
     glass: new THREE.MeshStandardMaterial({ color: col(0x0f161b), roughness: 0.05, metalness: 0.7, transparent: true, opacity: 0.62, side: DS, depthWrite: false }),
     wind: new THREE.MeshStandardMaterial({ color: col(0x1b2328), roughness: 0.04, metalness: 0.55, transparent: true, opacity: 0.3, side: DS, depthWrite: false }),
-    lens: std(0xcdd4da, 0.08, 0.9),
-    logo: std(0x868c93, 0.28, 0.65),
+    lens: std(0xd3d9de, 0.14, 0.3),
+    logo: std(0xc9cdd1, 0.3, 0.35),
+    chrome: std(0xeef0f2, 0.22, 0.35),
+    projector: std(0x8a939a, 0.12, 0.75),
     pict: std(0x1f63b8, 0.45, 0.1),
-    tailLens: std(0x5c0808, 0.18, 0.4),
+    tailLens: std(0x8a1010, 0.16, 0.25),
+    rearGlass: new THREE.MeshStandardMaterial({ color: col(0x161d22), roughness: 0.06, metalness: 0.55, transparent: true, opacity: 0.8, side: DS, depthWrite: false }),
+    louvre: std(0xa9aeb3, 0.45, 0.5),
     seat: std(0x2c3a58, 0.95, 0, { emissive: col(0x0b1020) }),
     seatShell: std(0x3b3e44, 0.7, 0.1),
     floor: std(0x55595d, 0.9, 0),
@@ -50,43 +54,94 @@ function mats() {
   return M;
 }
 
-// IVECO-Schriftzug als extrudierte Buchstaben (Höhe 1, linksbündig)
+// IVECO-Schriftzug (Logo ab 2023): geometrische Buchstaben mit gerundeten Ecken, Chrom mit Fase.
+// Einheitshöhe 1, linksbündig.
+function arcPts(out, cx, cy, r, a0, a1, n = 6) {
+  for (let i = 0; i <= n; i++) {
+    const a = a0 + ((a1 - a0) * i) / n;
+    out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+  }
+  return out;
+}
+function rrPts(x0, y0, x1, y1, r) {
+  const o = [], H = Math.PI / 2;
+  arcPts(o, x1 - r, y0 + r, r, -H, 0);
+  arcPts(o, x1 - r, y1 - r, r, 0, H);
+  arcPts(o, x0 + r, y1 - r, r, H, 2 * H);
+  arcPts(o, x0 + r, y0 + r, r, 2 * H, 3 * H);
+  return o;
+}
+function dedupe(pts) {
+  const o = [];
+  for (const q of pts) {
+    const l = o[o.length - 1];
+    if (!l || Math.abs(l[0] - q[0]) + Math.abs(l[1] - q[1]) > 1e-6) o.push(q);
+  }
+  const f = o[0], l = o[o.length - 1];
+  if (o.length > 2 && Math.abs(l[0] - f[0]) + Math.abs(l[1] - f[1]) < 1e-6) o.pop();
+  return o;
+}
 function letter(ch) {
-  const poly = (pts) => {
+  const shape = (pts) => {
+    pts = dedupe(pts);
     const s = new THREE.Shape();
     s.moveTo(pts[0][0], pts[0][1]);
     for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
     s.closePath();
     return s;
   };
-  if (ch === 'I') return { s: [poly([[0, 0], [0.19, 0], [0.19, 1], [0, 1]])], adv: 0.19 };
-  if (ch === 'V') return { s: [poly([[0, 1], [0.21, 1], [0.42, 0.24], [0.63, 1], [0.84, 1], [0.53, 0], [0.31, 0]])], adv: 0.84 };
-  if (ch === 'E') return { s: [poly([[0, 0], [0.64, 0], [0.64, 0.17], [0.2, 0.17], [0.2, 0.42], [0.58, 0.42], [0.58, 0.58], [0.2, 0.58], [0.2, 0.83], [0.64, 0.83], [0.64, 1], [0, 1]])], adv: 0.64 };
+  const H = Math.PI / 2, w = 0.2;
+  if (ch === 'I') return { s: [shape([[0, 0], [0.22, 0], [0.22, 1], [0, 1]])], adv: 0.22 };
+  if (ch === 'V') return { s: [shape([[0, 1], [0.25, 1], [0.535, 0.24], [0.82, 1], [1.07, 1], [0.66, 0], [0.41, 0]])], adv: 1.07 };
+  if (ch === 'E') return { s: [shapeE()], adv: 0.93 };
   if (ch === 'C') {
-    const s = new THREE.Shape(), a0 = 0.62, a1 = Math.PI * 2 - 0.62;
-    s.absarc(0.5, 0.5, 0.5, a0, a1, false);
-    s.absarc(0.5, 0.5, 0.32, a1, a0, true);
-    s.closePath();
-    return { s: [s], adv: 0.92 };
+    const o = [[1, 1]];
+    arcPts(o, 0.3, 0.7, 0.3, H, 2 * H);
+    arcPts(o, 0.3, 0.3, 0.3, 2 * H, 3 * H);
+    o.push([1, 0], [1, w]);
+    arcPts(o, 0.3, 0.3, 0.1, 3 * H, 2 * H, 4);
+    arcPts(o, 0.3, 0.7, 0.1, 2 * H, H, 4);
+    o.push([1, 1 - w]);
+    return { s: [shape(o)], adv: 1.0 };
   }
-  const s = new THREE.Shape();
-  s.absarc(0.5, 0.5, 0.5, 0, Math.PI * 2, false);
+  const s = shape(rrPts(0, 0, 1, 1, 0.3));
   const h = new THREE.Path();
-  h.absarc(0.5, 0.5, 0.32, 0, Math.PI * 2, true);
+  const hp = dedupe(rrPts(w, w, 1 - w, 1 - w, 0.1)).reverse();
+  h.moveTo(hp[0][0], hp[0][1]);
+  for (let i = 1; i < hp.length; i++) h.lineTo(hp[i][0], hp[i][1]);
   s.holes.push(h);
   return { s: [s], adv: 1.0 };
+}
+// E: links gerundet, drei Stege (Mitte kürzer)
+function shapeE() {
+  const H = Math.PI / 2, w = 0.2, o = [];
+  o.push([0.93, 1], [0.3, 1]);
+  arcPts(o, 0.3, 0.7, 0.3, H, 2 * H);
+  arcPts(o, 0.3, 0.3, 0.3, 2 * H, 3 * H);
+  o.push([0.93, 0], [0.93, w], [0.3, w]);
+  arcPts(o, 0.3, 0.3, 0.1, 3 * H, 2 * H, 4);
+  o.push([w, 0.4], [0.84, 0.4], [0.84, 0.6], [w, 0.6]);
+  arcPts(o, 0.3, 0.7, 0.1, 2 * H, H, 4);
+  o.push([0.93, 1 - w]);
+  const q = dedupe(o);
+  const s = new THREE.Shape();
+  s.moveTo(q[0][0], q[0][1]);
+  for (let i = 1; i < q.length; i++) s.lineTo(q[i][0], q[i][1]);
+  s.closePath();
+  return s;
 }
 function lettering(text, height, depth, sx = 1) {
   const list = [];
   let x = 0;
+  const gap = 0.17;
   for (const ch of text) {
     const L = letter(ch);
-    const g = new THREE.ExtrudeGeometry(L.s, { depth: depth / height, bevelEnabled: false, curveSegments: 14 });
+    const g = new THREE.ExtrudeGeometry(L.s, { depth: depth / height, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.025, bevelSegments: 1, curveSegments: 8 });
     g.translate(x, 0, 0);
     list.push(g);
-    x += L.adv + 0.14;
+    x += L.adv + gap;
   }
-  x -= 0.14;
+  x -= gap;
   const g = mergeGeometries(list);
   g.translate(-x / 2, -0.5, 0);
   g.scale(height * sx, height, height);
@@ -112,6 +167,58 @@ function destTexture(line, text, w = 512) {
   g.fillStyle = 'rgba(5,5,5,0.78)';
   for (let y = 0; y < 64; y += 4) g.fillRect(0, y, w, 1.4);
   for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 1.4, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4;
+  return t;
+}
+// Piktogramme Person / Rollstuhl / Kinderwagen (blaue Scheiben, weiße Symbole)
+function pictTexture() {
+  const c = document.createElement('canvas');
+  c.width = 384; c.height = 128;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 384, 128);
+  for (let i = 0; i < 3; i++) {
+    const cx = 64 + i * 128, cy = 64;
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(cx, cy, 60, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1f5fb4';
+    g.beginPath(); g.arc(cx, cy, 54, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#ffffff'; g.lineCap = 'round'; g.lineJoin = 'round';
+    if (i === 0) {
+      g.beginPath(); g.arc(cx, cy - 30, 9, 0, Math.PI * 2); g.fill();
+      g.fillRect(cx - 14, cy - 17, 28, 36);
+      g.fillRect(cx - 12, cy + 15, 10, 30); g.fillRect(cx + 2, cy + 15, 10, 30);
+    } else if (i === 1) {
+      g.lineWidth = 7;
+      g.beginPath(); g.arc(cx - 2, cy + 16, 22, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(cx - 6, cy - 34, 8, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.moveTo(cx - 8, cy - 22); g.lineTo(cx - 6, cy + 4); g.lineTo(cx + 18, cy + 4); g.lineTo(cx + 26, cy + 30); g.stroke();
+    } else {
+      g.beginPath(); g.moveTo(cx - 30, cy - 18); g.lineTo(cx + 20, cy - 18); g.arc(cx - 5, cy - 18, 25, 0, Math.PI); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(cx - 6, cy - 22); g.arc(cx - 6, cy - 22, 24, Math.PI, Math.PI * 1.5); g.closePath(); g.fill();
+      g.lineWidth = 5;
+      g.beginPath(); g.moveTo(cx + 20, cy - 18); g.lineTo(cx + 34, cy - 36); g.stroke();
+      g.beginPath(); g.arc(cx - 20, cy + 28, 9, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(cx + 12, cy + 28, 9, 0, Math.PI * 2); g.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4;
+  return t;
+}
+// Modellschriftzug (dünn, weit gesperrt) als Textur
+function nameTexture(text) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 52;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 512, 52);
+  g.fillStyle = '#d9dcdf';
+  g.font = '300 40px Arial, Helvetica, sans-serif';
+  g.textBaseline = 'middle';
+  const ws = [...text].map((ch) => g.measureText(ch).width);
+  const gap = (512 - 8 - ws.reduce((a, b) => a + b, 0)) / (text.length - 1);
+  let x = 4;
+  [...text].forEach((ch, i) => { g.fillText(ch, x, 28); x += ws[i] + gap; });
   const t = new THREE.CanvasTexture(c);
   t.anisotropy = 4;
   return t;
@@ -266,7 +373,7 @@ export class CityBus extends Vehicle {
     super(world, {
       name: 'Linienbus IVECO Crossway LE 12 m', short: 'Bus', kind: 'wheeled', x, z, yaw,
       hl: 3.0, hw: 1.0, colHL: 6.05, colHW: 1.3, colOff: 0, maxSpeed: 22, revSpeed: 3, mass: 12.5, height: 3.3,
-      exhaust: new THREE.Vector3(-0.95, 0.32, -5.7),
+      exhaust: new THREE.Vector3(0.95, 0.28, -6.15),
       audio: { idle: IDLE, max: RMAX, cyl: 6, vol: 1.15, deep: 1, turbo: 1.6, sample: 'cursor9' },
     });
     this.wheelbase = 6.03;
@@ -298,60 +405,82 @@ export class CityBus extends Vehicle {
     const FS = new Shell(1,
       [[0.27, -0.06], [0.31, -0.015], [0.38, 0], [0.85, 0], [0.95, -0.006], [1.24, -0.03], [2.3, -0.085], [2.82, -0.11], [2.92, -0.14], [2.99, -0.18], [3.04, -0.23], [3.08, -0.33]],
       [[0.27, 0.2], [0.6, 0.24], [2.9, 0.21], [3.08, 0.1]], 0.05);
-    const blackBot = (u) => 0.9 + 0.1 * Math.min(1, Math.abs(u)) ** 2; // Unterkante schwarzes Band, in der Mitte tiefer
+    // Front ab Modelljahr 2024: schwarze Maske unter der Scheibe mit Stufe, Gesicht in Wagenfarbe mit
+    // Chromleiste, schmale LED-Scheinwerfer mit J-Lichtleiter, schwarzes Grill-Band dazwischen.
+    const WB = 1.34; // Unterkante Frontscheibe
+    const ybk = (u) => 1.0 + 0.06 * smoothstep(0.85, 1.5, Math.abs(u)); // Unterkante Maske, außen etwas höher
     const S = (o) => FS.grid(o);
-    pb.add(S({ u0: -3, u1: 3, nu: 64, y0: 0.27, y1: blackBot, ny: 10 }), B); // weißes Frontteil
-    pb.add(S({ u0: -3, u1: 3, nu: 64, y0: blackBot, y1: 1.24, ny: 3 }), G); // schwarzes Band unter der Scheibe
-    pb.add(S({ u0: -2.55, u1: 2.55, nu: 48, y0: 1.24, y1: 2.3, ny: 6 }), m.wind); // Panorama-Frontscheibe
-    for (const s of [-1, 1]) pb.add(S({ u0: s < 0 ? -3 : 2.55, u1: s < 0 ? -2.55 : 3, nu: 3, y0: 1.24, y1: 2.92, ny: 8 }), G); // A-Säulen
+    const tubeOn = (mat, r, u0, u1, y, off, n) => {
+      const pts = [];
+      for (let i = 0; i <= n; i++) pts.push(FS.point(u0 + ((u1 - u0) * i) / n, typeof y === 'function' ? y(u0 + ((u1 - u0) * i) / n) : y, off, new THREE.Vector3()).toArray());
+      pb.tube(mat, r, pts, 6);
+    };
+    pb.add(S({ u0: -3, u1: 3, nu: 72, y0: 0.27, y1: ybk, ny: 12 }), B); // Gesicht + Stoßfänger
+    pb.add(S({ u0: -3, u1: 3, nu: 72, y0: ybk, y1: WB, ny: 4 }), G); // schwarze Maske
+    pb.add(S({ u0: -2.55, u1: 2.55, nu: 48, y0: WB, y1: 2.3, ny: 6 }), m.wind); // Panorama-Frontscheibe
+    for (const s of [-1, 1]) pb.add(S({ u0: s < 0 ? -3 : 2.55, u1: s < 0 ? -2.55 : 3, nu: 3, y0: WB, y1: 2.92, ny: 8 }), G); // A-Säulen
     pb.add(S({ u0: -2.55, u1: 2.55, nu: 48, y0: 2.3, y1: 2.92, ny: 4 }), G); // Siebdruck oben mit Zielanzeige
     pb.add(S({ u0: -3, u1: 3, nu: 64, y0: 2.92, y1: 3.08, ny: 6 }), B); // Dachkappe
     pb.add(FS.cap(3.08), B);
     pb.add(FS.cap(0.27), T);
-    // Scheinwerfer: Keilform an den Ecken, LED-Tagfahrlicht als Kontur oben, außen nach unten gezogen
-    const hlTop = (u) => 0.53 + 0.19 * smoothstep(0.6, 1.45, Math.abs(u));
-    const hlBot = (u) => 0.47 - 0.07 * smoothstep(0.6, 1.3, Math.abs(u));
+    // Stufe in der Maske mit Lichtkante und Radar-/Kamerablende in der Mitte
+    tubeOn(G, 0.032, -2.35, 2.35, 1.165, 0.022, 48);
+    tubeOn(m.chrome, 0.004, -1.4, 1.4, 1.196, 0.044, 32);
+    // Radarblende unten in der Mitte der Maske
+    FS.point(0, 1.07, 0, p);
+    pb.rbox(G, 0.48, 0.165, 0.05, 0.02, 0, 1.07, p.z - 0.008);
+    pb.rbox(m.chrome, 0.44, 0.012, 0.014, 0.005, 0, 1.142, p.z + 0.012);
+    // Chromleiste an der Unterkante der Maske (links und rechts der Radarblende)
+    for (const s of [-1, 1]) pb.add(S({ u0: s < 0 ? -1.6 : 0.25, u1: s < 0 ? -0.25 : 1.6, nu: 24, y0: (u) => ybk(u) - 0.028, y1: (u) => ybk(u) - 0.008, ny: 1, off: 0.004 }), m.chrome);
+    // Fugen: Mittelteil gegen die Eckteile (durchgehend bis zum Stoßfänger)
+    for (const s of [-1, 1]) {
+      const f = (y) => s * (0.84 + 0.1 * smoothstep(0.72, 1.06, y));
+      pb.add(S({ u0: (y) => f(y) - 0.004, u1: (y) => f(y) + 0.004, nu: 1, y0: 0.27, y1: 1.06, ny: 10, off: 0.003 }), m.seam);
+    }
+    // Scheinwerfer: schmal, nach außen ansteigend, um die Ecke gezogen
+    const hlBot = (u) => 0.47 + 0.16 * smoothstep(0.56, 1.7, Math.abs(u));
+    const hlTop = (u) => 0.6 + 0.2 * smoothstep(0.56, 1.55, Math.abs(u));
     for (const s of [-1, 1]) {
       const R = (a, b) => (s > 0 ? { u0: a, u1: b } : { u0: -b, u1: -a });
-      pb.add(S({ ...R(0.6, 1.8), nu: 26, y0: hlBot, y1: hlTop, ny: 3, off: 0.006 }), G);
-      pb.add(S({ ...R(0.78, 1.5), nu: 16, y0: (u) => hlBot(u) + 0.03, y1: (u) => hlTop(u) - 0.045, ny: 2, off: 0.009 }), m.lens);
-      pb.add(S({ ...R(0.64, 1.62), nu: 22, y0: (u) => hlTop(u) - 0.032, y1: (u) => hlTop(u) - 0.012, ny: 1, off: 0.012 }), m.drl);
-      pb.add(S({ ...R(1.56, 1.63), nu: 2, y0: 0.43, y1: 0.7, ny: 2, off: 0.012 }), m.drl);
-      pb.add(S({ ...R(1.67, 1.77), nu: 3, y0: 0.42, y1: 0.62, ny: 2, off: 0.009 }), MATS.beacon);
-      // zwei Projektionsmodule in schwarzen Ringen
-      for (const uu of [1.02, 1.3]) {
-        FS.point(s * uu, 0.53, 0.012, p);
-        FS.normal(s * uu, 0.53, n);
-        const g = new THREE.CylinderGeometry(0.03, 0.03, 0.02, 16);
+      pb.add(S({ ...R(0.56, 1.78), nu: 30, y0: hlBot, y1: hlTop, ny: 3, off: 0.007 }), G);
+      pb.add(S({ ...R(0.6, 1.72), nu: 24, y0: (u) => hlBot(u) + 0.012, y1: (u) => hlTop(u) - 0.012, ny: 2, off: 0.01 }), m.lens);
+      // LED-Lichtleiter als J: an der Unterkante entlang und außen hoch
+      pb.add(S({ ...R(0.6, 1.66), nu: 24, y0: (u) => hlBot(u) + 0.008, y1: (u) => hlBot(u) + 0.026, ny: 1, off: 0.013 }), m.drl);
+      pb.add(S({ ...R(1.63, 1.69), nu: 2, y0: (u) => hlBot(u) + 0.01, y1: (u) => hlTop(u) - 0.018, ny: 3, off: 0.013 }), m.drl);
+      pb.add(S({ ...R(1.4, 1.6), nu: 4, y0: (u) => hlTop(u) - 0.05, y1: (u) => hlTop(u) - 0.024, ny: 1, off: 0.012 }), MATS.beacon);
+      // Projektionsmodule (Abblend-/Fernlicht) in schwarzen Ringen
+      for (const [uu, rr] of [[0.92, 0.03], [1.18, 0.034]]) {
+        const yy = (hlBot(uu) + hlTop(uu)) / 2 + 0.006;
+        FS.point(s * uu, yy, 0.013, p);
+        FS.normal(s * uu, yy, n);
+        const g = new THREE.CylinderGeometry(rr, rr, 0.02, 16);
         g.rotateX(Math.PI / 2);
         const mtx = new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), n, new THREE.Vector3(0, 1, 0));
         mtx.setPosition(p);
-        pb.addM(g, MATS.light, mtx);
-        const ring = new THREE.TorusGeometry(0.036, 0.009, 6, 18);
-        pb.addM(ring, T, mtx.clone());
+        pb.addM(g, m.projector, mtx);
+        pb.addM(new THREE.TorusGeometry(rr + 0.006, 0.007, 6, 18), m.chrome, mtx.clone());
       }
-      // Fuge Stoßfänger unter dem Scheinwerfer
-      pb.add(S({ ...R(0.62, 2.4), nu: 20, y0: 0.398, y1: 0.405, ny: 1, off: 0.004 }), m.seam);
+      // Kante unter dem Scheinwerfer
+      pb.add(S({ ...R(0.62, 2.2), nu: 24, y0: (u) => hlBot(u) - 0.026, y1: (u) => hlBot(u) - 0.019, ny: 1, off: 0.004 }), m.seam);
     }
-    pb.add(S({ u0: -0.62, u1: 0.62, nu: 16, y0: 0.445, y1: 0.505, ny: 1, off: 0.005 }), G); // schmale Lufteinlass-Fuge
-    // Kennzeichen, Schriftzug, Piktogramme
-    FS.point(0, 0.345, 0.012, p);
+    // Grill-Band zwischen den Scheinwerfern (drei Felder)
+    pb.add(S({ u0: -0.58, u1: 0.58, nu: 18, y0: 0.474, y1: 0.6, ny: 2, off: 0.007 }), G);
+    for (const x of [-0.2, 0.2]) {
+      const u = FS.uAt(x, 0.54);
+      pb.add(S({ u0: u - 0.003, u1: u + 0.003, nu: 1, y0: 0.477, y1: 0.598, ny: 1, off: 0.009 }), m.seam);
+    }
+    // Kennzeichen, Schriftzug
+    FS.point(0, 0.39, 0.012, p);
     const plateMat = new THREE.MeshStandardMaterial({ map: plateTexture(), roughness: 0.5 });
-    pb.box(plateMat, 0.52, 0.11, 0.012, 0, 0.345, p.z);
-    pb.box(T, 0.54, 0.125, 0.012, 0, 0.345, p.z - 0.006);
-    FS.point(0, 0.67, 0, p);
-    pb.add(lettering('IVECO', 0.115, 0.012, 1.48), m.logo, 0, 0.67, p.z - 0.003);
-    for (const [i, x] of [-0.61, -0.525, -0.44].entries()) {
-      const u = FS.uAt(x, 0.672);
-      FS.point(u, 0.672, 0.004, p);
-      pb.cyl(m.pict, 0.034, 0.034, 0.008, 16, p.x, p.y, p.z, Math.PI / 2, 0, 0);
-      pb.cyl(MATS.light, 0.012 + i * 0.002, 0.012, 0.01, 8, p.x, p.y + 0.004, p.z + 0.002, Math.PI / 2, 0, 0);
-    }
+    pb.box(plateMat, 0.52, 0.11, 0.012, 0, 0.39, p.z);
+    pb.box(T, 0.55, 0.13, 0.012, 0, 0.39, p.z - 0.006);
+    FS.point(0, 0.77, 0, p);
+    pb.add(lettering('IVECO', 0.13, 0.012, 1.12), m.logo, 0, 0.77, p.z - 0.002);
     // Scheibenwischer (in Parkstellung unten auf der Scheibe)
     for (const [x0, x1] of [[-0.95, 0.05], [0.12, 0.98]]) {
-      FS.point(FS.uAt((x0 + x1) / 2, 1.3), 1.3, 0.025, p);
-      pb.box(T, x1 - x0, 0.022, 0.018, (x0 + x1) / 2, 1.3, p.z, 0, 0, 0.04);
-      pb.box(T, 0.28, 0.035, 0.03, x0 + 0.14, 1.27, p.z - 0.01, 0, 0, 0.18);
+      FS.point(FS.uAt((x0 + x1) / 2, WB + 0.06), WB + 0.06, 0.025, p);
+      pb.box(T, x1 - x0, 0.022, 0.018, (x0 + x1) / 2, WB + 0.06, p.z, 0, 0, 0.04);
+      pb.box(T, 0.28, 0.035, 0.03, x0 + 0.14, WB + 0.03, p.z - 0.01, 0, 0, 0.18);
     }
     // Rammbock-Spiegel an gebogenen Armen vom Dach
     for (const sx of [-1, 1]) {
@@ -362,47 +491,139 @@ export class CityBus extends Vehicle {
     }
 
     // =====================================================================
-    // HECK: Schale mit großer Heckscheibe, Motorklappe, C-Rückleuchten
+    // HECK (ab 2024): Dachkappe mit hohen Bremsleuchten, große Heckscheibe mit runden unteren Ecken,
+    // Logo-Band, Motorklappe mit vier Lüftungsgittern, sichelförmige LED-Rückleuchten, Stoßfänger.
     // =====================================================================
     const RS = new Shell(-1,
-      [[0.27, -0.05], [0.31, -0.012], [0.38, 0], [1.85, 0], [1.95, -0.01], [2.75, -0.05], [2.88, -0.09], [2.97, -0.14], [3.03, -0.2], [3.08, -0.33]],
-      [[0.27, 0.24], [2.8, 0.26], [3.08, 0.1]], 0.035);
+      [[0.27, -0.04], [0.31, -0.008], [0.36, 0.01], [0.6, 0.01], [0.64, 0], [1.8, 0], [1.88, 0.012], [2.0, 0.008], [2.1, -0.01], [2.9, -0.06], [2.97, -0.07], [3.02, -0.12], [3.06, -0.2], [3.08, -0.3]],
+      [[0.27, 0.24], [2.8, 0.26], [3.08, 0.1]], 0.03);
     const H = (o) => RS.grid(o);
-    const wBot = (u) => 2.02 + 0.22 * smoothstep(0.5, 1.0, Math.abs(u)); // Heckscheibe mit runden unteren Ecken
-    pb.add(H({ u0: -3, u1: 3, nu: 64, y0: 0.27, y1: 1.95, ny: 12 }), B);
-    for (const s of [-1, 1]) pb.add(H({ u0: s < 0 ? -3 : 1, u1: s < 0 ? -1 : 3, nu: 16, y0: 1.95, y1: 2.82, ny: 5 }), G);
-    pb.add(H({ u0: -1, u1: 1, nu: 24, y0: 1.95, y1: wBot, ny: 2 }), G);
-    pb.add(H({ u0: -1, u1: 1, nu: 24, y0: wBot, y1: 2.74, ny: 4 }), m.glass);
-    pb.add(H({ u0: -1, u1: 1, nu: 24, y0: 2.74, y1: 2.82, ny: 1 }), G);
-    pb.add(H({ u0: -3, u1: 3, nu: 64, y0: 2.82, y1: 3.08, ny: 6 }), B);
+    // Querposition x -> Flächenparameter u (auch im Eckradius)
+    const uX = (SH, x, y) => {
+      const { a, r } = SH.dims(y), ax = Math.abs(x);
+      const u = ax <= a ? ax / a : 1 + (2 / Math.PI) * Math.asin(Math.min(1, (ax - a) / r));
+      return Math.sign(x) * u;
+    };
+    const line = (SH, mat, r, xy, off, closed = false) => {
+      const pts = xy.map(([x, y]) => SH.point(uX(SH, x, y), y, off, new THREE.Vector3()).toArray());
+      if (closed) pts.push(pts[0]);
+      pb.tube(mat, r, pts, 5);
+    };
+    const rrXY = (x0, y0, x1, y1, r, n = 4) => {
+      const o = [], cs = [[x1 - r, y0 + r, -Math.PI / 2], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, Math.PI / 2], [x0 + r, y0 + r, Math.PI]];
+      for (const [cx, cy, a0] of cs) for (let i = 0; i <= n; i++) { const t = a0 + (i / n) * (Math.PI / 2); o.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
+      return o;
+    };
+    // Heckscheibe: unten 2,10 m, oben 2,92 m, Seiten fast senkrecht, Ecken unten r 0,2 / oben r 0,05
+    const WY0 = 2.1, WY1 = 2.92;
+    const xW = (y) => {
+      let x = 0.97 + (0.04 * (y - WY0)) / (WY1 - WY0);
+      const rb = 0.2, rt = 0.05;
+      if (y < WY0 + rb) x -= rb - Math.sqrt(Math.max(0, rb * rb - (WY0 + rb - y) ** 2));
+      if (y > WY1 - rt) x -= rt - Math.sqrt(Math.max(0, rt * rt - (y - (WY1 - rt)) ** 2));
+      return x;
+    };
+    const uW = (y) => uX(RS, xW(y), y);
+    pb.add(H({ u0: -3, u1: 3, nu: 64, y0: 0.27, y1: WY0, ny: 18 }), B);
+    pb.add(H({ u0: -3, u1: (y) => -uW(y), nu: 10, y0: WY0, y1: WY1, ny: 16 }), B);
+    pb.add(H({ u0: uW, u1: 3, nu: 10, y0: WY0, y1: WY1, ny: 16 }), B);
+    pb.add(H({ u0: -3, u1: 3, nu: 64, y0: WY1, y1: 3.08, ny: 8 }), B);
+    pb.add(H({ u0: (y) => -uW(y), u1: uW, nu: 24, y0: WY0, y1: WY1, ny: 16, off: 0.002 }), m.rearGlass);
     pb.add(RS.cap(3.08), B);
     pb.add(RS.cap(0.27), T);
-    // Motorklappe mit schwarzer Fuge
-    const ux = (x) => RS.uAt(x, 1.3);
-    pb.add(H({ u0: ux(-0.42), u1: ux(0.66), nu: 12, y0: 0.84, y1: 1.8, ny: 3, off: 0.004 }), G);
-    pb.add(H({ u0: ux(-0.385), u1: ux(0.625), nu: 12, y0: 0.875, y1: 1.765, ny: 3, off: 0.007 }), B);
-    // Stoßfänger: Fugen oben und zu den Eckteilen
-    pb.add(H({ u0: -3, u1: 3, nu: 64, y0: 0.79, y1: 0.8, ny: 1, off: 0.003 }), m.seam);
-    for (const s of [-1, 1]) {
-      const f = (y) => 1.0 + (0.18 * (0.79 - y)) / 0.52;
-      pb.add(H({ u0: s > 0 ? f : (y) => -f(y) - 0.014, u1: s > 0 ? (y) => f(y) + 0.014 : (y) => -f(y), nu: 1, y0: 0.28, y1: 0.79, ny: 4, off: 0.003 }), m.seam);
-      // Rückleuchten: schmal oben, unten breiter (C-Form), mit LED-Lichtleiter
-      const uIn = (y) => 1.22 - 0.44 * smoothstep(1.4, 0.6, y);
-      const RU = (fa, fb) => (s > 0 ? { u0: fa, u1: fb } : { u0: (y) => -fb(y), u1: (y) => -fa(y) });
-      pb.add(H({ ...RU(uIn, () => 1.62), nu: 12, y0: 0.56, y1: 1.42, ny: 10, off: 0.006 }), m.tailLens);
-      pb.add(H({ ...RU((y) => uIn(y) + 0.05, (y) => uIn(y) + 0.085), nu: 1, y0: 0.6, y1: 1.4, ny: 10, off: 0.009 }), BR);
-      pb.add(H({ ...RU((y) => uIn(y) + 0.16, () => 1.55), nu: 3, y0: 0.62, y1: 0.7, ny: 1, off: 0.009 }), MATS.beacon);
-      pb.add(H({ ...RU((y) => uIn(y) + 0.16, () => 1.55), nu: 3, y0: 0.74, y1: 0.8, ny: 1, off: 0.009 }), MATS.light);
-      // Begrenzungs-/Bremsleuchten oben an den Ecken
-      pb.add(H({ u0: s > 0 ? 0.72 : -0.94, u1: s > 0 ? 0.94 : -0.72, nu: 4, y0: 2.9, y1: 2.955, ny: 1, off: 0.006 }), BR);
+    // schwarzer Scheibenrahmen
+    {
+      const loop = [];
+      for (let i = 0; i <= 16; i++) { const y = WY0 + ((WY1 - WY0) * i) / 16; loop.push([xW(y) + 0.008, y]); }
+      for (let i = 16; i >= 0; i--) { const y = WY0 + ((WY1 - WY0) * i) / 16; loop.push([-xW(y) - 0.008, y]); }
+      line(RS, G, 0.01, loop, 0.003, true);
+      // heller Scheibenrand unten (Fensterbank über dem Logo-Band)
+      line(RS, m.chrome, 0.006, [...loop.slice(28), ...loop.slice(0, 6)], 0.01);
     }
-    RS.point(0, 1.89, 0, p);
-    pb.add(lettering('IVECO', 0.058, 0.01, 1.48), m.logo, 0, 1.89, p.z + 0.003, 0, Math.PI, 0);
-    RS.point(RS.uAt(0.17, 0.71), 0.71, 0.012, p);
-    pb.box(plateMat, 0.52, 0.11, 0.012, 0.17, 0.71, p.z, 0, Math.PI, 0);
-    pb.box(T, 0.54, 0.125, 0.012, 0.17, 0.71, p.z + 0.006);
-    // Linienanzeige hinter der Heckscheibe
-    pb.box(T, 0.5, 0.3, 0.06, -0.33, 2.58, ZR + 0.14);
+    // Logo-Band unter der Scheibe mit geschwungener Fuge
+    line(RS, m.seam, 0.004, [[-0.99, 2.2], [-0.93, 2.03], [-0.86, 1.975], [0.86, 1.975], [0.93, 2.03], [0.99, 2.2]], 0.004);
+    RS.point(0, 2.04, 0, p);
+    pb.add(lettering('IVECO', 0.085, 0.01, 1.3), m.logo, 0, 2.04, p.z + 0.004, 0, Math.PI, 0);
+    // hohe Bremsleuchten: flache Halbkuppeln auf den oberen Scheibenecken, rot mit weißer Mitte
+    {
+      const dome = (w, h) => {
+        const sh = new THREE.Shape();
+        sh.moveTo(-w / 2, 0);
+        for (let i = 1; i < 16; i++) { const t = Math.PI - (i / 16) * Math.PI; sh.lineTo((w / 2) * Math.cos(t), h * Math.pow(Math.sin(t), 0.7)); }
+        sh.lineTo(w / 2, 0);
+        return sh;
+      };
+      const gRed = new THREE.ExtrudeGeometry(dome(0.24, 0.062), { depth: 0.02, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.006, bevelSegments: 2, curveSegments: 8 });
+      const gWhite = new THREE.ExtrudeGeometry(dome(0.075, 0.038), { depth: 0.01, bevelEnabled: false, curveSegments: 8 });
+      for (const s of [-1, 1]) {
+        const x = s * 0.86, y = WY1 - 0.012;
+        RS.point(uX(RS, x, y + 0.03), y + 0.03, 0, p);
+        pb.add(gRed.clone(), BR, x, y, p.z - 0.004, 0, Math.PI, 0);
+        pb.add(gWhite.clone(), MATS.light, x, y + 0.004, p.z - 0.03, 0, Math.PI, 0);
+      }
+    }
+    // Motorklappe: Fugen oben und seitlich, Schloss, vier Lüftungsgitter (gerippt, außen unten weit gerundet)
+    line(RS, m.seam, 0.004, [[-1.06, 1.25], [-1.06, 1.83], [1.06, 1.83], [1.06, 1.25]], 0.003);
+    line(RS, m.seam, 0.004, [[-0.95, 0.88], [0.95, 0.88]], 0.003);
+    RS.point(uX(RS, -0.43, 1.3), 1.3, 0.004, p);
+    pb.cyl(m.chrome, 0.02, 0.02, 0.012, 14, -0.43, 1.3, p.z, Math.PI / 2, 0, 0);
+    pb.cyl(G, 0.01, 0.01, 0.014, 10, -0.43, 1.3, p.z - 0.002, Math.PI / 2, 0, 0);
+    {
+      // Eckrundung: wie weit die Kante bei Höhe y nach innen rückt
+      const corner = (y, yc, r, up) => {
+        const d = up ? y - (yc - r) : yc + r - y;
+        return d > 0 ? r - Math.sqrt(Math.max(0, r * r - d * d)) : 0;
+      };
+      // [y0, y1, Rippen, r innen-unten, r innen-oben, r außen-unten, r außen-oben]
+      const LV = [[1.43, 1.58, 3, 0.015, 0.015, 0.13, 0.02], [1.1, 1.37, 5, 0.02, 0.11, 0.16, 0.02]];
+      const XI = 0.56, XO = 0.94;
+      for (const s of [-1, 1]) {
+        for (const [y0, y1, n, rib, rit, rob, rot] of LV) {
+          const xi = (y) => XI + corner(y, y0, rib, false) + corner(y, y1, rit, true);
+          const xo = (y) => XO - corner(y, y0, rob, false) - corner(y, y1, rot, true);
+          const ua = (y) => uX(RS, s * xi(y), y), ub = (y) => uX(RS, s * xo(y), y);
+          const lo = s > 0 ? ua : ub, hi = s > 0 ? ub : ua;
+          pb.add(H({ u0: lo, u1: hi, nu: 8, y0, y1, ny: 12, off: 0.002 }), G);
+          for (let k = 0; k < n; k++) {
+            const ya = y0 + ((y1 - y0) * (k + 0.12)) / n, yb = y0 + ((y1 - y0) * (k + 0.88)) / n;
+            pb.add(H({ u0: lo, u1: hi, nu: 8, y0: ya, y1: yb, ny: 3, off: 0.004 }), m.louvre);
+          }
+          // Rand
+          const loop = [];
+          for (let i = 0; i <= 10; i++) { const y = y0 + ((y1 - y0) * i) / 10; loop.push([s * xo(y), y]); }
+          for (let i = 10; i >= 0; i--) { const y = y0 + ((y1 - y0) * i) / 10; loop.push([s * xi(y), y]); }
+          line(RS, m.seam, 0.004, loop, 0.004, true);
+        }
+      }
+    }
+    // Rückleuchten: Sichel, oben schmal an der Ecke, unten breit nach innen gezogen
+    const xIn = (y) => 1.13 - 0.25 * Math.pow(clamp(1 - (y - 0.62) / 0.83, 0, 1), 2.2);
+    for (const s of [-1, 1]) {
+      const RU = (fa, fb) => (s > 0 ? { u0: fa, u1: fb } : { u0: (y) => -fb(y), u1: (y) => -fa(y) });
+      const uIn = (dx) => (y) => uX(RS, xIn(y) + dx, y);
+      pb.add(H({ ...RU(uIn(0), () => 1.82), nu: 10, y0: 0.62, y1: 1.45, ny: 18, off: 0.006 }), m.tailLens);
+      pb.add(H({ ...RU(uIn(0.02), uIn(0.042)), nu: 1, y0: 0.64, y1: 1.43, ny: 18, off: 0.009 }), BR);
+      pb.add(H({ ...RU(uIn(0.07), uIn(0.088)), nu: 1, y0: 0.66, y1: 1.37, ny: 16, off: 0.009 }), BR);
+      pb.add(H({ ...RU(() => 1.72, () => 1.8), nu: 2, y0: 0.7, y1: 1.36, ny: 6, off: 0.009 }), m.lens);
+      pb.add(H({ ...RU(uIn(0.12), () => 1.7), nu: 6, y0: 0.645, y1: 0.7, ny: 1, off: 0.008 }), m.lens);
+    }
+    // Stoßfänger: Oberkante, schräge Fugen zum Mittelteil, Abschlepphaken-Deckel, Parksensoren
+    pb.add(H({ u0: -3, u1: 3, nu: 64, y0: 0.615, y1: 0.622, ny: 1, off: 0.003 }), m.seam);
+    for (const s of [-1, 1]) line(RS, m.seam, 0.004, [[s * 0.95, 0.615], [s * 1.0, 0.3]], 0.003);
+    line(RS, m.seam, 0.004, rrXY(-0.21, 0.34, 0.21, 0.54, 0.05), 0.003, true);
+    for (const x of [-0.75, -0.32, 0.32, 0.75]) {
+      RS.point(uX(RS, x, 0.47), 0.47, 0.002, p);
+      pb.cyl(T, 0.013, 0.013, 0.008, 10, x, 0.47, p.z, Math.PI / 2, 0, 0);
+    }
+    // Kennzeichen in flacher Mulde
+    line(RS, m.seam, 0.004, [[-0.8, 0.622], [-0.72, 0.8], [0.72, 0.8], [0.8, 0.622]], 0.003);
+    RS.point(0, 0.715, 0.012, p);
+    pb.box(plateMat, 0.52, 0.11, 0.012, 0, 0.715, p.z, 0, Math.PI, 0);
+    pb.box(T, 0.55, 0.13, 0.012, 0, 0.715, p.z + 0.006);
+    // Auspuff links unter dem Stoßfänger
+    pb.cyl(MATS.steel, 0.055, 0.055, 0.3, 12, 0.95, 0.28, ZR + 0.12, Math.PI / 2, 0, 0);
+    // Liniennummer hinter der Heckscheibe (rechts oben)
+    pb.box(T, 0.46, 0.26, 0.06, -0.52, 2.64, ZR + 0.16);
 
     // =====================================================================
     // SEITENWÄNDE
@@ -616,7 +837,20 @@ export class CityBus extends Vehicle {
     };
     const dest = new THREE.Mesh(FS.grid({ u0: -0.78, u1: 0.78, nu: 16, y0: 2.4, y1: 2.68, ny: 1, off: 0.004 }), new THREE.MeshBasicMaterial({ map: destTexture('1', 'Coburg') }));
     ch.add(dest);
-    add(new THREE.PlaneGeometry(0.42, 0.2), new THREE.MeshBasicMaterial({ map: destTexture('1', null, 160) }), -0.33, 2.58, ZR + 0.105, 0, Math.PI, 0);
+    add(new THREE.PlaneGeometry(0.4, 0.2), new THREE.MeshBasicMaterial({ map: destTexture('1', null, 160) }), -0.52, 2.64, ZR + 0.125, 0, Math.PI, 0);
+    // Piktogramme (Person, Rollstuhl, Kinderwagen) auf der Türseite neben dem Logo
+    {
+      const u = FS.uAt(-0.69, 0.8);
+      FS.point(u, 0.8, 0.004, p);
+      FS.normal(u, 0.8, n);
+      const pm = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.14), new THREE.MeshStandardMaterial({ map: pictTexture(), transparent: true, roughness: 0.4, depthWrite: false }));
+      pm.position.copy(p);
+      pm.lookAt(p.clone().add(n));
+      ch.add(pm);
+    }
+    // Modellname klein oben an den Seiten hinter der Front
+    const nameMat = new THREE.MeshStandardMaterial({ map: nameTexture('CROSSWAY'), transparent: true, roughness: 0.4, metalness: 0.2, depthWrite: false });
+    for (const sx of [-1, 1]) add(new THREE.PlaneGeometry(0.62, 0.062), nameMat, sx * (HW + 0.006), (WT + FRIT) / 2, ZF - 1.55, 0, sx * Math.PI / 2, 0);
     // Fahrerdisplay
     const dc = (this.dashCanvas = document.createElement('canvas'));
     dc.width = 256; dc.height = 128;
