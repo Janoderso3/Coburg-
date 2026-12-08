@@ -68,7 +68,8 @@ public static class WebBuild
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
         PlayerSettings.WebGL.decompressionFallback = true;
         PlayerSettings.WebGL.dataCaching = false;
-        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
+        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly; // URP fängt intern Ausnahmen ab
+        PlayerSettings.WebGL.wasm2023 = true; // native WebAssembly-Ausnahmen und SIMD (schneller)
         PlayerSettings.WebGL.memorySize = 512;
         PlayerSettings.WebGL.nameFilesAsHashes = false;
         PlayerSettings.WebGL.showDiagnostics = false;
