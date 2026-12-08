@@ -120,6 +120,23 @@ public static class WebBuild
         };
         BuildReport r = BuildPipeline.BuildPlayer(opts);
         Debug.Log($"WebBuild: Ergebnis {r.summary.result}, {r.summary.totalSize / 1048576f:F1} MB, {r.summary.totalTime}");
-        if (r.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+        if (r.summary.result != BuildResult.Succeeded) { EditorApplication.Exit(1); return; }
+        RenameForArtifact(outDir);
+    }
+
+    // Die Veröffentlichung nimmt nur bekannte Dateiendungen an. Der Unity-Lader erkennt die gzip-Packung
+    // am Inhalt und lädt alle drei Dateien selbst, darum dürfen sie auf .wasm enden.
+    static void RenameForArtifact(string outDir)
+    {
+        string build = Path.Combine(outDir, "Build");
+        string page = Path.Combine(outDir, "index.html");
+        string html = File.ReadAllText(page);
+        foreach (var (from, to) in new[] { ("WebGL.data.unityweb", "WebGL.data.wasm"), ("WebGL.framework.js.unityweb", "WebGL.framework.wasm"), ("WebGL.wasm.unityweb", "WebGL.code.wasm") })
+        {
+            File.Move(Path.Combine(build, from), Path.Combine(build, to));
+            html = html.Replace("Build/" + from, "Build/" + to);
+        }
+        File.WriteAllText(page, html);
+        Debug.Log("WebBuild: Dateien für die Veröffentlichung umbenannt");
     }
 }
