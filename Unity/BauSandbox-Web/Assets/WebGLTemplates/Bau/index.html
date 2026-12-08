@@ -2,24 +2,466 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#16181a">
 <title>Bau-Sandbox Unity</title>
 <style>
-  :root { --bg: #1b1f24; --fg: #eef2f5; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; font-family: system-ui, sans-serif; }
-  #unity-canvas { width: 100%; height: 100%; display: block; background: #1b1f24; touch-action: none; }
-  #load { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
-  #bar { width: min(320px, 70vw); height: 8px; background: #33393f; border-radius: 4px; overflow: hidden; }
-  #fill { height: 100%; width: 0; background: #f2b705; }
-  #err { color: #ff8a80; max-width: 80vw; text-align: center; }
+/* VOICE occasion: ein Spiel, robust und handfest wie Baustellen-Ausrüstung
+   IDEA Bedienpult eines Baggers: schwarze Konsolen, Warngelb, klare Beschriftung
+   PICTURE die 3D-Baustelle füllt den ganzen Bildschirm
+   COLOUR Nachtschwarz-Konsole #15171a, Baugelb #f5b301, Signalgrün #46c867, Warnorange #ff7a33
+   TYPE Barlow Condensed (Beschriftung wie auf Maschinenschildern) + Barlow
+   LAYOUT Fahrzeugleiste oben links, Werkzeuge oben rechts, Joysticks unten in den Ecken, Messwerte unten Mitte */
+:root{color-scheme:dark;--ink:#f4f2ea;--mut:#b9b6ab;--panel:rgba(18,20,23,.78);--line:rgba(255,255,255,.14);--y:#f5b301;--ok:#46c867;--warn:#ff7a33;--st:132px}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:#16181a;overflow:hidden;overscroll-behavior:none}
+body{color:var(--ink);font:15px/1.35 Barlow,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#unity-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;background:#16181a}
+button{font:inherit;color:inherit;cursor:pointer}
+#ui{position:fixed;inset:0;pointer-events:none}
+#ui.play .hud-layer{display:block}
+.hud-layer{display:none}
+#ui button,#ui .stick,#ui .zone,#menu,#placebar,#splash{pointer-events:auto}
+/* große Griffbereiche für die schwebenden Joysticks (nur Touch) */
+.zone{display:none;position:absolute;bottom:0;width:40vw;height:60vh;touch-action:none}
+body.touch .zone{display:block}
+#zoneL{left:0}#zoneR{right:0}
+.cond{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif}
+
+/* Fahrzeugleiste */
+#bar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 266px);display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+#bar::-webkit-scrollbar{display:none}
+.veh{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:62px;height:52px;border:1px solid var(--line);border-radius:10px;background:var(--panel);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font:600 13px/1 "Barlow Condensed",Barlow,sans-serif;letter-spacing:.01em}
+.veh svg{width:28px;height:22px;fill:currentColor;stroke:currentColor;stroke-width:.6}
+.veh.on{background:var(--y);color:#16181a;border-color:var(--y)}
+.veh:active{transform:scale(.96)}
+
+#tools{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);display:flex;gap:6px}
+.tool{display:flex;flex-direction:column;align-items:center;justify-content:center;width:56px;height:52px;border:1px solid var(--line);border-radius:10px;background:var(--panel);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font:600 12.5px/1 "Barlow Condensed",Barlow,sans-serif;gap:3px}
+.tool svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tool.off{color:var(--mut)}
+.tool.hl{border-color:var(--y);color:var(--y)}
+#btnFoot{width:70px}
+
+/* Baustellen-Aufgabe */
+#task{position:absolute;top:calc(env(safe-area-inset-top,0px) + 68px);left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 32px));padding:8px 12px 9px;border-radius:10px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#taskTitle{font:700 16px/1.15 "Barlow Condensed",Barlow,sans-serif;color:var(--y)}
+#taskDetail{font-size:13.5px;color:var(--ink);margin-top:2px}
+.prog{height:5px;border-radius:3px;background:rgba(255,255,255,.12);margin-top:6px;overflow:hidden}
+#taskBar{height:100%;width:0;background:var(--y);transition:width .3s}
+
+#toasts{position:absolute;top:calc(env(safe-area-inset-top,0px) + 136px);left:50%;transform:translateX(-50%);width:min(460px,calc(100vw - 32px));display:flex;flex-direction:column;gap:6px;align-items:center}
+.toast{padding:8px 12px;border-radius:9px;background:rgba(18,20,23,.9);border-left:4px solid #8fb6ff;font-size:14px;max-width:100%;transition:opacity .5s,transform .5s}
+.toast.ok{border-color:var(--ok)}.toast.warn{border-color:var(--warn)}
+.toast.out{opacity:0;transform:translateY(-6px)}
+
+/* Messwerte */
+#hud{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);left:50%;transform:translateX(-50%);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;width:min(470px,calc(100vw - 2*var(--st) - 72px))}
+.cell{padding:6px 7px;border-radius:8px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.cell .k{font:600 12.5px/1.1 "Barlow Condensed",Barlow,sans-serif;color:var(--mut)}
+.cell b{font:700 16px/1.15 "Barlow Condensed",Barlow,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+.cell .s{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell.warn b,.cell.warn .s{color:var(--warn)}
+#stats{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 82px);left:50%;transform:translateX(-50%);font-size:12.5px;color:rgba(255,255,255,.75);white-space:nowrap;text-shadow:0 1px 2px #000;max-width:calc(100vw - 2*var(--st) - 72px);overflow:hidden;text-overflow:ellipsis}
+
+/* Joysticks */
+.stick{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 26px);width:calc(var(--st) + 44px);height:calc(var(--st) + 44px);touch-action:none}
+#stickL{left:calc(env(safe-area-inset-left,0px) + 8px)}
+#stickR{right:calc(env(safe-area-inset-right,0px) + 8px)}
+.stick .base{position:absolute;left:22px;top:22px;width:var(--st);height:var(--st);border-radius:50%;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.06),rgba(0,0,0,.42) 70%);border:2px solid rgba(255,255,255,.28);box-shadow:inset 0 0 0 10px rgba(0,0,0,.18)}
+.stick .base::before,.stick .base::after{content:"";position:absolute;background:rgba(255,255,255,.18)}
+.stick .base::before{left:50%;top:14%;bottom:14%;width:1px}
+.stick .base::after{top:50%;left:14%;right:14%;height:1px}
+.knob{position:absolute;left:50%;top:50%;width:58px;height:58px;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle at 40% 35%,#3a3d42,#121315 75%);border:3px solid var(--y);box-shadow:0 3px 8px rgba(0,0,0,.6)}
+.stick.on .knob{border-color:#ffd04d}
+.stick.idle{opacity:.35}
+.lb{position:absolute;font:700 13px/1 "Barlow Condensed",Barlow,sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.8);white-space:nowrap;pointer-events:none}
+.lb.up{top:0;left:50%;transform:translateX(-50%)}
+.lb.down{bottom:0;left:50%;transform:translateX(-50%)}
+.lb.left{left:0;top:50%;transform:translate(0,-50%) rotate(-90deg);transform-origin:center}
+.lb.right{right:0;top:50%;transform:translate(0,-50%) rotate(90deg);transform-origin:center}
+#stickL .lb.left{left:-14px}#stickL .lb.right{right:-14px}
+#stickR .lb.left{left:-14px}#stickR .lb.right{right:-14px}
+
+#actions{position:absolute;right:calc(env(safe-area-inset-right,0px) + 16px);bottom:calc(env(safe-area-inset-bottom,0px) + var(--st) + 82px);display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.act{min-width:120px;min-height:52px;padding:6px 14px;border-radius:12px;border:2px solid var(--y);background:rgba(18,20,23,.86);font:700 17px/1.05 "Barlow Condensed",Barlow,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.act small{font:600 12px/1 Barlow,sans-serif;color:var(--mut);margin-bottom:2px}
+.act:active{background:var(--y);color:#16181a}
+
+/* Platzieren */
+#placebar{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);transform:translateX(-50%);width:min(520px,calc(100vw - 24px));padding:10px;border-radius:12px;background:rgba(18,20,23,.92);border:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;align-items:center;z-index:5}
+#placebar b{font:700 17px/1.1 "Barlow Condensed",Barlow,sans-serif;color:var(--y)}
+#placeInfo{font-size:13px;color:var(--mut)}
+.pbtn{height:46px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#2a2d31;font-weight:700}
+.pbtn.go{background:var(--y);color:#16181a;border-color:var(--y)}
+.pbtn:disabled{opacity:.4}
+
+/* Menü */
+#menu{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));z-index:10;touch-action:pan-y}
+.sheet{width:min(720px,100%);max-height:100%;overflow-y:auto;border-radius:14px;background:#1b1d20;border:1px solid var(--line);padding:14px 16px 18px;touch-action:pan-y;-webkit-overflow-scrolling:touch;user-select:text}
+.sheet h2{font:700 26px/1.05 "Barlow Condensed",Barlow,sans-serif;margin:0;letter-spacing:-.01em}
+.sheet h3{font:700 17px/1.1 "Barlow Condensed",Barlow,sans-serif;color:var(--y);margin:14px 0 8px}
+.mhead{display:flex;justify-content:space-between;align-items:center}
+.x{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:#2a2d31;font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.card{text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#24272b;min-height:64px}
+.card b{display:block;font:700 17px/1.1 "Barlow Condensed",Barlow,sans-serif}
+.card span{display:block;font-size:13px;color:var(--mut);margin-top:3px}
+.card:active{border-color:var(--y)}
+.card.danger b{color:var(--warn)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.row small{display:block;color:var(--mut);font-size:13px}
+.row input[type=checkbox]{width:24px;height:24px;accent-color:var(--y)}
+.row select{font:inherit;font-size:16px;padding:6px 8px;border-radius:8px;background:#2a2d31;color:var(--ink);border:1px solid var(--line)}
+#help{font-size:14.5px;line-height:1.5;color:#dedbd2}
+#help p{margin:6px 0}
+#help b{color:var(--ink)}
+#saveInfo{font-size:13px;color:var(--mut);margin-top:6px}
+
+/* Startbildschirm */
+#splash{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:flex-start;padding:max(18px,env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) max(18px,env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));background:linear-gradient(90deg,rgba(14,15,17,.82),rgba(14,15,17,.35) 55%,rgba(14,15,17,0));z-index:20}
+.sp{width:min(470px,100%);padding:4px 4px}
+.sp .stripe{height:10px;width:132px;background:repeating-linear-gradient(-45deg,var(--y) 0 10px,#16181a 10px 20px);border-radius:2px;margin-bottom:12px}
+.sp h1{font:800 clamp(42px,7vw,64px)/.95 "Barlow Condensed",Barlow,sans-serif;margin:0;letter-spacing:-.02em}
+.sp p{font-size:16px;color:#e2dfd6;margin:10px 0 12px;max-width:42ch}
+.sp ul{margin:0 0 16px;padding:0;list-style:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 14px;font-size:14px;color:#d7d4cb}
+.sp li{padding-left:14px;position:relative}
+.sp li::before{content:"";position:absolute;left:0;top:.5em;width:7px;height:7px;background:var(--y)}
+#btnStart{height:56px;padding:0 28px;border-radius:12px;border:0;background:var(--y);color:#16181a;font:800 21px/1 "Barlow Condensed",Barlow,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.sp .hint{font-size:13px;color:var(--mut);margin-top:10px}
+#splashSave{color:var(--ok)}
+.maps{display:flex;gap:8px;margin:0 0 14px}
+.maps button{flex:1;min-width:0;min-height:54px;text-align:left;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(36,39,43,.86)}
+.maps button b{display:block;font:700 19px/1.05 "Barlow Condensed",Barlow,sans-serif}
+.maps button span{display:block;font-size:12.5px;line-height:1.25;color:var(--mut);margin-top:2px}
+.maps button.on{border-color:var(--y);box-shadow:inset 0 0 0 1px var(--y)}
+.maps button.on b{color:var(--y)}
+.card.on{border-color:var(--y)}
+.card.on b{color:var(--y)}
+#rotate{display:none}
+
+body.portrait{--st:112px}
+body.portrait #hud{bottom:calc(env(safe-area-inset-bottom,0px) + var(--st) + 64px);width:calc(100vw - 32px);grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+body.portrait #stats{bottom:calc(env(safe-area-inset-bottom,0px) + var(--st) + 176px);max-width:calc(100vw - 32px)}
+body.portrait #actions{bottom:calc(env(safe-area-inset-bottom,0px) + var(--st) + 200px)}
+body.portrait #bar{right:calc(env(safe-area-inset-right,0px) + 8px);top:calc(env(safe-area-inset-top,0px) + 66px)}
+body.portrait #task{top:calc(env(safe-area-inset-top,0px) + 126px)}
+body.portrait #toasts{top:calc(env(safe-area-inset-top,0px) + 196px)}
+body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);left:calc(env(safe-area-inset-left,0px) + 12px);font:600 13px/1.2 Barlow,sans-serif;color:var(--mut);max-width:45vw}
+@media (max-height:420px){:root{--st:118px}#task{top:calc(env(safe-area-inset-top,0px) + 64px);padding:6px 10px}#toasts{top:calc(env(safe-area-inset-top,0px) + 122px)}.cell{padding:4px 6px}#stats{display:none}}
+
+/* Laden und Unity-Ergänzungen */
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#16181a;z-index:30;pointer-events:auto}
+#load .lt{font:700 22px/1 "Barlow Condensed",Barlow,sans-serif}
+#lbar{width:min(320px,70vw);height:8px;background:#33393f;border-radius:4px;overflow:hidden}
+#lfill{height:100%;width:0;background:var(--y)}
+#lerr{color:#ff8a80;max-width:80vw;text-align:center}
+.maps button.soon,.card.soon{opacity:.45;cursor:default}
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 <canvas id="unity-canvas" tabindex="-1"></canvas>
-<div id="load"><div>Bau-Sandbox lädt …</div><div id="bar"><div id="fill"></div></div><div id="err"></div></div>
+<div id="ui">
+  <div class="hud-layer">
+    <div id="rotate">Tipp: Handy quer halten</div>
+    <div id="bar" aria-label="Fahrzeuge"></div>
+    <div id="tools">
+      <button class="tool" id="btnFoot" aria-label="Aus- oder einsteigen"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.2"/><path d="M12 7.5v6.5M12 14l-3.5 7M12 14l3.5 7M7 11.5l5-2.5 5 2.5"/></svg><span>Aussteigen</span></button>
+      <button class="tool" id="btnCam" aria-label="Kamera wechseln"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Ego</span></button>
+      <button class="tool" id="btnMenu" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menü</span></button>
+    </div>
+    <div class="zone" id="zoneL"></div><div class="zone" id="zoneR"></div>
+    <div id="toasts"></div>
+    <div id="hud"></div>
+    <div id="actions"></div>
+    <div class="stick" id="stickL"><div class="base"><div class="knob"></div></div><span class="lb up"></span><span class="lb down"></span><span class="lb left"></span><span class="lb right"></span></div>
+    <div class="stick" id="stickR"><div class="base"><div class="knob"></div></div><span class="lb up"></span><span class="lb down"></span><span class="lb left"></span><span class="lb right"></span></div>
+  </div>
+
+  <div id="menu" hidden>
+    <div class="sheet">
+      <div class="mhead"><h2>Bau-Sandbox (Unity)</h2><button class="x" id="menuClose" aria-label="Schließen">✕</button></div>
+      <h3>Karte</h3>
+      <div class="grid">
+        <button class="card on" data-map="natur"><b>Natur</b><span>Wald, Berge, Fluss und Teich</span></button>
+        <button class="card soon" disabled><b>Autobahn</b><span>Kommt in einer der nächsten Versionen</span></button>
+        <button class="card soon" disabled><b>Baustelle</b><span>Kommt in einer der nächsten Versionen</span></button>
+      </div>
+      <h3>Einstellungen</h3>
+      <div class="row"><label for="optQuality">Grafik<small>Bei Ruckeln auf „mittel“ oder „niedrig“ stellen (lädt neu)</small></label><select id="optQuality"><option value="hoch">hoch</option><option value="mittel">mittel</option><option value="niedrig">niedrig</option></select></div>
+      <h3><button class="card" id="btnHelp" style="width:100%"><b>Anleitung &amp; Steuerung</b><span>Tippen zum Ein-/Ausklappen</span></button></h3>
+      <div id="help" hidden>
+        <p><b>Diese Fassung:</b> Die Natur-Karte läuft jetzt in Unity – mit Bergen, Serpentinenstraße, Wald, Fluss, See und Bächen, fließendem Wasser, Gras und Pflanzen. Du bist zu Fuß unterwegs. Bagger, Radlader, Kipper, Dumper und Bus folgen in den nächsten Versionen.</p>
+        <p><b>Zu Fuß:</b> Linker Stick laufen und seitwärts gehen (ganz nach vorn = rennen), rechter Stick oder Wischen = umschauen, „Springen“ (Leertaste). Durch flaches Wasser kannst du waten.</p>
+        <p><b>Joysticks:</b> Auf dem Handy erscheint der Stick dort, wo dein Daumen in der linken oder rechten Bildschirmhälfte aufsetzt.</p>
+        <p><b>Tastatur:</b> WASD = linker Stick, Pfeiltasten oder IJKL = rechter Stick, Leertaste = Springen. Mit der Maus auf dem Bild ziehen = umschauen.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="splash" hidden>
+    <div class="sp">
+      <div class="stripe"></div>
+      <h1>Bau-Sandbox</h1>
+      <div class="maps" role="group" aria-label="Karte wählen">
+        <button data-map="natur" class="on"><b>Natur</b><span>Wald, Berge, Fluss</span></button>
+        <button disabled class="soon"><b>Autobahn</b><span>kommt bald</span></button>
+        <button disabled class="soon"><b>Baustelle</b><span>kommt bald</span></button>
+      </div>
+      <p>Die Natur-Karte in Unity: 256 × 256 m mit Bergen, Serpentinenstraße, Wald, Kiesgrube, einem Fluss mit See und zwei Bächen. Erkunde sie zu Fuß – die Baumaschinen kommen als Nächstes.</p>
+      <ul>
+        <li>Wasser fließt echt</li>
+        <li>Wald, Findlinge, Gras</li>
+        <li>Berge &amp; Serpentinen</li>
+        <li>Zu Fuß in Ego-Sicht</li>
+      </ul>
+      <button id="btnStart">Losgehen</button>
+      <div class="hint">Am besten im Querformat spielen. Joysticks unten links und rechts.</div>
+    </div>
+  </div>
+
+  <div id="load"><div class="lt">Bau-Sandbox lädt …</div><div id="lbar"><div id="lfill"></div></div><div id="lerr"></div></div>
+</div>
 <script src="Build/{{{ LOADER_FILENAME }}}"></script>
 <script>
-  createUnityInstance(document.querySelector('#unity-canvas'), {
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  if (isTouch) document.body.classList.add('touch');
+  const store = { get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
+  const SET_KEY = 'bau-unity-settings';
+  const settings = Object.assign({ quality: isTouch ? 'mittel' : 'hoch' }, JSON.parse(store.get(SET_KEY) || '{}'));
+
+  // Grafikstufe über die Adresse an Unity geben (wird beim Start gelesen)
+  if (!/[?&]q=/.test(location.search)) {
+    const u = new URL(location.href);
+    u.searchParams.set('q', settings.quality);
+    try { history.replaceState(null, '', u); } catch (_) {}
+  }
+
+  // ---------- Joysticks (wie input.js der Browser-Fassung) ----------
+  class Stick {
+    constructor(el, zone) {
+      this.el = el; this.zone = zone;
+      this.base = el.querySelector('.base'); this.knob = el.querySelector('.knob');
+      this.x = 0; this.y = 0; this.id = null;
+      const down = (e) => {
+        if (this.id !== null) return;
+        e.preventDefault();
+        this.id = e.pointerId;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+        el.classList.add('on');
+        if (zone && e.currentTarget === zone) this.float(e);
+        this.move(e);
+      };
+      const move = (e) => { if (e.pointerId !== this.id) return; e.preventDefault(); this.move(e); };
+      const up = (e) => {
+        if (e.pointerId !== this.id) return;
+        this.id = null; this.x = this.y = 0;
+        this.knob.style.transform = 'translate(-50%,-50%)';
+        el.style.transform = '';
+        el.classList.remove('on');
+      };
+      for (const t of zone ? [el, zone] : [el]) {
+        t.addEventListener('pointerdown', down);
+        t.addEventListener('pointermove', move);
+        t.addEventListener('pointerup', up);
+        t.addEventListener('pointercancel', up);
+        t.addEventListener('lostpointercapture', up);
+      }
+    }
+    float(e) {
+      this.el.style.transform = '';
+      const r = this.base.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2 + 10;
+      const dx = clamp(e.clientX - cx, R - cx, innerWidth - R - cx);
+      const dy = clamp(e.clientY - cy, R + 70 - cy, innerHeight - R - cy);
+      this.el.style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+    move(e) {
+      const r = this.base.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2;
+      let dx = (e.clientX - cx) / R, dy = (e.clientY - cy) / R;
+      const l = Math.hypot(dx, dy);
+      if (l > 1) { dx /= l; dy /= l; }
+      this.x = dx; this.y = -dy;
+      this.knob.style.transform = `translate(calc(-50% + ${dx * R * 0.62}px), calc(-50% + ${dy * R * 0.62}px))`;
+    }
+  }
+  // Proportionalventil-Kennlinie: feinfühlig um die Mitte
+  function curve(v) {
+    const a = Math.abs(v);
+    if (a < 0.08) return 0;
+    const t = Math.min(1, (a - 0.08) / 0.82);
+    return Math.sign(v) * Math.pow(t, 1.45);
+  }
+
+  const canvas = $('unity-canvas');
+  const left = new Stick($('stickL'), $('zoneL')), right = new Stick($('stickR'), $('zoneR'));
+  const keys = new Set();
+  const kb = { lx: 0, ly: 0, rx: 0, ry: 0 };
+  const orbit = { dx: 0, dy: 0, zoom: 1 };
+  const events = [];
+  const ptrs = new Map();
+  let started = false, lastT = performance.now();
+
+  addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+    if (!keys.has(e.code)) events.push('key:' + e.code);
+    keys.add(e.code);
+    if (e.code === 'Escape') closeMenu();
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('blur', () => keys.clear());
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const p = ptrs.get(e.pointerId);
+    if (!p) return;
+    e.preventDefault();
+    if (ptrs.size === 1) { orbit.dx += e.clientX - p.x; orbit.dy += e.clientY - p.y; }
+    else if (ptrs.size === 2) {
+      const o = [...ptrs.entries()].filter(([id]) => id !== e.pointerId)[0][1];
+      const d0 = Math.hypot(p.x - o.x, p.y - o.y), d1 = Math.hypot(e.clientX - o.x, e.clientY - o.y);
+      if (d0 > 10 && d1 > 10) orbit.zoom *= d0 / d1;
+    }
+    p.x = e.clientX; p.y = e.clientY;
+  });
+  const endPtr = (e) => ptrs.delete(e.pointerId);
+  canvas.addEventListener('pointerup', endPtr);
+  canvas.addEventListener('pointercancel', endPtr);
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); orbit.zoom *= Math.exp(e.deltaY * 0.0012); }, { passive: false });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+  const key = (a, b) => (keys.has(a) ? 1 : 0) - (keys.has(b) ? 1 : 0);
+  const out = new Float32Array(7);
+
+  // ---------- Anzeigen ----------
+  let lastCtl = '';
+  function setControls(json) {
+    if (json === lastCtl) return;
+    lastCtl = json;
+    const c = JSON.parse(json);
+    for (const [side, id] of [['left', 'stickL'], ['right', 'stickR']]) {
+      const el = $(id);
+      for (const d of ['up', 'down', 'left', 'right']) el.querySelector('.lb.' + d).textContent = c[side][d] || '';
+      el.classList.toggle('idle', !Object.values(c[side]).some((x) => x));
+    }
+    const A = $('actions');
+    A.innerHTML = '';
+    for (const b of c.buttons) {
+      const btn = document.createElement('button');
+      btn.className = 'act';
+      const sm = document.createElement('small'); sm.textContent = b.hint;
+      btn.append(sm, document.createTextNode(b.label));
+      btn.addEventListener('click', () => events.push('btn:' + b.id));
+      A.appendChild(btn);
+    }
+  }
+  function setHud(json) {
+    const rows = JSON.parse(json);
+    const H = $('hud');
+    H.innerHTML = '';
+    for (const [k, b, s, w] of rows) {
+      const c = document.createElement('div');
+      c.className = 'cell' + (w ? ' warn' : '');
+      const a = document.createElement('span'); a.className = 'k'; a.textContent = k;
+      const v = document.createElement('b'); v.textContent = b;
+      const z = document.createElement('span'); z.className = 's'; z.textContent = s || '';
+      c.append(a, v, z);
+      H.appendChild(c);
+    }
+  }
+  function toast(msg, kind) {
+    const T = $('toasts');
+    const t = document.createElement('div');
+    t.className = 'toast ' + (kind || 'info');
+    t.textContent = msg;
+    T.prepend(t);
+    while (T.children.length > 3) T.lastChild.remove();
+    setTimeout(() => t.classList.add('out'), 3800);
+    setTimeout(() => t.remove(), 4400);
+  }
+
+  window.BauUI = {
+    events,
+    poll() {
+      const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000);
+      lastT = now;
+      const ramp = (v, t) => (Math.abs(t - v) < dt * 3 ? t : v + Math.sign(t - v) * dt * 3);
+      kb.lx = ramp(kb.lx, key('KeyD', 'KeyA'));
+      kb.ly = ramp(kb.ly, key('KeyW', 'KeyS'));
+      kb.rx = ramp(kb.rx, key('KeyL', 'KeyJ') || key('ArrowRight', 'ArrowLeft'));
+      kb.ry = ramp(kb.ry, key('KeyI', 'KeyK') || key('ArrowUp', 'ArrowDown'));
+      out[0] = clamp(curve(left.x) + kb.lx, -1, 1);
+      out[1] = clamp(curve(left.y) + kb.ly, -1, 1);
+      out[2] = clamp(curve(right.x) + kb.rx, -1, 1);
+      out[3] = clamp(curve(right.y) + kb.ry, -1, 1);
+      out[4] = orbit.dx; out[5] = orbit.dy; out[6] = orbit.zoom;
+      orbit.dx = orbit.dy = 0; orbit.zoom = 1;
+      return out;
+    },
+    takeEvents() {
+      if (!events.length) return '';
+      const s = events.join('\n');
+      events.length = 0;
+      return s;
+    },
+    recv(cmd, arg) {
+      switch (cmd) {
+        case 'ready': $('load').hidden = true; $('splash').hidden = false; break;
+        case 'started': started = true; $('splash').hidden = true; $('ui').classList.add('play'); break;
+        case 'controls': setControls(arg); break;
+        case 'hud': setHud(arg); break;
+        case 'toast': { const i = arg.indexOf('|'); toast(arg.slice(i + 1), arg.slice(0, i)); break; }
+        case 'foot': {
+          const f = JSON.parse(arg), b = $('btnFoot');
+          b.querySelector('span').textContent = f.label;
+          b.classList.toggle('off', f.off);
+          b.classList.toggle('hl', f.hl);
+          break;
+        }
+        case 'camlabel': $('btnCam').querySelector('span').textContent = arg; break;
+        case 'click': { const el = $(arg); if (el) el.click(); break; }
+      }
+    },
+  };
+
+  // ---------- Knöpfe, Menü, Startbild ----------
+  $('btnStart').addEventListener('click', () => events.push('start'));
+  $('btnFoot').addEventListener('click', () => events.push('foot'));
+  $('btnCam').addEventListener('click', () => events.push('cam'));
+  const openMenu = () => { $('menu').hidden = false; };
+  function closeMenu() { $('menu').hidden = true; }
+  $('btnMenu').addEventListener('click', openMenu);
+  $('menuClose').addEventListener('click', closeMenu);
+  $('menu').addEventListener('click', (e) => { if (e.target === $('menu')) closeMenu(); });
+  $('btnHelp').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
+  $('optQuality').value = settings.quality;
+  $('optQuality').addEventListener('change', (e) => {
+    settings.quality = e.target.value;
+    store.set(SET_KEY, JSON.stringify(settings));
+    const u = new URL(location.href);
+    u.searchParams.set('q', settings.quality);
+    location.replace(u.toString());
+  });
+  const orient = () => document.body.classList.toggle('portrait', innerHeight > innerWidth);
+  addEventListener('resize', orient);
+  orient();
+
+  // ---------- Unity laden ----------
+  createUnityInstance(canvas, {
     dataUrl: 'Build/{{{ DATA_FILENAME }}}',
     frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
     codeUrl: 'Build/{{{ CODE_FILENAME }}}',
@@ -27,10 +469,11 @@
     companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
     productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
     productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
-    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-  }, (p) => { document.getElementById('fill').style.width = Math.round(p * 100) + '%'; })
-    .then((inst) => { window.unityInstance = inst; document.getElementById('load').style.display = 'none'; })
-    .catch((e) => { document.getElementById('err').textContent = 'Fehler: ' + e; });
+    devicePixelRatio: settings.quality === 'hoch' ? Math.min(devicePixelRatio || 1, 2) : settings.quality === 'mittel' ? Math.min(devicePixelRatio || 1, 1.4) : 1,
+  }, (p) => { $('lfill').style.width = Math.round(p * 100) + '%'; })
+    .then((inst) => { window.unityInstance = inst; })
+    .catch((e) => { $('lerr').textContent = 'Fehler: ' + e; });
+})();
 </script>
 </body>
 </html>

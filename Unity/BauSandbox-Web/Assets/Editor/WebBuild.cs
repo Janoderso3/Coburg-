@@ -50,6 +50,10 @@ public static class WebBuild
         so.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(rp);
         GraphicsSettings.defaultRenderPipeline = rp;
+        // Instanzen-Varianten behalten: die Materialien entstehen erst im Spiel (Bäume, Gras, Steine)
+        var gs = new SerializedObject(GraphicsSettings.GetGraphicsSettings());
+        SetProp(gs, "m_InstancingStripping", 2);
+        gs.ApplyModifiedPropertiesWithoutUndo();
         for (int i = 0; i < QualitySettings.names.Length; i++)
         {
             QualitySettings.SetQualityLevel(i, false);

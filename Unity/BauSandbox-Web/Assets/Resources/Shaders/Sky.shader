@@ -20,6 +20,7 @@ Shader "Bau/Sky"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "BauCommon.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Top, _Mid, _Bot;

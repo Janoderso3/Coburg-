@@ -225,6 +225,13 @@ namespace Bau
             return Polyhedron(vt, ix, radius, detail);
         }
 
+        public static Geo Octahedron(float radius = 1, int detail = 0)
+        {
+            var vt = new float[] { 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1 };
+            var ix = new[] { 0, 2, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 2, 5, 1, 5, 3, 1, 3, 4, 1, 4, 2 };
+            return Polyhedron(vt, ix, radius, detail);
+        }
+
         public static Geo Plane(float w, float h, int ws = 1, int hs = 1)
         {
             var g = new Geo { idx = new List<int>() };
