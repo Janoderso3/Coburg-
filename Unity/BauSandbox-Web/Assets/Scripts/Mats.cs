@@ -148,7 +148,8 @@ namespace Bau
             return softDot = MakeTex(64, 64, (x, y) =>
             {
                 float d = Mathf.Sqrt((x + 0.5f - 32) * (x + 0.5f - 32) + (y + 0.5f - 32) * (y + 0.5f - 32)) / 32;
-                float a = d < 0.4f ? Mathf.Lerp(1, 0.55f, d / 0.4f) : d < 1 ? Mathf.Lerp(0.55f, 0, (d - 0.4f) / 0.6f) : 0;
+                // weich bis ganz auf null auslaufend: viele übereinanderliegende Flecken zeigen sonst einen harten Kreisrand
+                float q = Mathf.Clamp01(1 - d * d), a = q * q;
                 return new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255));
             }, false);
         }

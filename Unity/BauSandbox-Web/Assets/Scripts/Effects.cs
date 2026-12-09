@@ -38,7 +38,7 @@ namespace Bau
         readonly int max;
         readonly InstSet set;
 
-        public SoilParticles(int max = 700)
+        public SoilParticles(int max = 900)
         {
             this.max = max;
             var mat = Mats.Instanced(Mats.Lambert(Color.white));
@@ -49,6 +49,8 @@ namespace Bau
         // vol = echtes Volumen in m³, das bei der Landung abgelegt wird
         public void Spawn(float x, float y, float z, float vx, float vy, float vz, float vol, int mat, float size = 0)
         {
+            // reine Schau-Klumpen (ohne Volumen) verdrängen keine echten Krümel
+            if (vol <= 0 && p.Count >= max - 60) return;
             if (p.Count >= max)
             {
                 // ältestes Teilchen sofort ablegen
@@ -141,6 +143,7 @@ namespace Bau
 
         public void Draw() { if (set.count > 0) set.Draw(FxCol.All); }
         public void Clear() => p.Clear();
+        public int Count => p.Count;
     }
 
     // Staub & Rauch als weiche, zur Kamera gedrehte Flecken (in three.js Punkt-Sprites)

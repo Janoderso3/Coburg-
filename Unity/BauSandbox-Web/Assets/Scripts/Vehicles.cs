@@ -26,6 +26,7 @@ namespace Bau
         public Vector3 contentScale = Vector3.one;
         public bool contentVisible;
         public readonly BucketFx fx;
+        public readonly PourStream stream;
         readonly ToolInfo tool = new ToolInfo();
         static float hardToastT = -99, rockToastT = -99;
 
@@ -46,6 +47,7 @@ namespace Bau
             content.gameObject.SetActive(false);
             // sichtbare Brocken: rollen beim Graben hinein und liegen als Haufen im Löffel
             fx = new BucketFx(this, chunkR);
+            stream = new PourStream(vehicle);
         }
 
         public void ComputePoints(float dt)
@@ -173,8 +175,8 @@ namespace Bau
             float maxHold = cap * 1.15f * hold;
             if (load > maxHold + 0.001f)
             {
-                float flow = Mathf.Min(load - maxHold, (0.6f + 2.8f * (1 - hold)) * cap * dt);
-                Spill(flow);
+                float flow = Mathf.Min(load - maxHold, (0.35f + 1.6f * (1 - hold)) * cap * dt);
+                Spill(flow, dt);
             }
             // 4) Darstellung des Inhalts
             float f = U.Clamp(load / cap, 0, 1.15f);
@@ -189,6 +191,7 @@ namespace Bau
                 Mats.SetLooseKind(contentMat, mat == MAT.GRAVEL || mat == MAT.MILLINGS);
             }
             fx.Update(dt);
+            stream.Update(dt);
         }
 
         public void CommitDepth() => lastDepth = Game.I.terrain.Height(tip.x, tip.z) - tip.y;
@@ -196,14 +199,16 @@ namespace Bau
         // Anteil, den der Löffel bei aktueller Neigung halten kann
         public float HoldFraction() => U.Clamp((openN.y + 0.55f) / 0.9f, 0, 1);
 
-        void Spill(float vol)
+        void Spill(float vol, float dt)
         {
             if (vol <= 0) return;
             var W = Game.I;
             load -= vol;
             spillT = 0.6f;
             spillAcc += vol;
-            const float chunk = 0.025f;
+            // zusammenhängender Strom über die Schneide, dazu einzelne Krümel
+            stream.Emit(tip + openN * 0.1f, side * (width * 0.42f), vel * 0.5f + openN * 0.7f, vol / Mathf.Max(dt, 1e-3f), cap * 1.4f, 0.2f, mat);
+            const float chunk = 0.012f;
             while (spillAcc > chunk)
             {
                 spillAcc -= chunk;
@@ -211,7 +216,7 @@ namespace Bau
                 float lipX = tip.x + side.x * t + openN.x * 0.15f;
                 float lipY = tip.y + openN.y * 0.1f;
                 float lipZ = tip.z + side.z * t + openN.z * 0.15f;
-                W.soil.Spawn(lipX, lipY, lipZ, vel.x * 0.5f + openN.x * 0.6f + (U.Rand() - 0.5f) * 0.3f, Mathf.Min(0, vel.y * 0.4f), vel.z * 0.5f + openN.z * 0.6f + (U.Rand() - 0.5f) * 0.3f, chunk, mat);
+                W.soil.Spawn(lipX, lipY, lipZ, vel.x * 0.5f + openN.x * 0.6f + (U.Rand() - 0.5f) * 0.5f, Mathf.Min(0, vel.y * 0.4f), vel.z * 0.5f + openN.z * 0.6f + (U.Rand() - 0.5f) * 0.5f, chunk, mat, 0.04f + U.Rand() * 0.07f);
             }
             // ein Teil fällt als zusammenhängende Brocken heraus
             clodAcc += vol;
@@ -1447,6 +1452,7 @@ namespace Bau
         protected float bedL, bedW, bedH;
         protected BedHeap heap;
         protected HydCylinder ram;
+        PourStream stream;
         protected Vector3 ramA = new Vector3(0, 1.05f, 1.45f), ramB = new Vector3(0, 0.05f, 5.2f);
 
         public DumpTruck(float x, float z, float yaw) : this(Defaults(new VOpt { name = "Kipper-Lkw", shortName = "Kipper", x = x, z = z, yaw = yaw, mass = 13, idle = 650, rmax = 1900, vol = 0.9f }), 12) { }
@@ -1455,6 +1461,19 @@ namespace Bau
             this.cap = cap;
             Build();
             W.catchers.Add(this);
+            stream = new PourStream(this);
+        }
+
+        // Oberkante der Ladung unter Punkt p (Welt, Browser-Raum), wenn p in der Mulde liegt
+        public bool BedTop(Vector3 p, out float y)
+        {
+            y = 0;
+            var l = LoadFxUtil.ToLocal(bedG, p);
+            if (Mathf.Abs(l.x) > heap.W / 2 || l.z < heap.z0 || l.z > heap.z0 + heap.L) return false;
+            float top = heap.fy + heap.HeightAt(l.x, l.z);
+            if (l.y > top + 0.02f || l.y < heap.fy - 0.5f) return false;
+            y = WP(bedG, l.x, top, l.z).y;
+            return true;
         }
 
         protected virtual void Build()
@@ -1519,6 +1538,8 @@ namespace Bau
             }
             float top = heap.fy + heap.HeightAt(v.x, v.z);
             if (!rim && v.y > top + 0.25f) return false;
+            // Schau-Klumpen des Schüttstroms verschwinden einfach im Haufen
+            if (o.vol <= 0) return true;
             if (cargo >= cap * 1.05f)
             {
                 // überläuft seitlich
@@ -1552,10 +1573,12 @@ namespace Bau
             if (cargo > 0 && bedA > 0.38f)
             {
                 dumping = true;
-                float flow = Mathf.Min(cargo, cap * 0.32f * (bedA - 0.36f) * dt * 3);
+                float flow = Mathf.Min(cargo, cap * 0.32f * (bedA - 0.36f) * dt * 2);
                 cargo -= flow;
                 spillAcc += flow;
-                const float chunk = 0.06f;
+                // breiter Erdstrom über die Heckkante
+                stream.Emit(WP(bedG, 0, 0.3f, -0.12f), WD(bedG, Vector3.right) * (bedW * 0.4f), -Forward * 1.1f + Vector3.down * 0.3f, flow / Mathf.Max(dt, 1e-3f), cap * 0.35f, 0.35f, cargoMat);
+                const float chunk = 0.05f;
                 while (spillAcc > chunk)
                 {
                     spillAcc -= chunk;
@@ -1563,7 +1586,7 @@ namespace Bau
                     var dir = Forward;
                     if (W.clods != null && cargoMat != MAT.CONCRETE && cargoMat != MAT.HOTMIX && U.Rand() < 0.45f)
                         W.clods.Spawn(p.x, p.y + 0.1f, p.z, -dir.x * 1.4f + (U.Rand() - 0.5f) * 0.6f, -0.2f, -dir.z * 1.4f + (U.Rand() - 0.5f) * 0.6f, chunk * (1.5f + U.Rand() * 2.5f), cargoMat);
-                    else W.soil.Spawn(p.x, p.y, p.z, -dir.x * 1.2f + (U.Rand() - 0.5f) * 0.4f, -0.3f, -dir.z * 1.2f + (U.Rand() - 0.5f) * 0.4f, chunk, cargoMat);
+                    else W.soil.Spawn(p.x, p.y, p.z, -dir.x * 1.2f + (U.Rand() - 0.5f) * 0.6f, -0.3f, -dir.z * 1.2f + (U.Rand() - 0.5f) * 0.6f, chunk, cargoMat, 0.05f + U.Rand() * 0.09f);
                 }
                 if (U.Rand() < 0.2f) Fx.Shot("soil", 1, 0.15f);
                 if (U.Rand() < 0.1f) W.effects.Dust(pos.x - fwd.x * 5, pos.y + 0.5f, pos.z - fwd.z * 5, 2, 0x9b8a70, 1.4f);
@@ -1576,6 +1599,7 @@ namespace Bau
             }
             float f = cargo / cap;
             heap.Update(dt, cargo, cargoMat, bedA, dumping);
+            stream.Update(dt);
             ram.Update(WP(chassis, ramA), WP(bedG, ramB));
             ram.SetVisible(bedA > 0.02f);
             SpinWheels(dt);

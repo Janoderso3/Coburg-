@@ -773,17 +773,28 @@ namespace Bau
             // Bewuchs um den Spieler, im Vorspann um die Kamera
             var center = started && !camOverride ? cs.tgt : c3;
             terrain.UpdateLod(c3);
-            if (nature != null) { nature.UpdateLod(c3); nature.Draw(); }
-            if (grass != null) { grass.Update(dt, center); grass.Draw(); }
-            if (plants != null) { plants.Update(dt, center); plants.Draw(); }
-            if (rubble != null) { rubble.Update(dt, center); rubble.Draw(); }
-            soil.Draw();
-            clods.Draw();
-            tracks.Draw();
-            foreach (var v in vehicles) v.Draw();
-            effects.Draw(cam);
+            if (nature != null) nature.UpdateLod(c3);
+            if (grass != null) grass.Update(dt, center);
+            if (plants != null) plants.Update(dt, center);
+            if (rubble != null) rubble.Update(dt, center);
+            if (!skipDraw)
+            {
+                if (nature != null) nature.Draw();
+                if (grass != null) grass.Draw();
+                if (plants != null) plants.Draw();
+                if (rubble != null) rubble.Draw();
+                soil.Draw();
+                clods.Draw();
+                tracks.Draw();
+                foreach (var v in vehicles) v.Draw();
+                effects.Draw(cam);
+            }
             UpdateUI(dt);
         }
+
+        // Testbilder: viele Schritte ohne Bild dazwischen. Die Zeichenaufträge der Instanzen würden sich sonst bis
+        // zum nächsten Bild aufstauen und als Spur (z. B. ein "Turm" unter dem hochfahrenden Löffel) erscheinen.
+        public static bool skipDraw;
 
         void Start()
         {
