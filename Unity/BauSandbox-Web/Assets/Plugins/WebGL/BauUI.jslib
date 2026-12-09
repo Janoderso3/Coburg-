@@ -16,6 +16,14 @@ mergeInto(LibraryManager.library, {
     stringToUTF8(e, buf, size);
     return buf;
   },
+  // Grafikstufe der Seite („hoch“, „mittel“, „niedrig“); leer, wenn die Seite keine setzt
+  BauUI_Quality: function () {
+    var q = (window.BauUI && window.BauUI.quality) || '';
+    var size = lengthBytesUTF8(q) + 1;
+    var buf = _malloc(size);
+    stringToUTF8(q, buf, size);
+    return buf;
+  },
   BauUI_Send: function (cmd, arg) {
     if (window.BauUI) window.BauUI.recv(UTF8ToString(cmd), UTF8ToString(arg));
   },

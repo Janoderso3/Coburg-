@@ -70,6 +70,7 @@ public static class WebBuild
         PlayerSettings.WebGL.dataCaching = false;
         PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly; // URP fängt intern Ausnahmen ab
         PlayerSettings.WebGL.wasm2023 = true; // native WebAssembly-Ausnahmen und SIMD (schneller)
+        SetWebCodeOptimization("RuntimeSpeed"); // auf Laufzeit optimieren (iPhone), nicht auf kurze Bauzeit
         PlayerSettings.WebGL.memorySize = 512;
         PlayerSettings.WebGL.nameFilesAsHashes = false;
         PlayerSettings.WebGL.showDiagnostics = false;
@@ -90,6 +91,22 @@ public static class WebBuild
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         AssetDatabase.SaveAssets();
         Debug.Log("WebBuild: eingerichtet");
+    }
+
+    // UnityEditor.WebGL.UserBuildSettings.codeOptimization liegt im Web-Modul: über Reflexion setzen
+    static void SetWebCodeOptimization(string value)
+    {
+        foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
+        {
+            var t = asm.GetType("UnityEditor.WebGL.UserBuildSettings");
+            var prop = t?.GetProperty("codeOptimization", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (prop == null) continue;
+            var before = prop.GetValue(null);
+            prop.SetValue(null, System.Enum.Parse(prop.PropertyType, value));
+            Debug.Log($"WebBuild: Code-Optimierung {before} -> {prop.GetValue(null)}");
+            return;
+        }
+        Debug.LogWarning("WebBuild: Einstellung für die Code-Optimierung nicht gefunden");
     }
 
     static void SetProp(SerializedObject so, string name, int v)

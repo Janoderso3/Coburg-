@@ -19,10 +19,13 @@ namespace Bau
         {
             I = this;
             Application.targetFrameRate = -1;
-            // Grafikstufe aus der Adresse (?q=mittel), gesetzt von der Seite
+            // Grafikstufe von der Seite (Touch-Geräte: „mittel“), sonst aus der Adresse (?q=mittel)
             var url = Application.absoluteURL ?? "";
             foreach (var qn in new[] { "hoch", "mittel", "niedrig" }) if (url.Contains("q=" + qn)) quality = qn;
+            var pq = BauUI.Quality();
+            if (pq == "hoch" || pq == "mittel" || pq == "niedrig") quality = pq;
             SetupRendering();
+            ApplyQuality();
             SetupNatur();
         }
 
@@ -67,6 +70,62 @@ namespace Bau
             skyMat.SetVector("_Mid", (Vector4)U.Srgb(0xa9c8ea));
             skyMat.SetVector("_Bot", (Vector4)U.Srgb(0xdfe6e8));
             Mats.Obj("Himmel", skyMesh, skyMat, transform, false, false);
+        }
+
+        // Grafikstufe: Kantenglättung, Schatten und Auflösung. Touch-Geräte (iPhone) starten auf „mittel“,
+        // „niedrig“ schaltet Schatten und Bewuchs ab (wie in der Browser-Fassung).
+        void ApplyQuality()
+        {
+            var rp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            resMax = 1; resMin = quality == "hoch" ? 0.85f : quality == "mittel" ? 0.7f : 0.6f;
+            resScale = resMax;
+            if (rp == null || Application.isEditor) return; // die Projektdatei nicht verändern
+            rp.renderScale = resScale;
+            if (quality == "mittel")
+            {
+                rp.msaaSampleCount = 2;
+                rp.mainLightShadowmapResolution = 1024;
+                rp.shadowDistance = 100;
+                rp.shadowCascadeCount = 2;
+                rp.cascade2Split = 0.3f;
+                sunLight.shadows = LightShadows.Hard;
+            }
+            else if (quality == "niedrig")
+            {
+                rp.msaaSampleCount = 1;
+                rp.mainLightShadowmapResolution = 1024;
+                rp.shadowDistance = 60;
+                rp.shadowCascadeCount = 2;
+                rp.cascade2Split = 0.3f;
+                sunLight.shadows = LightShadows.None;
+            }
+        }
+
+        // Auflösung nach der Bildrate nachführen: dauerhaft unter etwa 40 Bildern/s eine Stufe kleiner,
+        // läuft es länger flüssig, wieder größer (wenig Wechsel, weil jeder Wechsel kurz ruckelt)
+        float resScale = 1, resMin = 0.7f, resMax = 1, frameAvg = 1 / 60f, slowT, fastT;
+        bool lowHint;
+        void AdaptResolution()
+        {
+            if (Application.isEditor) return;
+            float raw = Time.unscaledDeltaTime;
+            if (raw <= 0 || raw > 0.5f) return; // Tab im Hintergrund, Ladepausen
+            frameAvg += (raw - frameAvg) * 0.05f;
+            if (frameAvg > 1 / 40f) { slowT += raw; fastT = 0; }
+            else if (frameAvg < 1 / 54f) { fastT += raw; slowT = 0; }
+            else { slowT = 0; fastT = 0; }
+            float next = resScale;
+            // schon kleinste Auflösung und weiter langsam: einmal auf „niedrig“ hinweisen
+            if (slowT > 10 && resScale <= resMin + 0.01f && quality != "niedrig" && !lowHint && started)
+            {
+                lowHint = true;
+                BauUI.Toast("Ruckelt es? Im Menü die Grafik auf „niedrig“ stellen.");
+            }
+            if (slowT > 2 && resScale > resMin + 0.01f) next = Mathf.Max(resMin, resScale - 0.1f);
+            else if (fastT > 6 && resScale < resMax - 0.01f) next = Mathf.Min(resMax, resScale + 0.05f);
+            if (next == resScale) return;
+            resScale = next; slowT = 0; fastT = 0;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset rp) rp.renderScale = resScale;
         }
 
         // Nebel wie three.js: Farbe col(0xd3dde3) wird dort als Ausgabewert benutzt, Verlauf smoothstep(Anfang, Ende)
@@ -576,7 +635,11 @@ namespace Bau
         }
         float uiT;
 
-        void Update() => Step(Mathf.Min(Time.deltaTime, 0.1f));
+        void Update()
+        {
+            Step(Mathf.Min(Time.deltaTime, 0.1f));
+            AdaptResolution();
+        }
 
         public void Step(float dt)
         {

@@ -192,7 +192,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       <h3>Einstellungen</h3>
       <div class="row"><label for="optSimple">Bagger einfach steuern<small>Linker Stick: drehen und Löffel vor/zurück, rechter Stick: Löffel hoch/runter und kippen – Ausleger und Stiel bewegen sich von selbst passend</small></label><input type="checkbox" id="optSimple"></div>
       <div class="row"><label for="optIso">ISO-Steuerung<small>Wie im echten Bagger: Joystick nach vorn = Ausleger senken</small></label><input type="checkbox" id="optIso"></div>
-      <div class="row"><label for="optQuality">Grafik<small>Bei Ruckeln auf „mittel“ oder „niedrig“ stellen (lädt neu)</small></label><select id="optQuality"><option value="hoch">hoch</option><option value="mittel">mittel</option><option value="niedrig">niedrig</option></select></div>
+      <div class="row"><label for="optQuality">Grafik<small>iPhone und Tablet starten mit „mittel“, die Auflösung passt sich an. Ruckelt es weiter: „niedrig“ (lädt neu)</small></label><select id="optQuality"><option value="hoch">hoch</option><option value="mittel">mittel</option><option value="niedrig">niedrig</option></select></div>
       <h3><button class="card" id="btnHelp" style="width:100%"><b>Anleitung &amp; Steuerung</b><span>Tippen zum Ein-/Ausklappen</span></button></h3>
       <div id="help" hidden>
         <p><b>Diese Fassung:</b> Die Natur-Karte läuft in Unity – mit Bergen, Serpentinenstraße, Wald, Fluss, See und Bächen, fließendem Wasser, Gras und Pflanzen. Dazu Bagger, Radlader, Kipper und Dumper: graben, laden, kippen, Bäume umdrücken – und unten an der Serpentinenstraße der Linienbus mit Türen, Kneeling und Fahrerplatz samt Kombiinstrument.</p>
@@ -241,7 +241,9 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
   const SET_KEY = 'bau-unity-settings';
   const settings = Object.assign({ quality: isTouch ? 'mittel' : 'hoch' }, JSON.parse(store.get(SET_KEY) || '{}'));
 
-  // Grafikstufe über die Adresse an Unity geben (wird beim Start gelesen)
+  // Grafikstufe: die Adresse gewinnt (Menüwechsel lädt mit ?q= neu, auch ohne Speicher), dann an Unity geben
+  const urlQ = new URLSearchParams(location.search).get('q');
+  if (['hoch', 'mittel', 'niedrig'].includes(urlQ)) settings.quality = urlQ;
   if (!/[?&]q=/.test(location.search)) {
     const u = new URL(location.href);
     u.searchParams.set('q', settings.quality);
@@ -428,6 +430,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
   }
 
   window.BauUI = {
+    quality: settings.quality,
     events,
     poll() {
       const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000);

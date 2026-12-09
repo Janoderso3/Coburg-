@@ -17,7 +17,9 @@ namespace Bau
         [DllImport("__Internal")] static extern int BauUI_Input(float[] buf, int n);
         [DllImport("__Internal")] static extern string BauUI_Events();
         [DllImport("__Internal")] static extern void BauUI_Send(string cmd, string arg);
+        [DllImport("__Internal")] static extern string BauUI_Quality();
 #else
+        static string BauUI_Quality() => null;
         static int BauUI_Input(float[] buf, int n) => 0;
         static string BauUI_Events() => null;
         static void BauUI_Send(string cmd, string arg) { }
@@ -44,6 +46,9 @@ namespace Bau
             if (string.IsNullOrEmpty(e)) yield break;
             foreach (var line in e.Split('\n')) if (line.Length > 0) yield return line;
         }
+
+        // Grafikstufe aus dem Menü der Seite (null ohne Seite)
+        public static string Quality() { var q = BauUI_Quality(); return string.IsNullOrEmpty(q) ? null : q; }
 
         public static void Send(string cmd, string arg = "") => BauUI_Send(cmd, arg ?? "");
         // nur senden, wenn sich etwas geändert hat

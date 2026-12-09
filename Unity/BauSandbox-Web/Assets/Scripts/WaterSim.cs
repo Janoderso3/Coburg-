@@ -2,6 +2,7 @@
 // Das Wasser folgt dem Gelände, staut sich an Dämmen, spült lose Erde fort und lagert sie im ruhigen Wasser ab.
 using System;
 using System.Collections.Generic;
+using Unity.IL2CPP.CompilerServices;
 using UnityEngine;
 
 namespace Bau
@@ -218,6 +219,19 @@ namespace Bau
             return stepped;
         }
 
+        void MarkWet(int[] arr)
+        {
+            for (int q = 0; q < arr.Length; q++)
+            {
+                int k = arr[q];
+                if (d[k] > 0) wetT[((k / n) / TS) * tn + ((k % n) / TS)] = 1;
+            }
+        }
+
+        // heißeste Schleife des Spiels: alle Indizes sind durch die Kachelgrenzen und Randabfragen gesichert,
+        // darum ohne Bereichs- und Nullprüfungen übersetzen (spürbar schneller im Browser)
+        [Il2CppSetOption(Option.ArrayBoundsChecks, false)]
+        [Il2CppSetOption(Option.NullChecks, false)]
         void Step(float dt)
         {
             float area = c * c;
@@ -292,12 +306,8 @@ namespace Bau
                     int k = rim[q]; float dk = d[k];
                     if (dk > 0) d[k] = Mathf.Max(0, dk - dt * Mathf.Sqrt(G * dk) * dk / c);
                 }
-            foreach (var arr in new[] { fixedK, srcK })
-                for (int q = 0; q < arr.Length; q++)
-                {
-                    int k = arr[q];
-                    if (d[k] > 0) wetT[((k / n) / TS) * tn + ((k % n) / TS)] = 1;
-                }
+            MarkWet(fixedK);
+            MarkWet(srcK);
             Activate();
         }
 
