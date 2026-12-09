@@ -2,6 +2,7 @@
 // Das Wasser folgt dem Gelände, staut sich an Dämmen, spült lose Erde fort und lagert sie im ruhigen Wasser ab.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Unity.IL2CPP.CompilerServices;
 using UnityEngine;
 
@@ -123,6 +124,27 @@ namespace Bau
                     }
                 moistT[q] = any;
             }
+        }
+
+        // ---------- Spielstand: Wassertiefe in Millimetern; Strömung und Trübung bauen sich neu auf ----------
+        public void Save(BinaryWriter w)
+        {
+            var u = new ushort[d.Length];
+            for (int k = 0; k < d.Length; k++) u[k] = (ushort)Math.Min(65535, Mathf.RoundToInt(d[k] * 1000));
+            SaveIO.UShorts(w, u);
+        }
+        public Action Load(BinaryReader r)
+        {
+            var u = SaveIO.ReadUShorts(r, d.Length);
+            return () =>
+            {
+                for (int k = 0; k < u.Length; k++) d[k] = u[k] / 1000f;
+                foreach (var a in new[] { fL, fR, fT, fB, vx, vz, sed, sed2, moist }) Array.Clear(a, 0, a.Length);
+                Array.Clear(moistT, 0, moistT.Length);
+                ReadGround(false);
+                Rescan();
+                for (int q = 0; q < 8; q++) Wetten(0);
+            };
         }
 
         public void Rescan()

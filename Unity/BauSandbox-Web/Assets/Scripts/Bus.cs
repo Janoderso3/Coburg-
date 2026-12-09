@@ -255,6 +255,7 @@ namespace Bau
     // ---------------- Linienbus ----------------
     public class CityBus : Vehicle
     {
+        public override bool SoundReverse => speed < -0.1f;
         public const float LEN = 12.06f, ZF = LEN / 2, ZR = -LEN / 2, HW = 1.275f;
         public const float AXF = ZF - 2.73f, AXR = AXF - 6.03f; // Überhang vorn 2,73 m, Radstand 6,03 m
         public const float WR = 0.478f; // 275/70 R22.5
@@ -295,6 +296,7 @@ namespace Bau
             name = "Linienbus IVECO Crossway LE 12 m", shortName = "Bus", kind = "wheeled", x = x, z = z, yaw = yaw,
             hl = 3.0f, hw = 1.0f, colHL = 6.05f, colHW = 1.3f, colOff = 0, maxSpeed = 22, revSpeed = 3, mass = 12.5f, height = 3.3f, wade = 0.35f,
             exhaust = new Vector3(0.95f, 0.28f, -6.15f),
+            idle = 600, rmax = 2200, vol = 1.15f, deep = 1, turbo = 1.6f,
         })
         {
             wheelbase = 6.03f;

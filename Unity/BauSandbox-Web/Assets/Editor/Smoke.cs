@@ -73,6 +73,26 @@ public static class Smoke
             foreach (var r in bus.Hud()) Debug.Log($"SMOKE Bus-Anzeige {r.Item1}: {r.Item2} ({r.Item3})");
             Bau.BauUI.testEvents.Enqueue("btn:doors");
             for (int i = 0; i < 60; i++) g.Step(1 / 30f);
+            // Spielstand: schreiben, Gelände und Maschine verändern, laden und vergleichen
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            string save = Bau.SaveGame.Write(g);
+            long tW = sw.ElapsedMilliseconds;
+            var hBefore = (float[])g.terrain.h.Clone();
+            var v1 = g.vehicles[1];
+            var p1 = v1.pos;
+            int felled = g.nature.felled;
+            int kMid = g.terrain.h.Length / 2;
+            g.terrain.h[kMid] += 1.5f;
+            v1.pos.x += 6;
+            sw.Restart();
+            g.LoadSave(save);
+            long tR = sw.ElapsedMilliseconds;
+            float maxD = 0;
+            for (int k = 0; k < hBefore.Length; k++) maxD = Mathf.Max(maxD, Mathf.Abs(g.terrain.h[k] - hBefore[k]));
+            Debug.Log($"SMOKE Spielstand: {save.Length / 1024} KB, schreiben {tW} ms, laden {tR} ms, Gelände max. Abweichung {maxD * 1000:F1} mm, Maschine {Vector2.Distance(new Vector2(p1.x, p1.z), new Vector2(v1.pos.x, v1.pos.z)):F2} m daneben, Bäume {felled}→{g.nature.felled}");
+            if (maxD > 0.002f) throw new Exception("Spielstand stellt das Gelände nicht her");
+            if (Bau.SaveGame.Read(g, "kaputt")) throw new Exception("kaputter Spielstand angenommen");
+            for (int i = 0; i < 30; i++) g.Step(1 / 30f);
             Debug.Log($"SMOKE ok: Brocken {g.clods.c.Count}");
         }
         catch (Exception e)

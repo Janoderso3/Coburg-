@@ -2,6 +2,7 @@
 // Rechnet in Browser-Koordinaten; nur die Netze werden beim Hochladen nach Unity gespiegelt.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -938,6 +939,77 @@ namespace Bau
             }
             list.Add(b);
         }
+        // ---------- Spielstand ----------
+        // Der erzeugte Stand ist der Bezug: gespeichert wird nur die Abweichung davon (meist Nullen, packt gut)
+        float[] genH0, genFill;
+        byte[] genFm, genSf;
+        public void SnapshotGen()
+        {
+            genH0 = (float[])h0.Clone(); genFill = (float[])fill.Clone();
+            genFm = (byte[])fillMat.Clone(); genSf = (byte[])surf.Clone();
+        }
+        static short Mm(float v) => (short)Math.Clamp(Mathf.RoundToInt(v * 1000), short.MinValue, short.MaxValue);
+        public void Save(BinaryWriter w)
+        {
+            int n = V * V;
+            var a = new short[n];
+            var bt = new byte[n];
+            for (int k = 0; k < n; k++) a[k] = Mm(h[k] - h0[k]);
+            SaveIO.Shorts(w, a);
+            for (int k = 0; k < n; k++) a[k] = Mm(h0[k] - genH0[k]);
+            SaveIO.Shorts(w, a);
+            for (int k = 0; k < n; k++) a[k] = Mm(fill[k] - genFill[k]);
+            SaveIO.Shorts(w, a);
+            for (int k = 0; k < n; k++) bt[k] = (byte)(fillMat[k] ^ genFm[k]);
+            w.Write(bt);
+            for (int k = 0; k < n; k++) bt[k] = (byte)Mathf.RoundToInt(U.Clamp(wear[k], 0, 1) * 255);
+            w.Write(bt);
+            for (int k = 0; k < n; k++) bt[k] = (byte)(surf[k] ^ genSf[k]);
+            w.Write(bt);
+            w.Write(dens);
+            w.Write(disposed.Length);
+            foreach (var x in disposed) w.Write(x);
+            w.Write(moved);
+        }
+        // liest den Stand und gibt zurück, was ihn übernimmt (erst nach dem Lesen aller Teile ausgeführt)
+        public Action Load(BinaryReader r)
+        {
+            int n = V * V;
+            var dh = SaveIO.ReadShorts(r, n);
+            var d0 = SaveIO.ReadShorts(r, n);
+            var fl = SaveIO.ReadShorts(r, n);
+            var fm = SaveIO.ReadBytes(r, n);
+            var wr = SaveIO.ReadBytes(r, n);
+            var sf = SaveIO.ReadBytes(r, n);
+            var dn = SaveIO.ReadBytes(r, n);
+            int nd = r.ReadInt32();
+            if (nd < 0 || nd > 64) throw new InvalidDataException("Abraum");
+            var disp = new float[nd];
+            for (int i = 0; i < nd; i++) disp[i] = r.ReadSingle();
+            float mv = r.ReadSingle();
+            return () =>
+            {
+                for (int k = 0; k < n; k++)
+                {
+                    h0[k] = genH0[k] + d0[k] / 1000f;
+                    h[k] = h0[k] + dh[k] / 1000f;
+                    fill[k] = Mathf.Max(0, genFill[k] + fl[k] / 1000f);
+                    fillMat[k] = (byte)(fm[k] ^ genFm[k]);
+                    wear[k] = wr[k] / 255f;
+                    surf[k] = (byte)(sf[k] ^ genSf[k]);
+                }
+                Buffer.BlockCopy(dn, 0, dens, 0, n);
+                Array.Clear(disposed, 0, disposed.Length);
+                Array.Copy(disp, disposed, Math.Min(disp.Length, disposed.Length));
+                moved = mv;
+                Array.Clear(stress, 0, stress.Length);
+                cand.Clear();
+                relaxBoxes.Clear();
+                dirty.Clear();
+                MarkDirty(0, 0, N, N);
+            };
+        }
+
         public void MarkDirty(int i0, int j0, int i1, int j1)
         {
             AddBox(dirty, i0, j0, i1, j1, 2);

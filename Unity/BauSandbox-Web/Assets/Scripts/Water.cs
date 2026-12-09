@@ -215,6 +215,9 @@ namespace Bau
             tl.go.SetActive(on);
         }
 
+        // nach dem Laden eines Spielstands: Oberfläche und nasse Erde vollständig neu
+        public void Refresh() { SyncMesh(true); SyncWet(); }
+
         public void Update(float dt, Vector3 cam3)
         {
             camPos = cam3; haveCam = true;

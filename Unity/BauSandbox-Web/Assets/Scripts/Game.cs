@@ -1,5 +1,7 @@
 // Bau-Sandbox (Unity/WebGL): Startpunkt. Baut Kamera, Licht und Welt auf und führt die Spielschleife.
+using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -177,6 +179,7 @@ namespace Bau
             float t0 = Time.realtimeSinceStartup;
             terrain = new Terrain(256, 0.25f);
             terrain.Generate(NaturGen.Gen);
+            terrain.SnapshotGen(); // Bezug für den Spielstand
             Debug.Log($"Natur-Gelände erzeugt in {(Time.realtimeSinceStartup - t0):F2} s");
             SetupEffects();
             NaturScenery.Build(transform);
@@ -214,6 +217,8 @@ namespace Bau
             Fx.dust = (x, y, z, n, hex, size) => effects.Dust(x, y, z, n, hex, size);
             Fx.clods = (x, y, z, vol, mat, dx, dz, sp) => clods.Burst(x, y, z, vol, mat, dx, dz, sp);
             Fx.toast = (text, kind) => BauUI.Toast(text, kind);
+            // Einschläge, Druckluft, Aufsetzen …: die Seite spielt sie mit Web Audio (wie audio.js)
+            Fx.shot = (name, vol, gap) => { if (started) BauUI.Send("shot", name + "|" + Vehicle.F(vol, 2) + "|" + Vehicle.F(gap, 2)); };
             // angespannte Wand rieselt an der Kante: Krümel und etwas Staub als Vorwarnung
             terrain.onCrumble = (x, y, z, dx, dz) =>
             {
@@ -603,9 +608,86 @@ namespace Bau
             LookAt(p, cs.tgt);
         }
 
+        // ---------- Spielstand (die Seite ruft beides direkt per SendMessage auf „Spiel“ auf) ----------
+        public void SaveExtra(BinaryWriter w) { w.Write(taskNext); }
+        public Action LoadExtra(BinaryReader r)
+        {
+            int tn = r.ReadInt32();
+            return () => { taskNext = tn; };
+        }
+        // arg „manual“: Speichern aus dem Menü (die Seite meldet dann Erfolg oder Fehler)
+        public void SaveNow(string arg)
+        {
+            if (terrain == null) return;
+            string data;
+            try { data = SaveGame.Write(this); }
+            catch (Exception e) { Debug.LogWarning("Speichern fehlgeschlagen: " + e.Message); return; }
+            BauUI.Send("save", (arg == "manual" ? "1|" : "0|") + data);
+        }
+        public void LoadSave(string data)
+        {
+            bool ok = terrain != null && SaveGame.Read(this, data);
+            if (ok)
+            {
+                soil.Clear();
+                clods.Clear();
+                water.Refresh();
+                foreach (var v in vehicles) { v.UpdateGround(0); v.Update(0.016f, null); }
+                if (onFoot) walker.pos.y = terrain.Height(walker.pos.x, walker.pos.z);
+            }
+            BauUI.Send("loaded", ok ? "1" : "0");
+        }
+
+        // Motorklang der gewählten Maschine an die Seite (20-mal je Sekunde reicht, die Seite glättet);
+        // zu Fuß läuft der Motor der abgestellten Maschine leiser mit dem Abstand weiter
+        float sndT;
+        void UpdateSound(float dt)
+        {
+            sndT -= dt;
+            if (sndT > 0 || !started || vehicles.Count == 0) return;
+            sndT = 0.05f;
+            var v = vehicles[activeIdx];
+            var o = v.snd;
+            float vol = o.vol;
+            bool rev = v.SoundReverse;
+            if (onFoot)
+            {
+                float d = Mathf.Max(0, DistToVehicle(walker.pos.x, walker.pos.z, v));
+                vol *= U.Clamp(1 - d / 45, 0.05f, 1) * 0.6f;
+                rev = false;
+            }
+            string F2(float x) => Vehicle.F(x, 2);
+            BauUI.SendIfChanged("snd", string.Join("|", v.engineOn ? "1" : "0", F2(v.rpm), F2(v.load), F2(v.hyd), rev ? "1" : "0",
+                F2(v.SoundTrack), F2(o.idle), F2(o.rmax), o.cyl.ToString(), F2(vol), F2(o.deep), F2(o.turbo)));
+        }
+
+        // Natur-Aufgaben (wie NaturTasks der Browser-Fassung): Hinweise beim Bäumefällen und die Statuskarte
+        int taskNext;
+        float taskT;
+        static readonly (int n, string msg)[] TASK_MSG =
+        {
+            (1, "Der erste Baum liegt! Liegende Stämme und Findlinge kannst du mit dem Radlader wegschieben."),
+            (5, "Fünf Bäume umgelegt. Tipp: Gräbst du die Wurzeln frei, kippt ein Baum von selbst."),
+            (15, "15 Bäume – das wird ein Kahlschlag!"),
+        };
+        void UpdateTask(float dt)
+        {
+            if (nature == null) return;
+            int n = nature.felled;
+            if (taskNext < TASK_MSG.Length && n >= TASK_MSG[taskNext].n) { BauUI.Toast(TASK_MSG[taskNext].msg, "ok"); taskNext++; }
+            taskT -= dt;
+            if (taskT > 0) return;
+            taskT = 0.5f;
+            int total = Mathf.Max(1, nature.trees.Count);
+            BauUI.SendIfChanged("task", "{\"title\":" + BauUI.Q("Natur · Freies Spiel") + ",\"detail\":" +
+                BauUI.Q($"Bäume umgelegt: {n} von {total} · Erde bewegt: {Mathf.RoundToInt(terrain.moved)} m³") + ",\"prog\":" + Vehicle.F((float)n / total, 3) + "}");
+        }
+
         void UpdateUI(float dt)
         {
             if (!started) return;
+            UpdateSound(dt);
+            UpdateTask(dt);
             uiT -= dt;
             if (onFoot)
             {

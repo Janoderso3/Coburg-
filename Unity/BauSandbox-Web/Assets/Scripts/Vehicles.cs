@@ -1,7 +1,9 @@
 // Baufahrzeuge (Port von vehicles.js): Fahrdynamik, Bodenkontakt, Hydraulik, Löffel/Schaufel, Mulde.
 // Gerechnet wird im Browser-Raum (pos, yaw, Ankerpunkte); Transforms werden mit Th.SetPos/SetRot gesetzt.
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using UnityEngine;
 
 namespace Bau
@@ -235,6 +237,9 @@ namespace Bau
         public string name, shortName, kind = "wheeled";
         public float x, z, yaw, hl, hw, colHL, colHW, colOff, height = 3, maxSpeed, revSpeed, mass, wade;
         public Vector3? exhaust;
+        // Motorklang (wie audio in der Browser-Fassung): Leerlauf/Nenndrehzahl, Zylinder, Lautstärke, Tiefe, Turbo
+        public float idle = 750, rmax = 2100, vol = 1, deep = 0, turbo = 1;
+        public int cyl = 6;
     }
 
     public struct Suspension { public float y, vy, sf, vsf, sl, vsl; public bool init; }
@@ -287,6 +292,17 @@ namespace Bau
         public Suspension susp;
         public float rpm, load, hyd;
         public bool engineOn = true;
+        public readonly VOpt snd;
+        // Geräusch-Zustand für die Seite: Rückfahrwarner und Kettenrasseln
+        public virtual bool SoundReverse => false;
+        public virtual float SoundTrack => 0;
+        // Spielstand: Lage und Richtung (Unterklassen hängen Gelenkstellungen an)
+        public virtual void Save(BinaryWriter w) { w.Write(pos.x); w.Write(pos.z); w.Write(yaw); }
+        public virtual Action Load(BinaryReader r)
+        {
+            float x = r.ReadSingle(), z = r.ReadSingle(), y = r.ReadSingle();
+            return () => { pos.x = x; pos.z = z; yaw = y; speed = 0; trackL = trackR = 0; susp.init = false; };
+        }
         // Wattiefe: so tief darf die Maschine ins Wasser, bevor der Motor Wasser ansaugt
         public float wade, wadeD, floodT, dryT, wadeWarnT;
         public bool drowned;
@@ -310,6 +326,7 @@ namespace Bau
             MATS.Init();
             W = Game.I;
             name = o.name; shortName = o.shortName; kind = o.kind;
+            snd = o;
             root = new GameObject(o.name).transform;
             pos = new Vector3(o.x, 0, o.z);
             yaw = o.yaw;
@@ -700,6 +717,14 @@ namespace Bau
     // ---------------- Kettenbagger (20 t) ----------------
     public class Excavator : Vehicle
     {
+        public override void Save(BinaryWriter w) { base.Save(w); w.Write(swing); w.Write(boom); w.Write(stick); w.Write(buck); }
+        public override Action Load(BinaryReader r)
+        {
+            var b = base.Load(r);
+            float sw = r.ReadSingle(), bo = r.ReadSingle(), st = r.ReadSingle(), bu = r.ReadSingle();
+            return () => { b(); swing = sw; boom = bo; stick = st; buck = bu; };
+        }
+        public override float SoundTrack => (Mathf.Abs(trackL) + Mathf.Abs(trackR)) / 2;
         public string mode = "work";
         public float swing, swingV, boom = 0.55f, boomV, stick = 1.4f, stickV, buck = 1.2f, buckV;
         Transform upper, boomG, stickG, bucketG;
@@ -715,7 +740,7 @@ namespace Bau
         public Excavator(float x, float z, float yaw) : base(new VOpt
         {
             name = "Kettenbagger", shortName = "Bagger", kind = "tracked", x = x, z = z, yaw = yaw, hl = 1.9f, hw = 1.2f, colHL = 2.3f, colHW = 1.5f,
-            maxSpeed = 1.5f, mass = 21, height = 3.1f, exhaust = new Vector3(-0.7f, 3.25f, -1.3f),
+            maxSpeed = 1.5f, mass = 21, height = 3.1f, exhaust = new Vector3(-0.7f, 3.25f, -1.3f), idle = 800, rmax = 2000,
         })
         {
             Build();
@@ -1016,6 +1041,14 @@ namespace Bau
     // ---------------- Radlader (Knicklenkung) ----------------
     public class WheelLoader : Vehicle
     {
+        public override void Save(BinaryWriter w) { base.Save(w); w.Write(lift); w.Write(tiltA); }
+        public override Action Load(BinaryReader r)
+        {
+            var b = base.Load(r);
+            float li = r.ReadSingle(), ti = r.ReadSingle();
+            return () => { b(); lift = li; tiltA = ti; };
+        }
+        public override bool SoundReverse => speed < -0.1f;
         public float lift = -0.05f, liftV, tiltA = 0.1f, tiltV;
         Transform rearG, frontG, armG, bucketG;
         public Bucket bucket;
@@ -1024,7 +1057,7 @@ namespace Bau
         public WheelLoader(float x, float z, float yaw) : base(new VOpt
         {
             name = "Radlader", shortName = "Radlader", kind = "articulated", x = x, z = z, yaw = yaw, hl = 1.65f, hw = 1.0f, colHL = 3.15f, colHW = 1.45f, colOff = -0.6f,
-            maxSpeed = 8.0f, revSpeed = 4, mass = 17, height = 3.4f, exhaust = new Vector3(-0.45f, 3.0f, -2.6f),
+            maxSpeed = 8.0f, revSpeed = 4, mass = 17, height = 3.4f, exhaust = new Vector3(-0.45f, 3.0f, -2.6f), idle = 750, rmax = 2200,
         })
         {
             wheelbase = 3.3f;
@@ -1235,6 +1268,7 @@ namespace Bau
     // ---------------- Lkw-Fahrgestell ----------------
     public abstract class Truck : Vehicle
     {
+        public override bool SoundReverse => speed < -0.1f;
         protected Transform chassis;
         protected readonly List<Wheel> steerWheels = new List<Wheel>();
 
@@ -1414,7 +1448,7 @@ namespace Bau
         protected HydCylinder ram;
         protected Vector3 ramA = new Vector3(0, 1.05f, 1.45f), ramB = new Vector3(0, 0.05f, 5.2f);
 
-        public DumpTruck(float x, float z, float yaw) : this(Defaults(new VOpt { name = "Kipper-Lkw", shortName = "Kipper", x = x, z = z, yaw = yaw, mass = 13 }), 12) { }
+        public DumpTruck(float x, float z, float yaw) : this(Defaults(new VOpt { name = "Kipper-Lkw", shortName = "Kipper", x = x, z = z, yaw = yaw, mass = 13, idle = 650, rmax = 1900, vol = 0.9f }), 12) { }
         protected DumpTruck(VOpt o, float cap) : base(o)
         {
             this.cap = cap;
@@ -1572,7 +1606,7 @@ namespace Bau
         public ArticulatedDumper(float x, float z, float yaw) : base(Defaults(new VOpt
         {
             name = "Knickgelenkter Dumper", shortName = "Dumper", kind = "articulated", x = x, z = z, yaw = yaw, mass = 20,
-            hl = 2.45f, hw = 1.1f, colHL = 4.45f, colHW = 1.35f, colOff = 0.25f, maxSpeed = 10, revSpeed = 4, height = 3.6f,
+            hl = 2.45f, hw = 1.1f, colHL = 4.45f, colHW = 1.35f, colOff = 0.25f, maxSpeed = 10, revSpeed = 4, height = 3.6f, idle = 680, rmax = 2050,
         }), 15)
         {
             wheelbase = 4.9f;

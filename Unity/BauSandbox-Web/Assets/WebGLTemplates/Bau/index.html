@@ -175,6 +175,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       <button class="tool" id="btnMenu" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menü</span></button>
     </div>
     <div class="zone" id="zoneL"></div><div class="zone" id="zoneR"></div>
+    <div id="task" hidden><div id="taskTitle"></div><div id="taskDetail"></div><div class="prog"><div id="taskBar"></div></div></div>
     <div id="toasts"></div>
     <div id="hud"></div>
     <div id="actions"></div>
@@ -192,16 +193,24 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       <h3>Einstellungen</h3>
       <div class="row"><label for="optSimple">Bagger einfach steuern<small>Linker Stick: drehen und Löffel vor/zurück, rechter Stick: Löffel hoch/runter und kippen – Ausleger und Stiel bewegen sich von selbst passend</small></label><input type="checkbox" id="optSimple"></div>
       <div class="row"><label for="optIso">ISO-Steuerung<small>Wie im echten Bagger: Joystick nach vorn = Ausleger senken</small></label><input type="checkbox" id="optIso"></div>
+      <div class="row"><label for="optSound">Ton<small>Motor, Hydraulik, Rückfahrwarner, Druckluft und Einschläge</small></label><input type="checkbox" id="optSound"></div>
       <div class="row"><label for="optQuality">Grafik<small>iPhone und Tablet starten mit „mittel“, die Auflösung passt sich an. Ruckelt es weiter: „niedrig“ (lädt neu)</small></label><select id="optQuality"><option value="hoch">hoch</option><option value="mittel">mittel</option><option value="niedrig">niedrig</option></select></div>
+      <h3>Spielstand</h3>
+      <div class="grid">
+        <button class="card" id="btnSave"><b>Speichern</b><span>Geschieht auch jede Minute von selbst</span></button>
+        <button class="card" id="btnLoad"><b>Laden</b><span>Zurück zum gespeicherten Stand</span></button>
+        <button class="card danger" id="btnReset"><b>Neu beginnen</b><span>Löscht den Spielstand</span></button>
+      </div>
+      <div id="saveInfo">Noch kein Spielstand gespeichert.</div>
       <h3><button class="card" id="btnHelp" style="width:100%"><b>Anleitung &amp; Steuerung</b><span>Tippen zum Ein-/Ausklappen</span></button></h3>
       <div id="help" hidden>
         <p><b>Diese Fassung:</b> Die Natur-Karte läuft in Unity – mit Bergen, Serpentinenstraße, Wald, Fluss, See und Bächen, fließendem Wasser, Gras und Pflanzen. Dazu Bagger, Radlader, Kipper und Dumper: graben, laden, kippen, Bäume umdrücken – und unten an der Serpentinenstraße der Linienbus mit Türen, Kneeling und Fahrerplatz samt Kombiinstrument.</p>
-        <p><b>Maschinen:</b> Oben in der Leiste wählen (oder Tasten 1–4). Linker Stick fahren bzw. drehen, rechter Stick Hydraulik. „Aussteigen“ (F) und an einer Maschine wieder „Einsteigen“. Kamera (C): Verfolgen, Kabine, Frei.</p>
+        <p><b>Maschinen:</b> Oben in der Leiste wählen (oder Tasten 1–5). Linker Stick fahren bzw. drehen, rechter Stick Hydraulik. „Aussteigen“ (F) und an einer Maschine wieder „Einsteigen“. Kamera (C): Verfolgen, Kabine, Frei.</p>
         <p><b>Bagger:</b> Einfache Steuerung: links drehen und Löffel vor/zurück, rechts Löffel hoch/runter und kippen. Löffel aufrecht halten, sonst fällt Erde heraus. „Fahren“ schaltet auf das Kettenfahrwerk um.</p>
         <p><b>Wasser:</b> Jede Maschine verträgt nur eine bestimmte Wattiefe – zu tief, und der Motor säuft ab. Dann hilft „Abschleppen“.</p>
         <p><b>Zu Fuß:</b> Linker Stick laufen und seitwärts gehen (ganz nach vorn = rennen), rechter Stick oder Wischen = umschauen, „Springen“ (Leertaste). Durch flaches Wasser kannst du waten.</p>
         <p><b>Joysticks:</b> Auf dem Handy erscheint der Stick dort, wo dein Daumen in der linken oder rechten Bildschirmhälfte aufsetzt.</p>
-        <p><b>Tastatur:</b> WASD = linker Stick, Pfeiltasten oder IJKL = rechter Stick, Leertaste/E = erster Knopf, Q = zweiter Knopf, F = Aus-/Einsteigen, C = Kamera, 1–4 = Maschine. Mit der Maus auf dem Bild ziehen = umschauen, Mausrad = Abstand.</p>
+        <p><b>Tastatur:</b> WASD = linker Stick, Pfeiltasten oder IJKL = rechter Stick, Leertaste/E = erster Knopf, Q = zweiter Knopf, F = Aus-/Einsteigen, C = Kamera, 1–5 = Maschine. Mit der Maus auf dem Bild ziehen = umschauen, Mausrad = Abstand.</p>
       </div>
     </div>
   </div>
@@ -212,17 +221,17 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       <h1>Bau-Sandbox</h1>
       <div class="maps" role="group" aria-label="Karte wählen">
         <button data-map="natur" class="on"><b>Natur</b><span>Wald, Berge, Fluss</span></button>
-        <button disabled class="soon"><b>Autobahn</b><span>kommt bald</span></button>
-        <button disabled class="soon"><b>Baustelle</b><span>kommt bald</span></button>
       </div>
-      <p>Die Natur-Karte in Unity: 256 × 256 m mit Bergen, Serpentinenstraße, Wald, Kiesgrube, einem Fluss mit See und zwei Bächen. Mit Bagger, Radlader, Kipper und Dumper – oder zu Fuß.</p>
+      <p>Die Natur-Karte in Unity: 256 × 256 m mit Bergen, Serpentinenstraße, Wald, Kiesgrube, einem Fluss mit See und zwei Bächen. Mit Bagger, Radlader, Kipper, Dumper und Linienbus – oder zu Fuß.</p>
       <ul>
         <li>Graben, laden, kippen</li>
         <li>Bäume umdrücken</li>
         <li>Wasser fließt echt</li>
+        <li>Linienbus auf der Serpentine</li>
         <li>Zu Fuß in Ego-Sicht</li>
       </ul>
       <button id="btnStart">Loslegen</button>
+      <div class="hint" id="splashSave" hidden></div>
       <div class="hint">Am besten im Querformat spielen. Joysticks unten links und rechts.</div>
     </div>
   </div>
@@ -456,8 +465,13 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
     },
     recv(cmd, arg) {
       switch (cmd) {
-        case 'ready': $('load').hidden = true; $('splash').hidden = false; break;
-        case 'started': started = true; $('splash').hidden = true; $('ui').classList.add('play'); break;
+        case 'ready': $('load').hidden = true; $('splash').hidden = false; unityReady = true; bootLoad(); break;
+        case 'started': started = true; $('splash').hidden = true; $('ui').classList.add('play'); audio.init(); break;
+        case 'snd': onSnd(arg); break;
+        case 'shot': onShot(arg); break;
+        case 'task': onTask(arg); break;
+        case 'save': onSave(arg); break;
+        case 'loaded': onLoaded(arg === '1'); break;
         case 'controls': setControls(arg); break;
         case 'hud': setHud(arg); break;
         case 'toast': { const i = arg.indexOf('|'); toast(arg.slice(i + 1), arg.slice(0, i)); break; }
@@ -477,7 +491,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
   };
 
   // ---------- Knöpfe, Menü, Startbild ----------
-  $('btnStart').addEventListener('click', () => events.push('start'));
+  $('btnStart').addEventListener('click', () => { events.push('start'); audio.init(); });
   $('btnFoot').addEventListener('click', () => events.push('foot'));
   $('btnCam').addEventListener('click', () => events.push('cam'));
   const openMenu = () => { $('menu').hidden = false; };
@@ -491,6 +505,8 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
   $('optIso').checked = !!settings.iso;
   $('optSimple').addEventListener('change', (e) => { settings.digSimple = e.target.checked; store.set(SET_KEY, JSON.stringify(settings)); sendSet(); });
   $('optIso').addEventListener('change', (e) => { settings.iso = e.target.checked; store.set(SET_KEY, JSON.stringify(settings)); sendSet(); });
+  $('optSound').checked = settings.sound !== false;
+  $('optSound').addEventListener('change', (e) => { settings.sound = e.target.checked; store.set(SET_KEY, JSON.stringify(settings)); audio.setEnabled(settings.sound); if (settings.sound) audio.init(); });
   sendSet();
   $('optQuality').value = settings.quality;
   $('optQuality').addEventListener('change', (e) => {
@@ -636,6 +652,369 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
     },
   };
 
+  // ---------- Ton (Web Audio, wie audio.js der Browser-Fassung): Dieselmotor, Hydraulik, Rückfahrwarner,
+  // Kettenrasseln, Wind und Einzelgeräusche. Unity schickt Motorzustand („snd“) und Geräusche („shot“).
+  const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+  class AudioSys {
+    constructor() {
+      this.ctx = null;
+      this.enabled = true;
+      this.lastShot = {};
+    }
+
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try {
+        this.ctx = new AC();
+      } catch (e) {
+        return;
+      }
+      const ctx = this.ctx;
+      this.master = ctx.createGain();
+      this.master.gain.value = this.enabled ? 0.8 : 0;
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.ratio.value = 4;
+      this.master.connect(comp).connect(ctx.destination);
+
+      // Rauschpuffer
+      const len = ctx.sampleRate * 2;
+      this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = this.noise.getChannelData(0);
+      let b = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b = 0.97 * b + 0.03 * w; // etwas brauner Anteil
+        d[i] = w * 0.6 + b * 3;
+      }
+
+      // Motor
+      const e = (this.eng = {});
+      e.out = ctx.createGain();
+      e.out.gain.value = 0;
+      e.lp = ctx.createBiquadFilter();
+      e.lp.type = 'lowpass';
+      e.lp.frequency.value = 400;
+      e.lp.Q.value = 0.7;
+      e.o1 = ctx.createOscillator();
+      e.o1.type = 'sawtooth';
+      e.o2 = ctx.createOscillator();
+      e.o2.type = 'sawtooth';
+      e.o3 = ctx.createOscillator();
+      e.o3.type = 'sine';
+      const g1 = ctx.createGain(); g1.gain.value = 0.35;
+      const g2 = ctx.createGain(); g2.gain.value = 0.18;
+      const g3 = ctx.createGain(); g3.gain.value = 0.5;
+      e.o1.connect(g1).connect(e.lp);
+      e.o2.connect(g2).connect(e.lp);
+      e.o3.connect(g3).connect(e.out);
+      // Verbrennungsrauschen
+      e.ns = ctx.createBufferSource();
+      e.ns.buffer = this.noise;
+      e.ns.loop = true;
+      e.bp = ctx.createBiquadFilter();
+      e.bp.type = 'bandpass';
+      e.bp.frequency.value = 600;
+      e.bp.Q.value = 0.9;
+      e.ng = ctx.createGain();
+      e.ng.gain.value = 0.05;
+      e.ns.connect(e.bp).connect(e.ng).connect(e.lp);
+      // Rauigkeit über Amplitudenmodulation
+      e.am = ctx.createGain();
+      e.am.gain.value = 1;
+      e.lfo = ctx.createOscillator();
+      e.lfo.type = 'square';
+      e.lfoG = ctx.createGain();
+      e.lfoG.gain.value = 0.25;
+      e.lfo.connect(e.lfoG).connect(e.am.gain);
+      e.lp.connect(e.am).connect(e.out);
+      // Turbopfeifen
+      e.tb = ctx.createOscillator();
+      e.tb.type = 'sine';
+      e.tbG = ctx.createGain();
+      e.tbG.gain.value = 0;
+      e.tb.connect(e.tbG).connect(e.out);
+      e.out.connect(this.master);
+      for (const o of [e.o1, e.o2, e.o3, e.lfo, e.tb]) o.start();
+      e.ns.start();
+
+      // Hydraulik-Singen
+      const h = (this.hyd = {});
+      h.o = ctx.createOscillator();
+      h.o.type = 'triangle';
+      h.o.frequency.value = 780;
+      h.f = ctx.createBiquadFilter();
+      h.f.type = 'bandpass';
+      h.f.frequency.value = 900;
+      h.f.Q.value = 3;
+      h.g = ctx.createGain();
+      h.g.gain.value = 0;
+      h.ns = ctx.createBufferSource();
+      h.ns.buffer = this.noise;
+      h.ns.loop = true;
+      h.nf = ctx.createBiquadFilter();
+      h.nf.type = 'highpass';
+      h.nf.frequency.value = 2500;
+      h.ng = ctx.createGain();
+      h.ng.gain.value = 0;
+      h.o.connect(h.f).connect(h.g).connect(this.master);
+      h.ns.connect(h.nf).connect(h.ng).connect(this.master);
+      h.o.start();
+      h.ns.start();
+
+      // Rückfahrwarner
+      const bp = (this.beep = {});
+      bp.o = ctx.createOscillator();
+      bp.o.type = 'square';
+      bp.o.frequency.value = 1180;
+      bp.f = ctx.createBiquadFilter();
+      bp.f.type = 'bandpass';
+      bp.f.frequency.value = 1180;
+      bp.f.Q.value = 4;
+      bp.g = ctx.createGain();
+      bp.g.gain.value = 0;
+      bp.o.connect(bp.f).connect(bp.g).connect(this.master);
+      bp.o.start();
+      bp.t = 0;
+
+      // Kettenrasseln
+      const tr = (this.track = {});
+      tr.ns = ctx.createBufferSource();
+      tr.ns.buffer = this.noise;
+      tr.ns.loop = true;
+      tr.f = ctx.createBiquadFilter();
+      tr.f.type = 'bandpass';
+      tr.f.frequency.value = 1800;
+      tr.f.Q.value = 1.5;
+      tr.g = ctx.createGain();
+      tr.g.gain.value = 0;
+      tr.mod = ctx.createOscillator();
+      tr.mod.type = 'square';
+      tr.mod.frequency.value = 5;
+      tr.modG = ctx.createGain();
+      tr.modG.gain.value = 0;
+      tr.mod.connect(tr.modG).connect(tr.g.gain);
+      tr.ns.connect(tr.f).connect(tr.g).connect(this.master);
+      tr.ns.start();
+      tr.mod.start();
+
+      // Umgebung: leiser Wind
+      const w = ctx.createBufferSource();
+      w.buffer = this.noise;
+      w.loop = true;
+      const wf = ctx.createBiquadFilter();
+      wf.type = 'lowpass';
+      wf.frequency.value = 350;
+      const wg = ctx.createGain();
+      wg.gain.value = 0.035;
+      w.connect(wf).connect(wg).connect(this.master);
+      w.start();
+    }
+
+    setEnabled(on) {
+      this.enabled = on;
+      if (this.master) this.master.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, 0.05);
+    }
+
+    // rpm: 0..1 (Leerlauf..Nenndrehzahl), load: 0..1, kind: Motortyp
+    update(dt, s) {
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const t = this.ctx.currentTime;
+      const e = this.eng;
+      const idle = s.idle || 750, max = s.max || 2100;
+      const rpm = idle + (max - idle) * s.rpm;
+      const sampled = false;
+      const f = (rpm / 60) * (s.cyl || 6) / 2; // Zündfrequenz
+      e.o1.frequency.setTargetAtTime(f, t, 0.06);
+      e.o2.frequency.setTargetAtTime(f * 1.503, t, 0.06);
+      e.o3.frequency.setTargetAtTime(f * 0.5, t, 0.06);
+      e.lfo.frequency.setTargetAtTime(f * 0.5, t, 0.06);
+      const deep = s.deep || 0, turbo = s.turbo || 1;
+      e.lp.frequency.setTargetAtTime((220 + 700 * s.rpm + 900 * s.load) * (1 - 0.3 * deep), t, 0.08);
+      e.bp.frequency.setTargetAtTime(500 + 900 * s.rpm, t, 0.1);
+      e.ng.gain.setTargetAtTime(0.04 + 0.12 * s.load, t, 0.1);
+      e.tb.frequency.setTargetAtTime(1800 + 3500 * s.rpm, t, 0.3);
+      e.tbG.gain.setTargetAtTime((0.004 + 0.012 * s.load * s.rpm) * turbo, t, 0.3);
+      e.out.gain.setTargetAtTime(s.on && !sampled ? (0.16 + 0.16 * s.rpm + 0.1 * s.load) * (s.vol || 1) : 0, t, 0.12);
+
+      const h = this.hyd;
+      h.o.frequency.setTargetAtTime(600 + 500 * s.hyd + 200 * s.rpm, t, 0.1);
+      h.g.gain.setTargetAtTime(0.012 * s.hyd, t, 0.08);
+      h.ng.gain.setTargetAtTime(0.02 * s.hyd * s.hyd, t, 0.08);
+
+      // Rückfahrwarner: 0,5 s an / 0,5 s aus
+      const bp = this.beep;
+      if (s.reverse) {
+        bp.t += dt;
+        const on = bp.t % 1 < 0.5;
+        bp.g.gain.setTargetAtTime(on ? 0.05 : 0, t, 0.01);
+      } else {
+        bp.t = 0;
+        bp.g.gain.setTargetAtTime(0, t, 0.02);
+      }
+
+      const tr = this.track;
+      const sp = Math.abs(s.track || 0);
+      tr.mod.frequency.setTargetAtTime(2 + sp * 6, t, 0.1);
+      const tg = Math.min(0.06, sp * 0.05);
+      tr.g.gain.setTargetAtTime(tg, t, 0.1);
+      tr.modG.gain.setTargetAtTime(tg, t, 0.1);
+    }
+
+    // Einmalige Geräusche: 'crash', 'thud', 'soil', 'glass', 'clank'
+    shot(kind, strength = 1, minGap = 0.06) {
+      if (!this.ctx || this.ctx.state !== 'running' || !this.enabled) return;
+      const now = this.ctx.currentTime;
+      if (this.lastShot[kind] && now - this.lastShot[kind] < minGap) return;
+      this.lastShot[kind] = now;
+      const ctx = this.ctx;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      const f = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      let dur = 0.5, vol = 0.3 * strength, freq = 300, type = 'lowpass';
+      if (kind === 'crash') { dur = 0.9; freq = 900; vol = 0.5 * strength; }
+      if (kind === 'thud') { dur = 0.35; freq = 160; vol = 0.6 * strength; }
+      if (kind === 'soil') { dur = 0.6; freq = 500; vol = 0.12 * strength; type = 'bandpass'; }
+      if (kind === 'glass') { dur = 0.4; freq = 4200; vol = 0.25 * strength; type = 'highpass'; }
+      if (kind === 'clank') { dur = 0.15; freq = 2400; vol = 0.2 * strength; type = 'bandpass'; }
+      if (kind === 'scrape') { dur = 0.55; freq = 1400; vol = 0.2 * strength; type = 'bandpass'; } // Aufsetzen
+      if (kind === 'air') { dur = 0.75; freq = 3200; vol = 0.22 * strength; type = 'highpass'; } // Druckluft
+      if (kind === 'chime') {
+        // Türwarnton: drei kurze Töne
+        for (let i = 0; i < 3; i++) {
+          const o = ctx.createOscillator();
+          o.type = 'square';
+          o.frequency.value = 880;
+          const og = ctx.createGain();
+          const t0 = now + i * 0.28;
+          og.gain.setValueAtTime(0.0001, now);
+          og.gain.setValueAtTime(0.05 * strength, t0);
+          og.gain.setValueAtTime(0.0001, t0 + 0.14);
+          o.connect(og).connect(this.master);
+          o.start(now);
+          o.stop(t0 + 0.16);
+        }
+        return;
+      }
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = type === 'bandpass' ? 1.2 : 0.7;
+      g.gain.setValueAtTime(Math.min(1, vol), now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      src.connect(f).connect(g).connect(this.master);
+      src.start(now, Math.random() * 1.5, dur + 0.05);
+      if (kind === 'crash' || kind === 'thud') {
+        // tiefer Schlag
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(kind === 'thud' ? 70 : 55, now);
+        o.frequency.exponentialRampToValueAtTime(30, now + 0.3);
+        const og = ctx.createGain();
+        og.gain.setValueAtTime(Math.min(0.8, 0.4 * strength), now);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        o.connect(og).connect(this.master);
+        o.start(now);
+        o.stop(now + 0.4);
+      }
+    }
+  }
+  const audio = new AudioSys();
+  audio.enabled = settings.sound !== false;
+  // iPhone/Safari: Ton erst nach einer Berührung starten, im Hintergrund anhalten
+  const wakeAudio = () => { if (started) audio.init(); };
+  addEventListener('pointerdown', wakeAudio, true);
+  addEventListener('keydown', wakeAudio, true);
+  document.addEventListener('visibilitychange', () => {
+    if (!audio.ctx) return;
+    if (document.hidden) audio.ctx.suspend(); else if (started) audio.ctx.resume();
+  });
+  let sndLast = performance.now();
+  function onSnd(arg) {
+    const a = arg.split('|').map(Number);
+    const now = performance.now(), dt = Math.min(0.2, (now - sndLast) / 1000);
+    sndLast = now;
+    audio.update(dt, { on: a[0] === 1, rpm: a[1], load: a[2], hyd: a[3], reverse: a[4] === 1, track: a[5], idle: a[6], max: a[7], cyl: a[8], vol: a[9], deep: a[10], turbo: a[11] });
+  }
+  function onShot(arg) {
+    const [k, v, g] = arg.split('|');
+    audio.shot(k, +v || 1, +g || 0.06);
+  }
+  function onTask(arg) {
+    const t = JSON.parse(arg);
+    $('task').hidden = false;
+    $('taskTitle').textContent = t.title;
+    $('taskDetail').textContent = t.detail;
+    $('taskBar').style.width = Math.round(clamp01(t.prog) * 100) + '%';
+  }
+
+  // ---------- Spielstand (Natur-Karte) ----------
+  // Unity schreibt den Stand als Base64 und schickt ihn mit „save“; die Seite legt ihn im Browser-Speicher ab.
+  const SAVE_KEY = 'bau-unity-natur-v1';
+  let unityReady = false, booted = false, loadManual = false, saveWarned = false;
+  const readSave = () => { try { return JSON.parse(store.get(SAVE_KEY) || 'null'); } catch (_) { return null; } };
+  const fmtTime = (t) => { const d = new Date(t); return d.toLocaleDateString('de-DE') + ' um ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr'; };
+  function showSaveInfo() {
+    const sv = readSave();
+    $('saveInfo').textContent = sv ? 'Gespeichert am ' + fmtTime(sv.t) + ' (' + Math.max(1, Math.round(sv.d.length / 1024)) + ' KB).' : 'Noch kein Spielstand gespeichert.';
+  }
+  const callUnity = (method, arg) => { if (window.unityInstance) window.unityInstance.SendMessage('Spiel', method, arg); };
+  function saveNow(manual) { if (started && unityReady) callUnity('SaveNow', manual ? 'manual' : ''); }
+  function onSave(arg) {
+    const manual = arg[0] === '1';
+    let ok = true;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ t: Date.now(), d: arg.slice(2) })); } catch (_) { ok = false; }
+    if (ok) { showSaveInfo(); if (manual) toast('Spielstand gespeichert', 'ok'); }
+    else if (manual || !saveWarned) { saveWarned = true; toast('Speichern geht hier nicht: Der Browser erlaubt keinen Speicher (privates Fenster?)', 'warn'); }
+  }
+  function onLoaded(ok) {
+    const sv = readSave();
+    if (!booted) return;
+    if (loadManual) { loadManual = false; toast(ok ? 'Spielstand geladen' : 'Spielstand ließ sich nicht laden', ok ? 'ok' : 'warn'); return; }
+    const el = $('splashSave');
+    el.hidden = false;
+    el.textContent = ok && sv ? 'Spielstand vom ' + fmtTime(sv.t) + ' geladen – du machst dort weiter.' : 'Der alte Spielstand passt nicht zu dieser Fassung – du beginnst neu.';
+  }
+  // erst laden, wenn Unity bereit ist und die Instanz zurückgegeben hat (die Reihenfolge ist nicht fest)
+  function bootLoad() {
+    if (booted || !unityReady || !window.unityInstance) return;
+    booted = true;
+    const sv = readSave();
+    if (sv && sv.d) callUnity('LoadSave', sv.d);
+  }
+  $('btnSave').addEventListener('click', () => { if (started) saveNow(true); else toast('Erst mit „Loslegen“ starten', 'info'); });
+  $('btnLoad').addEventListener('click', () => {
+    const sv = readSave();
+    if (!sv) { toast('Es gibt noch keinen Spielstand', 'info'); return; }
+    loadManual = true;
+    callUnity('LoadSave', sv.d);
+    closeMenu();
+  });
+  let resetArm = 0;
+  $('btnReset').addEventListener('click', () => {
+    const b = $('btnReset');
+    if (Date.now() - resetArm > 4000) {
+      resetArm = Date.now();
+      b.querySelector('span').textContent = 'Nochmal tippen zum Löschen';
+      setTimeout(() => { if (Date.now() - resetArm >= 4000) b.querySelector('span').textContent = 'Löscht den Spielstand'; }, 4100);
+      return;
+    }
+    clearInterval(autoSave);
+    started = false; // kein Speichern mehr beim Verlassen der Seite
+    try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+    location.reload();
+  });
+  showSaveInfo();
+  // jede Minute und beim Verlassen der Seite (iPhone: Wechsel in eine andere App) speichern
+  const autoSave = setInterval(() => { if (!document.hidden) saveNow(false); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(false); });
+  addEventListener('pagehide', () => saveNow(false));
+
   // ---------- Unity laden ----------
   createUnityInstance(canvas, {
     dataUrl: 'Build/{{{ DATA_FILENAME }}}',
@@ -647,7 +1026,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
     productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
     devicePixelRatio: settings.quality === 'hoch' ? Math.min(devicePixelRatio || 1, 2) : settings.quality === 'mittel' ? Math.min(devicePixelRatio || 1, 1.4) : 1,
   }, (p) => { $('lfill').style.width = Math.round(p * 100) + '%'; })
-    .then((inst) => { window.unityInstance = inst; })
+    .then((inst) => { window.unityInstance = inst; bootLoad(); })
     .catch((e) => { $('lerr').textContent = 'Fehler: ' + e; });
 })();
 </script>

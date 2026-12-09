@@ -3,6 +3,7 @@
 // Gezeichnet wird je 32-m-Feld mit Instanzen (Graphics.RenderMeshInstanced), ferne Felder einfacher.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -582,6 +583,55 @@ namespace Bau
             o.y = T.Height(o.x, o.z) + o.r * 0.35f;
             SetRock(o);
             if (U.Rand() < 0.04f) Fx.Shot("soil", 0.3f, 0.2f);
+        }
+
+        // ---------- Spielstand: stehende Bäume bleiben, liegende mit Lage und Richtung, Findlinge mit Lage ----------
+        public void Save(BinaryWriter w)
+        {
+            w.Write(felled);
+            foreach (var tr in trees)
+            {
+                if (tr.state == 0) { w.Write((byte)0); continue; }
+                w.Write((byte)1); w.Write(tr.x); w.Write(tr.z); w.Write(tr.dx); w.Write(tr.dz);
+            }
+            foreach (var o in rocks) { w.Write(o.x); w.Write(o.z); w.Write(o.q.x); w.Write(o.q.y); w.Write(o.q.z); w.Write(o.q.w); }
+        }
+        public Action Load(BinaryReader r)
+        {
+            int f = r.ReadInt32();
+            var ts = new float[trees.Count][];
+            for (int i = 0; i < trees.Count; i++)
+                if (r.ReadByte() != 0) ts[i] = new[] { r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle() };
+            var rs = new float[rocks.Count][];
+            for (int i = 0; i < rocks.Count; i++) rs[i] = new[] { r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle() };
+            return () =>
+            {
+                felled = f;
+                for (int i = 0; i < trees.Count; i++)
+                {
+                    var tr = trees[i];
+                    var s = ts[i];
+                    tr.dmg = 0; tr.lean = 0; tr.press = 0; tr.thv = 0; tr.fl = 0; tr.vx = tr.vz = 0;
+                    if (s == null) { tr.state = 0; tr.th = 0; tr.y = tr.y0; }
+                    else
+                    {
+                        tr.x = s[0]; tr.z = s[1]; tr.dx = s[2]; tr.dz = s[3];
+                        tr.state = 2; tr.hit = true;
+                        tr.y = T.Height(tr.x, tr.z) - 0.05f;
+                        tr.th = tr.ground = GroundAngle(tr, tr.y);
+                    }
+                    SetMatrix(tr);
+                }
+                for (int i = 0; i < rocks.Count; i++)
+                {
+                    var o = rocks[i];
+                    var s = rs[i];
+                    o.x = s[0]; o.z = s[1];
+                    o.q = new Quaternion(s[2], s[3], s[4], s[5]).normalized;
+                    o.y = T.Height(o.x, o.z) + o.r * 0.35f;
+                    SetRock(o);
+                }
+            };
         }
 
         // ---------- Umfallen ----------
