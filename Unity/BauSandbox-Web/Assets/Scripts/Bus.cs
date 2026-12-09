@@ -266,7 +266,7 @@ namespace Bau
         static readonly float[] ARCHES = { AXR, AXF };
         const float ARCH_R = 0.6f;
         static readonly float[] GEARS = { 3.36f, 1.91f, 1.42f, 1.0f, 0.72f, 0.62f };
-        const float AXLE = 5.4f, REV = 4.0f, IDLE = 600, RMAX = 2200;
+        const float AXLE = 5.4f, REV = 4.0f, IDLE = 560, RMAX = 2200;
         // Unterboden-Prüfpunkte [x, Bodenfreiheit, z]: Frontschürze, Heckschürze, Bauch zwischen den Achsen
         static readonly float[][] BELLY =
         {
@@ -296,7 +296,7 @@ namespace Bau
             name = "Linienbus IVECO Crossway LE 12 m", shortName = "Bus", kind = "wheeled", x = x, z = z, yaw = yaw,
             hl = 3.0f, hw = 1.0f, colHL = 6.05f, colHW = 1.3f, colOff = 0, maxSpeed = 22, revSpeed = 3, mass = 12.5f, height = 3.3f, wade = 0.35f,
             exhaust = new Vector3(0.95f, 0.28f, -6.15f),
-            idle = 600, rmax = 2200, vol = 1.15f, deep = 1, turbo = 1.6f,
+            idle = 560, rmax = 2200, vol = 1.15f, deep = 1, turbo = 1.6f, sample = "cursor9",
         })
         {
             wheelbase = 6.03f;
@@ -1273,16 +1273,18 @@ namespace Bau
             else
             {
                 r = wheelRpm * GEARS[gear];
-                float up = 1250 + 650 * tp;
+                // ZF EcoLife im Sparprogramm: früh hochschalten (wie in der Aufnahme bei ~1450 U/min), spät zurück
+                float up = 1150 + 350 * tp, down = 620 + 180 * tp;
                 if (r > up && gear < GEARS.Length - 1 && shiftT <= 0) { gear++; shiftT = 0.45f; }
-                else if (r < 900 && gear > 0 && shiftT <= 0) { gear--; shiftT = 0.3f; }
+                else if (r < down && gear > 0 && shiftT <= 0) { gear--; shiftT = 0.3f; }
                 r = wheelRpm * GEARS[gear];
-                if (gear == 0) r = Mathf.Max(r, IDLE + 750 * tp); // Wandlerschlupf
+                // Wandler im 1. Gang: beim Anfahren ~1000 U/min, dann steigt die Drehzahl mit dem Tempo (wie in der Aufnahme)
+                if (gear == 0) r = Mathf.Max(r, IDLE + 420 * tp) + 250 * tp * (1 - U.Clamp(r / 1500, 0, 1));
                 if (shiftT > 0.15f && tp > 0.1f) r *= 0.92f;
             }
             engRpm = U.Clamp(r, IDLE, RMAX + 100);
             // Druckluft-Zischen beim Anhalten
-            if (Mathf.Abs(prevSp) > 0.6f && v < 0.05f && !parked) Fx.Shot("air", 0.5f, 1.5f);
+            if (Mathf.Abs(prevSp) > 0.6f && v < 0.05f && !parked) Fx.Shot("airbrake", 0.6f, 1.5f);
             parked = v < 0.05f && tp < 0.05f;
             // Bremsleuchten: beim Bremsen und bei aktiver Haltestellenbremse
             bool brk = (inp != null && inp.Value.ly < -0.05f && speed > 0.2f) || doorT > 0.02f;
@@ -1516,7 +1518,7 @@ namespace Bau
             float kneelT = doorsOpen && Mathf.Abs(speed) < 0.1f ? 1 : 0;
             float prevK = kneel;
             kneel = U.Approach(kneel, kneelT, dt / 1.8f);
-            if (prevK == 0 && kneel > 0) Fx.Shot("air", 0.6f, 0.5f);
+            if (prevK == 0 && kneel > 0) Fx.Shot("airkneel", 0.6f, 0.5f);
             float kn = SS(0, 1, kneel);
             float rT = U.Clamp(ay * 0.013f, -0.06f, 0.06f) + kn * 0.032f;
             float pT = U.Clamp(-ax * 0.006f, -0.035f, 0.035f);

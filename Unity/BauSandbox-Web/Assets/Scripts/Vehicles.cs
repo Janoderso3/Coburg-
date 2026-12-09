@@ -240,6 +240,7 @@ namespace Bau
         // Motorklang (wie audio in der Browser-Fassung): Leerlauf/Nenndrehzahl, Zylinder, Lautstärke, Tiefe, Turbo
         public float idle = 750, rmax = 2100, vol = 1, deep = 0, turbo = 1;
         public int cyl = 6;
+        public string sample = ""; // Name der Motor-Aufnahme auf der Seite (leer: synthetischer Motor)
     }
 
     public struct Suspension { public float y, vy, sf, vsf, sl, vsl; public bool init; }

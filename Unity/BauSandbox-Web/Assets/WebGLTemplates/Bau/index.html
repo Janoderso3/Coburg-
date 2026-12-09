@@ -655,11 +655,204 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
   // ---------- Ton (Web Audio, wie audio.js der Browser-Fassung): Dieselmotor, Hydraulik, Rückfahrwarner,
   // Kettenrasseln, Wind und Einzelgeräusche. Unity schickt Motorzustand („snd“) und Geräusche („shot“).
   const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+  // Motor aus einer echten Aufnahme: Die Aufnahme läuft wie ein Tonband durch, nur die Geschwindigkeit wird so
+  // nachgeregelt, dass ihre Drehzahl der im Spiel entspricht. Weicht die Stelle zu weit ab (oder endet der passende
+  // Abschnitt), wird weich an eine passende Stelle übergeblendet – auf die Zündtakte ausgerichtet, damit nichts flattert.
+  // Notizen: Drehzahl je 20 ms (0 = nicht verwenden), Last 0–9.
+  const ENGINE_REC = {
+    // Linienbus, Iveco Cursor 9 – eigene Aufnahme des Spielers (Leerlauf, Anfahren, Hochdrehen, Gleiten)
+    cursor9: { url: 'Sound/c9_aufnahme.wav', notes: 'Sound/c9_aufnahme.json', vol: 1 },
+  };
+  const REC_XF = 0.12, REC_SEG = 0.04;
+  // Druckluft (Bremse, Tür, Absenken): echte Aufnahme, Freesound #504865 „air_brakes_loud_fade_out“ (rabbydaw), CC0
+  const AIR_URL = 'Sound/druckluft.wav';
   class AudioSys {
     constructor() {
       this.ctx = null;
       this.enabled = true;
       this.lastShot = {};
+      this.smp = {};
+    }
+
+    // Aufnahmen laden
+    loadSamples() {
+      const get = (u, how) => fetch(u).then((r) => (r.ok ? r[how]() : Promise.reject(r.status)));
+      const decode = (b) => new Promise((ok, bad) => this.ctx.decodeAudioData(b, ok, bad));
+      if (!this.airBuf) get(AIR_URL, 'arrayBuffer').then(decode).then((b) => { this.airBuf = b; }).catch(() => {});
+      for (const key of Object.keys(ENGINE_REC)) {
+        if (this.smp[key]) continue;
+        const def = ENGINE_REC[key];
+        const S = (this.smp[key] = { ready: false });
+        Promise.all([get(def.url, 'arrayBuffer').then(decode), get(def.notes, 'json')])
+          .then(([buf, n]) => {
+            S.buf = buf;
+            S.data = buf.getChannelData(0);
+            S.sr = buf.sampleRate;
+            S.step = n.step;
+            S.rpm = n.rpm;
+            S.load = Array.from(n.load, (c) => +c / 9);
+            const v = S.rpm.filter((r) => r > 0);
+            S.rmin = Math.min(...v);
+            S.rmax = Math.max(...v);
+            S.vol = def.vol || 1;
+            S.out = this.ctx.createGain();
+            S.out.gain.value = 0;
+            S.out.connect(this.master);
+            S.voice = null;
+            S.R = 600;
+            S.L = 0;
+            S.active = false;
+            S.ready = true;
+            if (!this.recIv) this.recIv = setInterval(() => this.recTick(), 25);
+          })
+          .catch(() => { S.failed = true; });
+      }
+    }
+
+    // Wie gut passt Stelle i (und 0,3 s danach) zu Drehzahl R und der Last? kleiner = besser, -1 = unbrauchbar
+    recScore(S, i, R) {
+      const j = i + Math.round(0.3 / S.step);
+      if (i < 0 || j >= S.rpm.length || !S.rpm[i] || !S.rpm[j]) return -1;
+      return Math.abs(Math.log(S.rpm[i] / R)) * 12 + Math.abs(Math.log(S.rpm[j] / R)) * 4 + Math.abs(S.load[i] - S.L) * 1.5;
+    }
+
+    // beste erreichbare Bewertung für Drehzahl R und die aktuelle Last (zwischengespeichert)
+    recBest(S, R) {
+      if (S.bR !== undefined && Math.abs(S.bR - R) < 3 && Math.abs(S.bL - S.L) < 0.03) return S.bV;
+      let best = 1e9;
+      for (let i = 0; i < S.rpm.length; i += 2) {
+        const sc = this.recScore(S, i, R);
+        if (sc >= 0 && sc < best) best = sc;
+      }
+      S.bR = R;
+      S.bL = S.L;
+      S.bV = best;
+      return best;
+    }
+
+    // passende Stelle suchen: zufällig unter den besten, nicht wieder dieselbe (sonst hört man eine Schleife)
+    recPick(S, avoid) {
+      const R = Math.min(S.rmax, Math.max(S.rmin, S.R));
+      let best = 1e9;
+      const cand = [];
+      for (let i = 0; i < S.rpm.length; i += 2) {
+        const sc = this.recScore(S, i, R);
+        if (sc < 0) continue;
+        cand.push(sc, i);
+        if (sc < best) best = sc;
+      }
+      // nicht an die laufende Stelle und nicht an die letzten Sprungziele (sonst gleichmäßige Wiederholung)
+      const recent = S.recent || (S.recent = []);
+      const far = (t) => Math.abs(t - avoid) > 0.4 && recent.every((r) => Math.abs(t - r) > 0.35);
+      const pool = [];
+      for (let k = 0; k < cand.length; k += 2) if (cand[k] < best + 0.5 && far(cand[k + 1] * S.step)) pool.push(cand[k + 1]);
+      if (!pool.length) for (let k = 0; k < cand.length; k += 2) if (cand[k] <= best) pool.push(cand[k + 1]);
+      const i = pool.length ? pool[(Math.random() * pool.length) | 0] : 0;
+      recent.push(i * S.step);
+      if (recent.length > 3) recent.shift();
+      return { pos: i * S.step, score: best, load: S.load[i] };
+    }
+
+    // Zielstelle p um höchstens eine Zündperiode verschieben, bis sie am besten zur laufenden Stelle o passt
+    recAlign(S, o, p) {
+      const d = S.data, sr = S.sr;
+      const W = Math.round(0.05 * sr), P = Math.round((20 / Math.max(S.R, 400)) * sr);
+      const io = Math.round(o * sr), ip = Math.round(p * sr);
+      if (io < 0 || io + W >= d.length) return p;
+      let best = -Infinity, bd = 0;
+      for (let dd = -P; dd <= P; dd += 2) {
+        const j = ip + dd;
+        if (j < 0 || j + W >= d.length) continue;
+        let c = 0, e = 0;
+        for (let k = 0; k < W; k += 2) {
+          const b = d[j + k];
+          c += d[io + k] * b;
+          e += b * b;
+        }
+        const sc = c / Math.sqrt(e + 1e-9);
+        if (sc > best) { best = sc; bd = dd; }
+      }
+      return (ip + bd) / sr;
+    }
+
+    // neue Abspielstelle ab Zeitpunkt t, alte weich ausblenden
+    recVoice(S, t, p) {
+      const ctx = this.ctx;
+      const src = ctx.createBufferSource();
+      src.buffer = S.buf;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(1, t + REC_XF);
+      src.connect(g).connect(S.out);
+      src.start(t, p);
+      const old = S.voice;
+      if (old) {
+        old.g.gain.cancelScheduledValues(t);
+        old.g.gain.setValueAtTime(1, t);
+        old.g.gain.linearRampToValueAtTime(0, t + REC_XF);
+        old.src.stop(t + REC_XF + 0.02);
+        old.src.onended = () => { old.src.disconnect(); old.g.disconnect(); };
+      }
+      S.voice = { src, g, pos: p, t0: t, tSched: t, calm: t + 0.3 };
+    }
+
+    // Takt: Geschwindigkeit für die nächsten 0,1 s festlegen und bei Bedarf überblenden
+    recTick() {
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+      const st = this.recState || { key: '' };
+      const dt = Math.min(0.2, now - (this.recLast || now));
+      this.recLast = now;
+      for (const k in this.smp) {
+        const S = this.smp[k];
+        if (!S.ready) continue;
+        const was = S.active;
+        S.active = st.key === k && st.on;
+        if (st.key === k) {
+          S.R = st.R;
+          S.L += (st.load - S.L) * Math.min(1, dt * 4);
+          // synthetischer Motor aus, sobald die Aufnahme spielt
+          if (!was && this.eng) this.eng.out.gain.setTargetAtTime(0, now, 0.05);
+        }
+        S.out.gain.setTargetAtTime(S.active ? (0.8 + 0.3 * S.L) * st.vol * S.vol : 0, now, 0.12);
+        if (!S.active) {
+          if (S.voice) {
+            const v = S.voice;
+            v.g.gain.cancelScheduledValues(now);
+            v.g.gain.setTargetAtTime(0, now, 0.04);
+            v.src.stop(now + 0.3);
+            S.voice = null;
+          }
+          continue;
+        }
+        if (!S.voice || S.voice.tSched < now) this.recVoice(S, now + 0.03, this.recPick(S, -1).pos);
+        let v = S.voice;
+        for (let n = 0; n < 12 && v.tSched < now + 0.1; n++) {
+          const R = S.R, Rc = Math.min(S.rmax, Math.max(S.rmin, R));
+          const i = Math.round(v.pos / S.step);
+          const look = i + Math.round(0.2 / S.step);
+          const valid = i >= 0 && look < S.rpm.length && S.rpm[i] > 0 && S.rpm[look] > 0;
+          let jump = !valid;
+          if (valid && v.tSched >= v.calm) {
+            // nur springen, wenn der Abschnitt endet oder eine andere Stelle deutlich besser passt
+            // (bis ~12 % Drehzahlabweichung wird einfach nachgestimmt – so läuft die Aufnahme lange am Stück)
+            const cur = this.recScore(S, i, Rc);
+            if (cur < 0 || cur > this.recBest(S, Rc) + 2.0) jump = true;
+          }
+          if (jump && (v.tSched >= v.t0 + REC_XF || !valid)) {
+            const c = this.recPick(S, v.pos);
+            const p = valid ? this.recAlign(S, v.pos, c.pos) : c.pos;
+            this.recVoice(S, v.tSched, p);
+            v = S.voice;
+            continue;
+          }
+          const ii = Math.max(0, Math.min(S.rpm.length - 1, i));
+          const rate = Math.min(2, Math.max(0.5, R / (S.rpm[ii] || R)));
+          v.src.playbackRate.setValueAtTime(rate, v.tSched);
+          v.pos += rate * REC_SEG;
+          v.tSched += REC_SEG;
+        }
+      }
     }
 
     init() {
@@ -814,6 +1007,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       wg.gain.value = 0.035;
       w.connect(wf).connect(wg).connect(this.master);
       w.start();
+      this.loadSamples();
     }
 
     setEnabled(on) {
@@ -828,7 +1022,11 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       const e = this.eng;
       const idle = s.idle || 750, max = s.max || 2100;
       const rpm = idle + (max - idle) * s.rpm;
-      const sampled = false;
+      // Aufnahme statt Synthese, sobald sie geladen ist
+      // (der Abspieler liest diesen Zustand in seinem eigenen Takt – auch wenn die Aufnahme erst später fertig lädt)
+      this.recState = { key: s.sample || '', on: !!s.on, R: rpm, load: clamp01(s.load), vol: s.vol || 1 };
+      const S = s.sample && this.smp[s.sample];
+      const sampled = !!(S && S.ready);
       const f = (rpm / 60) * (s.cyl || 6) / 2; // Zündfrequenz
       e.o1.frequency.setTargetAtTime(f, t, 0.06);
       e.o2.frequency.setTargetAtTime(f * 1.503, t, 0.06);
@@ -884,7 +1082,24 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       if (kind === 'glass') { dur = 0.4; freq = 4200; vol = 0.25 * strength; type = 'highpass'; }
       if (kind === 'clank') { dur = 0.15; freq = 2400; vol = 0.2 * strength; type = 'bandpass'; }
       if (kind === 'scrape') { dur = 0.55; freq = 1400; vol = 0.2 * strength; type = 'bandpass'; } // Aufsetzen
-      if (kind === 'air') { dur = 0.75; freq = 3200; vol = 0.22 * strength; type = 'highpass'; } // Druckluft
+      if (kind === 'air' || kind === 'airbrake' || kind === 'airkneel') {
+        // Druckluft: echte Aufnahme; Bremse kurz („Psst“), Tür mittel, Absenken lang
+        const len = kind === 'airbrake' ? 0.9 : kind === 'airkneel' ? 2.6 : 1.5;
+        if (this.airBuf) {
+          const a = ctx.createBufferSource();
+          a.buffer = this.airBuf;
+          a.playbackRate.value = 0.94 + Math.random() * 0.12;
+          const ag = ctx.createGain();
+          const v0 = 0.55 * Math.min(1.2, strength + 0.3);
+          ag.gain.setValueAtTime(v0, now);
+          ag.gain.setValueAtTime(v0, now + len * 0.45);
+          ag.gain.exponentialRampToValueAtTime(0.001, now + len);
+          a.connect(ag).connect(this.master);
+          a.start(now, 0, len + 0.05);
+          return;
+        }
+        dur = len; freq = 2200; vol = 0.22 * strength; type = 'highpass';
+      }
       if (kind === 'chime') {
         // Türwarnton: drei kurze Töne
         for (let i = 0; i < 3; i++) {
@@ -939,7 +1154,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
     const a = arg.split('|').map(Number);
     const now = performance.now(), dt = Math.min(0.2, (now - sndLast) / 1000);
     sndLast = now;
-    audio.update(dt, { on: a[0] === 1, rpm: a[1], load: a[2], hyd: a[3], reverse: a[4] === 1, track: a[5], idle: a[6], max: a[7], cyl: a[8], vol: a[9], deep: a[10], turbo: a[11] });
+    audio.update(dt, { on: a[0] === 1, rpm: a[1], load: a[2], hyd: a[3], reverse: a[4] === 1, track: a[5], idle: a[6], max: a[7], cyl: a[8], vol: a[9], deep: a[10], turbo: a[11], sample: arg.split('|')[12] || '' });
   }
   function onShot(arg) {
     const [k, v, g] = arg.split('|');

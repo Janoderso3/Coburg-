@@ -632,7 +632,12 @@ namespace Bau
                 soil.Clear();
                 clods.Clear();
                 water.Refresh();
+                // Maschinen auf den Boden setzen und ihre Teile auffrischen; steckt dabei ein Löffel im Boden,
+                // darf das den geladenen Boden nicht verändern – deshalb danach den Boden genau zurücksetzen
+                byte[] ground;
+                using (var ms = new MemoryStream()) { using (var w = new BinaryWriter(ms)) terrain.Save(w); ground = ms.ToArray(); }
                 foreach (var v in vehicles) { v.UpdateGround(0); v.Update(0.016f, null); }
+                using (var r = new BinaryReader(new MemoryStream(ground))) terrain.Load(r)();
                 if (onFoot) walker.pos.y = terrain.Height(walker.pos.x, walker.pos.z);
             }
             BauUI.Send("loaded", ok ? "1" : "0");
@@ -658,7 +663,7 @@ namespace Bau
             }
             string F2(float x) => Vehicle.F(x, 2);
             BauUI.SendIfChanged("snd", string.Join("|", v.engineOn ? "1" : "0", F2(v.rpm), F2(v.load), F2(v.hyd), rev ? "1" : "0",
-                F2(v.SoundTrack), F2(o.idle), F2(o.rmax), o.cyl.ToString(), F2(vol), F2(o.deep), F2(o.turbo)));
+                F2(v.SoundTrack), F2(o.idle), F2(o.rmax), o.cyl.ToString(), F2(vol), F2(o.deep), F2(o.turbo), o.sample));
         }
 
         // Natur-Aufgaben (wie NaturTasks der Browser-Fassung): Hinweise beim Bäumefällen und die Statuskarte
