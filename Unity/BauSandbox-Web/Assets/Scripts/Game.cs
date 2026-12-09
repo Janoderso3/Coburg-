@@ -1,4 +1,5 @@
 // Bau-Sandbox (Unity/WebGL): Startpunkt. Baut Kamera, Licht und Welt auf und führt die Spielschleife.
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -86,6 +87,29 @@ namespace Bau
         float introT, clock;
         bool started, onFoot;
         string quality = "hoch";
+        // Einstellungen aus dem Menü der Seite
+        public static bool ISO = false, DIG_SIMPLE = true;
+        // Maschinen, Auffänger (Mulden), Erdkrümel, Brocken, Staub/Abgas, Reifen- und Kettenspuren
+        public readonly List<Vehicle> vehicles = new List<Vehicle>();
+        public readonly List<ICatcher> catchers = new List<ICatcher>();
+        public SoilParticles soil;
+        public Clods clods;
+        public Effects effects;
+        public TrackMarks tracks;
+        int activeIdx;
+        readonly HashSet<string> shownHelp = new HashSet<string>();
+        static readonly Dictionary<string, float> DEF_DIST = new Dictionary<string, float>
+        {
+            ["Zu Fuß"] = 5.5f, ["Bagger"] = 13, ["Radlader"] = 13, ["Raupe"] = 12, ["Kipper"] = 15, ["Dumper"] = 16, ["Mischer"] = 15, ["Bus"] = 22,
+        };
+        static readonly Dictionary<string, string> HELP_NAT = new Dictionary<string, string>
+        {
+            ["Bagger"] = "Bagger: Mit dem Löffel gegen einen Stamm drücken – je höher, desto mehr Hebel. Oder die Wurzeln freigraben, dann kippt der Baum von selbst. Ufer und Flussbett lassen sich abgraben.",
+            ["Radlader"] = "Radlader: Gegen einen Baum fahren und dagegen drücken, bis er umkippt. Liegende Stämme und Findlinge schiebst du einfach weg.",
+            ["Kipper"] = "Kipper: Neben den Bagger oder Radlader stellen und beladen lassen, dann Mulde hoch und abkippen – z. B. Kies in den Bach für eine Furt. Voll beladen sinkt er im Matsch ein.",
+            ["Dumper"] = "Dumper: Knicklenker mit sechs großen Geländereifen – kommt durch Matsch und Furten, wo der Kipper stecken bleibt. 15 m³ Mulde, rechts hoch/runter zum Kippen.",
+        };
+        const string HELP_FOOT = "Zu Fuß (Ego-Sicht): Linker Stick laufen und seitwärts gehen (ganz nach vorn = rennen), rechter Stick oder Wischen = umschauen. „Springen“ und an einer Maschine „Einsteigen“.";
 
         // Natur-Karte: 256 × 256 m Gelände mit Bergen, Straße, Flüssen und Wald
         void SetupNatur()
@@ -94,6 +118,7 @@ namespace Bau
             terrain = new Terrain(256, 0.25f);
             terrain.Generate(NaturGen.Gen);
             Debug.Log($"Natur-Gelände erzeugt in {(Time.realtimeSinceStartup - t0):F2} s");
+            SetupEffects();
             NaturScenery.Build(transform);
             t0 = Time.realtimeSinceStartup;
             water = new Water(terrain, transform);
@@ -102,8 +127,42 @@ namespace Bau
             nature = new Nature(terrain, water);
             Debug.Log($"{nature.trees.Count} Bäume, {nature.rocks.Count} Findlinge in {(Time.realtimeSinceStartup - t0):F2} s");
             walker = new Walker(this);
+            walker.onEnter = EnterNearest;
+            // Maschinen an den Startplätzen (Bus folgt): Bagger, Radlader, Kipper, Dumper
+            var S = NaturGen.STARTS;
+            float X(int i) => (float)S[i][0]; float Z(int i) => (float)S[i][1]; float Yaw(int i) => (float)S[i][2];
+            vehicles.Add(new Excavator(X(0), Z(0), Yaw(0)));
+            vehicles.Add(new WheelLoader(X(1), Z(1), Yaw(1)));
+            vehicles.Add(new DumpTruck(X(2), Z(2), Yaw(2)));
+            vehicles.Add(new ArticulatedDumper(X(3), Z(3), Yaw(3)));
+            foreach (var v in vehicles) { v.UpdateGround(0); v.Update(0.016f, null); }
+            tracks = new TrackMarks(terrain);
             SetupGround();
             PlaceIntro(0);
+        }
+
+        // Staub, Abgas, Erdkrümel und Brocken; Rückmeldungen des Geländes daran anschließen
+        void SetupEffects()
+        {
+            effects = new Effects();
+            soil = new SoilParticles();
+            clods = new Clods();
+            Fx.dust = (x, y, z, n, hex, size) => effects.Dust(x, y, z, n, hex, size);
+            Fx.clods = (x, y, z, vol, mat, dx, dz, sp) => clods.Burst(x, y, z, vol, mat, dx, dz, sp);
+            Fx.toast = (text, kind) => BauUI.Toast(text, kind);
+            // angespannte Wand rieselt an der Kante: Krümel und etwas Staub als Vorwarnung
+            terrain.onCrumble = (x, y, z, dx, dz) =>
+            {
+                float l = U.Hypot(dx, dz); if (l == 0) l = 1;
+                soil.Spawn(x + dx / l * 0.1f, y + 0.02f, z + dz / l * 0.1f, dx / l * 0.4f, 0.3f, dz / l * 0.4f, 0, MAT.SOIL, 0.05f);
+                if (U.Rand() < 0.4f) effects.Dust(x, y, z, 1, 0x8a7458, 0.4f);
+            };
+            // Böschungsbruch: Keil bricht als Brocken ab, die den Hang hinunterrollen und zerfallen
+            terrain.onClod = (x, y, z, vol, mat, dx, dz) =>
+            {
+                clods.Burst(x, y, z, vol, mat, dx, dz, 1.2f);
+                effects.Dust(x, y, z, Mathf.Min(6, 2 + Mathf.RoundToInt(vol * 4)), 0x8a7458, 1.2f);
+            };
         }
 
         // Gras, Pflanzen und loses Material rund um die Kamera (Grafikstufe wie in der Browser-Fassung)
@@ -119,12 +178,72 @@ namespace Bau
         // ---------- Welt-Abfragen ----------
         public float GroundHeight(float x, float z, float maxY = 1e9f) => terrain.Height(x, z);
 
-        // Fußgänger gegen Bäume, Steine und den Kartenrand
+        // OBB-Überlappung (2D)
+        static bool Obb(Box2 a, Box2 b)
+        {
+            float acx = Mathf.Cos(a.yaw), acz = -Mathf.Sin(a.yaw), afx = Mathf.Sin(a.yaw), afz = Mathf.Cos(a.yaw);
+            float bcx = Mathf.Cos(b.yaw), bcz = -Mathf.Sin(b.yaw), bfx = Mathf.Sin(b.yaw), bfz = Mathf.Cos(b.yaw);
+            float dx = b.x - a.x, dz = b.z - a.z;
+            bool Sep(float ux, float uz)
+            {
+                float ra = Mathf.Abs(acx * ux + acz * uz) * a.hw + Mathf.Abs(afx * ux + afz * uz) * a.hl;
+                float rb = Mathf.Abs(bcx * ux + bcz * uz) * b.hw + Mathf.Abs(bfx * ux + bfz * uz) * b.hl;
+                return Mathf.Abs(dx * ux + dz * uz) > ra + rb;
+            }
+            return !(Sep(acx, acz) || Sep(afx, afz) || Sep(bcx, bcz) || Sep(bfx, bfz));
+        }
+        static Box2 B2(float x, float z, float hw, float hl, float yaw) => new Box2 { x = x, z = z, hw = hw, hl = hl, yaw = yaw };
+
+        // Maschine gegen Kartenrand, andere Maschinen, Fußgänger, Bäume und Steine
+        public bool VehicleBlocked(Vehicle v, float nx, float nz, float nyaw)
+        {
+            float off = v.colOff;
+            float cx = nx + Mathf.Sin(nyaw) * off, cz = nz + Mathf.Cos(nyaw) * off;
+            var me = B2(cx, cz, v.colHW, v.colHL, nyaw);
+            float E = terrain.half - 1.2f;
+            float ext = Mathf.Max(v.colHW, v.colHL) * 0.6f;
+            var cur = v.Footprint();
+            if (Mathf.Abs(cx) > E - ext || Mathf.Abs(cz) > E - ext)
+            {
+                // nur Bewegung blockieren, die nach außen führt
+                if (Mathf.Abs(cx) > Mathf.Abs(cur.x) && Mathf.Abs(cx) > E - ext) return true;
+                if (Mathf.Abs(cz) > Mathf.Abs(cur.z) && Mathf.Abs(cz) > E - ext) return true;
+            }
+            foreach (var o in vehicles)
+            {
+                if (o == v) continue;
+                var f = o.Footprint();
+                if (Obb(me, f) && !Obb(cur, f)) return true;
+            }
+            // Fußgänger: Maschinen halten an
+            if (walker != null && walker.active)
+            {
+                var w = B2(walker.pos.x, walker.pos.z, walker.r, walker.r, 0);
+                if (Obb(me, w) && !Obb(cur, w)) return true;
+            }
+            // Natur: stehende Bäume halten die Maschine auf (und werden umgedrückt), Stämme und Steine werden geschoben
+            if (nature != null && nature.VehicleContact(v.mass + v.PayloadMass(), Mathf.Abs(v.speed), me, cur)) return true;
+            return false;
+        }
+
+        // Fußgänger gegen Maschinen, Bäume, Steine und den Kartenrand
         public bool WalkerBlocked(float x, float z, float r, float y)
         {
             if (!terrain.Inside(x, z, 1.0f)) return true;
+            var me = B2(x, z, r, r, 0);
+            foreach (var o in vehicles) if (Obb(me, o.Footprint())) return true;
             if (nature != null && nature.WalkerBlocked(x, z, r)) return true;
             return false;
+        }
+
+        // Abstand eines Punkts zur Grundfläche einer Maschine
+        static float DistToVehicle(float x, float z, Vehicle v)
+        {
+            var f = v.Footprint();
+            float c = Mathf.Cos(v.yaw), s = Mathf.Sin(v.yaw);
+            float dx = x - f.x, dz = z - f.z;
+            float lx = dx * c - dz * s, lz = dx * s + dz * c;
+            return U.Hypot(Mathf.Max(0, Mathf.Abs(lx) - f.hw), Mathf.Max(0, Mathf.Abs(lz) - f.hl));
         }
 
         // ---------- Spielablauf ----------
@@ -132,20 +251,94 @@ namespace Bau
         {
             if (started) return;
             started = true;
-            // ohne Maschinen (kommen als Nächstes): zu Fuß neben dem Startplatz beginnen
-            var a = NaturGen.STARTS[0];
-            float sx = (float)a[0], sz = (float)a[1];
-            float bx = sx + 3.2f, bz = sz - 2.5f;
-            foreach (var (ox, oz) in new[] { (3.2f, -2.5f), (4.5f, 0f), (0f, 4.5f), (-4.5f, 0f), (0f, -4.5f), (6f, 6f) })
-                if (walker.CanStand(sx + ox, sz + oz)) { bx = sx + ox; bz = sz + oz; break; }
-            walker.Place(bx, bz, Mathf.Atan2(6 - bx, 2 - bz));
-            walker.active = true;
-            onFoot = true;
-            cs.mode = "cab";
-            cs.dist = 5.5f; cs.pitch = 0.3f; cs.yawOff = 0; cs.lookYaw = cs.lookPitch = 0; cs.init = false;
+            var sb = new System.Text.StringBuilder("[");
+            for (int i = 0; i < vehicles.Count; i++) sb.Append(i > 0 ? "," : "").Append('[').Append(BauUI.Q(vehicles[i].shortName)).Append(',').Append(BauUI.Q(vehicles[i].name)).Append(']');
+            BauUI.Send("vehicles", sb.Append(']').ToString());
             BauUI.Send("started");
+            Select(activeIdx);
+        }
+
+        Vehicle ActiveVehicle => onFoot || vehicles.Count == 0 ? null : vehicles[activeIdx];
+
+        // Maschine wählen (Leiste, Zifferntaste, Einsteigen)
+        void Select(int i)
+        {
+            if (i < 0 || i >= vehicles.Count) return;
+            if (onFoot)
+            {
+                onFoot = false;
+                walker.active = false;
+                walker.root.SetActive(false);
+                cs.mode = cs.prevMode ?? "follow";
+            }
+            vehicles[activeIdx].active = false;
+            activeIdx = i;
+            var v = vehicles[i];
+            v.active = true;
+            cs.dist = DEF_DIST.TryGetValue(v.shortName, out var dd) ? dd : 14;
+            cs.pitch = 0.42f;
+            cs.yawOff = 0;
+            cs.lookYaw = cs.lookPitch = 0;
+            cs.init = false;
+            BauUI.Send("active", i.ToString());
             SendFoot();
-            BauUI.Toast("Zu Fuß (Ego-Sicht): Linker Stick laufen und seitwärts gehen (ganz nach vorn = rennen), rechter Stick oder Wischen = umschauen. „Springen“ und an einer Maschine „Einsteigen“.");
+            if (shownHelp.Add(v.shortName) && HELP_NAT.TryGetValue(v.shortName, out var h)) BauUI.Toast(h, "info");
+        }
+
+        // Aussteigen: freien Platz neben der Maschine suchen (zuerst Fahrerseite links, dann rechts, hinten, vorne)
+        void ExitVehicle()
+        {
+            if (onFoot) return;
+            var v = vehicles[activeIdx];
+            var f = v.Footprint();
+            float c = Mathf.Cos(v.yaw), s = Mathf.Sin(v.yaw);
+            float refY = v.pos.y;
+            bool found = false; float px = 0, pz = 0;
+            foreach (float e in new[] { 0.6f, 1.3f, 2.3f, 3.5f })
+            {
+                foreach (var (lx, lz) in new[] { (f.hw + e, f.hl * 0.25f), (f.hw + e, -f.hl * 0.4f), (-(f.hw + e), 0f), (0f, -(f.hl + e)), (0f, f.hl + e), (f.hw + e, f.hl * 0.8f), (-(f.hw + e), -f.hl * 0.7f) })
+                {
+                    float x = f.x + c * lx + s * lz, z = f.z - s * lx + c * lz;
+                    if (walker.CanStand(x, z, refY)) { px = x; pz = z; found = true; break; }
+                }
+                if (found) break;
+            }
+            if (!found) { BauUI.Toast("Hier ist kein Platz zum Aussteigen.", "warn"); return; }
+            v.active = false;
+            onFoot = true;
+            walker.active = true;
+            walker.Place(px, pz, v.yaw, refY);
+            walker.vx = walker.vz = 0;
+            // zu Fuß immer aus den eigenen Augen
+            cs.prevMode = cs.mode;
+            cs.mode = "cab";
+            walker.root.SetActive(false);
+            cs.dist = DEF_DIST["Zu Fuß"];
+            cs.pitch = 0.3f;
+            cs.yawOff = 0;
+            cs.lookYaw = cs.lookPitch = 0;
+            cs.init = false;
+            BauUI.Send("active", "-1");
+            SendFoot();
+            if (shownHelp.Add("Zu Fuß")) BauUI.Toast(HELP_FOOT, "info");
+        }
+
+        int NearestVehicle(out float bd)
+        {
+            int best = -1; bd = float.PositiveInfinity;
+            for (int i = 0; i < vehicles.Count; i++)
+            {
+                float d = DistToVehicle(walker.pos.x, walker.pos.z, vehicles[i]);
+                if (d < bd) { bd = d; best = i; }
+            }
+            return best;
+        }
+
+        void EnterNearest()
+        {
+            int n = NearestVehicle(out float d);
+            if (n < 0 || d > Walker.ENTER_D) { BauUI.Toast("Geh näher an eine Maschine heran, um einzusteigen.", "warn"); return; }
+            Select(n);
         }
 
         void SendFoot()
@@ -166,8 +359,20 @@ namespace Bau
                     case "start": StartGame(); break;
                     case "btn": PressButton(arg); break;
                     case "foot": ToggleFoot(); break;
+                    case "sel": if (started && int.TryParse(arg, out int si)) Select(si); break;
+                    case "set":
+                    {
+                        var p = arg.Split(',');
+                        if (p.Length >= 2) { DIG_SIMPLE = p[0] != "0"; ISO = p[1] == "1"; }
+                        break;
+                    }
                     case "cam":
-                        if (onFoot) BauUI.Toast("Zu Fuß siehst du immer aus deinen eigenen Augen. Steig ein, um die Kamera zu wechseln.");
+                        if (onFoot) { BauUI.Toast("Zu Fuß siehst du immer aus deinen eigenen Augen. Steig ein, um die Kamera zu wechseln."); break; }
+                        cs.mode = cs.mode == "follow" ? "cab" : cs.mode == "cab" ? "free" : "follow";
+                        cs.lookYaw = cs.lookPitch = 0;
+                        if (cs.mode == "free") cs.yaw = cs.yawCur;
+                        BauUI.Toast(cs.mode == "follow" ? "Kamera: Verfolgen" : cs.mode == "cab" ? "Kamera: Fahrerkabine" : "Kamera: Frei (Wischen zum Drehen)", "info");
+                        SendFoot();
                         break;
                     case "key": OnKey(arg); break;
                     case "camo": SetCamOverride(arg); break;
@@ -178,11 +383,12 @@ namespace Bau
         void OnKey(string code)
         {
             if (!started) return;
+            if (code.Length == 6 && code.StartsWith("Digit") && code[5] >= '1' && code[5] <= '9') Select(code[5] - '1');
             if (code == "KeyF") ToggleFoot();
             int bi = code == "Space" || code == "KeyE" ? 0 : code == "KeyQ" ? 1 : -1;
-            if (bi >= 0 && onFoot)
+            if (bi >= 0)
             {
-                var ctl = walker.GetControls();
+                var ctl = onFoot ? walker.GetControls() : CtlOf(ActiveVehicle);
                 if (bi < ctl.buttons.Count) PressButton(ctl.buttons[bi].id);
             }
             if (code == "KeyC") BauUI.Send("click", "btnCam");
@@ -190,13 +396,31 @@ namespace Bau
 
         void PressButton(string id)
         {
-            if (onFoot) walker.OnButton(id);
+            if (onFoot) { walker.OnButton(id); return; }
+            var v = ActiveVehicle;
+            if (v == null) return;
+            if (id == "tow")
+            {
+                if (!v.TowOut()) BauUI.Toast("Kein trockener, freier Platz in der Nähe gefunden.", "warn");
+                return;
+            }
+            v.OnButton(id);
+        }
+
+        // abgesoffener Motor: nur noch Abschleppen
+        static Controls CtlOf(Vehicle v)
+        {
+            if (!v.drowned) return v.GetControls();
+            var c = new Controls { left = new string[4], right = new string[4] };
+            c.buttons.Add(("tow", "Abschleppen", "Motor abgesoffen"));
+            return c;
         }
 
         void ToggleFoot()
         {
             if (!started) return;
-            if (onFoot) BauUI.Toast("Geh näher an eine Maschine heran, um einzusteigen.", "warn");
+            if (onFoot) EnterNearest();
+            else ExitVehicle();
         }
 
         // Testansicht: feste Kamera (Browser-Raum) wie window.__camOverride in der Browser-Fassung
@@ -214,8 +438,8 @@ namespace Bau
         // ---------- Kamera (Port von updateCamera) ----------
         class CamState
         {
-            public string mode = "follow";
-            public float yawOff, pitch = 0.42f, dist = 14, yawCur, idle, lookYaw, lookPitch;
+            public string mode = "follow", prevMode;
+            public float yawOff, pitch = 0.42f, dist = 14, yaw, yawCur, idle, lookYaw, lookPitch;
             public Vector3 tgt;
             public bool init;
         }
@@ -261,7 +485,58 @@ namespace Bau
                 var t = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), Mathf.Cos(yaw) * Mathf.Cos(pitch)) + eye;
                 cam.nearClipPlane = 0.05f;
                 LookAt(eye, t);
+                return;
             }
+            var v = ActiveVehicle;
+            if (v == null) return;
+            if (cs.mode == "cab")
+            {
+                cs.lookYaw -= o.dx * 0.004f;
+                cs.lookPitch = U.Clamp(cs.lookPitch - o.dy * 0.004f, -1.2f, 1.0f);
+                v.Cabin(out var eye, out var look);
+                cs.tgt = v.CameraTarget();
+                float yaw = Mathf.Atan2(look.x, look.z) + cs.lookYaw;
+                float pitch = Mathf.Asin(U.Clamp(look.y, -1, 1)) + cs.lookPitch;
+                var t = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), Mathf.Cos(yaw) * Mathf.Cos(pitch)) + eye;
+                cam.nearClipPlane = 0.05f;
+                LookAt(eye, t);
+                return;
+            }
+            cam.nearClipPlane = 0.1f;
+            var tg = v.CameraTarget();
+            if (!cs.init)
+            {
+                cs.tgt = tg;
+                cs.yawCur = v.CameraYaw() + Mathf.PI;
+                cs.init = true;
+            }
+            cs.tgt.x = U.Damp(cs.tgt.x, tg.x, 6, dt);
+            cs.tgt.y = U.Damp(cs.tgt.y, tg.y, 4, dt);
+            cs.tgt.z = U.Damp(cs.tgt.z, tg.z, 6, dt);
+            cs.dist = U.Clamp(cs.dist * o.zoom, 4, 60);
+            cs.pitch = U.Clamp(cs.pitch + o.dy * 0.004f, 0.02f, 1.45f);
+            if (cs.mode == "free")
+            {
+                cs.yaw -= o.dx * 0.005f;
+                cs.yawCur = cs.yaw;
+            }
+            else
+            {
+                cs.yawOff -= o.dx * 0.005f;
+                // Kamera schwenkt beim Fahren von selbst wieder hinter die Maschine (nach kurzer Pause ohne Wischen)
+                cs.idle = Mathf.Abs(o.dx) > 0.5f ? 0 : cs.idle + dt;
+                if (Mathf.Abs(v.speed) > 1.2f && cs.idle > 2)
+                {
+                    cs.yawOff = Mathf.Atan2(Mathf.Sin(cs.yawOff), Mathf.Cos(cs.yawOff));
+                    cs.yawOff = U.Damp(cs.yawOff, 0, 0.9f, dt);
+                }
+                cs.yawCur = U.DampAngle(cs.yawCur, v.CameraYaw() + Mathf.PI + cs.yawOff, 2.5f, dt);
+            }
+            float cy = cs.yawCur, d = cs.dist, cp = cs.pitch;
+            var p = new Vector3(Mathf.Sin(cy) * Mathf.Cos(cp) * d, Mathf.Sin(cp) * d, Mathf.Cos(cy) * Mathf.Cos(cp) * d) + cs.tgt;
+            float gy = terrain.Inside(p.x, p.z) ? terrain.Height(p.x, p.z) : 0;
+            if (p.y < gy + 0.8f) p.y = gy + 0.8f;
+            LookAt(p, cs.tgt);
         }
 
         void UpdateUI(float dt)
@@ -273,6 +548,25 @@ namespace Bau
                 BauUI.SendIfChanged("controls", walker.GetControls().Json());
                 if (uiT <= 0) { uiT = 0.15f; BauUI.SendIfChanged("hud", Hud.Json(walker.HudRows())); }
             }
+            else if (ActiveVehicle != null)
+            {
+                var v = ActiveVehicle;
+                BauUI.SendIfChanged("controls", CtlOf(v).Json());
+                if (uiT <= 0)
+                {
+                    uiT = 0.15f;
+                    var rows = v.Hud();
+                    int tilt = Mathf.RoundToInt(v.tilt * 180 / Mathf.PI);
+                    rows.Add(("Neigung", tilt + "°", tilt > 22 ? "Kippgefahr!" : "stabil", tilt > 22));
+                    if (v.drowned || v.wadeD > 0.05f)
+                    {
+                        bool hi = v.drowned || v.wadeD > v.wade * 0.72f;
+                        rows.Add(("Wasser", v.wadeD.ToString("F2", Vehicle.IC).Replace('.', ',') + " m",
+                            v.drowned ? "Motor abgesoffen" : "max. " + v.wade.ToString("F2", Vehicle.IC).Replace('.', ',') + " m", hi));
+                    }
+                    BauUI.SendIfChanged("hud", Hud.Json(rows));
+                }
+            }
             SendFoot();
         }
         float uiT;
@@ -283,12 +577,34 @@ namespace Bau
         {
             BauUI.Poll();
             HandleEvents();
+            // Bei niedriger Bildrate in Teilschritten simulieren (Echtzeit bleibt erhalten)
             int steps = Mathf.Min(3, Mathf.CeilToInt(dt / 0.034f));
-            for (int s = 0; s < steps; s++) terrain.Relax(s == steps - 1 ? 2 : 1);
-            if (started && onFoot) walker.Update(dt, BauUI.inp);
+            float h = dt / steps;
+            var active = started ? ActiveVehicle : null;
+            for (int s = 0; s < steps; s++)
+            {
+                foreach (var v in vehicles)
+                {
+                    v.WadeUpdate(h);
+                    // abgesoffener Motor: keine Fahr- und Hydraulikbefehle mehr
+                    v.Update(h, v == active && !v.drowned ? BauUI.inp : (InputState?)null);
+                }
+                if (started && onFoot) walker.Update(h, BauUI.inp);
+                soil.Update(h);
+                clods.Update(h);
+                terrain.Relax(s == steps - 1 ? 2 : 1);
+            }
+            effects.Update(dt);
+            tracks.Update(dt, vehicles);
+            if (started && onFoot)
+            {
+                int n = NearestVehicle(out float nd);
+                walker.near = n < 0 ? ((string, float)?)null : (vehicles[n].shortName, nd);
+            }
             // Maschinen und der Fußgänger drücken Gras und Pflanzen flach
             Veg.Feet.Clear();
             if (onFoot) Veg.Feet.Add(walker.Footprint());
+            foreach (var v in vehicles) { var f = v.Footprint(); Veg.Feet.Add(new Foot { x = f.x, z = f.z, hw = f.hw, hl = f.hl, yaw = f.yaw }); }
             var cam3 = cam.transform.GetPos();
             clock += dt;
             Shader.SetGlobalFloat("_BauTime", clock);
@@ -306,6 +622,11 @@ namespace Bau
             if (grass != null) { grass.Update(dt, center); grass.Draw(); }
             if (plants != null) { plants.Update(dt, center); plants.Draw(); }
             if (rubble != null) { rubble.Update(dt, center); rubble.Draw(); }
+            soil.Draw();
+            clods.Draw();
+            tracks.Draw();
+            foreach (var v in vehicles) v.Draw();
+            effects.Draw(cam);
             UpdateUI(dt);
         }
 

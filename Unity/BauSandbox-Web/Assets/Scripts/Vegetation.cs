@@ -29,7 +29,9 @@ namespace Bau
         }
         public void Clear() => count = 0;
         // Matrix im Browser-Raum, Farbe linear
-        public bool Add(Matrix4x4 three, Color col)
+        public bool Add(Matrix4x4 three, Color col) => AddU(Th.M(three), col);
+        // Matrix schon im Unity-Raum (z. B. Elternobjekt × Th.M(lokal))
+        public bool AddU(Matrix4x4 unity, Color col)
         {
             if (count >= cap) return false;
             int c = count / CH, i = count % CH;
@@ -39,7 +41,7 @@ namespace Bau
                 C.Add(new Vector4[CH]);
                 P.Add(new MaterialPropertyBlock());
             }
-            M[c][i] = Th.M(three);
+            M[c][i] = unity;
             C[c][i] = new Vector4(col.r, col.g, col.b, 1);
             count++;
             return true;

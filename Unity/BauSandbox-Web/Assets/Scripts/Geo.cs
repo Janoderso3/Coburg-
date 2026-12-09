@@ -232,6 +232,114 @@ namespace Bau
             return Polyhedron(vt, ix, radius, detail);
         }
 
+        // Ring (wie TorusGeometry): in der xy-Ebene um die z-Achse
+        public static Geo Torus(float radius, float tube, int radialSeg, int tubularSeg, float arc = Mathf.PI * 2)
+        {
+            var g = new Geo { idx = new List<int>() };
+            for (int j = 0; j <= radialSeg; j++)
+                for (int i = 0; i <= tubularSeg; i++)
+                {
+                    float u = (float)i / tubularSeg * arc, v = (float)j / radialSeg * Mathf.PI * 2;
+                    var p = new Vector3((radius + tube * Mathf.Cos(v)) * Mathf.Cos(u), (radius + tube * Mathf.Cos(v)) * Mathf.Sin(u), tube * Mathf.Sin(v));
+                    var c = new Vector3(radius * Mathf.Cos(u), radius * Mathf.Sin(u), 0);
+                    g.p.Add(p);
+                    g.n.Add((p - c).normalized);
+                    g.uv.Add(new Vector2((float)i / tubularSeg, (float)j / radialSeg));
+                }
+            for (int j = 1; j <= radialSeg; j++)
+                for (int i = 1; i <= tubularSeg; i++)
+                {
+                    int a = (tubularSeg + 1) * j + i - 1, b = (tubularSeg + 1) * (j - 1) + i - 1, c = (tubularSeg + 1) * (j - 1) + i, d = (tubularSeg + 1) * j + i;
+                    g.idx.Add(a); g.idx.Add(b); g.idx.Add(d);
+                    g.idx.Add(b); g.idx.Add(c); g.idx.Add(d);
+                }
+            return g;
+        }
+
+        // Umriss in der xy-Ebene (wie THREE.Shape): Geraden und quadratische Kurven
+        public class Shape
+        {
+            public readonly List<Vector2> pts = new List<Vector2>();
+            readonly int div;
+            public Shape(int curveSegments = 12) { div = curveSegments; }
+            public Shape MoveTo(float x, float y) { pts.Add(new Vector2(x, y)); return this; }
+            public Shape LineTo(float x, float y) { pts.Add(new Vector2(x, y)); return this; }
+            public Shape QuadTo(float cx, float cy, float x, float y)
+            {
+                var p0 = pts[pts.Count - 1];
+                for (int i = 1; i <= div; i++)
+                {
+                    float t = (float)i / div, u = 1 - t;
+                    pts.Add(new Vector2(u * u * p0.x + 2 * u * t * cx + t * t * x, u * u * p0.y + 2 * u * t * cy + t * t * y));
+                }
+                return this;
+            }
+        }
+
+        // Profil entlang z von 0 bis depth extrudieren (wie ExtrudeGeometry ohne Fase), flach schattiert
+        public static Geo Extrude(IList<Vector2> shape, float depth)
+        {
+            var pts = new List<Vector2>(shape);
+            if (pts.Count > 2 && (pts[0] - pts[pts.Count - 1]).sqrMagnitude < 1e-10f) pts.RemoveAt(pts.Count - 1);
+            // gleiche aufeinanderfolgende Punkte entfernen
+            for (int i = pts.Count - 1; i > 0; i--) if ((pts[i] - pts[i - 1]).sqrMagnitude < 1e-12f) pts.RemoveAt(i);
+            float area = 0;
+            for (int i = 0; i < pts.Count; i++) { var a = pts[i]; var b = pts[(i + 1) % pts.Count]; area += a.x * b.y - b.x * a.y; }
+            if (area < 0) pts.Reverse(); // gegen den Uhrzeigersinn
+            var tris = Triangulate(pts);
+            var g = new Geo();
+            void Tri(Vector3 a, Vector3 b, Vector3 c) { g.p.Add(a); g.p.Add(b); g.p.Add(c); g.uv.Add(Vector2.zero); g.uv.Add(Vector2.zero); g.uv.Add(Vector2.zero); }
+            Vector3 P(Vector2 v, float z) => new Vector3(v.x, v.y, z);
+            for (int t = 0; t < tris.Count; t += 3)
+            {
+                var a = pts[tris[t]]; var b = pts[tris[t + 1]]; var c = pts[tris[t + 2]];
+                Tri(P(c, 0), P(b, 0), P(a, 0));          // Boden (z = 0), nach -z
+                Tri(P(a, depth), P(b, depth), P(c, depth)); // Deckel (z = depth), nach +z
+            }
+            for (int i = 0; i < pts.Count; i++)
+            {
+                var a = pts[i]; var b = pts[(i + 1) % pts.Count];
+                Tri(P(a, 0), P(b, 0), P(b, depth));
+                Tri(P(a, 0), P(b, depth), P(a, depth));
+            }
+            return g.ComputeNormals();
+        }
+
+        // Ohrenschneiden für ein einfaches Vieleck (gegen den Uhrzeigersinn), Dreiecke ebenfalls gegen den Uhrzeigersinn
+        static List<int> Triangulate(List<Vector2> pts)
+        {
+            var res = new List<int>();
+            var V = new List<int>();
+            for (int i = 0; i < pts.Count; i++) V.Add(i);
+            float Cross(Vector2 o, Vector2 a, Vector2 b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+            bool Inside(Vector2 p, Vector2 a, Vector2 b, Vector2 c) => Cross(a, b, p) >= 0 && Cross(b, c, p) >= 0 && Cross(c, a, p) >= 0;
+            int guard = 0;
+            while (V.Count > 3 && guard++ < 10000)
+            {
+                bool cut = false;
+                for (int k = 0; k < V.Count; k++)
+                {
+                    int i0 = V[(k + V.Count - 1) % V.Count], i1 = V[k], i2 = V[(k + 1) % V.Count];
+                    var a = pts[i0]; var b = pts[i1]; var c = pts[i2];
+                    if (Cross(a, b, c) <= 1e-9f) continue; // nach innen gerichtete Ecke
+                    bool ear = true;
+                    foreach (int j in V)
+                    {
+                        if (j == i0 || j == i1 || j == i2) continue;
+                        if (Inside(pts[j], a, b, c)) { ear = false; break; }
+                    }
+                    if (!ear) continue;
+                    res.Add(i0); res.Add(i1); res.Add(i2);
+                    V.RemoveAt(k);
+                    cut = true;
+                    break;
+                }
+                if (!cut) { V.RemoveAt(0); } // entartet: Punkt überspringen
+            }
+            if (V.Count == 3) { res.Add(V[0]); res.Add(V[1]); res.Add(V[2]); }
+            return res;
+        }
+
         public static Geo Plane(float w, float h, int ws = 1, int hs = 1)
         {
             var g = new Geo { idx = new List<int>() };

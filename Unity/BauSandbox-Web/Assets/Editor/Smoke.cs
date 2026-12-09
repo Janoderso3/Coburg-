@@ -18,13 +18,46 @@ public static class Smoke
             for (int i = 0; i < 40; i++) g.Step(1 / 30f);
             Bau.BauUI.testEvents.Enqueue("start");
             for (int i = 0; i < 10; i++) g.Step(1 / 30f);
-            Bau.BauUI.inp = new Bau.InputState { ly = 1 };
-            for (int i = 0; i < 150; i++) g.Step(1 / 30f);
-            Bau.BauUI.inp = new Bau.InputState { rx = 0.6f, ly = 0.5f };
-            Bau.BauUI.testEvents.Enqueue("key:Space");
+            // Bagger: Löffel runter, vor, ran, hoch (einfache Steuerung)
+            var ex = (Bau.Excavator)g.vehicles[0];
+            Bau.BauUI.inp = new Bau.InputState { ry = -1 };
+            for (int i = 0; i < 60; i++) g.Step(1 / 30f);
+            Bau.BauUI.inp = new Bau.InputState { ly = -1, ry = -0.4f };
+            for (int i = 0; i < 60; i++) g.Step(1 / 30f);
+            Bau.BauUI.inp = new Bau.InputState { rx = -1, ry = 0.6f };
+            for (int i = 0; i < 60; i++) g.Step(1 / 30f);
+            Debug.Log($"SMOKE Bagger: Löffel {ex.bucket.load:F2} m³, Spitze ({ex.bucket.tip.x:F1}, {ex.bucket.tip.y:F1}, {ex.bucket.tip.z:F1}), Boden {g.terrain.Height(ex.bucket.tip.x, ex.bucket.tip.z):F2}");
+            // Radlader fahren und Schaufel heben
+            Bau.BauUI.testEvents.Enqueue("sel:1");
+            Bau.BauUI.inp = new Bau.InputState { ly = 1, lx = 0.3f, ry = 0.5f };
             for (int i = 0; i < 90; i++) g.Step(1 / 30f);
+            var wl = g.vehicles[1];
+            Debug.Log($"SMOKE Radlader: ({wl.pos.x:F1}, {wl.pos.y:F1}, {wl.pos.z:F1}) Tempo {wl.speed:F2} Neigung {wl.tilt:F2}");
+            // Kipper: fahren, Mulde heben
+            Bau.BauUI.testEvents.Enqueue("key:Digit3");
+            Bau.BauUI.inp = new Bau.InputState { ly = 0.8f };
+            for (int i = 0; i < 60; i++) g.Step(1 / 30f);
+            Bau.BauUI.inp = new Bau.InputState { ry = 1 };
+            for (int i = 0; i < 90; i++) g.Step(1 / 30f);
+            var dt = (Bau.DumpTruck)g.vehicles[2];
+            Debug.Log($"SMOKE Kipper: ({dt.pos.x:F1}, {dt.pos.y:F1}, {dt.pos.z:F1}) Mulde {dt.bedA:F2} Tempo {dt.speed:F2}");
+            // Dumper, dann Aussteigen, laufen, wieder einsteigen
+            Bau.BauUI.testEvents.Enqueue("sel:3");
+            Bau.BauUI.inp = new Bau.InputState { ly = 1, lx = -0.4f };
+            for (int i = 0; i < 60; i++) g.Step(1 / 30f);
+            Bau.BauUI.inp = default;
+            for (int i = 0; i < 30; i++) g.Step(1 / 30f);
+            Bau.BauUI.testEvents.Enqueue("key:KeyF");
+            for (int i = 0; i < 10; i++) g.Step(1 / 30f);
+            Bau.BauUI.inp = new Bau.InputState { ly = 0.5f };
+            for (int i = 0; i < 30; i++) g.Step(1 / 30f);
+            Bau.BauUI.inp = default;
+            Bau.BauUI.testEvents.Enqueue("key:KeyF");
+            for (int i = 0; i < 10; i++) g.Step(1 / 30f);
             var w = g.walker;
-            Debug.Log($"SMOKE ok: Fußgänger bei ({w.pos.x:F1}, {w.pos.y:F1}, {w.pos.z:F1}), Tempo {w.moveSp:F2}");
+            var ad = g.vehicles[3];
+            Debug.Log($"SMOKE Dumper: ({ad.pos.x:F1}, {ad.pos.y:F1}, {ad.pos.z:F1}), aktiv {ad.active}; Fußgänger aktiv {w.active} bei ({w.pos.x:F1}, {w.pos.z:F1})");
+            Debug.Log($"SMOKE ok: Brocken {g.clods.c.Count}");
         }
         catch (Exception e)
         {

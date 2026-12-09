@@ -192,13 +192,18 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
         <button class="card soon" disabled><b>Baustelle</b><span>Kommt in einer der nächsten Versionen</span></button>
       </div>
       <h3>Einstellungen</h3>
+      <div class="row"><label for="optSimple">Bagger einfach steuern<small>Linker Stick: drehen und Löffel vor/zurück, rechter Stick: Löffel hoch/runter und kippen – Ausleger und Stiel bewegen sich von selbst passend</small></label><input type="checkbox" id="optSimple"></div>
+      <div class="row"><label for="optIso">ISO-Steuerung<small>Wie im echten Bagger: Joystick nach vorn = Ausleger senken</small></label><input type="checkbox" id="optIso"></div>
       <div class="row"><label for="optQuality">Grafik<small>Bei Ruckeln auf „mittel“ oder „niedrig“ stellen (lädt neu)</small></label><select id="optQuality"><option value="hoch">hoch</option><option value="mittel">mittel</option><option value="niedrig">niedrig</option></select></div>
       <h3><button class="card" id="btnHelp" style="width:100%"><b>Anleitung &amp; Steuerung</b><span>Tippen zum Ein-/Ausklappen</span></button></h3>
       <div id="help" hidden>
-        <p><b>Diese Fassung:</b> Die Natur-Karte läuft jetzt in Unity – mit Bergen, Serpentinenstraße, Wald, Fluss, See und Bächen, fließendem Wasser, Gras und Pflanzen. Du bist zu Fuß unterwegs. Bagger, Radlader, Kipper, Dumper und Bus folgen in den nächsten Versionen.</p>
+        <p><b>Diese Fassung:</b> Die Natur-Karte läuft in Unity – mit Bergen, Serpentinenstraße, Wald, Fluss, See und Bächen, fließendem Wasser, Gras und Pflanzen. Dazu Bagger, Radlader, Kipper und Dumper: graben, laden, kippen, Bäume umdrücken. Der Bus folgt in der nächsten Version.</p>
+        <p><b>Maschinen:</b> Oben in der Leiste wählen (oder Tasten 1–4). Linker Stick fahren bzw. drehen, rechter Stick Hydraulik. „Aussteigen“ (F) und an einer Maschine wieder „Einsteigen“. Kamera (C): Verfolgen, Kabine, Frei.</p>
+        <p><b>Bagger:</b> Einfache Steuerung: links drehen und Löffel vor/zurück, rechts Löffel hoch/runter und kippen. Löffel aufrecht halten, sonst fällt Erde heraus. „Fahren“ schaltet auf das Kettenfahrwerk um.</p>
+        <p><b>Wasser:</b> Jede Maschine verträgt nur eine bestimmte Wattiefe – zu tief, und der Motor säuft ab. Dann hilft „Abschleppen“.</p>
         <p><b>Zu Fuß:</b> Linker Stick laufen und seitwärts gehen (ganz nach vorn = rennen), rechter Stick oder Wischen = umschauen, „Springen“ (Leertaste). Durch flaches Wasser kannst du waten.</p>
         <p><b>Joysticks:</b> Auf dem Handy erscheint der Stick dort, wo dein Daumen in der linken oder rechten Bildschirmhälfte aufsetzt.</p>
-        <p><b>Tastatur:</b> WASD = linker Stick, Pfeiltasten oder IJKL = rechter Stick, Leertaste = Springen. Mit der Maus auf dem Bild ziehen = umschauen.</p>
+        <p><b>Tastatur:</b> WASD = linker Stick, Pfeiltasten oder IJKL = rechter Stick, Leertaste/E = erster Knopf, Q = zweiter Knopf, F = Aus-/Einsteigen, C = Kamera, 1–4 = Maschine. Mit der Maus auf dem Bild ziehen = umschauen, Mausrad = Abstand.</p>
       </div>
     </div>
   </div>
@@ -212,14 +217,14 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
         <button disabled class="soon"><b>Autobahn</b><span>kommt bald</span></button>
         <button disabled class="soon"><b>Baustelle</b><span>kommt bald</span></button>
       </div>
-      <p>Die Natur-Karte in Unity: 256 × 256 m mit Bergen, Serpentinenstraße, Wald, Kiesgrube, einem Fluss mit See und zwei Bächen. Erkunde sie zu Fuß – die Baumaschinen kommen als Nächstes.</p>
+      <p>Die Natur-Karte in Unity: 256 × 256 m mit Bergen, Serpentinenstraße, Wald, Kiesgrube, einem Fluss mit See und zwei Bächen. Mit Bagger, Radlader, Kipper und Dumper – oder zu Fuß.</p>
       <ul>
+        <li>Graben, laden, kippen</li>
+        <li>Bäume umdrücken</li>
         <li>Wasser fließt echt</li>
-        <li>Wald, Findlinge, Gras</li>
-        <li>Berge &amp; Serpentinen</li>
         <li>Zu Fuß in Ego-Sicht</li>
       </ul>
-      <button id="btnStart">Losgehen</button>
+      <button id="btnStart">Loslegen</button>
       <div class="hint">Am besten im Querformat spielen. Joysticks unten links und rechts.</div>
     </div>
   </div>
@@ -347,6 +352,36 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
   const key = (a, b) => (keys.has(a) ? 1 : 0) - (keys.has(b) ? 1 : 0);
   const out = new Float32Array(7);
 
+  // ---------- Maschinenleiste ----------
+  const ICONS = {
+    Bagger: '<path d="M3 17h13a2 2 0 010 4H3a2 2 0 010-4z"/><path d="M5 16v-4h6v4zM7 11V8h3v3z"/><path d="M11 10l6-6 3 3-1.5 1.5-1.5-1.5-4 4z"/><path d="M19 8l2 3-2 2-1-1z"/>',
+    Radlader: '<circle cx="6" cy="18" r="3"/><circle cx="16" cy="18" r="3"/><path d="M4 14V9h4V6h4v8z"/><path d="M12 12l5-1 1-2h4l-1 6h-4z"/>',
+    Raupe: '<path d="M3 17h12a2 2 0 010 4H3a2 2 0 010-4z"/><path d="M4 16v-4h3V8h5v8z"/><path d="M15 12h2l3-1v8l-3-2h-2z"/>',
+    Kipper: '<circle cx="6" cy="19" r="2.2"/><circle cx="17" cy="19" r="2.2"/><path d="M2 16V11h5v5z"/><path d="M8 16l2-9 12 2-3 7z"/>',
+    Dumper: '<circle cx="5" cy="19" r="2.4"/><circle cx="14" cy="19" r="2.4"/><circle cx="20" cy="19" r="2.4"/><path d="M2 15v-5h3V7h4v8z"/><path d="M10 15l1-8 12 1-2 7z"/>',
+    Mischer: '<circle cx="6" cy="19" r="2.2"/><circle cx="17" cy="19" r="2.2"/><path d="M2 16V11h5v5z"/><ellipse cx="15" cy="11.5" rx="7" ry="4"/>',
+    Bus: '<path d="M2 6a2 2 0 012-2h15a3 3 0 013 3v10H2z"/><circle cx="6.5" cy="18.5" r="2"/><circle cx="17.5" cy="18.5" r="2"/><path fill="#000" fill-opacity=".35" d="M4 6h4v5H4zM9 6h4v5H9zM14 6h4v5h-4zM19 7h1.5v6H19z"/>',
+  };
+  const svgNS = 'http://www.w3.org/2000/svg';
+  function setVehicles(json) {
+    const list = JSON.parse(json), bar = $('bar');
+    bar.innerHTML = '';
+    list.forEach(([short, name], i) => {
+      const b = document.createElement('button');
+      b.className = 'veh';
+      b.title = name;
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.innerHTML = ICONS[short.replace(/ \d+$/, '')] || '';
+      const sp = document.createElement('span'); sp.textContent = short;
+      b.append(svg, sp);
+      b.addEventListener('click', () => events.push('sel:' + i));
+      bar.appendChild(b);
+    });
+  }
+  function setActive(i) { [...$('bar').children].forEach((b, k) => b.classList.toggle('on', k === i)); }
+
   // ---------- Anzeigen ----------
   let lastCtl = '';
   function setControls(json) {
@@ -433,6 +468,8 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
           break;
         }
         case 'camlabel': $('btnCam').querySelector('span').textContent = arg; break;
+        case 'vehicles': setVehicles(arg); break;
+        case 'active': setActive(+arg); break;
         case 'click': { const el = $(arg); if (el) el.click(); break; }
       }
     },
@@ -448,6 +485,12 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
   $('menuClose').addEventListener('click', closeMenu);
   $('menu').addEventListener('click', (e) => { if (e.target === $('menu')) closeMenu(); });
   $('btnHelp').addEventListener('click', () => { $('help').hidden = !$('help').hidden; });
+  const sendSet = () => events.push('set:' + (settings.digSimple === false ? 0 : 1) + ',' + (settings.iso ? 1 : 0));
+  $('optSimple').checked = settings.digSimple !== false;
+  $('optIso').checked = !!settings.iso;
+  $('optSimple').addEventListener('change', (e) => { settings.digSimple = e.target.checked; store.set(SET_KEY, JSON.stringify(settings)); sendSet(); });
+  $('optIso').addEventListener('change', (e) => { settings.iso = e.target.checked; store.set(SET_KEY, JSON.stringify(settings)); sendSet(); });
+  sendSet();
   $('optQuality').value = settings.quality;
   $('optQuality').addEventListener('change', (e) => {
     settings.quality = e.target.value;

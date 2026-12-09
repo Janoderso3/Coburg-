@@ -57,12 +57,13 @@ float BauShadow(float3 wp)
     return L.shadowAttenuation;
 }
 
-float3 BauShade(float3 alb, float3 n, float3 wp, float spec, float shine)
+// recv = 0: wirft Schatten, empfängt aber keine (receiveShadow: false in der Browser-Fassung)
+float3 BauShadeR(float3 alb, float3 n, float3 wp, float spec, float shine, float recv)
 {
     float4 sc = TransformWorldToShadowCoord(wp);
     Light L = GetMainLight(sc);
     float ndl = saturate(dot(n, L.direction));
-    float sh = L.shadowAttenuation;
+    float sh = lerp(1.0, L.shadowAttenuation, recv);
     float3 hemi = lerp(_BauGround.rgb, _BauSky.rgb, 0.5 * n.y + 0.5);
     float3 c = alb * (hemi + _BauSun.rgb * ndl * sh);
     if (spec > 0)
@@ -73,4 +74,5 @@ float3 BauShade(float3 alb, float3 n, float3 wp, float spec, float shine)
     }
     return c;
 }
+float3 BauShade(float3 alb, float3 n, float3 wp, float spec, float shine) { return BauShadeR(alb, n, wp, spec, shine, 1.0); }
 #endif
