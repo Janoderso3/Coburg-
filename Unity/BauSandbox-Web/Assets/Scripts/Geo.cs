@@ -326,7 +326,10 @@ namespace Bau
                     foreach (int j in V)
                     {
                         if (j == i0 || j == i1 || j == i2) continue;
-                        if (Inside(pts[j], a, b, c)) { ear = false; break; }
+                        var pj = pts[j];
+                        // doppelte Punkte (Brücken zu Löchern) liegen auf den Ecken und zählen nicht
+                        if ((pj - a).sqrMagnitude < 1e-12f || (pj - b).sqrMagnitude < 1e-12f || (pj - c).sqrMagnitude < 1e-12f) continue;
+                        if (Inside(pj, a, b, c)) { ear = false; break; }
                     }
                     if (!ear) continue;
                     res.Add(i0); res.Add(i1); res.Add(i2);
@@ -338,6 +341,202 @@ namespace Bau
             }
             if (V.Count == 3) { res.Add(V[0]); res.Add(V[1]); res.Add(V[2]); }
             return res;
+        }
+
+        // Drehkörper um die y-Achse (wie LatheGeometry): Profilpunkte (Radius, Höhe)
+        public static Geo Lathe(IList<Vector2> pts, int segments = 12, float phi0 = 0, float phiLen = Mathf.PI * 2)
+        {
+            var g = new Geo { idx = new List<int>() };
+            int np = pts.Count;
+            for (int i = 0; i <= segments; i++)
+            {
+                float phi = phi0 + i / (float)segments * phiLen, s = Mathf.Sin(phi), c = Mathf.Cos(phi);
+                for (int j = 0; j < np; j++)
+                {
+                    g.p.Add(new Vector3(pts[j].x * s, pts[j].y, pts[j].x * c));
+                    g.uv.Add(new Vector2(i / (float)segments, j / (float)(np - 1)));
+                }
+            }
+            for (int i = 0; i < segments; i++)
+                for (int j = 0; j < np - 1; j++)
+                {
+                    int b = j + i * np, a = b, bb = b + np, c = b + np + 1, d = b + 1;
+                    g.idx.Add(a); g.idx.Add(bb); g.idx.Add(d);
+                    g.idx.Add(c); g.idx.Add(d); g.idx.Add(bb);
+                }
+            return g.ComputeNormals();
+        }
+
+        // Kreisring in der xy-Ebene, Vorderseite nach +z (wie RingGeometry)
+        public static Geo Ring(float inner, float outer, int thetaSeg = 32, int phiSeg = 1, float th0 = 0, float thLen = Mathf.PI * 2)
+        {
+            var g = new Geo { idx = new List<int>() };
+            for (int j = 0; j <= phiSeg; j++)
+            {
+                float r = inner + j * (outer - inner) / phiSeg;
+                for (int i = 0; i <= thetaSeg; i++)
+                {
+                    float a = th0 + i / (float)thetaSeg * thLen;
+                    g.p.Add(new Vector3(r * Mathf.Cos(a), r * Mathf.Sin(a), 0));
+                    g.n.Add(new Vector3(0, 0, 1));
+                    g.uv.Add(new Vector2((r * Mathf.Cos(a) / outer + 1) / 2, (r * Mathf.Sin(a) / outer + 1) / 2));
+                }
+            }
+            for (int j = 0; j < phiSeg; j++)
+            {
+                int lv = j * (thetaSeg + 1);
+                for (int i = 0; i < thetaSeg; i++)
+                {
+                    int s = i + lv, a = s, b = s + thetaSeg + 1, c = s + thetaSeg + 2, d = s + 1;
+                    g.idx.Add(a); g.idx.Add(b); g.idx.Add(d);
+                    g.idx.Add(b); g.idx.Add(c); g.idx.Add(d);
+                }
+            }
+            return g;
+        }
+
+        // Kreisscheibe in der xy-Ebene, Vorderseite nach +z (wie CircleGeometry)
+        public static Geo Circle(float r, int segments = 32, float th0 = 0, float thLen = Mathf.PI * 2)
+        {
+            var g = new Geo { idx = new List<int>() };
+            g.p.Add(Vector3.zero); g.n.Add(new Vector3(0, 0, 1)); g.uv.Add(new Vector2(0.5f, 0.5f));
+            for (int s = 0; s <= segments; s++)
+            {
+                float a = th0 + s / (float)segments * thLen;
+                g.p.Add(new Vector3(r * Mathf.Cos(a), r * Mathf.Sin(a), 0));
+                g.n.Add(new Vector3(0, 0, 1));
+                g.uv.Add(new Vector2((Mathf.Cos(a) + 1) / 2, (Mathf.Sin(a) + 1) / 2));
+            }
+            for (int i = 1; i <= segments; i++) { g.idx.Add(i); g.idx.Add(i + 1); g.idx.Add(0); }
+            return g;
+        }
+
+        // Umriss mit Löchern extrudieren, mit Fase wie ExtrudeGeometry (bevelThickness/bevelSize/bevelSegments).
+        // Tiefe von -bt bis depth + bt, flach schattiert.
+        public static Geo ExtrudeShape(IList<Vector2> outer, IList<IList<Vector2>> holes, float depth, float bt = 0, float bs = 0, int bseg = 0)
+        {
+            List<Vector2> Clean(IList<Vector2> src, bool ccw)
+            {
+                var l = new List<Vector2>(src);
+                if (l.Count > 2 && (l[0] - l[l.Count - 1]).sqrMagnitude < 1e-12f) l.RemoveAt(l.Count - 1);
+                for (int i = l.Count - 1; i > 0; i--) if ((l[i] - l[i - 1]).sqrMagnitude < 1e-12f) l.RemoveAt(i);
+                float area = 0;
+                for (int i = 0; i < l.Count; i++) { var a = l[i]; var b = l[(i + 1) % l.Count]; area += a.x * b.y - b.x * a.y; }
+                if ((area > 0) != ccw) l.Reverse();
+                return l;
+            }
+            var contours = new List<List<Vector2>> { Clean(outer, true) };
+            if (holes != null) foreach (var h in holes) contours.Add(Clean(h, false));
+            // Versatzrichtung je Eckpunkt (nach außen bzw. ins Loch hinein)
+            var offs = new List<Vector2[]>();
+            foreach (var c in contours)
+            {
+                int n = c.Count;
+                var o = new Vector2[n];
+                for (int i = 0; i < n; i++)
+                {
+                    var p0 = c[(i + n - 1) % n]; var p1 = c[i]; var p2 = c[(i + 1) % n];
+                    var e0 = (p1 - p0).normalized; var e1 = (p2 - p1).normalized;
+                    var n0 = new Vector2(e0.y, -e0.x); var n1 = new Vector2(e1.y, -e1.x);
+                    var m = (n0 + n1);
+                    float ml = m.magnitude;
+                    if (ml < 1e-5f) { o[i] = n0; continue; }
+                    m /= ml;
+                    float cs = Mathf.Max(0.35f, Vector2.Dot(m, n0));
+                    o[i] = m / cs;
+                }
+                offs.Add(o);
+            }
+            // Lagen: (z, Versatz)
+            var layers = new List<Vector2>();
+            if (bseg > 0 && (bt > 0 || bs > 0))
+            {
+                for (int b = 0; b <= bseg; b++) { float t = b / (float)bseg; layers.Add(new Vector2(-bt * Mathf.Cos(t * Mathf.PI / 2), bs * Mathf.Sin(t * Mathf.PI / 2))); }
+                for (int b = bseg; b >= 0; b--) { float t = b / (float)bseg; layers.Add(new Vector2(depth + bt * Mathf.Cos(t * Mathf.PI / 2), bs * Mathf.Sin(t * Mathf.PI / 2))); }
+            }
+            else { layers.Add(new Vector2(0, 0)); layers.Add(new Vector2(depth, 0)); }
+            var g = new Geo();
+            void Tri(Vector3 a, Vector3 b, Vector3 c) { g.p.Add(a); g.p.Add(b); g.p.Add(c); g.uv.Add(Vector2.zero); g.uv.Add(Vector2.zero); g.uv.Add(Vector2.zero); }
+            // Deckel: Löcher über Brücken in den Umriss einhängen, dann Ohrenschneiden
+            var merged = MergeHoles(contours);
+            var tris = Triangulate(merged);
+            float zf = layers[0].x, zb = layers[layers.Count - 1].x;
+            for (int t = 0; t < tris.Count; t += 3)
+            {
+                var a = merged[tris[t]]; var b = merged[tris[t + 1]]; var c = merged[tris[t + 2]];
+                Tri(new Vector3(c.x, c.y, zf), new Vector3(b.x, b.y, zf), new Vector3(a.x, a.y, zf));
+                Tri(new Vector3(a.x, a.y, zb), new Vector3(b.x, b.y, zb), new Vector3(c.x, c.y, zb));
+            }
+            // Seitenwände zwischen den Lagen
+            for (int k = 0; k < contours.Count; k++)
+            {
+                var c = contours[k]; var o = offs[k]; int n = c.Count;
+                for (int L = 0; L + 1 < layers.Count; L++)
+                {
+                    var l0 = layers[L]; var l1 = layers[L + 1];
+                    for (int i = 0; i < n; i++)
+                    {
+                        int j = (i + 1) % n;
+                        Vector3 A0 = V3(c[i] + o[i] * l0.y, l0.x), B0 = V3(c[j] + o[j] * l0.y, l0.x);
+                        Vector3 A1 = V3(c[i] + o[i] * l1.y, l1.x), B1 = V3(c[j] + o[j] * l1.y, l1.x);
+                        Tri(A0, B0, B1);
+                        Tri(A0, B1, A1);
+                    }
+                }
+            }
+            return g.ComputeNormals();
+        }
+        static Vector3 V3(Vector2 v, float z) => new Vector3(v.x, v.y, z);
+
+        // Löcher (im Uhrzeigersinn) über eine Brücke zum nächsten sichtbaren Umrisspunkt einhängen
+        static List<Vector2> MergeHoles(List<List<Vector2>> contours)
+        {
+            var poly = new List<Vector2>(contours[0]);
+            var holes = contours.GetRange(1, contours.Count - 1);
+            holes.Sort((a, b) => MaxX(b).CompareTo(MaxX(a)));
+            foreach (var h in holes)
+            {
+                int hi = 0;
+                for (int i = 1; i < h.Count; i++) if (h[i].x > h[hi].x) hi = i;
+                var M = h[hi];
+                int best = -1; float bd = float.MaxValue;
+                for (int i = 0; i < poly.Count; i++)
+                {
+                    float d = (poly[i] - M).sqrMagnitude;
+                    if (d >= bd) continue;
+                    if (!Visible(poly, h, M, poly[i])) continue;
+                    bd = d; best = i;
+                }
+                if (best < 0) best = 0;
+                var res = new List<Vector2>();
+                for (int i = 0; i <= best; i++) res.Add(poly[i]);
+                for (int k = 0; k <= h.Count; k++) res.Add(h[(hi + k) % h.Count]);
+                res.Add(poly[best]);
+                for (int i = best + 1; i < poly.Count; i++) res.Add(poly[i]);
+                poly = res;
+            }
+            return poly;
+        }
+        static float MaxX(List<Vector2> l) { float m = float.MinValue; foreach (var v in l) m = Mathf.Max(m, v.x); return m; }
+        static bool Visible(List<Vector2> poly, List<Vector2> hole, Vector2 a, Vector2 b)
+        {
+            bool Cross(List<Vector2> l)
+            {
+                for (int i = 0; i < l.Count; i++)
+                {
+                    var p = l[i]; var q = l[(i + 1) % l.Count];
+                    if ((p - a).sqrMagnitude < 1e-12f || (q - a).sqrMagnitude < 1e-12f || (p - b).sqrMagnitude < 1e-12f || (q - b).sqrMagnitude < 1e-12f) continue;
+                    if (SegHit(a, b, p, q)) return true;
+                }
+                return false;
+            }
+            return !Cross(poly) && !Cross(hole);
+        }
+        static bool SegHit(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+        {
+            float O(Vector2 p, Vector2 q, Vector2 r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+            float o1 = O(a, b, c), o2 = O(a, b, d), o3 = O(c, d, a), o4 = O(c, d, b);
+            return o1 * o2 < 0 && o3 * o4 < 0;
         }
 
         public static Geo Plane(float w, float h, int ws = 1, int hs = 1)

@@ -57,6 +57,22 @@ public static class Smoke
             var w = g.walker;
             var ad = g.vehicles[3];
             Debug.Log($"SMOKE Dumper: ({ad.pos.x:F1}, {ad.pos.y:F1}, {ad.pos.z:F1}), aktiv {ad.active}; Fußgänger aktiv {w.active} bei ({w.pos.x:F1}, {w.pos.z:F1})");
+            // Bus: auf der Straße anfahren, anhalten, Türen auf (Kneeling), wieder zu
+            var bus = (Bau.CityBus)g.vehicles[4];
+            var b0 = bus.pos;
+            Bau.BauUI.testEvents.Enqueue("sel:4");
+            Bau.BauUI.inp = new Bau.InputState { ly = 0.7f };
+            for (int i = 0; i < 150; i++) g.Step(1 / 30f);
+            Debug.Log($"SMOKE Bus fährt: Weg {Vector3.Distance(b0, bus.pos):F1} m, Tempo {bus.speed * 3.6f:F1} km/h, Höhe {bus.pos.y:F2}, Neigung {bus.tilt:F2}");
+            Bau.BauUI.inp = new Bau.InputState { ly = -1 };
+            for (int i = 0; i < 90 && bus.speed > 0.3f; i++) g.Step(1 / 30f);
+            Bau.BauUI.inp = default;
+            for (int i = 0; i < 60; i++) g.Step(1 / 30f);
+            Bau.BauUI.testEvents.Enqueue("btn:doors");
+            for (int i = 0; i < 90; i++) g.Step(1 / 30f);
+            foreach (var r in bus.Hud()) Debug.Log($"SMOKE Bus-Anzeige {r.Item1}: {r.Item2} ({r.Item3})");
+            Bau.BauUI.testEvents.Enqueue("btn:doors");
+            for (int i = 0; i < 60; i++) g.Step(1 / 30f);
             Debug.Log($"SMOKE ok: Brocken {g.clods.c.Count}");
         }
         catch (Exception e)

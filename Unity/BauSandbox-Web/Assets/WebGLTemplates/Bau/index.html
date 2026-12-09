@@ -188,8 +188,6 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       <h3>Karte</h3>
       <div class="grid">
         <button class="card on" data-map="natur"><b>Natur</b><span>Wald, Berge, Fluss und Teich</span></button>
-        <button class="card soon" disabled><b>Autobahn</b><span>Kommt in einer der nächsten Versionen</span></button>
-        <button class="card soon" disabled><b>Baustelle</b><span>Kommt in einer der nächsten Versionen</span></button>
       </div>
       <h3>Einstellungen</h3>
       <div class="row"><label for="optSimple">Bagger einfach steuern<small>Linker Stick: drehen und Löffel vor/zurück, rechter Stick: Löffel hoch/runter und kippen – Ausleger und Stiel bewegen sich von selbst passend</small></label><input type="checkbox" id="optSimple"></div>
@@ -197,7 +195,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       <div class="row"><label for="optQuality">Grafik<small>Bei Ruckeln auf „mittel“ oder „niedrig“ stellen (lädt neu)</small></label><select id="optQuality"><option value="hoch">hoch</option><option value="mittel">mittel</option><option value="niedrig">niedrig</option></select></div>
       <h3><button class="card" id="btnHelp" style="width:100%"><b>Anleitung &amp; Steuerung</b><span>Tippen zum Ein-/Ausklappen</span></button></h3>
       <div id="help" hidden>
-        <p><b>Diese Fassung:</b> Die Natur-Karte läuft in Unity – mit Bergen, Serpentinenstraße, Wald, Fluss, See und Bächen, fließendem Wasser, Gras und Pflanzen. Dazu Bagger, Radlader, Kipper und Dumper: graben, laden, kippen, Bäume umdrücken. Der Bus folgt in der nächsten Version.</p>
+        <p><b>Diese Fassung:</b> Die Natur-Karte läuft in Unity – mit Bergen, Serpentinenstraße, Wald, Fluss, See und Bächen, fließendem Wasser, Gras und Pflanzen. Dazu Bagger, Radlader, Kipper und Dumper: graben, laden, kippen, Bäume umdrücken – und unten an der Serpentinenstraße der Linienbus mit Türen, Kneeling und Fahrerplatz samt Kombiinstrument.</p>
         <p><b>Maschinen:</b> Oben in der Leiste wählen (oder Tasten 1–4). Linker Stick fahren bzw. drehen, rechter Stick Hydraulik. „Aussteigen“ (F) und an einer Maschine wieder „Einsteigen“. Kamera (C): Verfolgen, Kabine, Frei.</p>
         <p><b>Bagger:</b> Einfache Steuerung: links drehen und Löffel vor/zurück, rechts Löffel hoch/runter und kippen. Löffel aufrecht halten, sonst fällt Erde heraus. „Fahren“ schaltet auf das Kettenfahrwerk um.</p>
         <p><b>Wasser:</b> Jede Maschine verträgt nur eine bestimmte Wattiefe – zu tief, und der Motor säuft ab. Dann hilft „Abschleppen“.</p>
@@ -502,6 +500,138 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
   const orient = () => document.body.classList.toggle('portrait', innerHeight > innerWidth);
   addEventListener('resize', orient);
   orient();
+
+  // ---------- Leinwand-Texturen für den Bus (wie bus.js der Browser-Fassung) ----------
+  window.BauTex = {
+    // LED-Zielanzeige (Punktmatrix): Argument "Linie|Ziel"
+    dest(g, w, h, a) {
+      const [line, text] = a.split('|');
+      g.fillStyle = '#050505'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#ffb21a';
+      g.font = 'bold 46px Arial, Helvetica, sans-serif';
+      g.textBaseline = 'middle'; g.textAlign = 'left';
+      g.fillText(line, 16, 34);
+      if (text) { g.textAlign = 'center'; g.fillText(text, w * 0.56, 34); }
+      g.fillStyle = 'rgba(5,5,5,0.78)';
+      for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1.4);
+      for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 1.4, h);
+    },
+    // Piktogramme Person / Rollstuhl / Kinderwagen
+    pict(g) {
+      for (let i = 0; i < 3; i++) {
+        const cx = 64 + i * 128, cy = 64;
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx, cy, 60, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#1f5fb4'; g.beginPath(); g.arc(cx, cy, 54, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffffff'; g.strokeStyle = '#ffffff'; g.lineCap = 'round'; g.lineJoin = 'round';
+        if (i === 0) {
+          g.beginPath(); g.arc(cx, cy - 30, 9, 0, Math.PI * 2); g.fill();
+          g.fillRect(cx - 14, cy - 17, 28, 36);
+          g.fillRect(cx - 12, cy + 15, 10, 30); g.fillRect(cx + 2, cy + 15, 10, 30);
+        } else if (i === 1) {
+          g.lineWidth = 7;
+          g.beginPath(); g.arc(cx - 2, cy + 16, 22, 0, Math.PI * 2); g.stroke();
+          g.beginPath(); g.arc(cx - 6, cy - 34, 8, 0, Math.PI * 2); g.fill();
+          g.beginPath(); g.moveTo(cx - 8, cy - 22); g.lineTo(cx - 6, cy + 4); g.lineTo(cx + 18, cy + 4); g.lineTo(cx + 26, cy + 30); g.stroke();
+        } else {
+          g.beginPath(); g.moveTo(cx - 30, cy - 18); g.lineTo(cx + 20, cy - 18); g.arc(cx - 5, cy - 18, 25, 0, Math.PI); g.closePath(); g.fill();
+          g.beginPath(); g.moveTo(cx - 6, cy - 22); g.arc(cx - 6, cy - 22, 24, Math.PI, Math.PI * 1.5); g.closePath(); g.fill();
+          g.lineWidth = 5;
+          g.beginPath(); g.moveTo(cx + 20, cy - 18); g.lineTo(cx + 34, cy - 36); g.stroke();
+          g.beginPath(); g.arc(cx - 20, cy + 28, 9, 0, Math.PI * 2); g.stroke();
+          g.beginPath(); g.arc(cx + 12, cy + 28, 9, 0, Math.PI * 2); g.stroke();
+        }
+      }
+    },
+    // Modellschriftzug, dünn und weit gesperrt
+    name(g, w, h, text) {
+      g.fillStyle = '#d9dcdf';
+      g.font = '300 40px Arial, Helvetica, sans-serif';
+      g.textBaseline = 'middle';
+      const ws = [...text].map((ch) => g.measureText(ch).width);
+      const gap = (w - 8 - ws.reduce((a, b) => a + b, 0)) / (text.length - 1);
+      let x = 4;
+      [...text].forEach((ch, i) => { g.fillText(ch, x, 28); x += ws[i] + gap; });
+    },
+    // Kennzeichen
+    plate(g, w, h, text) {
+      g.fillStyle = '#f6f6f2'; g.fillRect(0, 0, 260, 56);
+      g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(2, 2, 256, 52);
+      g.fillStyle = '#1e48a8'; g.fillRect(4, 4, 24, 48);
+      g.fillStyle = '#fff'; g.font = 'bold 13px Arial, sans-serif'; g.textAlign = 'center';
+      g.fillText('D', 16, 46);
+      g.fillStyle = '#111'; g.font = 'bold 38px Arial, Helvetica, sans-serif'; g.textBaseline = 'middle';
+      g.fillText(text, 146, 30);
+    },
+    // Mitte der Radkappe mit Schriftzug
+    cap(g, w, h, text) {
+      g.fillStyle = '#1b1d21'; g.beginPath(); g.arc(128, 128, 127, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#3b3f45'; g.lineWidth = 6; g.stroke();
+      g.fillStyle = '#e8ebee'; g.font = 'bold 62px Arial, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(text, 128, 120);
+      g.fillRect(44, 158, 168, 4);
+    },
+    // Kombiinstrument: "km/h|U/min|Fahrstufe|Gang|steht|Tür"
+    dash(g, w, h, a) {
+      const [kmhS, rpmS, gear, gearNo, parkedS, openS] = a.split('|');
+      const kmh = +kmhS, rpm = +rpmS, parked = parkedS === '1', open = openS === '1';
+      g.fillStyle = '#050608'; g.fillRect(0, 0, 512, 208);
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      const dial = (cx, cy, r, max, step, val, label) => {
+        g.fillStyle = '#0b0d10'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#30353b'; g.lineWidth = 3; g.stroke();
+        const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+        g.strokeStyle = '#e8edf2'; g.fillStyle = '#e8edf2';
+        g.font = `bold ${Math.round(r * 0.17)}px Arial, sans-serif`;
+        for (let v = 0; v <= max + 1e-6; v += step / 2) {
+          const an = a0 + ((a1 - a0) * v) / max, major = Math.abs(v / step - Math.round(v / step)) < 0.01;
+          const r0 = r * (major ? 0.79 : 0.86);
+          g.lineWidth = major ? 3 : 1.5;
+          g.beginPath(); g.moveTo(cx + Math.cos(an) * r0, cy + Math.sin(an) * r0); g.lineTo(cx + Math.cos(an) * r * 0.93, cy + Math.sin(an) * r * 0.93); g.stroke();
+          if (major) g.fillText(String(v), cx + Math.cos(an) * r * 0.63, cy + Math.sin(an) * r * 0.63);
+        }
+        g.font = `${Math.round(r * 0.13)}px Arial, sans-serif`;
+        g.fillStyle = '#9aa4ae';
+        g.fillText(label, cx, cy + r * 0.42);
+        const an = a0 + (a1 - a0) * Math.min(1, Math.max(0, val / max));
+        g.strokeStyle = '#ff6a1a'; g.lineWidth = 4;
+        g.beginPath(); g.moveTo(cx - Math.cos(an) * r * 0.12, cy - Math.sin(an) * r * 0.12); g.lineTo(cx + Math.cos(an) * r * 0.86, cy + Math.sin(an) * r * 0.86); g.stroke();
+        g.fillStyle = '#1c1e21'; g.beginPath(); g.arc(cx, cy, r * 0.1, 0, Math.PI * 2); g.fill();
+      };
+      dial(98, 104, 94, 120, 20, kmh, 'km/h');
+      dial(430, 108, 74, 25, 5, rpm / 100, 'x100 1/min');
+      const tx = 200, tw = 146;
+      const grd = g.createLinearGradient(0, 16, 0, 192);
+      grd.addColorStop(0, '#0f2a42'); grd.addColorStop(1, '#061019');
+      g.fillStyle = grd; g.fillRect(tx, 16, tw, 176);
+      g.strokeStyle = '#3f8cc9'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(tx + 14, 176); g.lineTo(tx + 34, 66); g.stroke();
+      g.beginPath(); g.moveTo(tx + 58, 176); g.lineTo(tx + 44, 66); g.stroke();
+      g.fillStyle = 'rgba(80,170,255,0.25)';
+      g.beginPath(); g.moveTo(tx + 16, 176); g.lineTo(tx + 35, 66); g.lineTo(tx + 43, 66); g.lineTo(tx + 56, 176); g.fill();
+      g.fillStyle = '#ffffff'; g.font = 'bold 46px Arial, sans-serif';
+      g.fillText(gear, tx + 102, 84);
+      if (gear === 'D') { g.font = 'bold 16px Arial, sans-serif'; g.fillStyle = '#8fd0ff'; g.fillText(gearNo, tx + 128, 66); }
+      g.fillStyle = '#ffffff'; g.font = 'bold 26px Arial, sans-serif';
+      g.fillText(String(Math.round(kmh)), tx + 102, 134);
+      g.font = '11px Arial, sans-serif'; g.fillStyle = '#8aa0b4';
+      g.fillText('km/h', tx + 102, 154);
+      g.fillStyle = open ? '#ffb21a' : '#1b2b3b'; g.fillRect(tx + 6, 22, 36, 15);
+      g.fillStyle = open ? '#1a1000' : '#5a6a7a'; g.font = 'bold 10px Arial, sans-serif';
+      g.fillText('TÜR', tx + 24, 30);
+      const d = new Date();
+      g.fillStyle = '#cfd8e0'; g.font = '12px Arial, sans-serif';
+      g.fillText(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, tx + tw - 22, 30);
+      g.fillText('+18 °C', tx + tw - 26, 180);
+      if (parked) {
+        g.strokeStyle = '#ff3020'; g.lineWidth = 2;
+        g.beginPath(); g.arc(186, 22, 9, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = '#ff3020'; g.font = 'bold 11px Arial, sans-serif'; g.fillText('P', 186, 23);
+      }
+      g.fillStyle = '#2fd060';
+      g.beginPath(); g.moveTo(364, 22); g.lineTo(374, 16); g.lineTo(374, 28); g.fill();
+    },
+  };
 
   // ---------- Unity laden ----------
   createUnityInstance(canvas, {

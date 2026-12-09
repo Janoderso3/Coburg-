@@ -107,6 +107,7 @@ namespace Bau
             ["Bagger"] = "Bagger: Mit dem Löffel gegen einen Stamm drücken – je höher, desto mehr Hebel. Oder die Wurzeln freigraben, dann kippt der Baum von selbst. Ufer und Flussbett lassen sich abgraben.",
             ["Radlader"] = "Radlader: Gegen einen Baum fahren und dagegen drücken, bis er umkippt. Liegende Stämme und Findlinge schiebst du einfach weg.",
             ["Kipper"] = "Kipper: Neben den Bagger oder Radlader stellen und beladen lassen, dann Mulde hoch und abkippen – z. B. Kies in den Bach für eine Furt. Voll beladen sinkt er im Matsch ein.",
+            ["Bus"] = "Linienbus Crossway LE: Links = Gas/Bremse und Lenken, Automatik schaltet selbst. „Türen auf/zu“ nur im Stand – mit offenen Türen hält die Haltestellenbremse den Bus. Kamera „Kabine“ = Fahrerplatz.",
             ["Dumper"] = "Dumper: Knicklenker mit sechs großen Geländereifen – kommt durch Matsch und Furten, wo der Kipper stecken bleibt. 15 m³ Mulde, rechts hoch/runter zum Kippen.",
         };
         const string HELP_FOOT = "Zu Fuß (Ego-Sicht): Linker Stick laufen und seitwärts gehen (ganz nach vorn = rennen), rechter Stick oder Wischen = umschauen. „Springen“ und an einer Maschine „Einsteigen“.";
@@ -128,13 +129,17 @@ namespace Bau
             Debug.Log($"{nature.trees.Count} Bäume, {nature.rocks.Count} Findlinge in {(Time.realtimeSinceStartup - t0):F2} s");
             walker = new Walker(this);
             walker.onEnter = EnterNearest;
-            // Maschinen an den Startplätzen (Bus folgt): Bagger, Radlader, Kipper, Dumper
+            // Maschinen an den Startplätzen: Bagger, Radlader, Kipper, Dumper, dazu der Bus an der Straße
             var S = NaturGen.STARTS;
             float X(int i) => (float)S[i][0]; float Z(int i) => (float)S[i][1]; float Yaw(int i) => (float)S[i][2];
             vehicles.Add(new Excavator(X(0), Z(0), Yaw(0)));
             vehicles.Add(new WheelLoader(X(1), Z(1), Yaw(1)));
             vehicles.Add(new DumpTruck(X(2), Z(2), Yaw(2)));
             vehicles.Add(new ArticulatedDumper(X(3), Z(3), Yaw(3)));
+            // Bus unten an der Serpentinenstraße, in Fahrtrichtung bergauf
+            var RP = NaturGen.ROAD.pts;
+            int i0 = Mathf.Min(RP.Count - 1, 4), i1 = Mathf.Min(RP.Count - 1, i0 + 3);
+            vehicles.Add(new CityBus((float)RP[i0][0], (float)RP[i0][1], Mathf.Atan2((float)(RP[i1][0] - RP[i0][0]), (float)(RP[i1][1] - RP[i0][1]))));
             foreach (var v in vehicles) { v.UpdateGround(0); v.Update(0.016f, null); }
             tracks = new TrackMarks(terrain);
             SetupGround();

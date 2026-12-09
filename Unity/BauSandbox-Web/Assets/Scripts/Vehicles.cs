@@ -327,10 +327,10 @@ namespace Bau
         }
 
         public Vector3 Forward => new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
-        float GroundAt(float x, float z, float maxY) => W.GroundHeight(x, z, maxY);
+        protected float GroundAt(float x, float z, float maxY) => W.GroundHeight(x, z, maxY);
 
         // Bodenkontakt: Höhe, Längs- und Querneigung aus Kontaktpunkten mit Federung
-        public void UpdateGround(float dt)
+        public virtual void UpdateGround(float dt)
         {
             float c = Mathf.Cos(yaw), s = Mathf.Sin(yaw);
             float fx = s, fz = c, lx = c, lz = -s;
@@ -447,7 +447,7 @@ namespace Bau
         }
 
         // Bewegung mit Kollisionsprüfung. pivotZ: Längsposition des Lenkdrehpunkts (z. B. Hinterachse)
-        void ApplyMove(float dt, float moveF, float moveYaw)
+        protected void ApplyMove(float dt, float moveF, float moveYaw)
         {
             float nyaw = yaw + moveYaw * dt;
             float nx, nz;
@@ -479,7 +479,7 @@ namespace Bau
         }
 
         // Spurrillen, Auflast an Grubenkanten, Einsinken
-        void GroundWork(float dt, float moveF, float moveYaw, float throttle)
+        protected void GroundWork(float dt, float moveF, float moveYaw, float throttle)
         {
             float sp = Mathf.Abs(moveF) + Mathf.Abs(moveYaw) * hw;
             var T = W.terrain;
@@ -507,7 +507,7 @@ namespace Bau
         }
 
         // Wasserwiderstand: je tiefer die Maschine im Wasser steht, desto langsamer (0..0,8)
-        float WaterDrag()
+        protected float WaterDrag()
         {
             var nat = W.nature;
             if (nat == null) return 0;
