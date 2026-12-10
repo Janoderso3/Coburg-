@@ -170,6 +170,7 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
     <div id="rotate">Tipp: Handy quer halten</div>
     <div id="bar" aria-label="Fahrzeuge"></div>
     <div id="tools">
+      <button class="tool hl" id="btnSnd" aria-label="Ton einschalten" hidden><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg><span>Ton an</span></button>
       <button class="tool" id="btnFoot" aria-label="Aus- oder einsteigen"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.2"/><path d="M12 7.5v6.5M12 14l-3.5 7M12 14l3.5 7M7 11.5l5-2.5 5 2.5"/></svg><span>Aussteigen</span></button>
       <button class="tool" id="btnCam" aria-label="Kamera wechseln"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Ego</span></button>
       <button class="tool" id="btnMenu" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menü</span></button>
@@ -857,17 +858,22 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
 
     init() {
       if (this.ctx) {
-        if (this.ctx.state === 'suspended') this.ctx.resume();
+        this.unlock();
         return;
       }
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
+      // iPhone/iPad (iOS 17+): als Medienwiedergabe anmelden, sonst bleibt Web-Audio oft stumm
+      try {
+        if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      } catch (e) {}
       try {
         this.ctx = new AC();
       } catch (e) {
         return;
       }
       const ctx = this.ctx;
+      ctx.addEventListener('statechange', () => this.onstate && this.onstate());
       this.master = ctx.createGain();
       this.master.gain.value = this.enabled ? 0.8 : 0;
       const comp = ctx.createDynamicsCompressor();
@@ -1008,6 +1014,30 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
       w.connect(wf).connect(wg).connect(this.master);
       w.start();
       this.loadSamples();
+      this.unlock();
+    }
+
+    // Ton freischalten: nur in einem echten Tipp-Ereignis (click/touchend) erlaubt. Auf dem iPhone
+    // muss dabei etwas abgespielt werden; nach Anruf/App-Wechsel steht der Ton auf "interrupted".
+    unlock() {
+      const ctx = this.ctx;
+      if (!ctx || ctx.state === 'closed') return;
+      if (ctx.state !== 'running') {
+        try {
+          const p = ctx.resume();
+          if (p && p.catch) p.catch(() => {});
+        } catch (e) {}
+      }
+      try {
+        const s = ctx.createBufferSource();
+        s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+        s.connect(ctx.destination);
+        s.start(0);
+      } catch (e) {}
+    }
+
+    get locked() {
+      return this.enabled && (!this.ctx || this.ctx.state !== 'running');
     }
 
     setEnabled(on) {
@@ -1142,13 +1172,17 @@ body.portrait #rotate{display:block;position:absolute;top:calc(env(safe-area-ins
   const audio = new AudioSys();
   audio.enabled = settings.sound !== false;
   // iPhone/Safari: Ton erst nach einer Berührung starten, im Hintergrund anhalten
-  const wakeAudio = () => { if (started) audio.init(); };
-  addEventListener('pointerdown', wakeAudio, true);
-  addEventListener('keydown', wakeAudio, true);
+  const wakeAudio = () => { if (started && audio.locked) audio.init(); };
+  for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(ev, wakeAudio, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => {
     if (!audio.ctx) return;
-    if (document.hidden) audio.ctx.suspend(); else if (started) audio.ctx.resume();
+    if (document.hidden) audio.ctx.suspend(); else if (started) audio.unlock();
   });
+  // bleibt der Ton gesperrt, zeigt die Leiste "Ton an" zum Antippen
+  const sndBtn = () => { $('btnSnd').hidden = !(started && audio.locked); };
+  audio.onstate = sndBtn;
+  $('btnSnd').addEventListener('click', () => audio.init());
+  setInterval(sndBtn, 1000);
   let sndLast = performance.now();
   function onSnd(arg) {
     const a = arg.split('|').map(Number);
