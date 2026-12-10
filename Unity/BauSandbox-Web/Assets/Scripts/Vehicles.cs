@@ -158,7 +158,8 @@ namespace Bau
                 }
             }
             // Erdbrocken aufnehmen
-            if (room > 0.01f && speed > 0.05f && W.clods != null && W.clods.c.Count > 0)
+            // nur eine bewegte Schaufel schöpft Brocken (eine abgestellte, die etwas wackelt, sammelt nichts ein)
+            if (room > 0.01f && speed > 0.25f && W.clods != null && W.clods.c.Count > 0)
             {
                 var mid = (tip + heel) * 0.5f;
                 float got = W.clods.Scoop(mid, width * 0.5f, room, o => fx.Launch(o.x, o.y, o.z, o.r * 0.85f, o.col, o.q));

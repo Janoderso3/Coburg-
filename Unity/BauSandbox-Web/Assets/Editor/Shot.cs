@@ -11,6 +11,7 @@ using UnityEngine.Rendering.Universal;
 public static class Shot
 {
     static string dir;
+    static bool warm;
     static Bau.Game g;
 
     public static void Run()
@@ -61,6 +62,8 @@ public static class Shot
         var cam = g.cam;
         var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
         var req = new UniversalRenderPipeline.SingleCameraRequest { destination = rt };
+        // das erste Bild nach dem Start kommt schwarz (Schatten/Licht noch nicht bereit): einmal vorab rendern
+        if (!warm && RenderPipeline.SupportsRenderRequest(cam, req)) { RenderPipeline.SubmitRenderRequest(cam, req); warm = true; }
         if (RenderPipeline.SupportsRenderRequest(cam, req)) RenderPipeline.SubmitRenderRequest(cam, req);
         else { cam.targetTexture = rt; cam.Render(); Debug.Log("SHOT ohne Render-Request"); }
         RenderTexture.active = rt;
@@ -128,6 +131,104 @@ public static class Shot
             Cam(dt.pos - Fwd(dt) * 12 + Side(dt) * 9 + Vector3.up * 5f, dt.pos - Fwd(dt) * 6.5f);
             Save("load-haufen");
             Debug.Log($"SHOT Mulde Rest {dt.cargo:F2} m³");
+            return;
+        }
+
+        if (s == "wall")
+        {
+            // Grubenwände: senkrecht ausgehobene Grube im Trockenen und im Nassen, dann zusehen
+            var T = g.terrain;
+            Vector3 dry = Vector3.zero, wet = Vector3.zero; bool fd = false, fw = false;
+            for (float r = 10; r < 60 && !(fd && fw); r += 2)
+                for (float a = 0; a < 6.28f && !(fd && fw); a += 0.2f)
+                {
+                    float x = ex.pos.x + Mathf.Cos(a) * r, z = ex.pos.z + Mathf.Sin(a) * r;
+                    if (!T.Inside(x, z, 8)) continue;
+                    float sl = Mathf.Abs(T.Height(x + 3, z) - T.Height(x - 3, z)) + Mathf.Abs(T.Height(x, z + 3) - T.Height(x, z - 3));
+                    int k = T.KAt(x, z);
+                    if (sl > 0.5f || T.rockD[k] < 3.2f) continue;
+                    float m = 0, dep = 0;
+                    for (int q = -2; q <= 2; q++) for (int p2 = -2; p2 <= 2; p2++)
+                    {
+                        int wi = T.water.Idx(x + q, z + p2);
+                        if (wi < 0) { dep = 9; continue; }
+                        m = Mathf.Max(m, T.water.moist[wi]); dep = Mathf.Max(dep, T.water.d[wi]);
+                    }
+                    int wc = T.water.Idx(x, z);
+                    if (wc < 0 || T.water.d[wc] > 0.01f || (dep > 0.01f && m < 0.7f)) continue;
+                    bool free = true;
+                    foreach (var v in g.vehicles) if (new Vector2(v.pos.x - x, v.pos.z - z).magnitude < 9) free = false;
+                    if (!free) continue;
+                    if (!fd && m < 0.05f && (!fw || new Vector2(wet.x - x, wet.z - z).magnitude > 15)) { dry = new Vector3(x, T.Height(x, z), z); fd = true; }
+                    if (!fw && m > 0.7f && (!fd || new Vector2(dry.x - x, dry.z - z).magnitude > 15)) { wet = new Vector3(x, T.Height(x, z), z); fw = true; }
+                }
+            Debug.Log($"SHOT Grube trocken {fd} {dry}, nass {fw} {wet}");
+            int slumps = 0;
+            var prev = T.onSlump;
+            T.onSlump = sl => { slumps++; Debug.Log($"SHOT Abbruch {slumps}: {sl.vol:F2} m³ nass {sl.wet:F2} Maße {sl.width:F2}x{sl.height:F2}x{sl.thick:F2}"); prev(sl); };
+            foreach (var c in new[] { dry, wet })
+            {
+                if (c == Vector3.zero) continue;
+                int i0 = Mathf.RoundToInt(T.Gx(c.x - 1.6f)), i1 = Mathf.RoundToInt(T.Gx(c.x + 1.6f));
+                int j0 = Mathf.RoundToInt(T.Gx(c.z - 2f)), j1 = Mathf.RoundToInt(T.Gx(c.z + 2f));
+                for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { int k = T.Idx(i, j); T.h[k] -= 2.2f + T.fill[k]; T.fill[k] = 0; }
+                T.MarkDirty(i0 - 1, j0 - 1, i1 + 1, j1 + 1);
+                T.MarkCollapse(i0 - 2, j0 - 2, i1 + 2, j1 + 2);
+            }
+            // Zeitraffer, und beim ersten Abbruch je Grube eine Bildfolge im Viertelsekundentakt
+            float tNow = 0; int seqD = -1, seqW = -1;
+            int lastSl = 0; Vector3 lastPos = Vector3.zero;
+            var prev2 = T.onSlump;
+            T.onSlump = sl => { lastPos = new Vector3(sl.x, sl.y, sl.z); prev2(sl); };
+            void Shoot(Vector3 c, string tag) { Cam(c + new Vector3(4.5f, 4.2f, 4.5f), c + new Vector3(0, -1.2f, 0)); Save(tag); }
+            Shoot(dry, "wall-trocken-00");
+            if (fw) Shoot(wet, "wall-nass-00");
+            while (tNow < 45)
+            {
+                Steps(8);
+                tNow += 8 / 30f;
+                if (slumps > lastSl)
+                {
+                    lastSl = slumps;
+                    bool nearDry = (lastPos - dry).magnitude < (lastPos - wet).magnitude || !fw;
+                    if (nearDry && seqD < 0) seqD = 0;
+                    if (!nearDry && seqW < 0) seqW = 0;
+                }
+                if (seqD >= 0 && seqD < 5) Shoot(dry, $"wall-trocken-a{seqD++}");
+                if (seqW >= 0 && seqW < 5) Shoot(wet, $"wall-nass-a{seqW++}");
+                foreach (var tt in new[] { 8f, 20f, 44.9f })
+                    if (tNow >= tt && tNow - 8 / 30f < tt)
+                    {
+                        float mt = 0; for (int k = 0; k < T.tens.Length; k++) mt = Mathf.Max(mt, T.tens[k]);
+                        Debug.Log($"SHOT t={tNow:F1}s Abbrüche {slumps}, Brocken {g.clods.c.Count}, Riss max {mt:F2}");
+                        Shoot(dry, $"wall-trocken-{tt:00}");
+                        if (fw) Shoot(wet, $"wall-nass-{tt:00}");
+                    }
+            }
+            return;
+        }
+
+        if (s == "wall-lader")
+        {
+            // Grube direkt vor der abgesenkten Radladerschaufel: was passiert mit der Schaufel, wenn die Wand bricht?
+            var T = g.terrain;
+            var wl = (Bau.WheelLoader)g.vehicles[1];
+            var tip = wl.bucket.tip;
+            var f = new Vector3(Mathf.Sin(wl.yaw), 0, Mathf.Cos(wl.yaw));
+            var c = tip + f * 2.2f;
+            Debug.Log($"SHOT Lader {wl.pos} Schaufel {tip} Ladung {wl.bucket.load:F2}");
+            int i0 = Mathf.RoundToInt(T.Gx(c.x - 1.6f)), i1 = Mathf.RoundToInt(T.Gx(c.x + 1.6f));
+            int j0 = Mathf.RoundToInt(T.Gx(c.z - 1.6f)), j1 = Mathf.RoundToInt(T.Gx(c.z + 1.6f));
+            for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { int k = T.Idx(i, j); T.h[k] -= 2.2f + T.fill[k]; T.fill[k] = 0; }
+            T.MarkDirty(i0 - 1, j0 - 1, i1 + 1, j1 + 1);
+            T.MarkCollapse(i0 - 2, j0 - 2, i1 + 2, j1 + 2);
+            for (int q = 0; q < 6; q++)
+            {
+                Steps(150);
+                Debug.Log($"SHOT t={(q + 1) * 5}s Schaufel {wl.bucket.tip} Ladung {wl.bucket.load:F2} sichtbar {wl.bucket.contentVisible} Brocken {g.clods.c.Count}");
+            }
+            Cam(c + new Vector3(4.5f, 4.2f, 4.5f), c + new Vector3(0, -1.2f, 0));
+            Save("wall-lader");
             return;
         }
 

@@ -259,7 +259,7 @@ namespace Bau
     {
         public float r, wx, wy, wz, sx, sy, sz, rest, life, hold;
         public Quaternion q;
-        public bool ground;
+        public bool ground, slab;
         public int shape, col;
     }
 
@@ -329,6 +329,29 @@ namespace Bau
             });
         }
 
+        // abgebrochene Wandscholle: aufrechte Platte, die nach vorn in die Grube kippt und beim Aufschlag zerspringt
+        public void Slab(float x, float y, float z, float vol, int mat, float dx, float dz, float w, float hgt, float t)
+        {
+            if (vol < 0.03f) { Spawn(x, y, z, dx * 0.5f, 0, dz * 0.5f, vol, mat); return; }
+            if (c.Count >= max) { var o0 = c[0]; c.RemoveAt(0); Crumble(o0, false); }
+            float r = Mathf.Pow(vol * 3 / (4 * Mathf.PI), 1f / 3) * 1.08f;
+            w = Mathf.Max(0.4f, w); hgt = Mathf.Max(0.4f, hgt); t = Mathf.Max(0.25f, t);
+            // Maße so strecken, dass das Netz (Radius ~1) etwa das Volumen zeigt
+            float f = Mathf.Pow(8 * vol / (2.6f * w * hgt * t), 1f / 3);
+            var dir = new Vector3(dx, 0, dz);
+            if (dir.sqrMagnitude < 1e-6f) dir = Vector3.forward; else dir.Normalize();
+            var axis = Vector3.Cross(Vector3.up, dir);
+            float spin = 1.8f + U.Rand() * 1.2f;
+            c.Add(new Clod
+            {
+                x = x, y = y, z = z, vx = dir.x * 0.5f, vy = 0, vz = dir.z * 0.5f, vol = vol, mat = mat, r = r,
+                q = Quaternion.LookRotation(dir, Vector3.up),
+                wx = axis.x * spin, wy = 0, wz = axis.z * spin,
+                sx = w * 0.5f * f / r, sy = hgt * 0.5f * f / r, sz = t * 0.5f * f / r,
+                shape = (int)(U.Rand() * 3) % 3, col = PickCol(mat), hold = 2 + U.Rand() * 2, slab = true,
+            });
+        }
+
         // Volumen auf mehrere Brocken verteilen (z. B. Böschungsbruch)
         public void Burst(float x, float y, float z, float vol, int mat, float dirX = 0, float dirZ = 0, float speed = 1)
         {
@@ -374,7 +397,7 @@ namespace Bau
         void Shatter(Clod o, float impact)
         {
             var W = Game.I;
-            int parts = 2 + (int)(U.Rand() * 3) % 3;
+            int parts = o.slab ? 3 + Mathf.Min(4, Mathf.RoundToInt(o.vol / 0.15f)) : 2 + (int)(U.Rand() * 3) % 3;
             float crumb = o.vol * 0.3f;
             float rest = o.vol - crumb;
             for (int i = 0; i < parts; i++)
@@ -386,7 +409,7 @@ namespace Bau
             }
             for (int i = 0; i < 5; i++)
                 W.soil.Spawn(o.x, o.y, o.z, (U.Rand() - 0.5f) * 2, U.Rand() * 1.2f, (U.Rand() - 0.5f) * 2, crumb / 5, o.mat);
-            W.effects.Dust(o.x, o.y, o.z, 2, o.mat == MAT.SOIL ? 0x93684f : 0xb0aeaa, 1.0f);
+            if (!o.slab || U.Rand() < 0.5f) W.effects.Dust(o.x, o.y, o.z, 1, o.mat == MAT.SOIL ? 0x93684f : 0xb0aeaa, 0.8f);
             Fx.Shot("soil", Mathf.Min(1, impact / 6), 0.1f);
         }
 
@@ -475,7 +498,9 @@ namespace Bau
                         if (g > T.Height(o.x, o.z) + 0.05f) cn = Vector3.up; // auf Trümmern/Gebäuden
                         o.y += g - bottom;
                         float vn = o.vx * cn.x + o.vy * cn.y + o.vz * cn.z;
-                        if (vn < 0)
+                        // Scholle: kippt erst, dann zerbricht sie beim Aufschlag in Brocken
+                        if (o.slab && o.life > 0.3f && (-vn > 1.0f || o.life > 0.9f)) { Shatter(o, Mathf.Max(3, -vn)); gone = true; }
+                        else if (vn < 0)
                         {
                             float imp = -vn;
                             if (imp > 5.5f && o.vol > 0.025f) { Shatter(o, imp); gone = true; }
@@ -487,7 +512,7 @@ namespace Bau
                                 if (imp > 2.5f && U.Rand() < 0.4f) W.effects.Dust(o.x, g, o.z, 1, o.mat == MAT.SOIL ? 0x93684f : 0xb0aeaa, 0.6f);
                             }
                         }
-                        if (!gone)
+                        if (!gone && !o.slab)
                         {
                             // Rollreibung: auf flachem Boden schnell zur Ruhe, an steilen Hängen rollen sie weiter
                             bool steep = cn.y < 0.83f;
@@ -534,5 +559,48 @@ namespace Bau
 
         public void Draw() { foreach (var s in sets) if (s.count > 0) s.Draw(FxCol.All); }
         public void Clear() => c.Clear();
+    }
+
+    // Matsch: eine nasse Wand bricht nicht in Schollen, sondern zerfließt als Zunge in die Grube
+    public class MudFlows
+    {
+        class F { public float x, z, dx, dz, vol, left, v, t; }
+        readonly List<F> f = new List<F>();
+
+        public void Start(float x, float z, float dx, float dz, float vol)
+        {
+            if (vol <= 0) return;
+            f.Add(new F { x = x, z = z, dx = dx, dz = dz, vol = vol, left = vol, v = 1.6f + U.Rand() * 0.6f });
+            Fx.Shot("soil", Mathf.Min(0.5f, 0.2f + vol * 0.3f), 0.25f);
+        }
+
+        public void Update(float dt)
+        {
+            if (f.Count == 0) return;
+            var W = Game.I;
+            var T = W.terrain;
+            for (int i = f.Count - 1; i >= 0; i--)
+            {
+                var o = f[i];
+                o.t += dt;
+                // läuft rasch an und kommt nach 2–3 s zum Stehen; legt unterwegs ab, das meiste vorn an der Zunge
+                float dep = Mathf.Min(o.left, o.vol * dt * (o.t < 0.4f ? 0.25f : 0.45f));
+                if (o.v < 0.25f) dep = o.left;
+                if (T.Inside(o.x, o.z, 1)) T.Deposit(o.x, o.z, dep, MAT.SOIL, 0.55f + Mathf.Min(0.4f, o.vol * 0.3f));
+                o.left -= dep;
+                // ein paar nasse Klumpen gleiten mit (nur fürs Auge)
+                if (U.Rand() < dt * 25)
+                {
+                    float y = T.Height(o.x, o.z) + 0.08f;
+                    W.soil.Spawn(o.x + (U.Rand() - 0.5f) * 0.5f, y, o.z + (U.Rand() - 0.5f) * 0.5f,
+                        o.dx * o.v * 0.8f + (U.Rand() - 0.5f) * 0.3f, 0.2f, o.dz * o.v * 0.8f + (U.Rand() - 0.5f) * 0.3f, 0, MAT.SOIL, 0.06f + U.Rand() * 0.08f);
+                }
+                o.x += o.dx * o.v * dt; o.z += o.dz * o.v * dt;
+                o.v -= dt * 0.7f;
+                if (o.left <= 1e-5f) f.RemoveAt(i);
+            }
+        }
+
+        public void Clear() => f.Clear();
     }
 }

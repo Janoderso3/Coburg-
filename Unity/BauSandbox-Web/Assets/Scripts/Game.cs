@@ -155,6 +155,7 @@ namespace Bau
         public readonly List<ICatcher> catchers = new List<ICatcher>();
         public SoilParticles soil;
         public Clods clods;
+        public readonly MudFlows mud = new MudFlows();
         public Effects effects;
         public TrackMarks tracks;
         int activeIdx;
@@ -226,11 +227,21 @@ namespace Bau
                 soil.Spawn(x + dx / l * 0.1f, y + 0.02f, z + dz / l * 0.1f, dx / l * 0.4f, 0.3f, dz / l * 0.4f, 0, MAT.SOIL, 0.05f);
                 if (U.Rand() < 0.4f) effects.Dust(x, y, z, 1, 0x8a7458, 0.4f);
             };
-            // Böschungsbruch: Keil bricht als Brocken ab, die den Hang hinunterrollen und zerfallen
-            terrain.onClod = (x, y, z, vol, mat, dx, dz) =>
+            // Böschungsbruch: trockene Wand kippt als Scholle in die Grube und zerspringt, der Rest bröckelt nach;
+            // eine nasse Wand zerfließt als Matschzunge
+            terrain.onSlump = sl =>
             {
-                clods.Burst(x, y, z, vol, mat, dx, dz, 1.2f);
-                effects.Dust(x, y, z, Mathf.Min(6, 2 + Mathf.RoundToInt(vol * 4)), 0x8a7458, 1.2f);
+                if (sl.wet > 0.5f)
+                {
+                    mud.Start(sl.x + sl.dx * (sl.thick * 0.5f + 0.3f), sl.z + sl.dz * (sl.thick * 0.5f + 0.3f), sl.dx, sl.dz, sl.vol * 0.85f);
+                    clods.Burst(sl.x, sl.y, sl.z, sl.vol * 0.15f, MAT.SOIL, sl.dx, sl.dz, 0.6f);
+                    return;
+                }
+                float slab = sl.vol > 0.12f ? 0.6f : 0;
+                if (slab > 0) clods.Slab(sl.x + sl.dx * 0.15f, sl.y, sl.z + sl.dz * 0.15f, sl.vol * slab, MAT.SOIL, sl.dx, sl.dz, sl.width, sl.height, sl.thick);
+                clods.Burst(sl.x, sl.y, sl.z, sl.vol * (1 - slab), MAT.SOIL, sl.dx, sl.dz, 1.2f);
+                effects.Dust(sl.x, sl.y, sl.z, Mathf.Min(3, 1 + Mathf.RoundToInt(sl.vol * 1.5f)), 0x8a7458, 0.8f);
+                Fx.Shot("soil", Mathf.Min(0.9f, 0.35f + sl.vol * 0.4f), 0.2f);
             };
         }
 
@@ -631,6 +642,7 @@ namespace Bau
             {
                 soil.Clear();
                 clods.Clear();
+                mud.Clear();
                 water.Refresh();
                 // Maschinen auf den Boden setzen und ihre Teile auffrischen; steckt dabei ein Löffel im Boden,
                 // darf das den geladenen Boden nicht verändern – deshalb danach den Boden genau zurücksetzen
@@ -747,6 +759,7 @@ namespace Bau
                 if (started && onFoot) walker.Update(h, BauUI.inp);
                 soil.Update(h);
                 clods.Update(h);
+                mud.Update(h);
                 terrain.Relax(s == steps - 1 ? 2 : 1);
             }
             effects.Update(dt);

@@ -70,7 +70,11 @@ namespace Bau
         public float tanLoose, tanNatural, bulking, tanWet;
         public HashSet<int> cand = new HashSet<int>();
         float collapseT;
-        public Action<float, float, float, float, int, float, float> onClod; // (x, y, z, vol, mat, dirX, dirZ)
+        // Böschungsbruch: Lage, Volumen, Fallrichtung, Nässe und Maße der abgebrochenen Scholle
+        public struct Slump { public float x, y, z, vol, dx, dz, wet, width, height, thick; }
+        public Action<Slump> onSlump;
+        // Zugriss hinter einer überlasteten Wandkante (0..1), kündigt den Abbruch an
+        public float[] tens;
         public Action<float, float, float, float, float> onCrumble;       // (x, y, z, dirX, dirZ)
         List<int[]> dirty = new List<int[]>();
         List<int[]> relaxBoxes = new List<int[]>();
@@ -101,6 +105,7 @@ namespace Bau
             bulking = 1.25f;
             tanWet = Mathf.Tan(26 * Mathf.PI / 180);
             stress = new float[n];
+            tens = new float[n];
             crit = new float[n];
             for (int k = 0; k < n; k++) crit[k] = Mathf.Tan((58 + U.Rand() * 22) * Mathf.PI / 180);
             rough = new float[n];
@@ -1158,6 +1163,7 @@ namespace Bau
                 }
                 float wet = water != null ? Mathf.Min(1, WetAt(k)) : 0;
                 float over = slope / (crit[k] * (1 - 0.32f * wet));
+                float drop = Mathf.Max(worst, wall * 0.7f);
                 float hf = Mathf.Min(wall, 4) / 1.5f;
                 stress[k] += step * (Mathf.Max(0, over - 0.8f) * 0.045f * hf * hf * (1 + wet) + (over > 1 ? 0.004f : 0));
                 if (stress[k] > 0.45f && U.Rand() < step * 0.3f * stress[k])
@@ -1173,10 +1179,12 @@ namespace Bau
                     }
                     onCrumble?.Invoke(Wx(i), h[k], Wx(j), Wx(n % V) - Wx(i), Wx(n / V) - Wx(j));
                 }
+                // angespannte Kante: Zugriss dort, wo die Scholle später abreißt
+                if (stress[k] > 0.4f && wall > 0.6f) OpenCrack(i, j, wn, drop, U.Clamp((stress[k] - 0.4f) / 0.6f, 0, 1));
                 if (stress[k] < 1 || events > 5) { cand.Add(k); continue; }
                 stress[k] = 0;
                 events++;
-                Failure(i, j, wn, Mathf.Max(worst, wall * 0.7f));
+                Failure(i, j, wn, drop);
             }
         }
 
@@ -1184,7 +1192,7 @@ namespace Bau
         {
             int ni = lowN % V, nj = lowN / V;
             int di = i - ni, dj = j - nj;
-            float targetSlope = Mathf.Tan((48 + U.Rand() * 12) * Mathf.PI / 180);
+            float targetSlope = ScarpTan(j * V + i);
             int depthCells = Math.Clamp(Mathf.CeilToInt(drop / (targetSlope * cell)), 1, 8);
             int widthCells = 1 + (int)(U.Rand() * 3);
             float baseH = h[lowN];
@@ -1204,6 +1212,7 @@ namespace Bau
                     vol += cut * bulking + fill[k];
                     h[k] -= total;
                     fill[k] = 0; fillMat[k] = 0;
+                    tens[k] = 0;
                     cx += Wx(ci); cy += h[k] + total * 0.5f; cz += Wx(cj); cnt++;
                 }
             if (vol <= 0 || cnt == 0) return;
@@ -1213,8 +1222,41 @@ namespace Bau
             MarkRelax(i - 10, j - 10, i + 10, j + 10);
             MarkCollapse(i - 10, j - 10, i + 10, j + 10);
             float dl = U.Hypot(di, dj); if (dl == 0) dl = 1;
-            if (onClod != null) onClod(cx, cy, cz, vol, MAT.SOIL, -di / dl, -dj / dl);
+            // die neue Kante dahinter ist vorgespannt: steht sie noch zu steil, bricht bald die nächste Scholle
+            for (int w = -widthCells; w <= widthCells; w++)
+            {
+                int ci = i + di * depthCells + (dj != 0 ? w : 0), cj = j + dj * depthCells + (di != 0 ? w : 0);
+                if (ci < 3 || cj < 3 || ci > N - 3 || cj > N - 3) continue;
+                int k = cj * V + ci;
+                stress[k] = Mathf.Max(stress[k], 0.25f + 0.3f * U.Rand());
+            }
+            float wetF = water != null ? Mathf.Min(1, WetAt(j * V + i)) : 0;
+            if (onSlump != null)
+                onSlump(new Slump
+                {
+                    x = cx, y = cy, z = cz, vol = vol, dx = -di / dl, dz = -dj / dl, wet = wetF,
+                    width = (2 * widthCells + 1) * cell, height = drop, thick = depthCells * cell * 0.6f,
+                });
             else Deposit(Wx(ni), Wx(nj), vol, MAT.SOIL, 0.5f);
+        }
+
+        // Neigung der Abrisswand je Zelle (fest, damit Zugriss und Abbruch zusammenpassen)
+        float ScarpTan(int k) => Mathf.Tan((48 + 12 * Hsh(k, V)) * Mathf.PI / 180);
+
+        // Zugriss: schmale Rinne hinter der Kante, so weit zurück, wie die Scholle später dick wird
+        void OpenCrack(int i, int j, int lowN, float drop, float amount)
+        {
+            int ni = lowN % V, nj = lowN / V;
+            int di = i - ni, dj = j - nj;
+            int d = Math.Clamp(Mathf.CeilToInt(drop / (ScarpTan(j * V + i) * cell)), 1, 8);
+            int ci = i + di * d, cj = j + dj * d;
+            if (ci < 3 || cj < 3 || ci > N - 3 || cj > N - 3) return;
+            int kc = cj * V + ci;
+            if (amount <= tens[kc] + 0.05f) return;
+            // höchstens 6 cm tief; das Volumen geht in den leicht aufgewölbten Rand (vernachlässigbar)
+            h[kc] -= (amount - tens[kc]) * 0.06f;
+            tens[kc] = amount;
+            MarkDirty(ci - 1, cj - 1, ci + 1, cj + 1);
         }
 
         // Deponie: loses Material in der Zone wird abtransportiert
@@ -1399,6 +1441,9 @@ namespace Bau
                 else if (m == MAT.ASPHALT || m == MAT.MILLINGS) f = 0.6f + 0.8f * Hsh(k, V);
                 r = U.Lerp(r, c.r * f, t); g = U.Lerp(g, c.g * f, t); b = U.Lerp(b, c.b * f, t);
             }
+            // Zugriss: dunkle Fuge
+            float tn = tens[k];
+            if (tn > 0) { float f = 1 - 0.55f * tn; r *= f; g *= f; b *= f; }
             return new Color(r, g, b);
         }
 
