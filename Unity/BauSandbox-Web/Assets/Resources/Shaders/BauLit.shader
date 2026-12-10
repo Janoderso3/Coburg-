@@ -18,6 +18,7 @@ Shader "Bau/Lit"
         _Rough ("Rauheit", Range(0,1)) = 0.6
         _Metal ("Metall", Range(0,1)) = 0.1
         _Opacity ("Deckkraft", Range(0,1)) = 1
+        _Env ("Spiegelung", Float) = 1
         _Loose ("Lose Ladung", Float) = 0
         _RecvShadow ("Schatten empfangen", Float) = 1
         _Peb ("Kiesel statt Krümel", Float) = 0
@@ -49,6 +50,7 @@ Shader "Bau/Lit"
             float _Rough;
             float _Metal;
             float _Opacity;
+            float _Env;
             float _Loose;
             float _RecvShadow;
             float _Peb;
@@ -102,7 +104,7 @@ Shader "Bau/Lit"
             }
 
             // Sonne + Halbkugellicht mit GGX-Glanz wie MeshStandardMaterial (three.js r128, ohne Umgebungsbild)
-            float3 BauShadeStd(float3 alb, float3 n, float3 wp, float rough, float metal)
+            float3 BauShadeStd(float3 alb, float3 n, float3 wp, float rough, float metal, out float envA)
             {
                 float4 sc = TransformWorldToShadowCoord(wp);
                 Light L = GetMainLight(sc);
@@ -125,6 +127,12 @@ Shader "Bau/Lit"
                 float D = a2 / (PI * dd * dd);
                 float3 irr = _BauSun.rgb * ndl * lerp(1.0, L.shadowAttenuation, _RecvShadow) * PI;
                 c += irr * (diff / PI + F * (G * D));
+                // Himmel und Boden spiegeln sich (Lack, Glas, Chrom)
+                float3 env = BauEnvSpec(n, v, r, f0) * _Env;
+                // matte Teile (Gummi, Kunststoff) spiegeln kaum: Abschattung durch Mikrostruktur und Umgebung
+                env *= lerp(1.0, 0.3, saturate((r - 0.4) * 2.0));
+                envA = saturate(dot(env, float3(0.3, 0.5, 0.2)) * 1.6);
+                c += env;
                 return c;
             }
 
@@ -140,9 +148,13 @@ Shader "Bau/Lit"
                     float3 pb = SAMPLE_TEXTURE2D(_Pebble, sampler_Pebble, i.lp.xz * 0.83 + i.lp.y * 0.21).rgb;
                     alb *= lerp(cl, pb, _Peb) * 2.0;
                 }
-                float3 c = _Unlit > 0.5 ? alb : (_Std > 0.5 ? BauShadeStd(alb, n, i.wp, _Rough, _Metal) : BauShadeR(alb, n, i.wp, _Spec, _Shine, _RecvShadow));
+                float envA = 0;
+                float3 c = _Unlit > 0.5 ? alb : (_Std > 0.5 ? BauShadeStd(alb, n, i.wp, _Rough, _Metal, envA) : BauShadeR(alb, n, i.wp, _Spec, _Shine, _RecvShadow));
                 c += _Emis.rgb;
-                return half4(BauFinish(c, i.wp), _Opacity * i.col.a * tex.a);
+                // durchsichtig (Glas): die Spiegelung deckt, der Rest bleibt durchscheinend
+                float a = _Opacity * i.col.a * tex.a;
+                a = a + (1 - a) * envA;
+                return half4(BauFinish(c, i.wp), a);
             }
             ENDHLSL
         }

@@ -81,16 +81,16 @@ namespace Bau
             trim = S(0x1d1f22, 0.65f, 0.15f, true);
             seam = S(0x8e949a, 0.6f, 0.1f);
             liner = S(0x111214, 0.95f, 0, true);
-            glass = Tr(0x0f161b, 0.05f, 0.7f, 0.62f);
-            sideGlass = Tr(0x0c1216, 0.04f, 0.75f, 0.74f);
-            wind = Tr(0x1b2328, 0.04f, 0.55f, 0.3f);
+            glass = Tr(0x0f161b, 0.05f, 0, 0.58f);
+            sideGlass = Tr(0x111a20, 0.04f, 0, 0.6f);
+            wind = Tr(0x1b2328, 0.03f, 0, 0.22f);
             lens = S(0xd3d9de, 0.14f, 0.3f);
             logo = S(0xc9cdd1, 0.3f, 0.35f);
             chrome = S(0xeef0f2, 0.22f, 0.35f);
             projector = S(0x8a939a, 0.12f, 0.75f);
             pict = S(0x1f63b8, 0.45f, 0.1f);
             tailLens = S(0x8a1010, 0.16f, 0.25f);
-            rearGlass = Tr(0x161d22, 0.06f, 0.55f, 0.8f);
+            rearGlass = Tr(0x161d22, 0.05f, 0, 0.7f);
             louvre = S(0xa9aeb3, 0.45f, 0.5f);
             capChrome = S(0xf2f4f6, 0.1f, 0.32f);
             rim = S(0x3a3d42, 0.5f, 0.4f);
@@ -118,6 +118,12 @@ namespace Bau
             drl.SetFloat("_RecvShadow", 0);
             brake = Mats.Emissive(Mats.Std(U.Col(0x5a0505), 0.3f, 0), U.Col(0xff1a10), 0.35f);
             brake.SetFloat("_RecvShadow", 0);
+            // Spiegelstärke: Glas und Hochglanz zeigen den Himmel deutlich (unser Himmel ist dunkler als ein echter)
+            foreach (var g in new[] { glass, sideGlass, rearGlass }) g.SetFloat("_Env", 3.2f);
+            wind.SetFloat("_Env", 2.4f);
+            gloss.SetFloat("_Env", 2.2f);
+            body.SetFloat("_Env", 1.3f);
+            foreach (var c in new[] { chrome, capChrome }) { c.SetFloat("_Metal", 0.9f); c.SetFloat("_Rough", 0.16f); c.SetFloat("_Env", 1.4f); }
             // Leinwand-Texturen, im Editor einfarbiger Ersatz
             plate = Tex(CanvasTex.Make("plate", "CO IV 925", 260, 56, (x, y) => C(0xf6f6f2)), false, 0.5f);
             cap = Tex(CanvasTex.Make("cap", "IVECO", 256, 256, (x, y) => C(0x1b1d21)), false, 0.45f, 0.2f);

@@ -9,6 +9,32 @@ float4 _BauGround;
 float4 _BauSun;
 float4 _BauFogColor; // Ausgabewerte (sRGB) des Nebels
 float4 _BauFogRange; // Anfang, Ende, Belichtung, Nebel an (1) / aus (0)
+// Umgebung für Spiegelungen: Himmelsverlauf wie der Himmel selbst, darunter Boden (lineare Werte, w = Stärke)
+float4 _BauEnvTop, _BauEnvMid, _BauEnvBot, _BauEnvGround;
+
+// Umgebungsbild ohne Textur: Verlauf Zenit–Horizont, unter dem Horizont Boden; blur 0..1 = matte Flächen sehen den Mittelwert
+float3 BauEnv(float3 d, float blur)
+{
+    float h = d.y;
+    float3 sky = lerp(_BauEnvMid.rgb, _BauEnvTop.rgb, pow(saturate(h), 0.55));
+    sky = lerp(_BauEnvBot.rgb, sky, smoothstep(-0.02, 0.15, h));
+    float3 grd = lerp(_BauEnvBot.rgb * 0.55, _BauEnvGround.rgb, smoothstep(-0.02, -0.3, h));
+    float3 c = lerp(grd, sky, smoothstep(-0.05, 0.0, h));
+    float3 avg = lerp(_BauEnvGround.rgb, lerp(_BauEnvBot.rgb, _BauEnvMid.rgb, 0.5), 0.5 * h + 0.5);
+    return lerp(c, avg, blur);
+}
+
+// Spiegelung der Umgebung (Split-Sum-Näherung für Mobilgeräte), Ergebnis ohne Sonne
+float3 BauEnvSpec(float3 n, float3 v, float rough, float3 f0)
+{
+    float nv = saturate(dot(n, v));
+    float4 c0 = float4(-1, -0.0275, -0.572, 0.022), c1 = float4(1, 0.0425, 1.04, -0.04);
+    float4 rr = rough * c0 + c1;
+    float a004 = min(rr.x * rr.x, exp2(-9.28 * nv)) * rr.x + rr.y;
+    float2 AB = float2(-1.04, 1.04) * a004 + rr.zw;
+    float3 rd = reflect(-v, n);
+    return BauEnv(rd, saturate(rough * 1.4)) * (f0 * AB.x + AB.y) * _BauEnvTop.w;
+}
 
 // Welt-Koordinaten der Browser-Fassung (rechtshändig): x gespiegelt
 float3 ToThree(float3 p) { return float3(-p.x, p.y, p.z); }

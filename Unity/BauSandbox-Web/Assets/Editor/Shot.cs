@@ -208,6 +208,25 @@ public static class Shot
             return;
         }
 
+        if (s == "bus")
+        {
+            // Bus aus mehreren Blickwinkeln (Leinwand-Texturen wie Ziel- und Kennzeichen fehlen im Editor)
+            Bau.Vehicle bus = null;
+            foreach (var v in g.vehicles) if (v is Bau.CityBus) bus = v;
+            var f = Fwd(bus); var l = Side(bus); var up = Vector3.up; var p = bus.pos;
+            Debug.Log($"SHOT Bus bei {p} Gier {bus.yaw:F2}");
+            void V(string n, Vector3 cam, Vector3 at) { Cam(p + cam, p + at); Save("bus-" + n); }
+            V("vorn-links", f * 10 + l * 5.5f + up * 2.2f, f * 2 + up * 1.4f);
+            V("vorn-rechts", f * 10 - l * 5.5f + up * 2.2f, f * 2 + up * 1.4f);
+            V("seite-rechts", -l * 13 + up * 1.8f, up * 1.5f);
+            V("hinten-rechts", -f * 10 - l * 5.5f + up * 2.4f, -f * 2 + up * 1.5f);
+            V("hinten-links", -f * 10 + l * 5.5f + up * 2.4f, -f * 2 + up * 1.5f);
+            V("front-nah", f * 6.5f - l * 1.2f + up * 1.6f, f * 5.8f + up * 1.3f);
+            V("rad-nah", f * 4.2f - l * 3.2f + up * 0.9f, f * 4.2f - l * 1.2f + up * 0.55f);
+            V("oben", f * 7 - l * 8 + up * 9, up * 1);
+            return;
+        }
+
         if (s == "wall-lader")
         {
             // Grube direkt vor der abgesenkten Radladerschaufel: was passiert mit der Schaufel, wenn die Wand bricht?

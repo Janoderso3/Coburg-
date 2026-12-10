@@ -60,6 +60,13 @@ namespace Bau
             Shader.SetGlobalVector("_BauSky", (Vector4)(U.Col(0xcfe3ff) * 0.62f));
             Shader.SetGlobalVector("_BauGround", (Vector4)(U.Col(0x6b5a40) * 0.62f));
             Shader.SetGlobalVector("_BauSun", (Vector4)(U.Col(0xfff0d8) * 1.25f));
+            // Spiegelungen: derselbe Verlauf wie der Himmel, etwas dunkler; Boden grünbraun (w = Stärke)
+            const float env = 0.6f;
+            var et = U.Col(0x5f93d3) * env; et.a = 1;
+            Shader.SetGlobalVector("_BauEnvTop", (Vector4)et);
+            Shader.SetGlobalVector("_BauEnvMid", (Vector4)(U.Col(0xa9c8ea) * env));
+            Shader.SetGlobalVector("_BauEnvBot", (Vector4)(U.Col(0xdfe6e8) * env));
+            Shader.SetGlobalVector("_BauEnvGround", (Vector4)(U.Col(0x5b5a3c) * env * 0.55f));
 
             SetFog(70, 290);
             Shader.SetGlobalVector("_BauSunDir", SunDir);

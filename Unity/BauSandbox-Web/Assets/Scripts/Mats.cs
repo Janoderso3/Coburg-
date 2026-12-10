@@ -176,7 +176,7 @@ namespace Bau
             steel = Mats.Std(0x8d8f91, 0.4f, 0.7f);
             chrome = Mats.Std(0xd0d4d8, 0.2f, 0.95f);
             rubber = Mats.Std(0x1b1b1b, 0.95f, 0);
-            glass = Mats.Transparent(Mats.Std(0x1d2a33, 0.08f, 0.6f), 0.55f);
+            glass = Mats.Transparent(Mats.Std(0x1d2a33, 0.05f, 0), 0.45f);
             light = Mats.Emissive(Mats.Std(Color.white, 0.3f, 0), U.Col(0xfff1c8), 0.8f);
             tail = Mats.Emissive(Mats.Std(U.Col(0x550000), 1, 0), U.Col(0xff2010), 0.4f);
             beacon = Mats.Transparent(Mats.Emissive(Mats.Std(U.Col(0xff8a00), 1, 0), U.Col(0xff7a00), 0.3f), 0.9f);
@@ -191,6 +191,8 @@ namespace Bau
             // Maschinenteile werfen Schatten, empfangen aber keine (wie in der Browser-Fassung)
             foreach (var m in new[] { yellow, yellowDirty, orange, white, red, blue, dark, black, steel, chrome, rubber, glass, light, tail, beacon, bucketWear, concrete, drum, wood, green, tread })
                 m.SetFloat("_RecvShadow", 0);
+            glass.SetFloat("_Env", 3.2f);
+            chrome.SetFloat("_Env", 1.4f);
             yellow.name = "Gelb"; dark.name = "Dunkel"; black.name = "Schwarz"; steel.name = "Stahl"; glass.name = "Glas";
         }
     }
