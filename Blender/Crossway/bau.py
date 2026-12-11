@@ -148,6 +148,27 @@ class MeshBuilder:
             self.uvs.append([uvs[i] for i in f] if uvs is not None else None)
 
     def build(self, name, coll=None, parent=None):
+        # entartete Flächen vorher entfernen: validate() würde sie sonst löschen und damit die
+        # Zuordnung der eigenen Normalen (lnorm je Fläche) verschieben
+        V = np.asarray(self.verts, float)
+        ok = np.ones(len(self.faces), bool)
+        lens = np.array([len(f) for f in self.faces])
+        for n in np.unique(lens):
+            idx = np.nonzero(lens == n)[0]
+            F = np.array([self.faces[i] for i in idx])
+            srt = np.sort(F, axis=1)
+            dup = np.any(srt[:, 1:] == srt[:, :-1], axis=1)
+            P = V[F]
+            area = np.zeros(len(F))
+            for k in range(1, n - 1):
+                area += np.linalg.norm(np.cross(P[:, k] - P[:, 0], P[:, k + 1] - P[:, 0]), axis=1)
+            ok[idx] = ~dup & (area > 1e-14)
+        keep = np.nonzero(ok)[0].tolist()
+        if len(keep) != len(self.faces):
+            self.faces = [self.faces[i] for i in keep]
+            self.fmat = [self.fmat[i] for i in keep]
+            self.lnorm = [self.lnorm[i] for i in keep]
+            self.uvs = [self.uvs[i] for i in keep]
         me = bpy.data.meshes.new(name)
         me.from_pydata([tuple(v) for v in self.verts], [], self.faces)
         for m in self.mats:
@@ -167,7 +188,9 @@ class MeshBuilder:
         ln = []
         for fi, poly_ in enumerate(me.polygons):
             ln.extend(self.lnorm[fi][:poly_.loop_total])
-        if len(ln) == len(me.loops):
+        if len(me.polygons) != len(self.faces):
+            print(f"Warnung {name}: validate() hat {len(self.faces) - len(me.polygons)} Flächen entfernt, Normalen automatisch")
+        elif len(ln) == len(me.loops):
             me.normals_split_custom_set([tuple(n) for n in ln])
         ob = bpy.data.objects.new(name, me)
         ob.shadow_terminator_geometry_offset = 0.4
