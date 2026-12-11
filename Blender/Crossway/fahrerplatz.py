@@ -1,5 +1,5 @@
 """Fahrerplatz des Crossway (Armaturenbrett ab 2024, Red-Dot-Design): Armaturen, Lenkrad,
-Schalterkonsole, Fahrersitz, Pedale, Fahrerschutztür und Fahrscheindrucker."""
+Schalterkonsole, Fahrersitz, Pedale und Fahrscheindrucker."""
 import math
 import numpy as np
 from shapely.geometry import box, Polygon, Point
@@ -12,9 +12,8 @@ import karosserie as K
 import bau as B
 
 PLATFORM_Z = 0.56          # Podest Fahrerplatz
-WHEEL_C = np.array([5.31, 0.62, 1.15])
-WHEEL_TILT = math.radians(28)   # Lenkradebene gegen die Waagrechte
-SEAT_X = 4.68
+WHEEL_C = np.array([5.24, 0.62, 1.28])
+WHEEL_TILT = math.radians(34)   # Lenkradebene gegen die Waagrechte
 
 
 # ------------------------------------------------------------------ Texturen
@@ -131,7 +130,7 @@ def climate_image():
     return np.array(im)
 
 
-def weave_image(n=256, base=(44, 45, 48), seed=5):
+def weave_image(n=256, base=(36, 37, 40), seed=5):
     """Feines Stoffgewebe (dunkelgrau) für den Fahrersitz."""
     from PIL import Image
     rng = np.random.default_rng(seed)
@@ -141,49 +140,126 @@ def weave_image(n=256, base=(44, 45, 48), seed=5):
     return np.clip(a, 0, 255).astype(np.uint8)
 
 
-def switch_image(cols=8, rows=2, seed=3, tint=(14, 15, 17)):
-    """Wippschalterfeld: dunkle Wippen mit kleinen Piktogrammen und LED-Fenstern."""
+ICON_N = 16                 # Piktogramme je Zeile im Atlas (2 Zeilen: ohne / mit LED)
+
+
+def icon_atlas_image():
+    """Piktogramme der Wippschalter (weiß auf Schwarz), Zeile 0 ohne, Zeile 1 mit LED-Fenster.
+    0 Abblendlicht, 1 Nebelscheinwerfer, 2 Innenlicht, 3 Wischer, 4 Scheibenheizung, 5 Gebläse,
+    6 Kneeling, 7 Rollstuhlrampe, 8 Tür, 9 Haltestellenbremse, 10 ASR aus, 11 Spiegelheizung,
+    12 Zielanzeige, 13 Fahrerplatzleuchte, 14 Klima, 15 Stopp-Anforderung."""
     from PIL import Image, ImageDraw
-    rng = np.random.default_rng(seed)
-    cw, ch = 96, 120
-    W, H = cols * cw, rows * ch
-    im = Image.new("RGB", (W, H), tint)
+    S = 128
+    im = Image.new("RGB", (ICON_N * S, 2 * S), (36, 37, 40))
     d = ImageDraw.Draw(im)
-    col = (200, 204, 210)
-    for r in range(rows):
-        for c in range(cols):
-            x0, y0 = c * cw + 7, r * ch + 7
-            x1, y1 = x0 + cw - 14, y0 + ch - 14
-            d.rounded_rectangle((x0, y0, x1, y1), 9, fill=(30, 31, 35), outline=(52, 54, 60), width=2)
-            d.rounded_rectangle((x0 + 4, y0 + 4, x1 - 4, y0 + (y1 - y0) * 0.45), 7, fill=(40, 41, 46))   # Wippe oben
-            cx, cy = (x0 + x1) / 2, y0 + (y1 - y0) * 0.62
-            kind = int(rng.integers(0, 7))
-            s_ = 11
-            if kind == 0:      # Lampe
-                d.ellipse((cx - 7, cy - 7, cx + 7, cy + 7), outline=col, width=3)
-                for a in range(0, 360, 60):
-                    ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
-                    d.line((cx + ca * 10, cy + sa * 10, cx + ca * 14, cy + sa * 14), fill=col, width=2)
-            elif kind == 1:    # Lüfter
+    c = (222, 225, 230)
+    for row in range(2):
+        for i in range(ICON_N):
+            ox, oy = i * S, row * S
+            cx, cy = ox + S / 2, oy + S * 0.56
+            if i in (0, 1):            # Scheinwerfer: D-Form mit Strahlen
+                d.chord((cx - 6, cy - 26, cx + 46, cy + 26), 90, 270, outline=c, width=7)
+                d.line((cx + 20, cy - 26, cx + 20, cy + 26), fill=c, width=7)
+                for k in (-18, -6, 6, 18):
+                    d.line((cx - 44, cy + k + 8, cx - 14, cy + k), fill=c, width=6)
+                if i == 1:
+                    d.arc((cx - 50, cy - 40, cx + 10, cy + 40), 300, 60, fill=c, width=6)
+            elif i == 2:               # Innenlicht (Glühlampe)
+                d.ellipse((cx - 20, cy - 34, cx + 20, cy + 6), outline=c, width=7)
+                d.rectangle((cx - 11, cy + 8, cx + 11, cy + 24), outline=c, width=6)
+            elif i == 3:               # Wischer
+                d.arc((cx - 40, cy - 30, cx + 40, cy + 50), 200, 340, fill=c, width=7)
+                d.line((cx, cy + 24, cx - 22, cy - 22), fill=c, width=7)
+                d.ellipse((cx - 6, cy + 18, cx + 6, cy + 30), fill=c)
+            elif i == 4:               # Frontscheibenheizung
+                d.polygon([(cx - 42, cy + 28), (cx + 42, cy + 28), (cx + 32, cy - 28), (cx - 32, cy - 28)], outline=c, width=6)
+                for k in (-16, 0, 16):
+                    d.line((cx + k, cy + 18, cx + k + 6, cy + 4, cx + k - 6, cy - 8, cx + k, cy - 20), fill=c, width=5)
+            elif i == 5:               # Gebläse
                 for a in (90, 210, 330):
                     ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
-                    d.ellipse((cx + ca * 7 - 5, cy - sa * 7 - 5, cx + ca * 7 + 5, cy - sa * 7 + 5), fill=col)
-            elif kind == 2:    # Wischer
-                d.arc((cx - s_, cy - s_, cx + s_, cy + s_), 200, 340, fill=col, width=3)
-                d.line((cx, cy + 6, cx - 7, cy - 9), fill=col, width=3)
-            elif kind == 3:    # Tür
-                d.rectangle((cx - 8, cy - s_, cx + 8, cy + s_), outline=col, width=3)
-                d.line((cx - 3, cy, cx + 3, cy), fill=col, width=3)
-            elif kind == 4:    # Heizung
-                for k in (-6, 0, 6):
-                    d.line((cx + k, cy - s_, cx + k + 3, cy, cx + k, cy + s_), fill=col, width=2)
-            elif kind == 5:    # Rampe / Kneeling
-                d.line((cx - s_, cy + 8, cx + s_, cy + 8), fill=col, width=3)
-                d.polygon([(cx, cy - 10), (cx - 7, cy), (cx + 7, cy)], fill=col)
-            if rng.random() < 0.45:
-                led = (255, 150, 0) if rng.random() < 0.6 else (60, 220, 80)
-                d.rectangle((cx - 9, y0 + 10, cx + 9, y0 + 15), fill=led)
+                    d.ellipse((cx + ca * 17 - 13, cy - sa * 17 - 13, cx + ca * 17 + 13, cy - sa * 17 + 13), fill=c)
+                d.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=(36, 37, 40))
+            elif i == 6:               # Kneeling: Bus mit Pfeil nach unten
+                d.rounded_rectangle((cx - 44, cy - 14, cx + 30, cy + 18), 6, outline=c, width=6)
+                d.ellipse((cx - 30, cy + 12, cx - 16, cy + 26), fill=c)
+                d.ellipse((cx + 8, cy + 12, cx + 22, cy + 26), fill=c)
+                d.line((cx + 42, cy - 40, cx + 42, cy + 10), fill=c, width=6)
+                d.polygon([(cx + 32, cy + 4), (cx + 52, cy + 4), (cx + 42, cy + 20)], fill=c)
+            elif i == 7:               # Rollstuhl
+                d.ellipse((cx - 8, cy - 44, cx + 6, cy - 30), fill=c)
+                d.line((cx - 2, cy - 26, cx - 2, cy + 2, cx + 22, cy + 2, cx + 30, cy + 26), fill=c, width=7)
+                d.arc((cx - 34, cy - 12, cx + 14, cy + 36), 90, 330, fill=c, width=7)
+            elif i == 8:               # Tür mit Pfeilen
+                d.rectangle((cx - 24, cy - 36, cx + 24, cy + 36), outline=c, width=6)
+                d.line((cx, cy - 36, cx, cy + 36), fill=c, width=5)
+                d.polygon([(cx - 6, cy), (cx - 18, cy - 9), (cx - 18, cy + 9)], fill=c)
+                d.polygon([(cx + 6, cy), (cx + 18, cy - 9), (cx + 18, cy + 9)], fill=c)
+            elif i == 9:               # Haltestellenbremse: (H)
+                d.ellipse((cx - 34, cy - 34, cx + 34, cy + 34), outline=c, width=7)
+                d.arc((cx - 48, cy - 40, cx - 12, cy + 40), 120, 240, fill=c, width=6)
+                d.arc((cx + 12, cy - 40, cx + 48, cy + 40), 300, 60, fill=c, width=6)
+                d.text((cx, cy), "H", font=_font(44), fill=c, anchor="mm")
+            elif i == 10:              # ASR aus: Fahrzeug mit Schleuderspuren
+                d.rounded_rectangle((cx - 26, cy - 34, cx + 26, cy + 4), 8, outline=c, width=6)
+                for k in (-1, 1):
+                    d.line((cx + k * 18, cy + 10, cx + k * 6, cy + 22, cx + k * 22, cy + 34), fill=c, width=5)
+                d.text((cx + 34, cy - 30), "OFF", font=_font(18), fill=c, anchor="mm")
+            elif i == 11:              # Spiegelheizung
+                d.rounded_rectangle((cx - 30, cy - 34, cx + 30, cy + 34), 12, outline=c, width=6)
+                for k in (-12, 4, 20):
+                    d.line((cx - 16, cy + k, cx - 6, cy + k - 8, cx + 6, cy + k, cx + 16, cy + k - 8), fill=c, width=5)
+            elif i == 12:              # Zielanzeige
+                d.rectangle((cx - 44, cy - 20, cx + 44, cy + 20), outline=c, width=6)
+                d.text((cx, cy), "123", font=_font(26), fill=c, anchor="mm")
+            elif i == 13:              # Fahrerplatzleuchte
+                d.polygon([(cx - 26, cy - 14), (cx + 26, cy - 14), (cx + 12, cy - 36), (cx - 12, cy - 36)], outline=c, width=6)
+                d.ellipse((cx - 10, cy - 2, cx + 10, cy + 18), fill=c)
+                d.pieslice((cx - 24, cy + 20, cx + 24, cy + 64), 180, 360, fill=c)
+            elif i == 14:              # Klima: Schneeflocke
+                for a in (0, 60, 120):
+                    ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+                    d.line((cx - ca * 34, cy - sa * 34, cx + ca * 34, cy + sa * 34), fill=c, width=6)
+            else:                      # Haltewunsch: Glocke
+                d.chord((cx - 28, cy - 30, cx + 28, cy + 36), 180, 360, fill=c)
+                d.rectangle((cx - 28, cy + 2, cx + 28, cy + 14), fill=c)
+                d.ellipse((cx - 7, cy + 16, cx + 7, cy + 30), fill=c)
+            if row == 1:               # LED-Fenster
+                d.rounded_rectangle((cx - 22, oy + 8, cx + 22, oy + 20), 4, fill=(255, 150, 20) if i % 3 else (70, 230, 90))
     return np.array(im)
+
+
+def quad_uv(mb, mat, c, ex, ey, uvr):
+    u0, v0, u1, v1 = uvr
+    c, ex, ey = map(np.asarray, (c, ex, ey))
+    P = np.array([c - ex - ey, c + ex - ey, c + ex + ey, c - ex + ey])
+    n = np.cross(ex, ey)
+    n = n / np.linalg.norm(n)
+    mb.add(P, [(0, 1, 2, 3)], mat, normals=np.tile(n, (4, 1)), uvs=np.array([(u0, v0), (u1, v0), (u1, v1), (u0, v1)]),
+           flip_to=np.tile(n, (4, 1)))
+
+
+def rocker_bank(mb, M, c, n, ex, cols, rows, pw, ph, icons=None, depth=0.009, led=()):
+    """Feld aus 3D-Wippschaltern. c: Mitte auf der Trägerfläche, n: Normale (zum Fahrer), ex: nach rechts (Fahrersicht).
+    pw, ph: Rastermaß. icons: Atlasindex je Schalter (None = ohne), led: Indizes mit LED-Fenster."""
+    n = np.asarray(n, float); n /= np.linalg.norm(n)
+    ex = np.asarray(ex, float); ex = ex - n * np.dot(ex, n); ex /= np.linalg.norm(ex)
+    ey = np.cross(n, ex)
+    Rr = np.column_stack([-n, -ex, ey])
+    for r in range(rows):
+        for k in range(cols):
+            i = r * cols + k
+            p = c + ex * ((k + 0.5) - cols / 2) * pw + ey * (rows / 2 - (r + 0.5)) * ph
+            w, h = pw - 0.0035, ph - 0.0035
+            B.add_rounded_box(mb, M["taste_schwarz"], (depth, w, h), min(0.0025, w * 0.12), p + n * depth / 2, rot=Rr, seg=1)
+            B.add_rounded_box(mb, M["panel"], (0.0015, w * 0.92, 0.0012), 0.0004, p + n * (depth + 0.0002) - ey * h * 0.08, rot=Rr, seg=1)
+            if icons is not None and icons[i] is not None:
+                ic = icons[i]
+                rw = 1 if i in led else 0
+                uvr = (ic / ICON_N, 1 - (rw + 1) / 2, (ic + 1) / ICON_N, 1 - rw / 2)
+                s = min(w, h) * 0.42
+                quad_uv(mb, M["piktogramme"], p + n * (depth + 0.0005) + ey * (h / 2 - s * 1.15), ex * s, ey * s, uvr)
+
 
 
 def printer_screen_image():
@@ -314,6 +390,7 @@ def materials(bus):
     # Farben nach dem Iveco-Cockpitfoto: helle Oberseite, mittelgraue Konsole, dunkle Instrumentenfront
     M["armatur"] = B._principled("Armaturen Hellgrau", (0.30, 0.31, 0.325), rough=0.62)
     M["armatur_mittel"] = B._principled("Armaturen Mittelgrau", (0.085, 0.092, 0.11), rough=0.55)
+    M["armatur_grau"] = B._principled("Armaturen Grau", (0.115, 0.12, 0.13), rough=0.55)
     M["konsole"] = B._principled("Konsole Blaugrau", (0.095, 0.105, 0.13), rough=0.5)
     M["etikett"] = B.image_material("Etikett Konsole", np_image("Etikett", label_card_image()), rough=0.4)
     M["armatur_dunkel"] = B._principled("Armaturen Dunkelgrau", (0.028, 0.029, 0.032), rough=0.5)
@@ -326,12 +403,11 @@ def materials(bus):
     M["drucker"] = B._principled("Drucker Gehäuse", (0.06, 0.065, 0.07), rough=0.45)
     M["fahrschein"] = B._principled("Fahrschein Papier", (0.9, 0.9, 0.86), rough=0.8)
     M["taste"] = B._principled("Taste Grau", (0.3, 0.32, 0.34), rough=0.4)
-    M["boden_fahrer"] = B._principled("Boden Fahrerplatz", (0.26, 0.27, 0.28), rough=0.85)
+    M["boden_fahrer"] = B._principled("Boden Fahrerplatz", (0.165, 0.17, 0.18), rough=0.85)
+    M["taste_schwarz"] = B._principled("Wippschalter", (0.016, 0.016, 0.018), rough=0.42)
+    M["piktogramme"] = B.image_material("Piktogramme", np_image("Piktogramme", icon_atlas_image()), rough=0.42, emit_strength=0.08)
     M["kombi"] = B.image_material("Kombiinstrument", np_image("Kombiinstrument", cluster_image()), rough=0.15, emit_strength=1.4)
-    M["schalter"] = B.image_material("Schalter Konsole", np_image("Schalter1", switch_image(8, 3, 1)), rough=0.5, emit_strength=0.1)
-    M["schalter2"] = B.image_material("Schalter Armatur links", np_image("Schalter2", switch_image(5, 4, 7)), rough=0.5, emit_strength=0.1)
-    M["schalter3"] = B.image_material("Schalter rechts", np_image("Schalter3", switch_image(4, 2, 11)), rough=0.5, emit_strength=0.1)
-    M["gangtasten"] = B.image_material("Gangtasten", np_image("Gangtasten", label_image(list("RND1234"), 1, 7)), rough=0.4, emit_strength=0.15)
+    M["gangtasten"] = B.image_material("Gangtasten", np_image("Gangtasten", label_image(["1", "2", "3", "D", "N", "R"], 1, 6)), rough=0.4, emit_strength=0.15)
     M["tuertasten"] = B.image_material("Türtasten", np_image("Tuertasten", label_image(["1", "2", "3", "A", "K", "X"], 2, 3)), rough=0.4, emit_strength=0.1)
     M["klima"] = B.image_material("Klimabedienteil", np_image("Klima", climate_image()), rough=0.3, emit_strength=0.5)
     M["druckerschirm"] = B.image_material("Drucker Bildschirm", np_image("Druckerschirm", printer_screen_image()), rough=0.15, emit_strength=1.2)
@@ -342,9 +418,9 @@ C_DRV = np.array([4.86, 0.60])          # Bezugspunkt des Fahrers (Draufsicht): 
 DASH_TH = (-42.0, 40.0)                 # Winkelbereich (Grad, 0 = geradeaus, + = links)
 # Profile (Abstand d vom Bezugspunkt, Höhe z) vom Boden bis zur Frontscheibe; gleiche Punktzahl
 _PZ = PLATFORM_Z
-DASH_MID = np.array([(1.00, _PZ), (0.86, _PZ + 0.03), (0.82, 0.78), (0.77, 0.90), (0.74, 0.98), (0.73, 1.03),
-                     (0.745, 1.05), (0.772, 1.165), (0.695, 1.212), (0.700, 1.236), (0.77, 1.258), (0.90, 1.28),
-                     (1.04, 1.295), (1.22, 1.300)])
+DASH_MID = np.array([(1.00, _PZ), (0.86, _PZ + 0.03), (0.82, 0.78), (0.77, 0.92), (0.735, 1.00), (0.72, 1.06),
+                     (0.74, 1.13), (0.772, 1.275), (0.690, 1.325), (0.700, 1.350), (0.77, 1.372), (0.90, 1.355),
+                     (1.04, 1.33), (1.22, 1.300)])
 DASH_SIDE = np.array([(1.00, _PZ), (0.86, _PZ + 0.03), (0.82, 0.78), (0.77, 0.92), (0.74, 1.02), (0.725, 1.10),
                       (0.72, 1.16), (0.72, 1.22), (0.725, 1.255), (0.745, 1.272), (0.80, 1.282), (0.92, 1.288),
                       (1.06, 1.293), (1.22, 1.300)])
@@ -449,9 +525,16 @@ def dash_sweep(mb, M):
         P = np.concatenate([V[:, k], V[:, k + 1]])
         N = np.concatenate([left[k], right[k]])
         F = [(i, i + 1, nt + i + 1, nt + i) for i in range(nt - 1)]
-        black = [f for i, f in enumerate(F) if 1 <= k <= 6 and -39 <= (ths[i] + ths[i + 1]) / 2 <= -21]
-        rest = [f for f in F if f not in black]
+        thm = [(ths[i] + ths[i + 1]) / 2 for i in range(nt - 1)]
+        black = [f for i, f in enumerate(F) if 3 <= k <= 7 and -41 <= thm[i] <= -15]   # schwarzes Feld rechts
+        wing = [f for i, f in enumerate(F) if k >= 8 and thm[i] >= 24]                  # linker Flügel oben dunkelgrau
+        frame = [f for i, f in enumerate(F) if k <= 2 and thm[i] <= -10]                # grauer Rahmen um das Kniemodul
+        rest = [f for f in F if f not in black and f not in wing and f not in frame]
         mb.add(P, rest, M[DASH_MATS[k]], normals=N, flip_to=N)
+        if frame:
+            mb.add(P, frame, M["armatur_grau"], normals=N, flip_to=N)
+        if wing:
+            mb.add(P, wing, M["armatur_mittel"], normals=N, flip_to=N)
         if black:
             mb.add(P, black, M["panel"], normals=N, flip_to=N)
     # Enddeckel (Profil plus Rückkante)
@@ -510,13 +593,14 @@ def lathe_at(mb, mat, prof, c, n, segs=24):
 
 def dashboard(mb, M):
     dash_sweep(mb, M)
-    # Beifahrerseite: gerades Brett bis zur Tür
-    prof = [(5.96, 1.24), (5.96, 0.40), (5.70, 0.40), (5.66, 0.62), (5.56, 0.82), (5.50, 1.02),
-            (5.52, 1.17), (5.60, 1.27), (5.80, 1.30), (5.93, 1.29)]
-    prism_xz_inside(mb, M["armatur"], prof, -1.15, 0.02, wall=0.11)
+    # Beifahrerseite: zum Fahrer hin mittelgrau (Rahmen des Kniemoduls), oben hellgrau
+    prism_xz_inside(mb, M["armatur_grau"], [(5.96, 1.02), (5.96, 0.40), (5.70, 0.40), (5.66, 0.62), (5.56, 0.82), (5.50, 1.02)],
+                    -1.15, 0.02, wall=0.11)
+    prism_xz_inside(mb, M["armatur"], [(5.96, 1.24), (5.96, 1.02), (5.50, 1.02), (5.52, 1.17), (5.60, 1.27), (5.80, 1.30), (5.93, 1.29)],
+                    -1.15, 0.02, wall=0.11)
     # Kombiinstrument in der Hutze (Rundinstrument links, TFT Mitte, kleines Instrument rechts)
     R = dash_frame(0, 12)
-    c = dash_pos(0, 1.105, 0.006)
+    c = dash_pos(0, 1.205, 0.006)
     cw, chh = 0.42, 0.108
     panel_quad(mb, M["kombi"], c, R, cw, chh)
     B.add_rounded_box(mb, M["panel"], (0.02, cw + 0.035, chh + 0.03), 0.018, c + R[:, 0] * 0.0105, rot=R, seg=2)
@@ -527,29 +611,36 @@ def dashboard(mb, M):
     # links: senkrechte Düse neben der Hutze, darüber hinaus der schwarze Schalterblock (5 x 4)
     R = dash_frame(20, 5, yaw=10)
     vent(mb, M, dash_pos(20, 1.31, 0.004), R, 0.058, 0.11, 5, vertical=True)
-    R = dash_frame(31, 9, yaw=0)
-    c = dash_pos(31, 1.33, 0.004)
-    c[1] = 0.995
-    B.add_rounded_box(mb, M["panel"], (0.025, 0.20, 0.15), 0.012, c + R[:, 0] * 0.008, rot=R, seg=2)
-    panel_quad(mb, M["schalter2"], c - R[:, 0] * 0.0055, R, 0.18, 0.135)
+    # Schalterturm (Foto: dunkles Gehäuse, schwarzes Feld mit 7 x 2 hohen Wippen, darunter 6 kleine Schalter und Drehknopf)
+    yw, tl = math.radians(20), math.radians(8)
+    n = np.array([-math.cos(yw) * math.cos(tl), -math.sin(yw) * math.cos(tl), math.sin(tl)])
+    ex = np.array([math.sin(yw), -math.cos(yw), 0.0])
+    ey = np.cross(n, ex)
+    Rt = np.column_stack([-n, -ex, ey])
+    c = np.array([5.516, 1.07, 1.315])
+    B.add_rounded_box(mb, M["armatur_dunkel"], (0.13, 0.34, 0.262), 0.035, c - n * 0.069 - ey * 0.013 + ex * 0.02, rot=Rt, seg=3)
+    B.add_rounded_box(mb, M["panel"], (0.02, 0.236, 0.124), 0.008, c - n * 0.008, rot=Rt, seg=2)
+    lip = np.asarray(box(-0.112, -0.056, 0.112, 0.056).buffer(0.012, quad_segs=4).exterior.coords)[:-1]
+    _closed_tube(mb, M["armatur_dunkel"], [c - n * 0.002 + ex * x + ey * y for x, y in lip], 0.006, 8)
+    rocker_bank(mb, M, c + n * 0.002, n, ex, 7, 2, 0.0315, 0.057, icons=[0, 1, 2, 13, 4, 11, 3, 5, 14, 12, 15, 6, 8, 7],
+                led=(0, 4, 8, 11))
+    c2 = c - ey * 0.085 - ex * 0.012
+    B.add_rounded_box(mb, M["panel"], (0.02, 0.205, 0.036), 0.006, c2 - n * 0.008, rot=Rt, seg=2)
+    rocker_bank(mb, M, c2 + n * 0.002, n, ex, 6, 1, 0.032, 0.030, icons=[9, 10, 2, 5, 3, 12], depth=0.007)
+    lathe_at(mb, M["panel"], [(0.0, 0.0), (0.014, 0.0), (0.014, 0.012), (0.0, 0.014)], c2 + ex * 0.127, n, 16)
     # rechter Flügel: Düse, Feld mit Warnblinkschalter, untere Düse, Ablagefach
     R = dash_frame(-27, 10)
     vent(mb, M, dash_pos(-27, 1.215, 0.004), R, 0.115, 0.075, 4)
-    R = dash_frame(-31, 18)
-    c = dash_pos(-31, 1.06, 0.004)
-    B.add_rounded_box(mb, M["panel"], (0.025, 0.16, 0.095), 0.012, c + R[:, 0] * 0.008, rot=R, seg=2)
-    panel_quad(mb, M["schalter3"], c - R[:, 0] * 0.0055 + R[:, 1] * 0.025, R, 0.10, 0.07)
-    B.add_rounded_box(mb, M["rot_knopf"], (0.016, 0.035, 0.035), 0.006, c - R[:, 0] * 0.008 - R[:, 1] * 0.05, rot=R, seg=1)
-    R = dash_frame(-21, 12)
-    c = dash_pos(-21, 0.88, 0.004)
-    B.add_rounded_box(mb, M["panel"], (0.02, 0.12, 0.11), 0.012, c + R[:, 0] * 0.006, rot=R, seg=2)
-    for k in range(6):
-        o = R[:, 1] * ((k + 0.5) / 6 - 0.5) * 0.10
-        B.add_rounded_box(mb, M["armatur_dunkel"], (0.02, 0.006, 0.09), 0.002, c - R[:, 0] * 0.004 + o, rot=R, seg=1)
-    R = dash_frame(-37, 15)
-    c = dash_pos(-37, 0.90, 0.002)
-    B.add_rounded_box(mb, M["armatur_dunkel"], (0.015, 0.15, 0.13), 0.015, c, rot=R, seg=2)
-    B.add_rounded_box(mb, M["silber"], (0.01, 0.05, 0.012), 0.004, c - R[:, 0] * 0.009 + R[:, 2] * 0.045, rot=R, seg=1)
+    R = dash_frame(-30, 18)
+    c = dash_pos(-30, 1.01, 0.004)
+    n, ex = -R[:, 0], -R[:, 1]
+    B.add_rounded_box(mb, M["panel"], (0.02, 0.19, 0.052), 0.008, c + R[:, 0] * 0.006, rot=R, seg=2)
+    rocker_bank(mb, M, c + n * 0.004, n, ex, 4, 1, 0.043, 0.043, icons=[13, None, 2, 9])
+    hz = c + n * 0.004 + ex * (-0.5 * 0.043)
+    B.add_rounded_box(mb, M["rot_knopf"], (0.0105, 0.0395, 0.0395), 0.0025, hz + n * 0.005, rot=R, seg=1)
+    tri = [hz + n * 0.0106 + (ex * math.sin(a) + R[:, 2] * math.cos(a)) * 0.011 for a in (0, 2.094, 4.189)]
+    _closed_tube(mb, M["silber"], tri, 0.0015, 4)
+    knee_module(mb, M)
     # Lenksäulenverkleidung und Lenkstockhebel
     axis = np.array([math.sin(WHEEL_TILT), 0, -math.cos(WHEEL_TILT)])
     col_top, col_bot = WHEEL_C + axis * 0.07, WHEEL_C + axis * 0.62
@@ -563,50 +654,111 @@ def dashboard(mb, M):
         B.add_rounded_box(mb, M["panel"], (0.03, 0.05, 0.024), 0.01, st + np.array([-0.075, sgn * 0.175, 0.022]), seg=2)
 
 
+def knee_module(mb, M):
+    """Rechts unter dem Brett (Foto): schwarzes Modul quer vor dem Fahrer mit Lüftungsgitter links und
+    Ablagefach mit Querstegen; darunter graue Fußraumverkleidung bis zum Boden mit Schloss."""
+    nf = np.array([-0.905, 0.426, 0.0])
+    tl = math.radians(20)
+    n = np.array([nf[0] * math.cos(tl), nf[1] * math.cos(tl), math.sin(tl)])
+    ex = np.array([-0.426, -0.905, 0.0])
+    ey = np.cross(n, ex)
+    c = np.array([5.495, 0.225, 0.795])
+    out = box(-0.285, -0.15, 0.285, 0.15).buffer(-0.05).buffer(0.05, quad_segs=6)
+    dep = 0.22
+    B.extrude_2d(mb, M["panel"], out, dep, lambda xy, h: c + np.outer(xy[:, 0], ex) + np.outer(xy[:, 1], ey) + np.outer(h - dep, n))
+    # Lüftungsgitter (links oben): Mulde mit schrägen Lamellen
+    gc = c - ex * 0.17 + ey * 0.065 + n * 0.001
+    quad(mb, M["gurt"], gc, ex * 0.075, ey * 0.048, uv=False)
+    for k in range(7):
+        p = gc + ex * (k - 3) * 0.021
+        B.add_rounded_box(mb, M["armatur_dunkel"], (0.012, 0.005, 0.09), 0.0015, p + n * 0.004,
+                          rot=np.column_stack([-n, -ex, ey]) @ B.rot_x(0.35), seg=1)
+    # Ablagefach: dunkle Öffnung mit Lippe und zwei Querstegen
+    pc = c + ex * 0.065 - ey * 0.035
+    quad(mb, M["gurt"], pc + n * 0.001, ex * 0.19, ey * 0.085, uv=False)
+    lipr = np.asarray(box(-0.19, -0.085, 0.19, 0.085).buffer(0.008, quad_segs=3).exterior.coords)[:-1]
+    _closed_tube(mb, M["panel"], [pc + n * 0.004 + ex * x + ey * y for x, y in lipr], 0.007, 8)
+    for t in (-0.03, 0.03):
+        B.add_rounded_box(mb, M["panel"], (0.02, 0.37, 0.008), 0.003, pc + ey * t + n * 0.002,
+                          rot=np.column_stack([-n, -ex, ey]), seg=1)
+    # graue Fußraumverkleidung (Türseite) bis zum Boden, vorn an die Frontwand
+    prism_xz_inside(mb, M["armatur_mittel"], [(5.28, 0.36), (6.40, 0.36), (6.40, 0.645), (5.40, 0.645), (5.37, 0.636),
+                                             (5.30, 0.45)], -0.55, 0.17, wall=0.11)
+    B.add_rounded_box(mb, M["gurt"], (0.03, 0.15, 0.05), 0.006, (5.375, -0.125, 0.585), rot=B.rot_y(0.18), seg=1)
+    lathe_at(mb, M["silber"], [(0.0, 0.0), (0.011, 0.0), (0.011, 0.02), (0.0, 0.022)], np.array([5.37, -0.09, 0.586]), (-1, 0, 0.18), 16)
+    B.add_rounded_box(mb, M["panel"], (0.02, 0.04, 0.018), 0.004, (5.365, -0.15, 0.586), rot=B.rot_y(0.18), seg=1)
+    # Boden vor dem Podest bis zur Front (unter Fußraumverkleidung und Beifahrerbrett)
+    prism_xz_inside(mb, M["boden"], [(5.50, 0.352), (6.40, 0.352), (6.40, 0.36), (5.50, 0.36)], -1.15, 0.17, wall=0.11)
+
+
+
 # ---------------------------------------------------------------- Konsole links
 def console(mb, M):
     """Konsole an der linken Seitenwand nach dem Cockpitfoto (Lage aus dem Kameraabgleich)."""
     y0, y1 = 0.92, 1.205
     ym = (y0 + y1) / 2
-    # Seitenprofil: hinten Ablage mit Getränkehaltern, dann Schalterhang, vorn Gehäuse für Licht/Klima mit Not-Aus
-    prof = [(4.64, PLATFORM_Z), (5.70, PLATFORM_Z), (5.70, 1.245), (5.34, 1.245), (5.31, 1.232), (5.285, 1.13),
-            (5.03, 1.07), (5.00, 1.062), (4.72, 1.062), (4.665, 1.04), (4.64, 1.0)]
+    # Seitenprofil (Rückprojektion aus dem Foto): hinten Ablage mit Getränkehaltern, Stufe, geneigtes Schalterfeld,
+    # vorn hohes Gehäuse (Licht/Klima zum Fahrer, Not-Aus oben)
+    SZ0, SK = 1.125, 0.395                     # Schalterfeld: Höhe bei x = 5.055, Steigung
+    prof = [(4.64, PLATFORM_Z), (5.70, PLATFORM_Z), (5.70, 1.30), (5.345, 1.30), (5.318, 1.288), (5.245, 1.20),
+            (5.055, SZ0), (5.045, 1.062), (4.72, 1.062), (4.665, 1.04), (4.64, 1.0)]
     prism_xz(mb, M["konsole"], prof, y0, y1)
     # vorn bis zur Frontwand geschlossen
-    prism_xz_inside(mb, M["konsole"], [(5.60, 0.95), (6.40, 0.95), (6.40, 1.245), (5.60, 1.245)], y0, y1, wall=0.11)
+    prism_xz_inside(mb, M["konsole"], [(5.60, 0.95), (6.40, 0.95), (6.40, 1.30), (5.60, 1.30)], y0, y1, wall=0.11)
     # schwarze Ablage mit erhabenem Rand
-    tray = [(4.665, 1.062), (5.00, 1.064), (5.03, 1.072), (5.285, 1.132)]
+    tray = [(4.665, 1.062), (5.045, 1.064)]
     edge = B.densify_ring(np.array(tray + [tray[-1]]), 0.02)
     for yy in (y0 + 0.012, y1 - 0.012):
         B.tube(mb, M["panel"], np.column_stack([edge[:, 0], np.full(len(edge), yy), edge[:, 1] + 0.008]), 0.012, 10)
     B.add_rounded_box(mb, M["panel"], (0.03, y1 - y0, 0.03), 0.012, (4.668, ym, 1.068), seg=2)
-    B.add_rounded_box(mb, M["panel"], (0.34, y1 - y0 - 0.01, 0.010), 0.004, (4.835, ym, 1.064), seg=1)
-    # geneigtes Schalterfeld: drei Reihen Wippschalter quer, Gangtastenleiste am inneren Rand
-    t = math.atan2(0.06, 0.255)
+    B.add_rounded_box(mb, M["panel"], (0.39, y1 - y0 - 0.01, 0.010), 0.004, (4.86, ym, 1.064), seg=1)
+    # geneigtes Schalterfeld (schwarz), darauf drei gestufte Reihen Wippschalter, Gangtastenleiste am inneren Rand
+    t = math.atan2(SK, 1.0)
     Rs = B.rot_y(-t)
     sl = np.array([math.cos(t), 0, math.sin(t)])
     nrm = np.array([-math.sin(t), 0, math.cos(t)])
-    c = np.array([5.158, ym, 1.101]) + nrm * 0.005
-    B.add_rounded_box(mb, M["panel"], (0.262, y1 - y0 - 0.01, 0.012), 0.005, c, rot=Rs, seg=1)
-    quad(mb, M["schalter"], c + nrm * 0.0065 + np.array([0, 0.03, 0]) + sl * 0.03, np.array([0, -1.0, 0]) * 0.098, sl * 0.098 * 0.47)
-    gc = c + nrm * 0.0065 + np.array([0, -(y1 - y0) / 2 + 0.03, 0])
-    B.add_rounded_box(mb, M["armatur_dunkel"], (0.245, 0.042, 0.012), 0.005, gc - nrm * 0.002, rot=Rs, seg=1)
-    quad(mb, M["gangtasten"], gc + nrm * 0.005, np.array([0, -1.0, 0]) * 0.0165, sl * 0.115)
-    rs = c + nrm * 0.012 - sl * 0.085 + np.array([0, 0.105, 0])                   # Schalter mit roter Klappe
-    B.add_rounded_box(mb, M["rot_knopf"], (0.045, 0.03, 0.022), 0.005, rs, rot=Rs, seg=1)
+    zs = lambda x: SZ0 + (x - 5.055) * SK
+    c = np.array([5.15, ym, zs(5.15)]) + nrm * 0.004
+    B.add_rounded_box(mb, M["panel"], (0.205, y1 - y0 - 0.01, 0.01), 0.004, c, rot=Rs, seg=1)
+    tr = math.radians(36)                       # Schalterreihen stärker zum Fahrer geneigt als die Fläche
+    nr = np.array([-math.sin(tr), 0, math.cos(tr)])
+    Rr = B.rot_y(-tr)
+    rows = [(5.192, 7, 0.0, [0, 3, 5, 4, 11, 14, 2]), (5.134, 7, 0.0, [8, 8, 6, 7, 15, 12, 10]), (5.076, 5, 0.035, [9, 2, 13, 5, 3])]
+    ry0 = 0.975
+    for k, (xr, ncol, shift, icons) in enumerate(rows):
+        pw = 0.0305
+        wrow = ncol * pw
+        yc = 1.195 - shift - wrow / 2
+        base = np.array([xr, yc, zs(xr) + 0.006])
+        B.add_rounded_box(mb, M["panel"], (0.056, wrow + 0.012, 0.022), 0.004, base + np.array([0, 0, 0.004]), rot=Rr, seg=1)
+        top = base + np.array([0, 0, 0.004]) + nr * 0.011
+        rocker_bank(mb, M, top, nr, np.array([0, -1.0, 0]), ncol, 1, pw, 0.042, icons=icons, depth=0.007,
+                    led=(0, 3) if k == 0 else ((2,) if k == 1 else ()))
+    # Schalter mit roter Schutzklappe links in der hinteren Reihe
+    rs = np.array([5.076, 1.177, zs(5.076) + 0.026])
+    B.add_rounded_box(mb, M["rot_knopf"], (0.040, 0.026, 0.016), 0.004, rs, rot=Rr, seg=1)
+    B.add_rounded_box(mb, M["glas_tuer"], (0.044, 0.030, 0.006), 0.003, rs + nr * 0.012, rot=Rr, seg=1)
+    # Gangtastenleiste (R N D 3 2 1 von hinten nach vorn) auf dem inneren Rand
+    gx0, gx1 = 5.095, 5.215
+    gc = np.array([(gx0 + gx1) / 2, 0.948, zs((gx0 + gx1) / 2) + 0.012])
+    B.add_rounded_box(mb, M["armatur_dunkel"], (gx1 - gx0 + 0.02, 0.044, 0.024), 0.008, gc, rot=Rs, seg=2)
+    for i in range(6):
+        p = gc + sl * ((i + 0.5) / 6 - 0.5) * (gx1 - gx0) + nrm * 0.013
+        B.add_rounded_box(mb, M["taste_schwarz"], (0.018, 0.028, 0.006), 0.003, p, rot=Rs, seg=1)
+    quad(mb, M["gangtasten"], gc + nrm * 0.0165, np.array([0, -1.0, 0]) * 0.014, sl * (gx1 - gx0) / 2)
     # Gehäusefront (zum Fahrer): Lichtdrehschalter links, Klimabedienteil rechts
-    t2 = math.atan2(0.102, 0.025)
+    t2 = math.atan2(0.088, 0.073)
     n2 = np.array([-math.sin(t2), 0, math.cos(t2)])
     up2 = np.array([math.cos(t2), 0, math.sin(t2)])
-    c2 = np.array([5.298, ym, 1.18]) + n2 * 0.004
-    B.add_rounded_box(mb, M["panel"], (0.112, y1 - y0 - 0.01, 0.012), 0.005, c2, rot=B.rot_y(-t2), seg=1)
-    kc = c2 + n2 * 0.006 + np.array([0, 0.09, 0])
-    lathe_at(mb, M["silber"], [(0.0, 0.0), (0.034, 0.0), (0.034, 0.007), (0.027, 0.009)], kc, n2, 32)
-    lathe_at(mb, M["panel"], [(0.0, 0.0), (0.024, 0.0), (0.024, 0.026), (0.0, 0.028)], kc, n2, 24)
-    B.add_rounded_box(mb, M["panel"], (0.012, 0.045, 0.012), 0.005, kc + n2 * 0.034, rot=orient_y(n2) @ B.rot_z(0.4), seg=1)
-    quad(mb, M["klima"], c2 + n2 * 0.0065 + np.array([0, -0.04, 0]), np.array([0, -1.0, 0]) * 0.078, up2 * 0.03)
-    # Not-Aus auf dem Gehäuse
-    eo = np.array([5.37, 1.155, 1.245])
+    c2 = np.array([5.2815, ym, 1.244]) + n2 * 0.004
+    B.add_rounded_box(mb, M["panel"], (0.105, y1 - y0 - 0.01, 0.012), 0.005, c2, rot=B.rot_y(-t2), seg=1)
+    kc = c2 + n2 * 0.006 + np.array([0, 0.098, 0]) - up2 * 0.008
+    lathe_at(mb, M["armatur_dunkel"], [(0.0, 0.0), (0.040, 0.0), (0.040, 0.006), (0.033, 0.009)], kc, n2, 32)
+    lathe_at(mb, M["panel"], [(0.0, 0.0), (0.026, 0.0), (0.026, 0.026), (0.0, 0.028)], kc, n2, 24)
+    B.add_rounded_box(mb, M["panel"], (0.012, 0.048, 0.013), 0.005, kc + n2 * 0.034, rot=orient_y(n2) @ B.rot_z(0.4), seg=1)
+    quad(mb, M["klima"], c2 + n2 * 0.0065 + np.array([0, -0.035, 0]) + up2 * 0.006, np.array([0, -1.0, 0]) * 0.085, up2 * 0.036)
+    # Not-Aus oben auf dem Gehäuse
+    eo = np.array([5.335, 1.15, 1.30])
     lathe_at(mb, M["gelb"], [(0.0, 0.0), (0.03, 0.0), (0.03, 0.012), (0.02, 0.016), (0.0, 0.016)], eo, (0, 0, 1), 24)
     lathe_at(mb, M["rot_knopf"], [(0.0, 0.016), (0.011, 0.016), (0.011, 0.03), (0.026, 0.032), (0.024, 0.044), (0.0, 0.048)], eo, (0, 0, 1), 24)
     # Ablage: zwei Getränkehalter, Hebel mit Faltenbalg, Drehknopf, Türtastenfeld, Etikett, USB
@@ -615,17 +767,19 @@ def console(mb, M):
         P = P @ B.rot_x(math.pi / 2).T + np.array([x, 1.125, 1.071])
         mb.add(P, F, M["armatur_dunkel"], flip_to=-(P - np.array([x, 1.125, 1.03])))
         _closed_tube(mb, M["panel"], [np.array([x, 1.125, 1.072]) + 0.043 * np.array([math.cos(a), math.sin(a), 0]) for a in np.linspace(0, 2 * math.pi, 32, endpoint=False)], 0.006, 8)
-    hb = np.array([4.90, 1.02, 1.07])
-    lathe_at(mb, M["gurt"], [(0.036, 0.0), (0.03, 0.018), (0.022, 0.036), (0.013, 0.055)], hb, (0, 0, 1), 16)
-    B.tube(mb, M["armatur_dunkel"], np.array([hb + (0, 0, 0.04), hb + (0.006, 0, 0.08), hb + (0.015, 0, 0.11)]), 0.010, 10)
-    B.add_rounded_box(mb, M["lenkrad"], (0.05, 0.032, 0.06), 0.014, hb + (0.02, 0, 0.13), rot=B.rot_y(-0.3), seg=2)
+    hb = np.array([4.905, 1.075, 1.07])
+    lathe_at(mb, M["gurt"], [(0.042, 0.0), (0.036, 0.015), (0.027, 0.03), (0.018, 0.045), (0.012, 0.055)], hb, (0, 0, 1), 16)
+    B.tube(mb, M["armatur_dunkel"], np.array([hb + (0, 0, 0.04), hb + (0.004, 0, 0.065), hb + (0.01, 0, 0.085)]), 0.010, 10)
+    B.add_rounded_box(mb, M["lenkrad"], (0.045, 0.032, 0.055), 0.014, hb + (0.014, 0, 0.10), rot=B.rot_y(-0.3), seg=2)
     lathe_at(mb, M["panel"], [(0.0, 0.0), (0.016, 0.0), (0.016, 0.012), (0.0, 0.014)], np.array([4.87, 0.965, 1.07]), (0, 0, 1), 16)
-    kp = np.array([5.045, 1.08, 1.083])
-    Rk = B.rot_y(-t)
-    B.add_rounded_box(mb, M["panel"], (0.095, 0.075, 0.012), 0.008, kp, rot=Rk, seg=1)
-    quad(mb, M["tuertasten"], kp + nrm * 0.0065, np.array([0, -0.03, 0]), sl * 0.045)
-    quad(mb, M["etikett"], np.array([4.98, 1.15, 1.0705]), np.array([0, -0.022, 0]), np.array([0.032, 0, 0]))
-    B.add_rounded_box(mb, M["armatur_dunkel"], (0.035, 0.05, 0.012), 0.004, (5.06, 0.975, 1.082), rot=Rk, seg=1)
+    kp = np.array([5.005, 1.10, 1.075])
+    Rk = B.rot_y(-0.25)
+    nk = Rk @ np.array([0, 0, 1.0])
+    sk = Rk @ np.array([1.0, 0, 0])
+    B.add_rounded_box(mb, M["panel"], (0.075, 0.075, 0.012), 0.008, kp, rot=Rk, seg=1)
+    quad(mb, M["tuertasten"], kp + nk * 0.0065, np.array([0, -0.03, 0]), sk * 0.034)
+    quad(mb, M["etikett"], np.array([4.985, 1.17, 1.0705]), np.array([0, -0.018, 0]), np.array([0.026, 0, 0]))
+    B.add_rounded_box(mb, M["armatur_dunkel"], (0.03, 0.05, 0.012), 0.004, (5.02, 1.025, 1.074), rot=Rk, seg=1)
 
 
 def side_trim(mb, M):
@@ -633,10 +787,14 @@ def side_trim(mb, M):
     yi = K.HW - 0.06 - 0.006
     wall = [(4.10, PLATFORM_Z), (5.62, PLATFORM_Z), (5.62, 1.20), (4.10, 1.20)]
     prism_xz(mb, M["konsole"], wall, yi - 0.012, yi)
-    prof = [(4.10, PLATFORM_Z), (4.66, PLATFORM_Z), (4.66, 0.98), (4.10, 0.98)]
-    prism_xz(mb, M["konsole"], prof, 1.06, 1.205)
-    B.add_rounded_box(mb, M["armatur_dunkel"], (0.46, 0.10, 0.06), 0.01, (4.38, 1.13, 0.955), seg=1)
-    B.tube(mb, M["konsole"], np.array([(4.12, 1.065, 0.985), (4.64, 1.065, 0.985)]), 0.012, 10)
+    # offenes Ablagefach hinter der Konsole (Foto): Boden, Wände mit gerundeter Oberkante, Trennsteg
+    xa, xb, ya, yb, zt, zb = 4.10, 4.66, 1.02, 1.205, 0.975, 0.86
+    prism_xz(mb, M["konsole"], [(xa, PLATFORM_Z), (xb, PLATFORM_Z), (xb, zb), (xa, zb)], ya, yb)
+    B.add_rounded_box(mb, M["armatur_mittel"], (xb - xa - 0.05, yb - ya - 0.05, 0.006), 0.003, ((xa + xb) / 2, (ya + yb) / 2, zb + 0.003), seg=1)
+    for (x0, x1, y0_, y1_) in ((xa, xb, ya, ya + 0.025), (xa, xa + 0.025, ya, yb), (xb - 0.025, xb, ya, yb), (4.40, 4.42, ya, yb)):
+        hgt = zt - zb if x1 - x0 > 0.03 or y1_ - y0_ > 0.1 else zt - zb
+        B.add_rounded_box(mb, M["konsole"], (x1 - x0, y1_ - y0_, hgt), 0.008, ((x0 + x1) / 2, (y0_ + y1_) / 2, zb + hgt / 2), seg=2)
+    B.tube(mb, M["konsole"], np.array([(xa + 0.01, ya + 0.0125, zt), (xb - 0.01, ya + 0.0125, zt)]), 0.014, 12)
 
 
 # ---------------------------------------------------------------- Lenkrad
@@ -650,7 +808,7 @@ def steering_wheel(mb, M):
 
     def to3d(z0):
         return lambda xy, h: WHEEL_C + np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), z0 + h)]) @ R.T
-    rr = 0.245
+    rr = 0.25
     ring = [L(rr * math.cos(a), rr * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 120, endpoint=False)]
     _closed_tube(mb, M["lenkrad"], ring, 0.022, 16)
     # Pralltopf: Trapez, oben breit, in zwei Lagen (gewölbt)
@@ -724,47 +882,112 @@ def spline(path, n):
 
 
 # ---------------------------------------------------------------- Sitz
-def driver_seat(mb, M):
-    """Fahrersitz nach dem Foto: breites gepolstertes Kissen und Lehne mit Ziernähten, integrierte Kopfstütze."""
-    sx, sy = SEAT_X, 0.60
-    fz = PLATFORM_Z
-    fab = M["fahrersitz"]
-    # Luftfederung mit Faltenbalg, Sitzkonsole
-    lathe_at(mb, M["gurt"], [(0.0, 0.0), (0.16, 0.0)] + [(0.13 + 0.02 * (k % 2), 0.03 + k * 0.025) for k in range(8)] + [(0.0, 0.23)],
-             np.array([sx, sy, fz]), (0, 0, 1), 32)
-    B.add_rounded_box(mb, M["armatur_dunkel"], (0.46, 0.46, 0.06), 0.02, (sx, sy, fz + 0.27), seg=2)
+def pad(mb, mat, poly, hfun, origin, R, ulines, vlines):
+    """Polsterfläche über einer 2D-Form (lokal u, v): Höhe hfun(uv, Randabstand); Rasterlinien frei
+    wählbar, damit Nähte (Rillen) genau auf Gitterlinien liegen."""
+    uv, tris = B.tessellate(poly, np.asarray(ulines), np.asarray(vlines))
+    if len(uv) == 0:
+        return
+    dist = shapely.distance(poly.exterior, shapely.points(uv))
+    P = np.column_stack([uv, hfun(uv, dist)])
+    N = np.zeros_like(P)
+    for a, b, c in tris:
+        n = np.cross(P[b] - P[a], P[c] - P[a])
+        if n[2] < 0:
+            n = -n
+        N[[a, b, c]] += n
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+    mb.add(origin + P @ R.T, tris.tolist(), mat, normals=N @ R.T, flip_to=N @ R.T)
 
-    def cushion(origin, R, poly, thick, h, fall, seam):
-        B.extrude_2d(mb, fab, poly, thick, lambda xy, hh: origin + np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), hh - thick)]) @ R.T)
-        dome(mb, fab, poly, 0.0, h, fall, origin, R, step=0.012)
-        for sp in seam:
-            ring = np.asarray(sp.exterior.coords)
-            dist = np.array([poly.exterior.distance(Point(p)) for p in ring])
-            zz = h * (1 - (1 - np.clip(dist / fall, 0, 1)) ** 2) + 0.0015
-            B.tube(mb, M["gurt"], origin + np.column_stack([ring, zz]) @ R.T, 0.0025, 5)
-    # Sitzkissen (leicht nach hinten geneigt)
-    rc = B.rot_y(-0.07)
-    oc = np.array([sx + 0.02, sy, fz + 0.375])
-    cpoly = Polygon([(-0.24, -0.26), (0.26, -0.26), (0.26, 0.26), (-0.24, 0.26)]).buffer(-0.07).buffer(0.07, quad_segs=8)
-    cseam = [Polygon([(-0.20, -0.15), (0.19, -0.15), (0.19, 0.15), (-0.20, 0.15)]).buffer(-0.03).buffer(0.03, quad_segs=6)]
-    cushion(oc, rc, cpoly, 0.07, 0.04, 0.09, cseam)
-    # Lehne mit integrierter Kopfstütze
-    back = B.rot_y(-0.22)
-    Rb = np.column_stack([back @ np.array([0, 0, 1.0]), np.array([0, -1.0, 0]), back @ np.array([1.0, 0, 0])])
-    ob = np.array([sx - 0.21, sy, fz + 0.40])
-    bpoly = Polygon([(0, -0.255), (0.56, -0.255), (0.63, -0.20), (0.68, -0.15), (0.83, -0.15), (0.85, -0.12), (0.85, 0.12),
-                     (0.83, 0.15), (0.68, 0.15), (0.63, 0.20), (0.56, 0.255), (0, 0.255)]).buffer(-0.04).buffer(0.04, quad_segs=8)
-    bseam = [Polygon([(0.06, -0.15), (0.54, -0.15), (0.54, 0.15), (0.06, 0.15)]).buffer(-0.03).buffer(0.03, quad_segs=6),
-             Polygon([(0.66, -0.10), (0.80, -0.10), (0.80, 0.10), (0.66, 0.10)]).buffer(-0.03).buffer(0.03, quad_segs=6)]
-    cushion(ob, Rb, bpoly, 0.09, 0.045, 0.10, bseam)
+
+def _grid(lo, hi, step, seams, w):
+    g = list(np.arange(lo, hi, step))
+    for s in seams:
+        g += [s - w, s, s + w]
+    return np.unique(np.round(g, 5))
+
+
+def _groove(x, s, w, depth):
+    return -depth * np.clip(1 - np.abs(x - s) / w, 0, 1)
+
+
+SEAT_C = np.array([4.735, 0.62])       # Sitzmitte (Rückprojektion aus dem Cockpitfoto)
+SEAT_YAW = math.radians(-12)           # leicht zur Tür gedreht wie auf dem Foto
+SEAT_RECLINE = 0.85                    # Lehne weit zurückgeklappt wie auf dem Pressefoto
+
+
+def driver_seat(mb, M):
+    """Fahrersitz nach dem Foto: Kissen mit Vorderrolle und Seitenwangen, Lehne mit Mittelbahn,
+    hohen Seitenwangen und integrierter Kopfstütze, Ziernähte als Rillen, Luftfederung."""
+    S = B.rot_z(SEAT_YAW)
+    P0 = np.array([SEAT_C[0], SEAT_C[1], PLATFORM_Z])
+    Wp = lambda p: P0 + S @ np.asarray(p, float)
+    fab = M["fahrersitz"]
+    # Luftfederung mit Faltenbalg, Sitzrahmen, seitliche Abdeckungen
+    lathe_at(mb, M["gurt"], [(0.0, 0.0), (0.16, 0.0)] + [(0.13 + 0.02 * (k % 2), 0.03 + k * 0.022) for k in range(8)] + [(0.0, 0.20)],
+             Wp((-0.03, 0, 0)), (0, 0, 1), 32)
+    B.add_rounded_box(mb, M["armatur_dunkel"], (0.42, 0.46, 0.07), 0.02, Wp((-0.01, 0, 0.235)), rot=S, seg=2)
+    for sg in (-1, 1):
+        B.add_rounded_box(mb, M["kunststoff"], (0.34, 0.02, 0.09), 0.008, Wp((0.0, sg * 0.235, 0.255)), rot=S, seg=1)
+    # Schienenabdeckung auf dem Podest
+    B.add_rounded_box(mb, M["panel"], (0.42, 0.10, 0.012), 0.004, Wp((0.02, -0.17, 0.006)), rot=S, seg=1)
+
+    # ---- Sitzkissen: Vorderrolle (vorne), Mittelbahn, Seitenwangen; leicht nach hinten geneigt
+    rc = S @ B.rot_y(-0.06)
+    oc = Wp((0.0, 0.0, 0.33))
+    X0, X1, YH = -0.21, 0.19, 0.245
+    cpoly = Polygon([(X0, -YH), (X1, -YH), (X1, YH), (X0, YH)]).buffer(-0.075).buffer(0.075, quad_segs=10)
+    XS, YS = 0.07, 0.145          # Naht Vorderrolle, Nähte Seitenwangen
+
+    def h_cush(uv, d):
+        x, y = uv[:, 0], uv[:, 1]
+        ay = np.abs(y)
+        z = 0.050 * (1 - (1 - np.clip(d / 0.065, 0, 1)) ** 2)
+        z += 0.020 * _ss((ay - YS) / 0.035) * (1 - _ss((x - XS + 0.02) / 0.04))     # Seitenwangen
+        z += 0.010 * _ss((x - XS) / 0.03)                                           # Vorderrolle
+        z += np.where(x < XS + 0.004, _groove(ay, YS, 0.008, 0.009), 0)
+        z += _groove(x, XS, 0.008, 0.010)
+        return z
+
+    th = 0.075
+    B.extrude_2d(mb, fab, cpoly, th, lambda xy, hh: oc + np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), hh - th)]) @ rc.T)
+    pad(mb, fab, cpoly, h_cush, oc, rc, _grid(X0, X1, 0.014, [XS], 0.008), _grid(-YH, YH, 0.014, [-YS, YS], 0.008))
+
+    # ---- Lehne mit integrierter Kopfstütze, weit zurückgeklappt (lokal u = nach oben, v = -y, w = nach vorn)
+    back = B.rot_y(-SEAT_RECLINE)
+    Rb = S @ np.column_stack([back @ np.array([0, 0, 1.0]), np.array([0, -1.0, 0]), back @ np.array([1.0, 0, 0])])
+    ob = Wp((X0 - 0.015, 0.0, 0.36))
+    bpoly = Polygon([(0, -0.255), (0.50, -0.255), (0.58, -0.22), (0.64, -0.155), (0.83, -0.15), (0.86, -0.12), (0.86, 0.12),
+                     (0.83, 0.15), (0.64, 0.155), (0.58, 0.22), (0.50, 0.255), (0, 0.255)]).buffer(-0.05).buffer(0.05, quad_segs=10)
+    VS, UH = 0.135, 0.625          # Nähte Mittelbahn, Kopfstütze
+
+    def h_back(uv, d):
+        u, v = uv[:, 0], uv[:, 1]
+        av = np.abs(v)
+        z = 0.045 * (1 - (1 - np.clip(d / 0.06, 0, 1)) ** 2)
+        z += 0.050 * _ss((av - VS) / 0.05) * _ss((u - 0.02) / 0.10) * (1 - _ss((u - 0.42) / 0.14))   # Seitenwangen
+        z += 0.012 * _ss((0.30 - np.abs(u - 0.22)) / 0.2)                                              # Lendenstütze
+        z += np.where(u < UH, _groove(av, VS, 0.009, 0.010), 0)
+        z += _groove(u, UH, 0.009, 0.012) + _groove(u, 0.05, 0.008, 0.006)
+        return z
+
+    th = 0.09
+    B.extrude_2d(mb, fab, bpoly, th, lambda xy, hh: ob + np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), hh - th)]) @ Rb.T)
+    pad(mb, fab, bpoly, h_back, ob, Rb, _grid(0, 0.86, 0.016, [0.05, UH], 0.009), _grid(-0.255, 0.255, 0.016, [-VS, VS], 0.009))
     shell = bpoly.buffer(0.008)
-    B.extrude_2d(mb, M["armatur_dunkel"], shell, 0.025, lambda xy, hh: ob + np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), hh - 0.11)]) @ Rb.T)
-    # Gurt (vom Gurtumlenker oben links schräg über den Sitz) und Schlösser mit rotem Knopf beidseitig hinten
-    B.tube(mb, M["gurt"], np.array([(sx - 0.30, sy + 0.27, fz + 1.20), (sx - 0.20, sy + 0.28, fz + 0.75), (sx - 0.16, sy + 0.27, fz + 0.45)]), 0.010, 6)
-    for sgn in (-1, 1):
-        bk = np.array([sx - 0.17, sy + sgn * 0.27, fz + 0.43])
-        B.add_rounded_box(mb, M["gurt"], (0.035, 0.03, 0.08), 0.01, bk, seg=1)
-        B.add_rounded_box(mb, M["rot_knopf"], (0.03, 0.02, 0.018), 0.006, bk + np.array([0.012, 0, 0.045]), seg=1)
+    B.extrude_2d(mb, M["armatur_dunkel"], shell, 0.03, lambda xy, hh: ob + np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), hh - 0.115)]) @ Rb.T)
+    # Lehnengelenk seitlich
+    for sg in (-1, 1):
+        B.add_rounded_box(mb, M["kunststoff"], (0.10, 0.025, 0.10), 0.02, Wp((X0 + 0.01, sg * 0.262, 0.33)), rot=S, seg=1)
+
+    # ---- Gurt: von der Seitenwand flach über die Konsole zur Schlosszunge links hinten am Sitz
+    lat = Wp((X0 + 0.01, 0.235, 0.375))
+    B.tube(mb, M["gurt"], np.array([(4.33, 1.13, 1.035), (4.42, 0.98, 1.02), lat + np.array([-0.02, 0.06, 0.01]), lat]), 0.009, 6)
+    B.add_rounded_box(mb, M["alu"], (0.05, 0.035, 0.004), 0.003, lat + np.array([0.0, -0.01, 0.01]), rot=S, seg=1)
+    # Gurtschloss mit rotem Knopf rechts hinten
+    bk = Wp((X0 + 0.03, -0.275, 0.33))
+    B.add_rounded_box(mb, M["gurt"], (0.035, 0.03, 0.09), 0.01, bk, rot=S, seg=1)
+    B.add_rounded_box(mb, M["rot_knopf"], (0.03, 0.022, 0.02), 0.006, bk + S @ np.array([0.0, 0.0, 0.05]), rot=S, seg=1)
 
 
 # ---------------------------------------------------------------- Gesamtaufbau
@@ -772,37 +995,41 @@ def build(bus):
     """bus: crossway.Bus (Materialien, Collection)."""
     M = bus.M
     mb = B.MeshBuilder()
-    # Podest mit Alu-Kante
-    # Podest (nach dem Foto: neben dem Sitz schmaler, vor dem Sitz nach rechts erweitert) mit Alu-Kantenschutz
-    XS, YA, YB = 5.16, 0.36, 0.17
-    prism_xz(mb, M["boden_fahrer"], [(4.50, 0.36), (XS, 0.36), (XS, PLATFORM_Z), (4.50, PLATFORM_Z)], YA, K.HW - 0.07)
-    prism_xz(mb, M["boden_fahrer"], [(XS, 0.36), (5.86, 0.36), (5.86, PLATFORM_Z), (XS, PLATFORM_Z)], YB, K.HW - 0.07)
-    al = PLATFORM_Z + 0.004
-    prism_xz(mb, M["alu"], [(4.50, al - 0.03), (XS + 0.02, al - 0.03), (XS + 0.02, al), (4.50, al)], YA - 0.012, YA + 0.03)
-    prism_xz(mb, M["alu"], [(XS - 0.01, al - 0.03), (5.86, al - 0.03), (5.86, al), (XS - 0.01, al)], YB - 0.012, YB + 0.03)
-    prism_xz(mb, M["alu"], [(XS - 0.012, al - 0.03), (XS + 0.03, al - 0.03), (XS + 0.03, al), (XS - 0.012, al)], YB, YA)
-    prism_xz(mb, M["alu"], [(4.488, al - 0.03), (4.53, al - 0.03), (4.53, al), (4.488, al)], YA, K.HW - 0.07)
+    # Podest (Rückprojektion aus dem Foto): neben dem Sitz bis y = 0.36, vor dem Sitz schräg nach rechts bis y = 0.17,
+    # dort stößt es an die Fußraumverkleidung; Kanten mit Alu-Winkelprofil
+    yw = K.HW - 0.07
+    plan = Polygon([(4.50, 0.36), (5.20, 0.36), (5.30, 0.17), (5.86, 0.17), (5.86, yw), (4.50, yw)])
+    B.extrude_2d(mb, M["boden_fahrer"], plan, PLATFORM_Z - 0.36, lambda xy, h: np.column_stack([xy, np.full(len(xy), 0.36 + h)]))
+    al = PLATFORM_Z + 0.002
+    for (x0, y0_), (x1, y1_) in (((4.488, 0.36), (5.20, 0.36)), ((5.20, 0.36), (5.30, 0.17)), ((4.488, yw), (4.488, 0.36))):
+        d = np.array([x1 - x0, y1_ - y0_]); L = float(np.linalg.norm(d)); d /= L
+        mid = np.array([(x0 + x1) / 2, (y0_ + y1_) / 2])
+        side = np.array([d[1], -d[0]])          # nach außen (vom Podest weg)
+        if np.dot(side, mid - np.array([5.0, 0.8])) < 0:
+            side = -side
+        Rz = B.rot_z(math.atan2(d[1], d[0]))
+        B.add_rounded_box(mb, M["alu"], (L + 0.012, 0.034, 0.005), 0.002, (*(mid - side * 0.013), al), rot=Rz, seg=1)
+        B.add_rounded_box(mb, M["alu"], (L + 0.012, 0.004, 0.032), 0.0015, (*(mid + side * 0.002), al - 0.016), rot=Rz, seg=1)
     dashboard(mb, M)
     console(mb, M)
     side_trim(mb, M)
     steering_wheel(mb, M)
-    # Pedale (Stehpedale mit Rippen) und Bodenschalter
-    for y, w, h in ((0.47, 0.10, 0.27), (0.70, 0.13, 0.22)):
-        pc = np.array([5.66, y, PLATFORM_Z + 0.15])
+    # Pedale (Stehpedale mit Rippen auf verschraubter Grundplatte) und Bodenschalter (Lage aus dem Foto)
+    for x, y, w, h in ((5.585, 0.505, 0.10, 0.27), (5.64, 0.79, 0.13, 0.22)):
+        B.add_rounded_box(mb, M["armatur_dunkel"], (0.20, w + 0.05, 0.008), 0.003, (x - 0.03, y, PLATFORM_Z + 0.004), seg=1)
+        for sx_ in (-1, 1):
+            for sy_ in (-1, 1):
+                lathe_at(mb, M["alu"], [(0.0, 0.0), (0.007, 0.0), (0.006, 0.004), (0.0, 0.005)],
+                         np.array([x - 0.03 + sx_ * 0.085, y + sy_ * (w / 2 + 0.012), PLATFORM_Z + 0.008]), (0, 0, 1), 10)
+        pc = np.array([x, y, PLATFORM_Z + 0.15])
         Rp = B.rot_y(-0.62)
         B.add_rounded_box(mb, M["kunststoff"], (0.025, w, h), 0.008, pc, rot=Rp, seg=1)
         for k in range(5):
             B.add_rounded_box(mb, M["panel"], (0.008, w - 0.02, 0.012), 0.003, pc + Rp @ np.array([-0.014, 0, (k - 2) * h / 6]), rot=Rp, seg=1)
-    B.add_rounded_box(mb, M["alu"], (0.09, 0.09, 0.006), 0.004, (5.42, 0.86, PLATFORM_Z + 0.003), seg=1)
-    lathe_at(mb, M["panel"], [(0.0, 0.0), (0.02, 0.0), (0.02, 0.012), (0.0, 0.014)], np.array([5.42, 0.86, PLATFORM_Z + 0.006]), (0, 0, 1), 16)
+    fb = np.array([5.545, 0.665, PLATFORM_Z])
+    B.add_rounded_box(mb, M["alu"], (0.085, 0.085, 0.006), 0.004, fb + (0, 0, 0.003), seg=1)
+    lathe_at(mb, M["panel"], [(0.0, 0.0), (0.02, 0.0), (0.02, 0.012), (0.0, 0.014)], fb + (0, 0, 0.006), (0, 0, 1), 16)
     driver_seat(mb, M)
-    # Fahrerschutztür (halbhoch mit Glas oben) hinter dem Fahrer: eigenes Objekt
-    mb_t = B.MeshBuilder()
-    xd = 4.50
-    B.add_rounded_box(mb_t, M["armatur"], (0.04, 0.66, 0.70), 0.015, (xd, 0.47, PLATFORM_Z + 0.42), seg=1)
-    B.add_rounded_box(mb_t, M["glas_tuer"], (0.012, 0.62, 0.80), 0.006, (xd, 0.47, PLATFORM_Z + 1.20), seg=1)
-    B.tube(mb_t, M["chrom"], np.array([(xd, 0.14, PLATFORM_Z), (xd, 0.14, 2.30)]), 0.02, 12)
-    bus.obj(mb_t, "Fahrerschutztuer")
 
     ob = bus.obj(mb, "Fahrerplatz")
     # Fahrscheindrucker als eigene Objekte (Gehäuse und Bildschirm), damit das Spiel ihn bedienen kann

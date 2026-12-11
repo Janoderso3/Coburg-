@@ -517,7 +517,7 @@ def materials():
     M["schwarz"] = _principled("Schwarz Hochglanz", (0.006, 0.0065, 0.007), rough=0.16, coat=0.7, coat_rough=0.02)
     M["glas"] = _principled("Glas Seite getönt", (0.006, 0.007, 0.008), rough=0.02, alpha=0.80, spec=1.0, coat=1.0, coat_rough=0.0)
     M["glas_front"] = _principled("Glas Front", (0.02, 0.025, 0.03), rough=0.01, alpha=0.22, spec=0.6, coat=0.6, coat_rough=0.0)
-    M["glas_fahrer"] = _principled("Glas Fahrerfenster", (0.008, 0.009, 0.01), rough=0.02, alpha=0.35, spec=0.5, coat=0.2, coat_rough=0.0)
+    M["glas_fahrer"] = _principled("Glas Fahrerfenster", (0.008, 0.009, 0.01), rough=0.02, alpha=0.22, spec=0.25)
     M["glas_tuer"] = _principled("Glas Tür", (0.01, 0.012, 0.013), rough=0.02, alpha=0.8, spec=1.0, coat=1.0, coat_rough=0.0)
     M["gitter"] = _principled("Kunststoff Schwarz", (0.012, 0.012, 0.013), rough=0.55)
     M["kunststoff"] = _principled("Kunststoff Anthrazit", (0.035, 0.037, 0.04), rough=0.45)
