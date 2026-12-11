@@ -50,38 +50,51 @@ def cluster_image(speed=0, gear="N"):
         d.text((cx, cy + r * 0.42), label, font=_font(20, False), fill=(150, 156, 164), anchor="mm")
 
     dial(235, 200, 170, 120, 20, "km/h", speed)
-    # TFT mit Rahmen
-    d.rounded_rectangle((470, 22, 1290, 320), 18, fill=(4, 8, 16), outline=(46, 50, 58), width=6)
-    # Hintergrundverlauf
-    for y in range(32, 312):
-        t = (y - 32) / 280
-        d.line((480, y, 1280, y), fill=(int(6 + 10 * t), int(18 + 26 * t), int(38 + 50 * t)))
-    # Bus-Grafik links (Fahrzeug von oben, Türen)
-    d.rounded_rectangle((540, 70, 640, 270), 22, outline=(120, 190, 255), width=5)
-    for k in range(4):
-        d.line((552, 110 + k * 40, 628, 110 + k * 40), fill=(60, 120, 190), width=3)
-    d.rectangle((636, 120, 646, 160), fill=(80, 230, 120))
-    d.rectangle((636, 200, 646, 240), fill=(80, 230, 120))
-    # Gangstufe groß, Bogenanzeige
-    d.arc((720, 60, 960, 300), 200, 340, fill=(90, 170, 255), width=10)
-    d.text((840, 175), gear, font=_font(130), fill=(240, 246, 252), anchor="mm")
-    d.text((840, 270), f"{speed:d} km/h", font=_font(30), fill=(150, 205, 255), anchor="mm")
-    # Bordcomputer rechts
-    d.text((1010, 80), "12:34", font=_font(34), fill=(235, 240, 245), anchor="lm")
-    d.text((1150, 80), "7 °C", font=_font(30, False), fill=(200, 210, 220), anchor="lm")
-    d.text((1010, 140), "Linie 8  Coburg Bf", font=_font(24, False), fill=(170, 200, 230), anchor="lm")
-    d.text((1010, 190), "Kraftstoff", font=_font(22, False), fill=(150, 160, 170), anchor="lm")
-    d.rectangle((1010, 210, 1250, 226), outline=(120, 130, 140), width=2)
-    d.rectangle((1012, 212, 1180, 224), fill=(90, 200, 120))
-    d.text((1010, 262), "123 456 km", font=_font(24, False), fill=(150, 160, 170), anchor="lm")
-    # Tastenreihe unter dem TFT
-    for k in range(8):
-        x = 560 + k * 85
-        d.rounded_rectangle((x, 336, x + 60, 378), 8, fill=(30, 32, 36), outline=(70, 74, 80), width=2)
-        d.line((x + 18, 357, x + 42, 357), fill=(190, 195, 200), width=3)
-    # Kontrollleuchten oben rechts
-    for i, c in enumerate([(255, 150, 0), (230, 40, 30), (40, 200, 70)]):
-        d.ellipse((1310 + i * 40, 30, 1336 + i * 40, 56), fill=c)
+    # kleine Doppelanzeige unten links (Vorratsdruck Kreis 1/2) wie auf dem Foto
+    for cx in (80, 190):
+        d.ellipse((cx - 46, 304, cx + 46, 396), fill=(6, 7, 9), outline=(60, 64, 70), width=3)
+        d.arc((cx - 38, 312, cx + 38, 388), 200, 250, fill=(220, 40, 30), width=5)
+        d.line((cx, 350, cx + 28, 330), fill=(235, 238, 242), width=4)
+    # TFT (7 Zoll): dunkelblauer Verlauf mit Fluchtlinien, links J-förmige Leistungsanzeige,
+    # Mitte Geschwindigkeit im Rahmen, rechts Fahrstufe, oben Uhrzeit, unten Reichweite und Kilometer
+    X0, Y0, X1, Y1 = 470, 40, 1290, 330
+    d.rounded_rectangle((X0, Y0, X1, Y1), 18, fill=(4, 8, 16), outline=(46, 50, 58), width=6)
+    for y in range(Y0 + 8, Y1 - 8):
+        t = (y - Y0) / (Y1 - Y0)
+        d.line((X0 + 10, y, X1 - 10, y), fill=(int(8 + 14 * t), int(24 + 36 * t), int(48 + 62 * t)))
+    for k in range(13):                                   # feine Strahlen
+        d.line((880, Y1 - 14, 520 + k * 60, Y0 + 10), fill=(30, 62, 100), width=2)
+    d.line((520, 300, 1010, 70), fill=(170, 200, 230), width=3)
+    d.line((640, 312, 1130, 90), fill=(170, 200, 230), width=3)
+    d.arc((1080, 60, 1300, 560), 180, 245, fill=(200, 220, 240), width=4)
+    # J-förmige Leistungs-/Rekuperationsanzeige
+    for k in range(40):
+        t = k / 39
+        x = 560 + 50 * t
+        yy = 100 + 170 * t
+        d.ellipse((x - 18, yy - 6, x + 18, yy + 6), fill=(int(90 + 120 * t), int(150 + 80 * t), int(200 + 50 * t)))
+    d.line((540, 280, 640, 280), fill=(200, 225, 245), width=4)
+    # Geschwindigkeit
+    d.rounded_rectangle((790, 120, 930, 230), 22, outline=(235, 242, 250), width=7)
+    d.text((860, 175), f"{speed:d}", font=_font(84), fill=(240, 246, 252), anchor="mm")
+    d.text((860, 262), "km/h", font=_font(26, False), fill=(190, 215, 240), anchor="mm")
+    # Fahrstufe
+    d.text((1200, 230), gear, font=_font(110, False), fill=(240, 246, 252), anchor="mm")
+    # Uhrzeit, Hinweis, Reichweite, Gesamtkilometer
+    d.text((500, 66), "13:01", font=_font(30), fill=(235, 240, 245), anchor="lm")
+    d.rounded_rectangle((600, 92, 628, 116), 4, fill=(240, 170, 30))
+    d.text((900, 80), "Linie 8  Coburg", font=_font(22, False), fill=(170, 200, 230), anchor="lm")
+    d.text((500, 312), "643,2 km", font=_font(22, False), fill=(190, 210, 230), anchor="lm")
+    d.text((1270, 312), "456 830 km", font=_font(22, False), fill=(190, 210, 230), anchor="rm")
+    # Kontrollleuchten über dem TFT (orange, rot)
+    for i, c in enumerate([(255, 140, 0), (235, 50, 30)]):
+        d.ellipse((1150 + i * 46, 2, 1184 + i * 46, 36), outline=c, width=5)
+        d.text((1167 + i * 46, 19), "!" if i else "T", font=_font(20), fill=c, anchor="mm")
+    # runde Tastenreihe unter dem TFT
+    for k in range(6):
+        x = 600 + k * 105
+        d.ellipse((x, 344, x + 44, 388), fill=(26, 28, 32), outline=(80, 84, 92), width=3)
+        d.ellipse((x + 16, 360, x + 28, 372), fill=(170, 175, 182))
     # kleines Rundinstrument rechts (Vorratsdruck)
     dial(1430, 220, 105, 10, 2, "bar", 8.4, 150, 390, nums=True)
     return np.array(im)
@@ -810,7 +823,7 @@ def steering_wheel(mb, M):
         return lambda xy, h: WHEEL_C + np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), z0 + h)]) @ R.T
     rr = 0.25
     ring = [L(rr * math.cos(a), rr * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 120, endpoint=False)]
-    _closed_tube(mb, M["lenkrad"], ring, 0.022, 16)
+    _closed_tube(mb, M["lenkrad"], ring, 0.025, 16)
     # Pralltopf: Trapez, oben breit, in zwei Lagen (gewölbt)
     pad = Polygon([(0.085, 0.125), (0.085, -0.125), (-0.095, -0.08), (-0.095, 0.08)]).buffer(-0.03).buffer(0.03, quad_segs=8)
     B.extrude_2d(mb, M["lenkrad"], pad, 0.040, to3d(0.0))
@@ -819,21 +832,27 @@ def steering_wheel(mb, M):
     for sgn in (-1, 1):
         sp = Polygon([(0.06, sgn * 0.10), (0.03, sgn * 0.235), (-0.025, sgn * 0.235), (-0.06, sgn * 0.10)]).buffer(0.012, quad_segs=6)
         B.extrude_2d(mb, M["lenkrad"], sp, 0.03, to3d(0.0))
-        # Tastenfeld mit Silberrahmen
+        # Tastenfeld (dunkle Tasten mit Symbolen) mit offenem Silberrahmen zum Kranz hin (Foto)
         fc = (0.022, sgn * 0.158)
-        frame = Point(fc).buffer(1.0, quad_segs=12)
-        frame = shapely.affinity.scale(frame, 0.036, 0.05)
-        B.extrude_2d(mb, M["silber"], frame.difference(frame.buffer(-0.006)), 0.006, to3d(0.03))
-        B.extrude_2d(mb, M["panel"], frame.buffer(-0.006), 0.003, to3d(0.03))
-        for dx, dy in ((0.014, 0.0), (-0.014, 0.0), (0.0, 0.02), (0.0, -0.02), (0.0, 0.0)):
-            B.add_rounded_box(mb, M["taste"], (0.012, 0.014, 0.008), 0.003, L(fc[0] + dx, fc[1] + dy, 0.035), rot=R, seg=1)
-    # unterer U-Bügel: zwei Arme vom Topf zum Kranz, unten geschlossen über den Kranz
+        frame = shapely.affinity.scale(Point(fc).buffer(1.0, quad_segs=12), 0.038, 0.052)
+        hub_side = box(-0.2, -0.3, 0.2, 0.14) if sgn > 0 else box(-0.2, -0.14, 0.2, 0.3)
+        ring = frame.difference(frame.buffer(-0.0055)).difference(hub_side)
+        B.extrude_2d(mb, M["silber"], ring, 0.006, to3d(0.03))
+        B.extrude_2d(mb, M["panel"], frame.buffer(-0.0055), 0.003, to3d(0.03))
+        keys = ((0.014, 0.0, 12), (-0.014, 0.0, 15), (0.0, 0.02, 3), (0.0, -0.02, 5), (0.0, 0.0, None), (-0.034, sgn * 0.012, 2))
+        for dx, dy, ic in keys:
+            B.add_rounded_box(mb, M["taste_schwarz"], (0.012, 0.014, 0.008), 0.003, L(fc[0] + dx, fc[1] + dy, 0.035), rot=R, seg=1)
+            if ic is not None:
+                quad_uv(mb, M["piktogramme"], L(fc[0] + dx, fc[1] + dy, 0.0392), R[:, 1] * -0.004, R[:, 0] * 0.004,
+                        (ic / ICON_N, 0.5, (ic + 1) / ICON_N, 1.0))
+    # unterer U-Bügel: breiter flacher Bügel vom Topf zum Kranz (Foto)
     u_path = [(-0.075, 0.062), (-0.14, 0.078), (-0.20, 0.080), (-0.232, 0.055), (-0.245, 0.0),
               (-0.232, -0.055), (-0.20, -0.080), (-0.14, -0.078), (-0.075, -0.062)]
-    B.tube(mb, M["lenkrad"], np.array([L(a, b, 0.012) for a, b in spline(u_path, 48)]), 0.016, 12)
-    # Chromspange um den unteren Rand des Topfs bis zu den Tastenfeldern
+    from shapely.geometry import LineString
+    ub = LineString(spline(u_path, 48)).buffer(0.018, quad_segs=6, cap_style="flat")
+    B.extrude_2d(mb, M["lenkrad"], ub, 0.026, to3d(-0.002))
     # Chromband um die untere Hälfte des Topfs (seitlich bis zu den Tastenfeldern)
-    band = pad.buffer(0.007, quad_segs=8).difference(pad.buffer(-0.001, quad_segs=8)).intersection(box(-0.2, -0.2, 0.035, 0.2))
+    band = pad.buffer(0.0055, quad_segs=8).difference(pad.buffer(-0.001, quad_segs=8)).intersection(box(-0.2, -0.2, 0.035, 0.2))
     B.extrude_2d(mb, M["chrom"], band, 0.046, to3d(0.0))
     from crossway import iveco_letters
     letters, lw = iveco_letters()

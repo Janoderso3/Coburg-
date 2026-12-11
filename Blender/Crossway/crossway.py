@@ -854,6 +854,12 @@ class Bus:
                 B.add_rounded_box(mb, M["schwarz"], (DRIVER_WIN[1] - DRIVER_WIN[0] + 0.06, 0.05, 0.05), 0.012,
                                   ((DRIVER_WIN[0] + DRIVER_WIN[1]) / 2 + 0.03, yi - 0.015, 1.225), seg=2)
                 B.add_rounded_box(mb, M["schwarz"], (0.07, 0.06, 1.40), 0.015, (DRIVER_WIN[0] - 0.005, yi - 0.02, 1.90), seg=2)
+                # Schiebefenster (Cockpitfoto): schräg ansteigender Mittelholm, Steg zwischen den Schiebescheiben
+                xa, za, xb, zb = DRIVER_WIN[0], 1.355, DRIVER_WIN[1] + 0.03, 1.46
+                ang = math.atan2(zb - za, xb - xa)
+                B.add_rounded_box(mb, M["schwarz"], (math.hypot(xb - xa, zb - za), 0.045, 0.036), 0.01,
+                                  ((xa + xb) / 2, K.HW - 0.03, (za + zb) / 2), rot=B.rot_y(-ang), seg=2)
+                B.add_rounded_box(mb, M["schwarz"], (0.04, 0.045, 2.56 - 1.42), 0.01, (5.04, K.HW - 0.03, (1.42 + 2.56) / 2), seg=2)
             P = np.array([(-5.85, s * yi, 2.56), (5.4, s * yi, 2.56), (5.4, s * (yi - 0.25), 2.75), (-5.85, s * (yi - 0.25), 2.75)])
             mb.add(P, [(0, 1, 2, 3)], M["innen_hell"], flip_to=np.tile([0, -s, -1], (4, 1)))
             # Lichtband
