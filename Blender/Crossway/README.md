@@ -22,7 +22,7 @@ Lackierung neutral weiß, Kennzeichen `CO-CW 125`.
 | `karosserie.py` | Außenhaut als glatte Fläche P(u, z): Grundriss mit Superellipsen-Ecken, Front- und Heckprofil, Dach- und Unterkantenrundung |
 | `bau.py` | Werkzeuge: 2D-Formen auf die Haut legen (shapely + earcut), Prägungen, Drehkörper, Rohre, Materialien |
 | `crossway.py` | Zusammenbau: Scheiben, schwarze Maske, Scheinwerfer, IVECO-Logo, Grill, Türen, Räder, Spiegel, Wischer, Dach, Innenraum |
-| `fahrerplatz.py` | Fahrerplatz: Armaturen, Kombiinstrument, Lenkrad mit IVECO-Pralltopf, Schalterkonsolen, Not-Aus, Fahrersitz, Fahrerschutztür, Fahrscheindrucker mit Bildschirm |
+| `fahrerplatz.py` | Fahrerplatz nach dem Iveco-Cockpitfoto: um den Fahrer gezogenes Armaturenbrett mit Instrumentenhutze, Schalterblock links und schwarzem Feld rechts, Kombiinstrument (im oberen Lenkradausschnitt sichtbar), Lenkrad mit gewölbtem Pralltopf, Chromband und U-Bügel, Konsole links (Getränkehalter, Hebel, Türtasten, Schalterhang, Gangtasten, Licht/Klima, Not-Aus), gepolsterter Fahrersitz mit Ziernähten, Podest mit Alu-Kanten, Fahrerschutztür und Fahrscheindrucker als eigene Objekte |
 | `ansichten.py` | Vergleichsansichten rendern (Cycles) |
 | `glb2json.py` | GLB in glTF-JSON mit eingebettetem Puffer umwandeln |
 | `viewer/index.html` | 3D-Betrachter: Ansichten, Türen öffnen |
@@ -51,6 +51,11 @@ bvenv/bin/python crossway.py --out crossway.blend --glb viewer/crossway.glb
 python glb2json.py viewer/crossway.glb viewer/crossway.gltf.json
 python -m http.server -d viewer
 ```
+
+Lage von Konsole, Sitz und Podest wurden mit einer aus dem Iveco-Pressefoto des
+Cockpits gelösten Kamera abgeglichen (Rückprojektion der Fotopunkte auf die
+Konsolen- und Bodenebene). Die Kamera der Ansicht `fahrer` entspricht ungefähr dem
+Standpunkt dieses Fotos.
 
 Die GLB-Datei (Y-oben) ist für Unity bzw. three.js gedacht. Türflügel, Räder,
 Wischer und der Fahrscheindrucker sind eigene Objekte, damit sie im Spiel

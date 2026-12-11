@@ -31,7 +31,8 @@ DOOR_TOP = 2.62
 BELT = 1.46                      # Unterkante Fensterband
 BAND_TOP = 2.86                  # Oberkante Fensterband (dann weißes Dach)
 WIN_BOT, WIN_TOP = 1.50, 2.55    # durchsichtige Scheiben
-BLK_FRONT = 0.99                 # Unterkante schwarze Frontmaske
+BLK_FRONT = 0.985                # Unterkante schwarze Frontmaske (Mitte)
+BLK_SIDE = 1.09                  # ... an den Ecken und Seiten
 WS_BOT, WS_TOP = 1.30, 2.62      # Frontscheibe (durchsichtig)
 DISPLAY = (2.67, 2.905)          # Zielanzeige
 
@@ -47,23 +48,56 @@ DRL_PATH = None
 
 
 def _headlight():
+    """Umriss aus dem Kameraabgleich mit einem Foto des Crossway 12 LE (Innenkante bei y = -0.645,
+    innen 0.19 m hoch, außen bis in die Ecke gezogen)."""
     from shapely.geometry import Polygon as _P
-    pts = [(UF(-0.530), 0.470), (UF(-0.530), 0.600), (UF(-0.70), 0.636), (UF(-0.86), 0.672),
-           (UF(-0.955), 0.700), (5.90, 0.728), (5.76, 0.752), (5.64, 0.768), (5.585, 0.755),
-           (5.60, 0.700), (5.70, 0.655), (5.84, 0.610), (UF(-0.955), 0.575), (UF(-0.80), 0.522),
-           (UF(-0.66), 0.484), (UF(-0.58), 0.470)]
+    pts = [(5.516, 0.798), (5.571, 0.794), (5.725, 0.766), (5.880, 0.730), (6.030, 0.690), (6.218, 0.654),
+           (6.276, 0.646), (6.305, 0.550), (6.313, 0.454),
+           (6.218, 0.486), (6.097, 0.510), (5.934, 0.554), (5.829, 0.582), (5.729, 0.618), (5.667, 0.638),
+           (5.637, 0.662), (5.604, 0.686), (5.575, 0.710), (5.533, 0.726), (5.512, 0.746), (5.508, 0.770)]
     p = _P(pts).buffer(0)
-    p = p.buffer(-0.012, join_style=1).buffer(0.012, join_style=1)
-    drl = [(UF(-0.56), 0.484), (UF(-0.66), 0.497), (UF(-0.80), 0.535), (UF(-0.955), 0.588),
-           (5.84, 0.624), (5.71, 0.668), (5.625, 0.712), (5.615, 0.745)]
+    p = p.buffer(-0.010, join_style=1).buffer(0.010, join_style=1)
+    # LED-Lichtleiter: oben außen beginnend, in der Mitte steil abfallend, dann entlang der Unterkante
+    drl = [(5.583, 0.746), (5.604, 0.742), (5.717, 0.714), (5.767, 0.678), (5.809, 0.634), (5.842, 0.606),
+           (5.905, 0.590), (6.005, 0.570), (6.097, 0.546), (6.168, 0.522), (6.180, 0.508)]
     return p, drl
+
+
+def mask_edge(u):
+    """Unterkante der schwarzen Frontmaske: Mitte 0.985, zu den Ecken auf 1.09 ansteigend (Foto-Abgleich)."""
+    s = np.abs(np.asarray(u, float) - UF0)
+    t = np.clip((s - 0.60) / 0.95, 0, 1)
+    return BLK_FRONT + (BLK_SIDE - BLK_FRONT) * t * t * (3 - 2 * t)
 
 
 HEADLIGHT, DRL_PATH = _headlight()
 
-# Heckscheibe: hoch angesetzt (Motor darunter), unten große Radien, oben Schrägen für die Bremsleuchten
-REAR_WINDOW = B.smooth_poly([(UR(0.90), 2.905), (UR(-0.90), 2.905), (UR(-1.055), 2.83), (UR(-1.055), 2.30),
-                             (UR(-0.93), 2.115), (UR(0.93), 2.115), (UR(1.055), 2.30), (UR(1.055), 2.83)], 0.06)
+# Heckscheibe (Foto-Abgleich): 2.135 bis 2.88 m, fast heckbreit, oben kleine, unten größere Eckradien;
+# die dritten Bremsleuchten sitzen darüber im Dachabschluss
+def _rear_window():
+    from shapely.geometry import Polygon as _P
+    y0, z0, z1, rt, rb = 1.055, 2.135, 2.88, 0.04, 0.11
+    o = []
+    H = math.pi / 2
+    _arc(o, UR(-y0) - rt, z1 - rt, rt, 0, H, 6)          # oben rechts (Bus rechts = großes u)
+    _arc(o, UR(y0) + rt, z1 - rt, rt, H, 2 * H, 6)
+    _arc(o, UR(y0) + rb, z0 + rb, rb, 2 * H, 3 * H, 10)
+    _arc(o, UR(-y0) - rb, z0 + rb, rb, 3 * H, 4 * H, 10)
+    return _P(o).buffer(0)
+
+
+def spline(path, n=8):
+    """Catmull-Rom-Kurve durch die Punkte (N,3), n Teilstücke je Abschnitt."""
+    P = np.asarray(path, float)
+    P = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]])
+    out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for t in np.linspace(0, 1, n, endpoint=False):
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    out.append(P[-2])
+    return np.array(out)
 
 
 def mirror_front(g):
@@ -136,6 +170,12 @@ def iveco_letters():
         x += adv + gap
     x -= gap
     return unary_union(out), x
+
+
+REAR_WINDOW = _rear_window()
+# Rückleuchte rechts (am Heckeck, nach außen oben gezogen; Foto-Abgleich: 0.69 bis 1.41 m)
+TAILLIGHT = B.smooth_poly([(K.U7 - 0.17, 0.705), (K.U7 - 0.07, 0.705), (K.U7 + 0.02, 0.99), (K.U7 + 0.09, 1.27),
+                           (K.U7 + 0.13, 1.385), (K.U7 + 0.05, 1.385), (K.U7 - 0.04, 1.17), (K.U7 - 0.12, 0.92)], 0.02)
 
 
 def text_shape(text, font="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size=200):
@@ -313,7 +353,6 @@ class Bus:
             side_glass.append(B.rrect(UL(x1), WIN_BOT, UL(x0), WIN_TOP, 0.035))
         drv = B.smooth_poly([(UL(DRIVER_WIN[1]), 1.22), (UL(DRIVER_WIN[0]), 1.22),
                              (UL(DRIVER_WIN[0]), 2.58), (UL(DRIVER_WIN[1] + 0.03), 2.58)], 0.035)
-        side_glass.append(drv)
         glass = unary_union(side_glass)
         # Lüftungsklappen (Line): Rahmenstrich im oberen Fensterteil
         vents = []
@@ -327,33 +366,36 @@ class Bus:
                 vents.append(box(UL((x0 + x1) / 2) - 0.01, 2.2, UL((x0 + x1) / 2) + 0.01, WIN_TOP))
         vents = unary_union(vents)
         R.append((glass.difference(vents), "glas"))
+        R.append((drv, "glas_fahrer"))                 # Fahrerfenster heller getönt (Sicht von innen)
         # Heckscheibe
         rw = REAR_WINDOW
         R.append((rw, "glas"))
         # Schwarze Bereiche: Fensterband beidseitig, Frontmaske, Rahmen Heckscheibe
         band_r = B.rrect(-5.665, BELT, K.XF_C + 0.02, BAND_TOP, 0.05)
         band = side_both(band_r)
-        front_blk = box(K.XF_C - 0.06, BLK_FRONT, K.U4 + 0.06, 2.965)
+        us = np.linspace(K.XF_C - 0.06, K.U4 + 0.06, 120)
+        front_blk = Polygon(list(zip(us, mask_edge(us))) + [(K.U4 + 0.06, 2.965), (K.XF_C - 0.06, 2.965)])
         # rechts zwischen Tür und Ecke, links Fahrerfensterbereich bis Fensterband
-        r_front = box(FRONT_DOOR[1] - 0.02, BLK_FRONT, K.XF_C + 0.01, BAND_TOP)
-        l_front = Polygon([(UL(K.XF_C), BLK_FRONT), (UL(4.38), BLK_FRONT), (UL(4.30), BELT), (UL(4.30), BAND_TOP), (UL(K.XF_C), BAND_TOP)])
+        r_front = box(FRONT_DOOR[1] - 0.02, BLK_SIDE, K.XF_C + 0.01, BAND_TOP)
+        l_front = Polygon([(UL(K.XF_C), BLK_SIDE), (UL(4.38), BLK_SIDE), (UL(4.30), BELT), (UL(4.30), BAND_TOP), (UL(K.XF_C), BAND_TOP)])
         rear_frame = rw.buffer(0.014, join_style=1)
         black = unary_union([band, front_blk, r_front, l_front, rear_frame])
         R.append((black, "schwarz"))
         # ---- Front unten: Scheinwerfer, Grill
-        grille = Polygon([(UF(-0.535), 0.488), (UF(0.535), 0.488), (UF(0.535), 0.600), (UF(-0.535), 0.600)])
+        gu = np.linspace(UF(-0.672), UF(0.672), 41)
+        g_top = 0.650 + 0.006 * ((gu - UF0) / 0.672) ** 2
+        grille = Polygon([(UF(-0.672), 0.545), (UF(0.672), 0.545)] + list(zip(gu[::-1], g_top[::-1])))
         R.append((grille, "gitter"))
         # Fugen der Eckteile (vom Fensterband bis zum Scheinwerfer, unter dem Scheinwerfer bis unten)
         fug = []
-        for a, b in (((UF(-0.935), 0.985), (UF(-0.952), 0.712)), ((5.83, 0.612), (5.80, 0.30)),
-                     ((UF(-0.60), 0.468), (UF(-0.64), 0.30))):
+        for a, b in (((5.955, float(mask_edge(5.955)) - 0.004), (5.968, 0.718)), ((5.83, 0.585), (5.80, 0.30)),
+                     ((UF(-0.648), 0.452), (UF(-0.668), 0.30))):
             l = LineString([a, b]).buffer(0.0035)
             fug += [l, mirror_front(l)]
         R.append((unary_union(fug), "gitter"))
         # ---- Heck: Rückleuchten, Lüftungsgitter, Fugen
-        tl_r = B.smooth_poly([(K.U7 - 0.17, 0.705), (K.U7 - 0.07, 0.705), (K.U7 + 0.02, 0.99), (K.U7 + 0.09, 1.27),
-                              (K.U7 + 0.13, 1.385), (K.U7 + 0.05, 1.385), (K.U7 - 0.04, 1.17), (K.U7 - 0.12, 0.92)], 0.02)
-        R.append((unary_union([tl_r, mirror_rear(tl_r)]), "rot"))
+        tl_r = TAILLIGHT
+        R.append((unary_union([tl_r, mirror_rear(tl_r)]), "rot_glas"))
         louv = []
         for (y0, y1, z0, z1) in ((0.58, 0.97, 1.40, 1.55), (0.58, 0.98, 1.10, 1.35)):
             g = B.rrect(UR(y1), z0, UR(y0), z1, 0.035)
@@ -443,14 +485,18 @@ class Bus:
         M = self.M
         mb = B.MeshBuilder()
         # IVECO vorn (Chrom, erhaben)
+        # vorn: 0.135 m hoch, 0.76 m breit (Foto-Abgleich), dunkles Titangrau mit glänzender Kante
         letters, wl = iveco_letters()
-        h = 0.148
-        g = affinity.scale(affinity.translate(letters, -wl / 2, -0.5), h, h, origin=(0, 0))
-        B.emboss(mb, affinity.translate(g, UF0, 0.768), 0.007, M["chrom_logo"], cell=0.02)
+        h = 0.135
+        g = affinity.scale(affinity.translate(letters, -wl / 2, -0.5), 0.76 / wl, h, origin=(0, 0))
+        B.emboss(mb, affinity.translate(g, UF0, 0.772), 0.008, M["logo_titan"], cell=0.02)
         # IVECO hinten
         h2 = 0.118
         g2 = affinity.scale(affinity.translate(letters, -wl / 2, -0.5), h2, h2, origin=(0, 0))
-        B.emboss(mb, affinity.translate(g2, UR0, 2.035), 0.006, M["chrom_logo"], cell=0.02)
+        B.emboss(mb, affinity.translate(g2, UR0, 2.035), 0.006, M["logo_titan"], cell=0.02)
+        # Schloss der Motorklappe
+        B.emboss(mb, Point(UR(-0.447), 1.304).buffer(0.022, 24), 0.006, M["chrom"])
+        B.emboss(mb, Point(UR(-0.447), 1.304).buffer(0.010, 16), 0.009, M["schwarz"])
         # CROSSWAY-Plakette auf der Motorklappe
         badge = B.rrect(UR(0.245), 0.745, UR(-0.245), 0.835, 0.012)
         B.emboss(mb, badge, 0.004, M["alu"])
@@ -458,15 +504,22 @@ class Bus:
         bh = 0.022
         bt = affinity.scale(affinity.translate(bt, -btw / 2, 0), bh, bh, origin=(0, 0))
         B.emboss(mb, affinity.translate(bt, UR0, 0.779), 0.0055, M["schwarz"], cell=0.01)
-        # Grill: drei Felder mit glänzenden Trennstegen, Unterkante leicht vorstehend
-        for yc in (-0.17, 0.17):
-            B.emboss(mb, box(UF(yc - 0.006), 0.49, UF(yc + 0.006), 0.598), 0.008, M["schwarz"])
-        B.emboss(mb, box(UF(-0.53), 0.488, UF(0.53), 0.497), 0.010, M["schwarz"])
+        # Grill: durchgehendes schwarzes Band, Unterkante als glänzende Lippe leicht vorstehend
+        B.emboss(mb, box(UF(-0.655), 0.546, UF(0.655), 0.556), 0.010, M["schwarz"])
+        # Zierleiste in der schwarzen Maske (an der Profilkante über dem Logo), zu den Ecken leicht ansteigend
+        us = np.linspace(5.78, 2 * UF0 - 5.78, 90)
+        zl = 1.144 + 0.02 * ((us - UF0) / (UF0 - 5.78)) ** 2
+        strip = Polygon(list(zip(us, zl)) + list(zip(us[::-1], zl[::-1] + 0.026)))
+        B.emboss(mb, strip, 0.005, M["alu"], cell=0.03)
+        # mittlere Abdeckklappe (Abschleppöse) unter der Leiste
+        flap = B.rrect(UF(-0.245), 1.026, UF(0.24), 1.142, 0.012)
+        B.emboss(mb, flap, 0.004, M["schwarz"])
         # Kennzeichen vorn / hinten
         plate_w, plate_h = 0.52, 0.11
-        pf = box(UF(-plate_w / 2), 0.375, UF(plate_w / 2), 0.375 + plate_h)
+        pz = 0.405
+        pf = box(UF(-plate_w / 2), pz, UF(plate_w / 2), pz + plate_h)
         pr = box(UR(plate_w / 2), 0.465, UR(-plate_w / 2), 0.465 + plate_h)
-        uvf = lambda uv: np.stack([(uv[:, 0] - UF(-plate_w / 2)) / plate_w, (uv[:, 1] - 0.375) / plate_h], 1)
+        uvf = lambda uv: np.stack([(uv[:, 0] - UF(-plate_w / 2)) / plate_w, (uv[:, 1] - pz) / plate_h], 1)
         uvr = lambda uv: np.stack([(uv[:, 0] - UR(plate_w / 2)) / plate_w, (uv[:, 1] - 0.465) / plate_h], 1)
         B.skin_piece(mb, pf, M["kennzeichen"], off=0.006, uvmap=uvf)
         B.skin_piece(mb, pr, M["kennzeichen"], off=0.006, uvmap=uvr)
@@ -488,9 +541,14 @@ class Bus:
                 return g if sgn > 0 else mirror_rear(g)
             led = LineString([(K.U7 - 0.115, 0.735), (K.U7 - 0.02, 1.00), (K.U7 + 0.06, 1.27), (K.U7 + 0.09, 1.36)]).buffer(0.008)
             B.emboss(mb, SR(led), 0.004, M["rot"])
-            # dritte Bremsleuchten in den oberen Ecken der Heckscheibe
-            top = LineString([(UR(-0.90), 2.918), (UR(-1.04), 2.86)]).buffer(0.017)
-            B.emboss(mb, SR(top), 0.006, M["rot"])
+            # Chromreflektor innen neben dem Lichtband
+            refl = LineString([(K.U7 - 0.145, 0.745), (K.U7 - 0.06, 0.99), (K.U7 + 0.02, 1.24), (K.U7 + 0.05, 1.33)]).buffer(0.012)
+            B.emboss(mb, SR(refl.intersection(TAILLIGHT.buffer(-0.01))), 0.003, M["reflektor"])
+            # dritte Bremsleuchten: flache Linsen über den oberen Scheibenecken im Dachabschluss
+            top = B.smooth_poly([(UR(-1.065), 2.900), (UR(-0.99), 2.942), (UR(-0.84), 2.950), (UR(-0.77), 2.930),
+                                 (UR(-0.80), 2.912), (UR(-0.95), 2.898)], 0.012)
+            B.emboss(mb, SR(top), 0.007, M["rot_glas"])
+            B.emboss(mb, SR(LineString([(UR(-1.02), 2.912), (UR(-0.83), 2.932)]).buffer(0.0045)), 0.009, M["chrom"])
             ft = B.rrect(K.XF_C + 0.30, 2.93, K.XF_C + 0.40, 2.955, 0.01)
             B.emboss(mb, ft if sgn > 0 else mirror_front(ft), 0.005, M["led_aus"])
         # Gummidichtungen um die Türöffnungen
@@ -676,27 +734,43 @@ class Bus:
 
     # ---------------------------------------------------------- Spiegel, Wischer, Dach
     def mirrors(self):
+        """Außenspiegel nach Fotos des Crossway LE: rechts (Türseite) Doppelrohr-Arm über der Tür, der in
+        einem Bogen nach vorn läuft, Spiegelkopf hängt vor der Frontecke; links kurzer Arm, Kopf an der A-Säule."""
         M = self.M
         mb = B.MeshBuilder()
-        # rechts (Türseite): Arm von der A-Säule nach vorn, Spiegelkopf hängt davor
-        for side, head_z, reach in ((-1, 2.36, 0.34), (1, 2.20, 0.40)):
-            base = np.array([5.52, side * (K.HW - 0.02), 2.84])
-            path = [base,
-                    base + np.array([0.10, side * 0.05, 0.05]),
-                    base + np.array([0.26, side * 0.11, 0.05]),
-                    base + np.array([0.40, side * 0.14, 0.0]),
-                    np.array([5.52 + reach + 0.12, side * (K.HW + 0.16), head_z + 0.30])]
-            B.tube(mb, M["schwarz"], np.array(path), 0.028, 14)
-            # Gelenk am Dach und am Spiegelkopf
-            B.add_rounded_box(mb, M["schwarz"], (0.10, 0.08, 0.06), 0.025, base + np.array([0.02, 0, 0.0]), seg=2)
-            hc = np.array([5.52 + reach + 0.13, side * (K.HW + 0.15), head_z])
-            B.add_rounded_box(mb, M["schwarz"], (0.13, 0.27, 0.50), 0.055, hc, rot=B.rot_z(side * 0.25), seg=4)
-            # Spiegelglas (nach hinten gerichtet), unten ein kleiner Weitwinkelspiegel
-            R = B.rot_z(side * 0.25)
-            g = hc + R @ np.array([-0.066, 0, 0.035])
-            B.add_rounded_box(mb, M["chrom"], (0.006, 0.235, 0.33), 0.004, g, rot=R, seg=1)
-            g2 = hc + R @ np.array([-0.066, 0, -0.175])
-            B.add_rounded_box(mb, M["chrom"], (0.006, 0.235, 0.11), 0.004, g2, rot=R, seg=1)
+
+        def head(hc, side, rot):
+            R = B.rot_z(side * rot)
+            B.add_rounded_box(mb, M["schwarz"], (0.12, 0.26, 0.52), 0.05, hc, rot=R, seg=4)
+            # Spiegelglas (nach hinten), unten ein kleiner Weitwinkelspiegel
+            g = hc + R @ np.array([-0.061, 0, 0.045])
+            B.add_rounded_box(mb, M["chrom"], (0.006, 0.225, 0.34), 0.004, g, rot=R, seg=1)
+            g2 = hc + R @ np.array([-0.061, 0, -0.175])
+            B.add_rounded_box(mb, M["chrom"], (0.006, 0.225, 0.11), 0.004, g2, rot=R, seg=1)
+
+        # rechts: zwei parallele Rohre (Leiterarm) von der Seitenwand über der Tür nach vorn oben
+        side = -1
+        hc = np.array([6.29, -1.50, 2.455])
+        for dz, mid in ((0.0, 0.0), (-0.13, 0.05)):
+            path = np.array([
+                [5.30, -(K.HW + 0.005), 2.745 + dz],
+                [5.52, -1.37, 2.83 + dz * 0.6],
+                [5.82, -1.455, 2.875 + dz * 0.3],
+                [6.08, -1.495, 2.88 + dz * 0.1 + mid * 0.1],
+                [6.24, -1.50, 2.83],
+                [hc[0] - 0.01, -1.50, hc[2] + 0.255]])
+            B.tube(mb, M["schwarz"], spline(path, 10), 0.017, 12)
+        # Querstrebe und Fuß an der Seitenwand
+        B.tube(mb, M["schwarz"], np.array([[5.66, -1.41, 2.835], [5.66, -1.41, 2.745]]), 0.014, 10)
+        B.add_rounded_box(mb, M["schwarz"], (0.10, 0.05, 0.22), 0.02, (5.30, -(K.HW + 0.01), 2.68), seg=2)
+        head(hc, side, 0.22)
+        # links: Fuß an der Dachecke, kurzer Bogen nach außen, Kopf neben dem Fahrerfenster
+        side = 1
+        hc = np.array([5.36, 1.46, 2.43])
+        path = np.array([[5.46, K.HW - 0.015, 2.935], [5.45, 1.36, 2.975], [5.40, 1.44, 2.93], [hc[0] + 0.01, 1.46, hc[2] + 0.255]])
+        B.tube(mb, M["schwarz"], spline(path, 10), 0.024, 12)
+        B.add_rounded_box(mb, M["schwarz"], (0.12, 0.07, 0.06), 0.025, (5.46, K.HW - 0.015, 2.925), seg=2)
+        head(hc, side, 0.12)
         return self.obj(mb, "Spiegel")
 
     def wipers(self):
@@ -761,6 +835,8 @@ class Bus:
                    for ax in (K.AX_F, K.AX_R)]
             if s < 0:
                 cut += [box(MID_DOOR[0] - 0.02, 0.0, MID_DOOR[1] + 0.02, 2.0), box(FRONT_DOOR[0] - 0.02, 0.0, 5.6, 2.0)]
+            else:
+                cut += [box(DRIVER_WIN[0] + 0.02, 1.24, 5.6, 2.0)]
             wall = wall.difference(unary_union(cut))
             uv, tris = B.tessellate(wall, np.arange(-6.0, 6.0, 0.25), np.arange(0.3, 1.6, 0.1))
             P = np.column_stack([uv[:, 0], np.full(len(uv), s * yi), uv[:, 1]])
@@ -774,6 +850,10 @@ class Bus:
                 Q = np.array([(ax - R - 0.02, s * 0.60, 0.36), (ax + R + 0.02, s * 0.60, 0.36),
                               (ax + R + 0.02, s * 0.60, top), (ax - R - 0.02, s * 0.60, top)])
                 mb.add(Q, [(0, 1, 2, 3)], M["innen_dunkel"], flip_to=np.tile([0, -s, 0], (4, 1)))
+            if s > 0:          # Brüstung und Rahmen des Fahrerfensters innen (schwarz)
+                B.add_rounded_box(mb, M["schwarz"], (DRIVER_WIN[1] - DRIVER_WIN[0] + 0.06, 0.05, 0.05), 0.012,
+                                  ((DRIVER_WIN[0] + DRIVER_WIN[1]) / 2 + 0.03, yi - 0.015, 1.225), seg=2)
+                B.add_rounded_box(mb, M["schwarz"], (0.07, 0.06, 1.40), 0.015, (DRIVER_WIN[0] - 0.005, yi - 0.02, 1.90), seg=2)
             P = np.array([(-5.85, s * yi, 2.56), (5.4, s * yi, 2.56), (5.4, s * (yi - 0.25), 2.75), (-5.85, s * (yi - 0.25), 2.75)])
             mb.add(P, [(0, 1, 2, 3)], M["innen_hell"], flip_to=np.tile([0, -s, -1], (4, 1)))
             # Lichtband
@@ -893,7 +973,7 @@ class Bus:
             mb.add(P, F, M["leuchte"], flip_to=ctr - P)
             # Rückwand: Chrom, oben ein dunkles Blendenband
             top = hl.difference(affinity.translate(hl, 0, -0.03))
-            B.skin_piece(mb, hl, M["gehaeuse"], off=-depth)
+            B.skin_piece(mb, hl, M["reflektor_dunkel"], off=-depth)
             B.skin_piece(mb, top, M["leuchte"], off=-depth + 0.004)
 
             def frame(u, z, off):
@@ -912,18 +992,19 @@ class Bus:
             # Reflektorschalen (konkav, Innenseite zum Betrachter) mit LED-Modul in der Mitte
             bowl = [(0.033, 0.0), (0.030, -0.010), (0.022, -0.020), (0.011, -0.026), (0.0, -0.028)]
             led = [(0.0, 0.010), (0.008, 0.009), (0.010, 0.004), (0.010, -0.02)]
-            for uc, zc in ((UF(-0.735), 0.574), (UF(-0.835), 0.603), (5.90, 0.672)):
-                place_lathe(bowl, M["chrom"], su(uc), zc, -depth + 0.034)
+            for uc, zc, sc in ((5.700, 0.664, 0.85), (5.900, 0.662, 1.0), (6.228, 0.582, 0.85)):
+                bw = [(r * sc, y * sc) for r, y in bowl]
+                place_lathe(bw, M["chrom"], su(uc), zc, -depth + 0.034)
                 place_lathe(led, M["linse_dunkel"], su(uc), zc, -depth + 0.012, 16)
-            # Projektor am inneren Ende: Chromring und dunkle Linse
-            uc, zc = su(UF(-0.615)), 0.540
+            # Projektor (Abblendlicht) im großen Innenmodul: Chromring und dunkle Linse
+            uc, zc = su(6.075), 0.606
             place_lathe([(0.0, 0.016), (0.022, 0.012), (0.029, 0.0), (0.029, -0.04)], M["linse_dunkel"], uc, zc, -0.026, 32)
             place_lathe([(0.036, -0.045), (0.036, 0.0), (0.030, 0.004)], M["chrom"], uc, zc, -0.022, 32)
             # LED-Lichtleiter entlang der Unterkante, außen nach oben gezogen
             path = np.array([(su(u), z) for u, z in DRL_PATH])
             path = B.densify_ring(np.vstack([path, path[-1:]]), 0.01)
             pts = K.place(path[:, 0], path[:, 1], np.full(len(path), -0.012))
-            B.tube(mb, M["led"], pts, 0.0065, 10)
+            B.tube(mb, M["led"], pts, 0.0085, 10)
             # bündiges Klarglas
             B.skin_piece(mb, hl, M["linse"], off=0.0015)
         return self.obj(mb, "Scheinwerfer")
