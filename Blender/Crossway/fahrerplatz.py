@@ -328,13 +328,18 @@ def build(bus):
     B.add_rounded_box(mb, dash, (0.42, 0.30, 0.05), 0.02, (5.10, 0.17, 1.06), seg=2)
     B.add_rounded_box(mb, dash_dk, (0.18, 0.20, 0.02), 0.008, (5.12, 0.16, 1.09), seg=1)
 
-    pr = printer(mb, M, base=np.array([5.20, 0.08, 1.09]))
     ob = bus.obj(mb, "Fahrerplatz")
+    # Fahrscheindrucker als eigene Objekte (Gehäuse und Bildschirm), damit das Spiel ihn bedienen kann
+    mb_p, mb_s = B.MeshBuilder(), B.MeshBuilder()
+    printer(mb_p, M, base=np.array([5.20, 0.08, 1.09]), screen_mb=mb_s)
+    bus.obj(mb_p, "Fahrscheindrucker")
+    bus.obj(mb_s, "Fahrscheindrucker_Bildschirm")
     return ob
 
 
-def printer(mb, M, base):
+def printer(mb, M, base, screen_mb=None):
     """Fahrscheindrucker mit Touchscreen, Tasten und Ausgabeschlitz (Fahrer- und Fahrgastseite)."""
+    screen_mb = screen_mb or mb
     # Halter
     B.tube(mb, M["chrom"], np.array([base, base + np.array([0, 0, 0.10])]), 0.018, 12)
     body_c = base + np.array([0, 0, 0.22])
@@ -345,7 +350,7 @@ def printer(mb, M, base):
     c = body_c + n * 0.0865 + rot @ np.array([0, 0, 0.02])
     ex = rot @ np.array([0, -0.115, 0])
     ey = rot @ np.array([0, 0, 0.07])
-    quad(mb, M["druckerschirm"], c, ex, ey)
+    quad(screen_mb, M["druckerschirm"], c, ex, ey)
     # Ausgabeschlitz oben mit Fahrschein
     slot_c = body_c + rot @ np.array([0.02, 0, 0.121])
     B.add_rounded_box(mb, M["kunststoff"], (0.03, 0.10, 0.004), 0.0015, slot_c, rot=rot, seg=1)
