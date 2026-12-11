@@ -1,0 +1,45 @@
+# IVECO Crossway LE Line 12 m (ab 2024) – Blender-Modell
+
+Prozedurales Modell des Stadtbusses für den Bus-Simulator Coburg – Neustadt.
+Nachgebaut nach Iveco-Pressefotos (Red Dot Award 2024, Pressemappe) und
+Wikimedia-Commons-Fotos (CC BY-SA), Maße aus dem Iveco-Datenblatt:
+
+| Maß | Wert |
+| --- | --- |
+| Länge | 12 050 mm |
+| Breite | 2 550 mm |
+| Höhe | 3 140 mm (3 210 mm über Klimaanlage) |
+| Radstand | 6 030 mm |
+| Überhang vorn / hinten | 2 725 / 3 295 mm |
+| Reifen | 295/80 R22.5 |
+
+Lackierung neutral weiß, Kennzeichen `CO-CW 125`.
+
+## Dateien
+
+| Datei | Inhalt |
+| --- | --- |
+| `karosserie.py` | Außenhaut als glatte Fläche P(u, z): Grundriss mit Superellipsen-Ecken, Front- und Heckprofil, Dach- und Unterkantenrundung |
+| `bau.py` | Werkzeuge: 2D-Formen auf die Haut legen (shapely + earcut), Prägungen, Drehkörper, Rohre, Materialien |
+| `crossway.py` | Zusammenbau: Scheiben, schwarze Maske, Scheinwerfer, IVECO-Logo, Grill, Türen, Räder, Spiegel, Wischer, Dach, Innenraum |
+| `fahrerplatz.py` | Fahrerplatz: Armaturen, Kombiinstrument, Lenkrad mit IVECO-Pralltopf, Schalterkonsolen, Not-Aus, Fahrersitz, Fahrerschutztür, Fahrscheindrucker mit Bildschirm |
+| `ansichten.py` | Vergleichsansichten rendern (Cycles) |
+
+## Bauen
+
+Benötigt Python 3.13 mit dem Blender-Modul und einigen Paketen:
+
+```sh
+python -m venv bvenv
+bvenv/bin/pip install bpy shapely mapbox-earcut numpy pillow
+bvenv/bin/python crossway.py --out crossway.blend --glb crossway.glb
+bvenv/bin/python ansichten.py --blend crossway.blend --out renders \
+    --views front34,seite,heck34,front_nah,fahrer --samples 64
+```
+
+Ansichten: `front34`, `front`, `seite`, `heck34`, `front_nah`, `oben`,
+`fahrer`, `fahrersicht`, `innen`.
+
+Die GLB-Datei (Y-oben) ist für Unity bzw. three.js gedacht. Türflügel, Räder,
+Wischer und der Fahrscheindrucker sind eigene Objekte, damit sie im Spiel
+bewegt bzw. bedient werden können.
