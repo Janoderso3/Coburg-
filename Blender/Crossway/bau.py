@@ -345,14 +345,20 @@ def rounded_box(sx, sy, sz, r, seg=3):
     return np.array(P), F, np.array(N)
 
 
-def add_rounded_box(mb, mat, size, r, center, rot=None, seg=3):
+def add_rounded_box(mb, mat, size, r, center, rot=None, seg=3, uv_scale=None):
+    """uv_scale: Kachelgröße in Metern für eine Würfelprojektion der UVs (z. B. Stoffmuster)."""
     P, F, N = rounded_box(size[0], size[1], size[2], r, seg)
+    uvs = None
+    if uv_scale:
+        dom = np.argmax(np.abs(N), axis=1)
+        other = np.array([[1, 2], [0, 2], [0, 1]])[dom]
+        uvs = np.take_along_axis(P, other, axis=1) / uv_scale
     if rot is not None:
         R = np.asarray(rot)
         P = P @ R.T
         N = N @ R.T
     P = P + np.asarray(center)
-    mb.add(P, F, mat, normals=N, flip_to=N)
+    mb.add(P, F, mat, normals=N, flip_to=N, uvs=uvs)
 
 
 def rot_z(a):
@@ -522,16 +528,22 @@ def materials():
     M["leuchte"] = _principled("Leuchte Gehäuse", (0.02, 0.022, 0.025), rough=0.08, metal=0.6)
     M["led"] = _principled("LED Weiss", (1, 1, 1), rough=0.2, emit=(1.0, 0.97, 0.92), emit_strength=6.0)
     M["led_aus"] = _principled("LED aus", (0.75, 0.76, 0.78), rough=0.1, metal=0.3)
-    M["linse"] = _principled("Linse", (0.9, 0.92, 0.95), rough=0.0, alpha=0.12, spec=1.0, coat=1.0)
+    M["linse"] = _principled("Linse", (0.6, 0.62, 0.65), rough=0.0, alpha=0.05, spec=1.0, coat=1.0)
+    M["gehaeuse"] = _principled("Scheinwerfer Innen", (0.2, 0.21, 0.22), rough=0.2, metal=0.9)
     M["rot"] = _principled("Rückleuchte Rot", (0.35, 0.0, 0.005), rough=0.05, coat=1.0, emit=(1, 0.02, 0.01), emit_strength=0.4)
     M["orange"] = _principled("Blinker Orange", (0.9, 0.35, 0.0), rough=0.1, coat=1.0, emit=(1, 0.4, 0.0), emit_strength=0.3)
-    M["gummi"] = _principled("Gummi Reifen", (0.011, 0.011, 0.012), rough=0.75)
+    M["gummi"] = _principled("Gummi Reifen", (0.010, 0.010, 0.011), rough=0.9, spec=0.25)
     M["felge"] = _principled("Felge Silber", (0.62, 0.63, 0.65), rough=0.35, metal=0.8)
+    M["alu_felge"] = _principled("Alufelge poliert", (0.86, 0.87, 0.89), rough=0.09, metal=1.0)
+    M["nabe"] = _principled("Nabenmitte Schwarz", (0.012, 0.012, 0.014), rough=0.2, coat=0.6)
     M["dunkel"] = _principled("Unterboden", (0.02, 0.02, 0.022), rough=0.9)
     M["innen_hell"] = _principled("Innen Hellgrau", (0.42, 0.44, 0.46), rough=0.5)
     M["innen_dunkel"] = _principled("Innen Dunkelgrau", (0.08, 0.085, 0.09), rough=0.55)
     M["boden"] = _principled("Boden Grau", (0.16, 0.165, 0.17), rough=0.7)
     M["sitz"] = _principled("Sitzbezug", (0.05, 0.07, 0.13), rough=0.9)
+    M["sitzschale"] = _principled("Sitzschale Kunststoff", (0.03, 0.032, 0.036), rough=0.42)
+    M["haltewunsch"] = _principled("Haltewunsch Rot", (0.55, 0.015, 0.015), rough=0.3, coat=0.4)
+    M["rolli"] = _principled("Taster Blau", (0.01, 0.12, 0.45), rough=0.3, coat=0.4)
     M["gelb"] = _principled("Haltestange Gelb", (0.85, 0.6, 0.02), rough=0.3, coat=0.5)
     M["schild"] = _principled("Kennzeichen", (0.92, 0.92, 0.9), rough=0.35)
     M["schrift"] = _principled("Schrift Schwarz", (0.01, 0.01, 0.01), rough=0.4)

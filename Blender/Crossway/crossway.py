@@ -214,6 +214,43 @@ def plate_image(text="CO-CW 125"):
     return np.array(im)
 
 
+def fabric_image(n=256, seed=5):
+    """Sitzstoff (Moquette): dunkelblau mit kleinen farbigen Rechtecken, kachelbar."""
+    from PIL import Image, ImageDraw
+    rng = np.random.default_rng(seed)
+    im = Image.new("RGB", (n, n), (20, 26, 52))
+    d = ImageDraw.Draw(im)
+    cols = [(0, 150, 170), (240, 140, 30), (150, 160, 175), (60, 90, 160)]
+    for _ in range(140):
+        x, y = rng.integers(0, n, 2)
+        w, h = rng.integers(4, 14), rng.integers(3, 7)
+        c = cols[rng.integers(0, len(cols))]
+        for dx in (-n, 0, n):
+            for dy in (-n, 0, n):
+                d.rectangle((x + dx, y + dy, x + dx + w, y + dy + h), fill=c)
+    arr = np.array(im).astype(float)
+    arr += rng.normal(0, 6, arr.shape)              # Webstruktur
+    return np.clip(arr, 0, 255).astype(np.uint8)
+
+
+def passenger_info_image(stop="Coburg Bahnhof"):
+    """Innenanzeige: nächster Halt."""
+    from PIL import Image, ImageDraw, ImageFont
+    W, H = 900, 500
+    im = Image.new("RGB", (W, H), (8, 30, 80))
+    d = ImageDraw.Draw(im)
+    fb = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 64)
+    fr = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 40)
+    d.rectangle((0, 0, W, 90), fill=(255, 255, 255))
+    d.text((30, 45), "Nächster Halt", font=fr, fill=(8, 30, 80), anchor="lm")
+    d.text((W - 30, 45), "12:34", font=fr, fill=(8, 30, 80), anchor="rm")
+    d.text((30, 200), stop, font=fb, fill=(255, 255, 255), anchor="lm")
+    d.rectangle((30, 300, W - 30, 304), fill=(255, 190, 0))
+    d.text((30, 380), "Bitte beim Aussteigen", font=fr, fill=(200, 215, 235), anchor="lm")
+    d.text((30, 440), "auf den Spalt achten", font=fr, fill=(200, 215, 235), anchor="lm")
+    return np.array(im)
+
+
 def np_image(name, arr):
     h, w = arr.shape[:2]
     img = bpy.data.images.new(name, w, h, alpha=True)
@@ -249,6 +286,7 @@ class Bus:
         hs = [arch(K.AX_F), arch(K.AX_R), arch(UL(K.AX_F)), arch(UL(K.AX_R))]
         hs.append(box(FRONT_DOOR[0], K.Z_BOT - 0.2, FRONT_DOOR[1], DOOR_TOP))
         hs.append(box(MID_DOOR[0], K.Z_BOT - 0.2, MID_DOOR[1], DOOR_TOP))
+        hs += [HEADLIGHT, mirror_front(HEADLIGHT)]          # Scheinwerfer sitzen vertieft hinter Klarglas
         return unary_union(hs)
 
     def domain(self):
@@ -303,8 +341,6 @@ class Bus:
         black = unary_union([band, front_blk, r_front, l_front, rear_frame])
         R.append((black, "schwarz"))
         # ---- Front unten: Scheinwerfer, Grill
-        hl_r = HEADLIGHT
-        R.append((unary_union([hl_r, mirror_front(hl_r)]), "leuchte"))
         grille = Polygon([(UF(-0.535), 0.488), (UF(0.535), 0.488), (UF(0.535), 0.600), (UF(-0.535), 0.600)])
         R.append((grille, "gitter"))
         # Fugen der Eckteile (vom Fensterband bis zum Scheinwerfer, unter dem Scheinwerfer bis unten)
@@ -426,27 +462,6 @@ class Bus:
         for yc in (-0.17, 0.17):
             B.emboss(mb, box(UF(yc - 0.006), 0.49, UF(yc + 0.006), 0.598), 0.008, M["schwarz"])
         B.emboss(mb, box(UF(-0.53), 0.488, UF(0.53), 0.497), 0.010, M["schwarz"])
-        # Scheinwerfer: Linse, LED-Tagfahrlicht (oberer Rand), zwei Projektoren
-        for sgn in (-1, 1):
-            def S(g):
-                return g if sgn < 0 else mirror_front(g)
-            # LED-Tagfahrlicht: Bogen an der Unterkante, außen nach oben gezogen
-            drl = LineString(DRL_PATH).buffer(0.0065, cap_style=1)
-            B.emboss(mb, S(drl), 0.007, M["led"], side_mat=M["led"])
-            # Reflektorkammern und Projektoren
-            # Reflektorkammern (Chrom) mit kleinen Projektorlinsen, dazwischen dunkle Blenden
-            hl_in = HEADLIGHT.buffer(-0.014)
-            for uc, zc, r in ((UF(-0.625), 0.545, 0.028), (UF(-0.735), 0.572, 0.028), (UF(-0.845), 0.600, 0.026)):
-                cham = B.rrect(uc - 0.05, zc - 0.035, uc + 0.05, zc + 0.04, 0.025).intersection(hl_in)
-                B.emboss(mb, S(cham), 0.003, M["reflektor"])
-                ring = Point(uc, zc).buffer(r, 24).difference(Point(uc, zc).buffer(r * 0.8, 24))
-                B.emboss(mb, S(ring), 0.007, M["leuchte"])
-                B.emboss(mb, S(Point(uc, zc).buffer(r * 0.8, 24)), 0.005, M["linse_dunkel"])
-            # Fernlicht-Reflektor außen in der Ecke
-            outer = B.rrect(5.66, 0.66, 5.86, 0.73, 0.02).intersection(hl_in)
-            B.emboss(mb, S(outer), 0.003, M["reflektor"])
-            # Klarglas über dem ganzen Scheinwerfer
-            B.emboss(mb, S(HEADLIGHT), 0.013, M["linse"], side_mat=M["leuchte"])
         # Kennzeichen vorn / hinten
         plate_w, plate_h = 0.52, 0.11
         pf = box(UF(-plate_w / 2), 0.375, UF(plate_w / 2), 0.375 + plate_h)
@@ -528,39 +543,73 @@ class Bus:
 
     # ---------------------------------------------------------- Räder
     def wheels(self):
+        """Reifen 295/80 R22.5 mit Profilrillen, polierte Alufelge 22.5 x 9.00 mit zehn Lüftungslöchern,
+        vorn verchromte Nabenabdeckung mit Mutterkappen und IVECO-Mitte, hinten tiefe Zwillingsfelge."""
         M = self.M
-        tire = [(0.287, -0.118), (0.33, -0.138), (0.40, -0.147), (0.465, -0.144), (0.500, -0.134), (0.515, -0.118),
-                (0.521, -0.095), (0.522, -0.05), (0.522, 0.05), (0.521, 0.095), (0.515, 0.118), (0.500, 0.134),
-                (0.465, 0.144), (0.40, 0.147), (0.33, 0.138), (0.287, 0.118)]
-        # Felge (Außenseite +y): Horn, Schüssel, Nabe
-        rim = [(0.287, 0.118), (0.297, 0.112), (0.286, 0.100), (0.270, 0.085), (0.258, 0.060), (0.245, 0.055),
-               (0.215, 0.058), (0.20, 0.064), (0.185, 0.062), (0.17, 0.060), (0.0, 0.060)]
-        rim_in = [(0.287, -0.118), (0.297, -0.112), (0.286, -0.100), (0.27, -0.06), (0.26, 0.0), (0.258, 0.060)]
-        cap = [(0.132, 0.060), (0.132, 0.07), (0.128, 0.095), (0.115, 0.112), (0.09, 0.126), (0.05, 0.133), (0.0, 0.135)]
-        nut_ring = [(0.178, 0.062), (0.178, 0.080), (0.168, 0.084), (0.145, 0.084), (0.135, 0.080), (0.135, 0.062)]
+        tire = [(0.290, -0.112), (0.296, -0.126), (0.320, -0.140), (0.36, -0.147), (0.42, -0.148), (0.465, -0.144),
+                (0.495, -0.137), (0.512, -0.127), (0.520, -0.113), (0.522, -0.100)]
+        for g in (-0.075, -0.025, 0.025, 0.075):        # vier Umfangsrillen
+            tire += [(0.522, g - 0.009), (0.509, g - 0.007), (0.509, g + 0.007), (0.522, g + 0.009)]
+        tire += [(r, -y) for r, y in reversed(tire[:10])]
+        lip = [(0.287, 0.108), (0.297, 0.116), (0.301, 0.126), (0.296, 0.132), (0.285, 0.129), (0.272, 0.114)]
+        rim_f = lip + [(0.264, 0.098), (0.258, 0.086), (0.252, 0.080)]
+        rim_r = lip + [(0.266, 0.090), (0.261, 0.04), (0.258, -0.02), (0.255, -0.070), (0.252, -0.082)]
+        rim_in = [(0.287, -0.108), (0.297, -0.116), (0.290, -0.104), (0.272, -0.07), (0.262, 0.0), (0.262, 0.05)]
+        hub_f = [(0.212, 0.070), (0.211, 0.086), (0.205, 0.096), (0.190, 0.101), (0.150, 0.103), (0.140, 0.108),
+                 (0.128, 0.122), (0.116, 0.130), (0.104, 0.132)]
+        hub_r = [(0.212, -0.090), (0.208, -0.076), (0.190, -0.070), (0.152, -0.068), (0.142, -0.062), (0.136, 0.04),
+                 (0.132, 0.078), (0.120, 0.090), (0.090, 0.095), (0.0, 0.097)]
+        centre = [(0.104, 0.1315), (0.07, 0.1355), (0.0, 0.137)]
+        nut = [(0.0, 0.034), (0.008, 0.033), (0.014, 0.027), (0.016, 0.016), (0.016, 0.0)]
+        letters, wl = iveco_letters()
 
-        def wheel_mesh(mb, outer_sign, cap_on=True):
-            for prof, mat, segs in ((tire, M["gummi"], 64), (rim, M["felge"], 64), (rim_in, M["felge"], 48),
-                                    (nut_ring, M["chrom"], 40), (cap, M["chrom"], 40)):
-                if prof is cap and not cap_on:
-                    continue
-                pr = [(r, y * outer_sign) for r, y in prof]
-                if outer_sign < 0:
-                    pr = pr[::-1]          # Außenseite bleibt rechts der Laufrichtung
-                P, F = B.lathe(pr, segs)
-                N = B.lathe_normals(pr, segs)
-                # Normalenrichtung nach außen (weg von der Achse bzw. Profilseite)
-                mb.add(P, F, mat, normals=N, flip_to=N)
-            # Radmuttern
+        def rev(prof, sgn):
+            pr = [(r, y * sgn) for r, y in prof]
+            return pr[::-1] if sgn < 0 else pr           # Außenseite bleibt rechts der Laufrichtung
+
+        def turn(mb, prof, mat, sgn, segs, off=None):
+            pr = rev(prof, sgn)
+            P, F = B.lathe(pr, segs)
+            N = B.lathe_normals(pr, segs)
+            if off is not None:
+                P = P + off
+            mb.add(P, F, mat, normals=N, flip_to=N)
+
+        def disc(mb, sgn, y_face, holes=True):
+            """Felgenschüssel als ebener Ring mit Handlöchern (Durchblick auf die Bremstrommel)."""
+            g = Point(0, 0).buffer(0.256, 96).difference(Point(0, 0).buffer(0.10, 48))
+            if holes:
+                for k in range(10):
+                    a = 2 * math.pi * (k + 0.5) / 10
+                    g = g.difference(Point(0.207 * math.cos(a), 0.207 * math.sin(a)).buffer(0.034, 28))
+            B.extrude_2d(mb, M["alu_felge"], g, 0.014,
+                         lambda xy, h: np.column_stack([xy[:, 0], np.full(len(xy), sgn * (y_face - h)), xy[:, 1]]))
+
+        def nut_caps(mb, sgn, y0, r=0.1675):
             for k in range(10):
                 a = 2 * math.pi * k / 10
-                c = np.array([0.157 * math.cos(a), 0.09 * outer_sign, 0.157 * math.sin(a)])
-                B.add_rounded_box(mb, M["chrom"], (0.026, 0.03, 0.026), 0.008, c, seg=1)
-            # Lüftungslöcher in der Schüssel (dunkle Ovale)
-            for k in range(10):
-                a = 2 * math.pi * (k + 0.5) / 10
-                c = np.array([0.225 * math.cos(a), 0.0595 * outer_sign, 0.225 * math.sin(a)])
-                B.add_rounded_box(mb, M["dunkel"], (0.045, 0.004, 0.045), 0.018, c, rot=B.rot_y(-a), seg=2)
+                turn(mb, nut, M["chrom"], sgn, 12, off=np.array([r * math.cos(a), sgn * y0, r * math.sin(a)]))
+
+        def wheel_mesh(mb, sgn, kind):
+            turn(mb, tire, M["gummi"], 1, 72)
+            turn(mb, rim_in, M["alu_felge"], -sgn, 48)
+            if kind == "vorn":
+                turn(mb, rim_f, M["alu_felge"], sgn, 72)
+                disc(mb, sgn, 0.080)
+                turn(mb, hub_f, M["chrom"], sgn, 64)
+                turn(mb, centre, M["nabe"], sgn, 40)
+                nut_caps(mb, sgn, 0.101)
+                gl = affinity.scale(affinity.translate(letters, -wl / 2, -0.5), 0.03, 0.03, origin=(0, 0))
+                B.extrude_2d(mb, M["chrom"], gl, 0.0015,
+                             lambda xy, h: np.column_stack([-sgn * xy[:, 0], np.full(len(xy), sgn * (0.1365 + h)), xy[:, 1]]))
+            elif kind == "hinten":
+                turn(mb, rim_r, M["alu_felge"], sgn, 72)
+                disc(mb, sgn, -0.082)
+                turn(mb, hub_r, M["chrom"], sgn, 64)
+                nut_caps(mb, sgn, -0.070)
+            else:                                        # innerer Zwillingsreifen (Felge nach innen gewandt)
+                turn(mb, rim_r, M["alu_felge"], sgn, 48)
+                disc(mb, sgn, -0.082, holes=False)
 
         objs = []
         y_tire = K.HW - 0.020 - 0.148
@@ -571,7 +620,7 @@ class Bus:
             mb = B.MeshBuilder()
             inner = "innen" in name
             rear = "H" in name.split("_")[1]
-            wheel_mesh(mb, s if not inner else -s, cap_on=not inner)
+            wheel_mesh(mb, -s if inner else s, "innen" if inner else ("hinten" if rear else "vorn"))
             ob = mb.build(name, self.coll, self.root)
             ob.location = (x, y, K.WHEEL_Z)
             objs.append(ob)
@@ -687,9 +736,15 @@ class Bus:
         yi = K.HW - 0.06
         # Boden: vorn Niederflur 0.36, hinten Podest 0.86
         F_LOW, F_HIGH, X_STEP = 0.36, 0.86, -1.55
+        R = K.ARCH_R
+        # Radkästen aussparen (der Boden liegt tiefer als die Radoberkante)
+        wh = unary_union([box(ax - R - 0.02, sg * 0.60, ax + R + 0.02, sg * 1.4) if sg > 0 else
+                          box(ax - R - 0.02, -1.4, ax + R + 0.02, -0.60) for ax in (K.AX_F, K.AX_R) for sg in (-1, 1)])
         for (x0, x1, z) in ((X_STEP, 5.55, F_LOW), (-5.85, X_STEP - 0.35, F_HIGH)):
-            P = np.array([(x0, -yi, z), (x1, -yi, z), (x1, yi, z), (x0, yi, z)])
-            mb.add(P, [(0, 1, 2, 3)], M["boden"], flip_to=np.tile([0, 0, 1], (4, 1)))
+            g = box(x0, -yi, x1, yi).difference(wh)
+            uv, tris = B.tessellate(g, np.arange(-6.0, 6.0, 0.5), np.array([-0.6, 0.0, 0.6]))
+            P = np.column_stack([uv, np.full(len(uv), z)])
+            mb.add(P, tris.tolist(), M["boden"], flip_to=np.tile([0, 0, 1], (len(P), 1)))
         # Stufen
         for k in range(2):
             xs = X_STEP - k * 0.175
@@ -701,10 +756,24 @@ class Bus:
         # Seitenwände innen (unter den Fenstern) und Decke
         for s in (-1, 1):
             # rechts (Türseite) mit Aussparungen für die Türen
-            spans = [(-5.85, MID_DOOR[0] - 0.02), (MID_DOOR[1] + 0.02, FRONT_DOOR[0] - 0.02)] if s < 0 else [(-5.85, 5.5)]
-            for x0, x1 in spans:
-                P = np.array([(x0, s * yi, 0.36), (x1, s * yi, 0.36), (x1, s * yi, 1.48), (x0, s * yi, 1.48)])
-                mb.add(P, [(0, 1, 2, 3)], M["innen_hell"], flip_to=np.tile([0, -s, 0], (4, 1)))
+            wall = box(-5.85, 0.36, 5.5, 1.48)
+            cut = [unary_union([Point(ax, K.WHEEL_Z).buffer(R + 0.01, 48), box(ax - R - 0.01, 0.0, ax + R + 0.01, K.WHEEL_Z)])
+                   for ax in (K.AX_F, K.AX_R)]
+            if s < 0:
+                cut += [box(MID_DOOR[0] - 0.02, 0.0, MID_DOOR[1] + 0.02, 2.0), box(FRONT_DOOR[0] - 0.02, 0.0, 5.6, 2.0)]
+            wall = wall.difference(unary_union(cut))
+            uv, tris = B.tessellate(wall, np.arange(-6.0, 6.0, 0.25), np.arange(0.3, 1.6, 0.1))
+            P = np.column_stack([uv[:, 0], np.full(len(uv), s * yi), uv[:, 1]])
+            mb.add(P, tris.tolist(), M["innen_hell"], flip_to=np.tile([0, -s, 0], (len(P), 1)))
+            # Radkasten innen: Abdeckung über dem Rad (Kasten bis zur Wand)
+            for ax in (K.AX_F, K.AX_R):
+                top = K.WHEEL_Z + R + 0.02
+                for (a, b, n) in (((ax - R - 0.02, s * 0.60, top), (ax + R + 0.02, s * yi, top), (0, 0, 1)),):
+                    Q = np.array([(a[0], a[1], top), (b[0], a[1], top), (b[0], b[1], top), (a[0], b[1], top)])
+                    mb.add(Q, [(0, 1, 2, 3)], M["innen_dunkel"], flip_to=np.tile(n, (4, 1)))
+                Q = np.array([(ax - R - 0.02, s * 0.60, 0.36), (ax + R + 0.02, s * 0.60, 0.36),
+                              (ax + R + 0.02, s * 0.60, top), (ax - R - 0.02, s * 0.60, top)])
+                mb.add(Q, [(0, 1, 2, 3)], M["innen_dunkel"], flip_to=np.tile([0, -s, 0], (4, 1)))
             P = np.array([(-5.85, s * yi, 2.56), (5.4, s * yi, 2.56), (5.4, s * (yi - 0.25), 2.75), (-5.85, s * (yi - 0.25), 2.75)])
             mb.add(P, [(0, 1, 2, 3)], M["innen_hell"], flip_to=np.tile([0, -s, -1], (4, 1)))
             # Lichtband
@@ -716,44 +785,153 @@ class Bus:
         P = np.array([(-5.86, -yi, 0.86), (-5.86, yi, 0.86), (-5.86, yi, 2.76), (-5.86, -yi, 2.76)])
         mb.add(P, [(0, 1, 2, 3)], M["innen_dunkel"], flip_to=np.tile([1, 0, 0], (4, 1)))
 
+        stoff = B.image_material("Sitzbezug Muster", np_image("Sitzstoff", fabric_image()), rough=0.95)
+        letters_free = True
+
         def seat(x, y, z, facing=1):
+            """Stadtbussitz: Kunststoffschale, Stoffpolster mit Muster, Griff oben, Stütze zum Gang."""
             R = B.rot_z(0 if facing > 0 else math.pi)
             c = np.array([x, y, z])
-            B.add_rounded_box(mb, M["sitz"], (0.44, 0.44, 0.10), 0.04, c + R @ np.array([0, 0, 0.42]), rot=R, seg=2)
-            back = B.rot_y(-0.18)
-            B.add_rounded_box(mb, M["sitz"], (0.09, 0.44, 0.62), 0.04, c + R @ np.array([-0.22, 0, 0.78]), rot=R @ back, seg=2)
-            B.add_rounded_box(mb, M["kunststoff"], (0.05, 0.12, 0.05), 0.02, c + R @ np.array([-0.24, 0, 1.12]), rot=R, seg=1)
-            B.add_rounded_box(mb, M["kunststoff"], (0.06, 0.06, 0.38), 0.02, c + R @ np.array([0, 0, 0.18]), rot=R, seg=1)
+            prof = LineString([(0.22, 0.43), (-0.14, 0.41), (-0.20, 0.47), (-0.25, 0.76), (-0.285, 1.07),
+                               (-0.27, 1.12)]).buffer(0.017, cap_style=1, join_style=1)
+            B.extrude_2d(mb, M["sitzschale"], prof, 0.43,
+                         lambda xy, h: (np.column_stack([xy[:, 0], np.full(len(xy), h - 0.215), xy[:, 1]]) @ R.T) + c)
+            B.add_rounded_box(mb, stoff, (0.38, 0.40, 0.055), 0.022, c + R @ np.array([0.03, 0, 0.462]), rot=R, seg=2, uv_scale=0.12)
+            B.add_rounded_box(mb, stoff, (0.035, 0.38, 0.50), 0.015, c + R @ np.array([-0.218, 0, 0.80]),
+                              rot=R @ B.rot_y(-0.144), seg=2, uv_scale=0.12)
+            # Haltegriff in der Rückenlehne
+            B.tube(mb, M["sitzschale"], np.array([c + R @ np.array(p) for p in
+                   ((-0.282, -0.11, 1.09), (-0.29, -0.10, 1.16), (-0.29, 0.10, 1.16), (-0.282, 0.11, 1.09))]), 0.013, 10)
+            # Sitzgestell: Mittelstütze mit Fußplatte
+            B.tube(mb, M["alu"], np.array([c + R @ np.array([0.0, 0, 0.02]), c + R @ np.array([0.0, 0, 0.40])]), 0.022, 12)
+            B.add_rounded_box(mb, M["alu"], (0.16, 0.10, 0.02), 0.008, c + R @ np.array([0.0, 0, 0.01]), rot=R, seg=1)
 
-        # Sitzreihen links (Fahrerseite)
-        for x in np.arange(3.75, -1.2, -0.80):
+        def pole(x, y, z0, z1=2.76, button=True):
+            B.tube(mb, M["gelb"], [(x, y, z0), (x, y, z1)], 0.017, 12)
+            if button:
+                B.add_rounded_box(mb, M["haltewunsch"], (0.05, 0.05, 0.085), 0.015, (x, y, 1.42), seg=2)
+
+        # Podeste über den Vorderrädern (Sitze erhöht, Radkasten darunter)
+        Z_POD = 0.78
+        for sg in (-1, 1):
+            g = Polygon([(K.AX_F - 0.75, sg * 0.28), (K.AX_F + 0.75, sg * 0.28), (K.AX_F + 0.75, sg * yi), (K.AX_F - 0.75, sg * yi)])
+            B.extrude_2d(mb, M["boden"], g, Z_POD - F_LOW, lambda xy, h: np.column_stack([xy, np.full(len(xy), F_LOW + h)]))
+
+        def base_z(x, rear=False):
+            if rear:
+                return F_HIGH
+            return Z_POD if abs(x - K.AX_F) < 0.75 else F_LOW
+
+        # Sitzreihen links (Fahrerseite); gegenüber Tür 2 Mehrzweckfläche
+        for x in np.arange(3.75, 0.4, -0.80):
             for y in (0.96, 0.52):
-                seat(x, y, F_LOW + (0.18 if abs(x - K.AX_F) < 0.7 else 0))
+                seat(x, y, base_z(x))
         for x in np.arange(-2.15, -5.3, -0.78):
             for y in (0.96, 0.52):
-                seat(x, y, F_HIGH - 0.36)
+                seat(x, y, base_z(x, True))
         # rechts: vorn nach der Tür, hinten nach Tür 2
         for x in np.arange(3.55, 0.3, -0.80):
             for y in (-0.96, -0.52):
-                seat(x, y, F_LOW + (0.18 if abs(x - K.AX_F) < 0.7 else 0))
+                seat(x, y, base_z(x))
         for x in np.arange(-2.15, -5.3, -0.78):
             for y in (-0.96, -0.52):
-                seat(x, y, F_HIGH - 0.36)
+                seat(x, y, base_z(x, True))
         # Rückbank
         for y in np.linspace(-0.96, 0.96, 5):
-            seat(-5.55, y, F_HIGH - 0.36)
-        # Haltestangen (gelb)
-        for x, y in ((4.25, -0.55), (3.0, -0.25), (0.1, -0.55), (-1.3, -0.55), (-0.6, 0.25), (1.8, 0.25)):
-            B.tube(mb, M["gelb"], [(x, y, 0.36), (x, y, 2.6)], 0.018, 12)
+            seat(-5.55, y, F_HIGH)
+        # Mehrzweckfläche links gegenüber Tür 2: Anlehnplatte, Handlauf, Taster für Rollstuhl/Kinderwagen
+        B.add_rounded_box(mb, stoff, (0.40, 0.08, 0.36), 0.03, (-0.65, yi - 0.05, 1.05), seg=2, uv_scale=0.12)
+        B.tube(mb, M["gelb"], np.array([(-1.35, yi - 0.06, 0.92), (-1.30, yi - 0.12, 0.92), (0.15, yi - 0.12, 0.92), (0.20, yi - 0.06, 0.92)]), 0.016, 10)
+        B.add_rounded_box(mb, M["rolli"], (0.06, 0.03, 0.09), 0.012, (0.05, yi - 0.02, 1.05), seg=2)
+        # Haltestangen senkrecht (Gangseite) mit Haltewunschtastern
+        for x in (4.25, 3.15, 1.75, 0.95, 0.15):
+            pole(x, -0.30, F_LOW if abs(x - K.AX_F) > 0.75 else Z_POD)
+        for x in (3.35, 1.75, 0.55):
+            pole(x, 0.30, F_LOW if abs(x - K.AX_F) > 0.75 else Z_POD)
+        for x in (-1.32, 0.02):
+            pole(x, -0.55, F_LOW)
+        for x in (-2.55, -3.33, -4.11, -4.89):
+            for y in (-0.30, 0.30):
+                pole(x, y, F_HIGH)
+        # Deckenhandläufe über den Sitzreihen mit Haltern
+        for y in (-0.62, 0.62):
+            B.tube(mb, M["gelb"], np.array([(-5.2, y, 2.25), (3.95, y, 2.25)]), 0.016, 10)
+            for x in np.arange(-5.0, 4.0, 1.5):
+                B.tube(mb, M["gelb"], np.array([(x, y, 2.25), (x, y, 2.76)]), 0.011, 8)
+        # Fahrgastinformation: Bildschirm unter der Decke hinter dem Fahrerplatz
+        B.add_rounded_box(mb, M["kunststoff"], (0.05, 0.62, 0.34), 0.02, (4.35, 0.0, 2.50), seg=2)
+        from fahrerplatz import quad
+        info = B.image_material("Fahrgastinformation", np_image("Fahrgastinfo", passenger_info_image()), rough=0.2, emit_strength=1.4)
+        quad(mb, info, (4.322, 0.0, 2.50), np.array([0, -0.28, 0]), np.array([0, 0, 0.155]))   # Bild nach hinten
         ob = self.obj(mb, "Innenraum")
         import fahrerplatz
         fahrerplatz.materials(self)
         fahrerplatz.build(self)
         return ob
 
+    def headlights(self):
+        """Scheinwerfer in der Hautöffnung: Gehäuse 7 cm tief, oben dunkle Blende, unten Chromreflektor,
+        Projektor innen, drei Reflektorschalen, LED-Lichtleiter entlang der Unterkante, bündiges Klarglas."""
+        M = self.M
+        mb = B.MeshBuilder()
+        depth = 0.07
+        for sgn in (-1, 1):
+            def S(g):
+                return g if sgn < 0 else mirror_front(g)
+
+            def su(u):                      # u der rechten Lampe -> u dieser Lampe
+                return u if sgn < 0 else 2 * UF0 - u
+            hl = S(HEADLIGHT)
+            ring = B.densify_ring(np.asarray(hl.exterior.coords), 0.008)
+            cu, cz = hl.centroid.x, hl.centroid.y
+            ctr = K.place(cu, cz, -depth * 0.5)
+            p0 = K.place(ring[:, 0], ring[:, 1], 0.0)
+            p1 = K.place(ring[:, 0], ring[:, 1], np.full(len(ring), -depth))
+            n = len(ring)
+            P = np.concatenate([p0, p1])
+            F = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+            mb.add(P, F, M["leuchte"], flip_to=ctr - P)
+            # Rückwand: Chrom, oben ein dunkles Blendenband
+            top = hl.difference(affinity.translate(hl, 0, -0.03))
+            B.skin_piece(mb, hl, M["gehaeuse"], off=-depth)
+            B.skin_piece(mb, top, M["leuchte"], off=-depth + 0.004)
+
+            def frame(u, z, off):
+                o = K.place(u, z, off)
+                nz = K.normal(u, z)
+                ex = K.place(u + 0.001, z, off) - o
+                ex /= np.linalg.norm(ex)
+                ey = np.cross(nz, ex)
+                return o, np.column_stack([ex, nz, ey])      # lokale y-Achse = Hautnormale
+
+            def place_lathe(prof, mat, u, z, off, segs=32):
+                o, R = frame(u, z, off)
+                P, F = B.lathe(prof, segs)
+                N = B.lathe_normals(prof, segs)
+                mb.add(P @ R.T + o, F, mat, normals=N @ R.T, flip_to=N @ R.T)
+            # Reflektorschalen (konkav, Innenseite zum Betrachter) mit LED-Modul in der Mitte
+            bowl = [(0.033, 0.0), (0.030, -0.010), (0.022, -0.020), (0.011, -0.026), (0.0, -0.028)]
+            led = [(0.0, 0.010), (0.008, 0.009), (0.010, 0.004), (0.010, -0.02)]
+            for uc, zc in ((UF(-0.735), 0.574), (UF(-0.835), 0.603), (5.90, 0.672)):
+                place_lathe(bowl, M["chrom"], su(uc), zc, -depth + 0.034)
+                place_lathe(led, M["linse_dunkel"], su(uc), zc, -depth + 0.012, 16)
+            # Projektor am inneren Ende: Chromring und dunkle Linse
+            uc, zc = su(UF(-0.615)), 0.540
+            place_lathe([(0.0, 0.016), (0.022, 0.012), (0.029, 0.0), (0.029, -0.04)], M["linse_dunkel"], uc, zc, -0.026, 32)
+            place_lathe([(0.036, -0.045), (0.036, 0.0), (0.030, 0.004)], M["chrom"], uc, zc, -0.022, 32)
+            # LED-Lichtleiter entlang der Unterkante, außen nach oben gezogen
+            path = np.array([(su(u), z) for u, z in DRL_PATH])
+            path = B.densify_ring(np.vstack([path, path[-1:]]), 0.01)
+            pts = K.place(path[:, 0], path[:, 1], np.full(len(path), -0.012))
+            B.tube(mb, M["led"], pts, 0.0065, 10)
+            # bündiges Klarglas
+            B.skin_piece(mb, hl, M["linse"], off=0.0015)
+        return self.obj(mb, "Scheinwerfer")
+
     def build(self):
         self.build_shell()
         self.details()
+        self.headlights()
         self.arch_liners()
         self.wheels()
         self.doors()

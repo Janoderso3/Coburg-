@@ -146,7 +146,7 @@ def x_inner(y, z, wall=0.04):
         o = np.argsort(P[:, 1])
         tab = (P[o, 1], P[o, 0])
         _INNER_CACHE[key] = tab
-    return np.interp(y, tab[0], tab[1], left=-1e9, right=-1e9)
+    return np.interp(y, tab[0], tab[1])          # außerhalb: Randwert
 
 
 def prism_xz_inside(mb, mat, profile_xz, y0, y1, n=24, step=0.03, wall=0.04):
@@ -159,14 +159,33 @@ def prism_xz_inside(mb, mat, profile_xz, y0, y1, n=24, step=0.03, wall=0.04):
     for i, y in enumerate(ys):
         for k, (x, z) in enumerate(ring):
             V[i, k] = (min(x, x_inner(y, z, wall)), y, z)
-    # Mantel: je Profilkante ein Streifen
+    # Mantel: je Profilkante ein Streifen; Normalen je Punkt, über flache Knicke (< 35°) gemittelt
+    Ty = np.gradient(V, axis=0)
+    left, right, outs = [], [], []
     for k in range(m):
         k2 = (k + 1) % m
         d = ring[k2] - ring[k]
         out = np.array([d[1], 0.0, -d[0]])        # rechts der Laufrichtung (Profil gegen den Uhrzeigersinn)
+        E = V[:, k2] - V[:, k]
+        nl, nr = np.cross(Ty[:, k], E), np.cross(Ty[:, k2], E)
+        for nn in (nl, nr):
+            nn *= np.sign(np.sum(nn * out, axis=1, keepdims=True) + 1e-12)
+            nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-12)
+        left.append(nl); right.append(nr); outs.append(out)
+    for k in range(m):                            # Punkt k: rechtes Ende von Streifen k-1, linkes von Streifen k
+        a, b = right[k - 1], left[k]
+        cosang = np.sum(a * b, axis=1, keepdims=True)
+        avg = a + b
+        avg /= np.maximum(np.linalg.norm(avg, axis=1, keepdims=True), 1e-12)
+        smooth = cosang > math.cos(math.radians(35))
+        right[k - 1] = np.where(smooth, avg, a)
+        left[k] = np.where(smooth, avg, b)
+    for k in range(m):
+        k2 = (k + 1) % m
         P = np.concatenate([V[:, k], V[:, k2]])
+        N = np.concatenate([left[k], right[k]])
         F = [(i, i + 1, n + 1 + i + 1, n + 1 + i) for i in range(n)]
-        mb.add(P, F, mat, flip_to=np.tile(out, (len(P), 1)))
+        mb.add(P, F, mat, normals=N, flip_to=np.tile(outs[k], (len(P), 1)))
     # Deckel
     idx = np.asarray(earcut.triangulate_float64(ring, np.array([m], np.uint32))).reshape(-1, 3).tolist()
     for i, sgn in ((0, -1.0), (n, 1.0)):
@@ -221,11 +240,11 @@ def build(bus):
     # Armaturenbrett-Grundkörper über die ganze Breite (Profil x/z)
     prof = [(5.96, 1.24), (5.96, 0.40), (5.70, 0.40), (5.66, 0.62), (5.56, 0.82), (5.50, 1.02),
             (5.52, 1.17), (5.60, 1.27), (5.80, 1.30), (5.93, 1.29)]
-    prism_xz_inside(mb, dash, prof, -1.18, 0.05)
+    prism_xz_inside(mb, dash, prof, -1.15, 0.05, wall=0.11)
     # Fahrerseite: tieferer Knieraum, höherer Rand
     prof_d = [(5.96, 1.24), (5.96, 0.62), (5.78, 0.62), (5.72, 0.80), (5.62, 0.98), (5.57, 1.12),
               (5.58, 1.20), (5.64, 1.28), (5.80, 1.31), (5.93, 1.30)]
-    prism_xz_inside(mb, dash, prof_d, 0.05, 1.20)
+    prism_xz_inside(mb, dash, prof_d, 0.05, 1.15, wall=0.11)
     # Instrumentenhutze: flache, gewölbte Blende über dem Kombiinstrument, aus der Oberseite gezogen
     brow = [(5.86, 1.300), (5.74, 1.330), (5.63, 1.352), (5.55, 1.350), (5.515, 1.336),
             (5.525, 1.322), (5.56, 1.330), (5.64, 1.332), (5.75, 1.312), (5.86, 1.290)]
