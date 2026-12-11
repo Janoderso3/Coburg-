@@ -1,3 +1,5 @@
 __pycache__/
 *.blend
 *.blend1
+*.glb
+*.gltf.json

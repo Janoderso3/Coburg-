@@ -700,8 +700,11 @@ class Bus:
             mb.add(P, [(0, 1, 2, 3)], M["boden"], flip_to=np.tile([1, 0, 0], (4, 1)))
         # Seitenwände innen (unter den Fenstern) und Decke
         for s in (-1, 1):
-            P = np.array([(-5.85, s * yi, 0.36), (5.5, s * yi, 0.36), (5.5, s * yi, 1.48), (-5.85, s * yi, 1.48)])
-            mb.add(P, [(0, 1, 2, 3)], M["innen_hell"], flip_to=np.tile([0, -s, 0], (4, 1)))
+            # rechts (Türseite) mit Aussparungen für die Türen
+            spans = [(-5.85, MID_DOOR[0] - 0.02), (MID_DOOR[1] + 0.02, FRONT_DOOR[0] - 0.02)] if s < 0 else [(-5.85, 5.5)]
+            for x0, x1 in spans:
+                P = np.array([(x0, s * yi, 0.36), (x1, s * yi, 0.36), (x1, s * yi, 1.48), (x0, s * yi, 1.48)])
+                mb.add(P, [(0, 1, 2, 3)], M["innen_hell"], flip_to=np.tile([0, -s, 0], (4, 1)))
             P = np.array([(-5.85, s * yi, 2.56), (5.4, s * yi, 2.56), (5.4, s * (yi - 0.25), 2.75), (-5.85, s * (yi - 0.25), 2.75)])
             mb.add(P, [(0, 1, 2, 3)], M["innen_hell"], flip_to=np.tile([0, -s, -1], (4, 1)))
             # Lichtband

@@ -24,6 +24,8 @@ Lackierung neutral weiß, Kennzeichen `CO-CW 125`.
 | `crossway.py` | Zusammenbau: Scheiben, schwarze Maske, Scheinwerfer, IVECO-Logo, Grill, Türen, Räder, Spiegel, Wischer, Dach, Innenraum |
 | `fahrerplatz.py` | Fahrerplatz: Armaturen, Kombiinstrument, Lenkrad mit IVECO-Pralltopf, Schalterkonsolen, Not-Aus, Fahrersitz, Fahrerschutztür, Fahrscheindrucker mit Bildschirm |
 | `ansichten.py` | Vergleichsansichten rendern (Cycles) |
+| `glb2json.py` | GLB in glTF-JSON mit eingebettetem Puffer umwandeln |
+| `viewer/index.html` | 3D-Betrachter: Ansichten, Türen öffnen |
 
 ## Bauen
 
@@ -38,7 +40,17 @@ bvenv/bin/python ansichten.py --blend crossway.blend --out renders \
 ```
 
 Ansichten: `front34`, `front`, `seite`, `heck34`, `front_nah`, `oben`,
-`fahrer`, `fahrersicht`, `innen`.
+`fahrer`, `fahrersicht`, `innen`, `heck_nah`.
+
+## 3D-Betrachter
+
+`viewer/index.html` zeigt das Modell im Browser (three.js, auch auf dem iPad):
+
+```sh
+bvenv/bin/python crossway.py --out crossway.blend --glb viewer/crossway.glb
+python glb2json.py viewer/crossway.glb viewer/crossway.gltf.json
+python -m http.server -d viewer
+```
 
 Die GLB-Datei (Y-oben) ist für Unity bzw. three.js gedacht. Türflügel, Räder,
 Wischer und der Fahrscheindrucker sind eigene Objekte, damit sie im Spiel
