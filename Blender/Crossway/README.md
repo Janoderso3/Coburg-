@@ -68,8 +68,9 @@ Die Fotos (Iveco-Pressefotos, Red-Dot-Bilder, Wikimedia Commons) dienen nur
 zum Abmessen: Kameras werden aus den Fotos gelöst, Konturen auf die Modellflächen
 zurückprojiziert. Im Modell steckt kein Foto als Textur, und die Fotos liegen nicht
 im Repository. Alle Texturen (Bodenbelag, Sitzstoff, Piktogramme, Kombiinstrument,
-Zielanzeige, Kennzeichen) werden im Code erzeugt. Die Rechte am IVECO-Schriftzug
-und -Logo liegen beim Projektinhaber (Logo-Lizenz).
+Zielanzeige, Kennzeichen) werden im Code erzeugt. Die Lizenz des Projektinhabers
+deckt den IVECO-Schriftzug und das Logo sowie das Fahrzeugdesign (Formgebung von Bus
+und Cockpit) ab; vom Projektinhaber bestätigt am 12.12.2026.
 
 Wischer in Parkstellung nach zwei Frontfotos (Red Dot, Wikimedia): Drehpunkte in
 den Ecken auf der Lippe über der Zierleiste, Blätter waagerecht auf 1,41 m und 1,49 m.
