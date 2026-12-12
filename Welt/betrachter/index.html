@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Strecke Coburg–Neustadt</title>
-<meta name="claude:search" content="Begehbare 3D-Spielwelt der Busstrecke von Coburg über Dörfles-Esbach und Rödental nach Neustadt bei Coburg, mit Abzweig zum Froschgrundsee. Man fliegt frei über Gelände, Straßen, Häuser und Haltestellen oder fährt in einem weißen Linienbus eine echte Fahrt der Linien 1452, 1403, 1475, 1481 und 1482 nach dem VGN-Fahrplan, ab dem Betriebshof Rödental, von hinten oder vom Fahrerplatz aus, mit Uhrzeit, Verspätung, Halten und Türöffnen. Abfahrtslisten je Linie und Tag.">
+<meta name="claude:search" content="Begehbare 3D-Spielwelt der Busstrecke Coburg – Dörfles-Esbach – Rödental – Neustadt bei Coburg mit Froschgrundsee. Man fliegt über Gelände, Straßen, Häuser und Haltestellen, fährt in einem weißen Linienbus echte Fahrten der Linien 1452, 1403, 1475, 1481 und 1482 nach VGN-Fahrplan mit oder fährt selbst: Lenkrad auf dem Bildschirm oder iPad neigen, Gas- und Bremspedal, Automatik mit Drehzahlmesser bis 2500/min, Türen, Halte und Verspätung. Ähnlich einem Bussimulator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -63,6 +63,78 @@ button:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
 #bar span{display:block;height:100%;width:0;background:var(--acc)}
 #attr{position:fixed;right:8px;bottom:6px;font-size:13px;color:#16283a;background:#ffffffb8;padding:2px 8px;border-radius:6px;max-width:calc(100% - 16px)}
 #attr a{color:inherit}
+#self{position:fixed;inset:0;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#self[hidden]{display:none}
+#self button,#wheel,.pedal{pointer-events:auto}
+#sbar{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 510px)}
+#sbar button{background:var(--chip);box-shadow:0 2px 10px #0003}
+#sbar button[aria-pressed=true]{background:var(--ink)}
+#guide{position:absolute;right:12px;top:12px;display:flex;gap:12px;align-items:center;background:var(--chip);border-radius:14px;padding:8px 14px;box-shadow:0 6px 24px #0003;width:min(470px,calc(100% - 24px))}
+#gline{flex:none;font-weight:700;font-size:15px;padding:2px 8px;border-radius:6px;border-left:6px solid var(--c);background:light-dark(#f1f3f5,#232b33);font-variant-numeric:tabular-nums}
+#garrow{flex:none;width:40px;height:40px;transition:transform .3s}
+#garrow path{fill:none;stroke:var(--acc);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+#gmid{flex:1;min-width:0}
+#gtxt{display:block;font-size:19px;font-weight:700;line-height:1.15}
+#gstop{display:block;font-size:14px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gclk{flex:none;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:17px;line-height:1.2}
+#sdly{display:block;font-size:14px;color:#1b7a3e}
+#sdly.late{color:var(--acc)}
+#toast{position:absolute;left:50%;top:92px;transform:translateX(-50%);background:#10161cee;color:#fff;font-weight:600;font-size:17px;padding:10px 16px;border-radius:12px;max-width:min(560px,calc(100% - 24px));text-align:center}
+#toast[hidden]{display:none}
+#kombi{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;background:#15191df0;border:1px solid #2e353d;border-radius:18px;padding:8px 10px;box-shadow:0 6px 24px #0005;color:#e8ecef}
+#kombi svg{width:150px;height:150px;display:block}
+#kombi svg text{fill:#e8ecef;font:600 15px Barlow,sans-serif;text-anchor:middle;dominant-baseline:middle}
+#kombi svg text.u{fill:#a8b1b8;font-size:11px;font-weight:500}
+#kmid{width:96px;display:flex;flex-direction:column;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+#kGear{font-size:34px;font-weight:700;line-height:1;color:#7fd3ff}
+#kSpd,#kRpm{font-size:13px;color:#a8b1b8}
+#lamps{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:2px}
+#lamps span{font-size:11px;font-weight:700;padding:1px 4px;border-radius:4px;color:#3a4148;border:1px solid #2e353d;text-align:center}
+#lHalt.on{color:#1a1205;background:#ffb21a;border-color:#ffb21a}
+#lDoor.on{color:#fff;background:#d8262e;border-color:#d8262e}
+#lRet.on{color:#04140a;background:#3ccf6e;border-color:#3ccf6e}
+#lLim.on{color:#1a1205;background:#ffd84a;border-color:#ffd84a}
+#wheel{position:absolute;left:18px;bottom:18px;width:200px;height:200px;touch-action:none;border-radius:50%}
+#wheel svg{width:100%;height:100%;display:block}
+#wheel.tilt{pointer-events:none;opacity:.75;width:120px;height:120px}
+#wheel:not(.tilt) .tl{display:none}
+#wheel .tl{position:absolute;left:0;right:0;bottom:-22px;text-align:center;font-size:13px;font-weight:600;color:#fff;text-shadow:0 1px 3px #000}
+#ctl{position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#gearbox{display:flex;gap:4px}
+#gearbox button{width:52px;padding:0;font-size:18px;font-weight:700;background:var(--chip)}
+#gearbox button[aria-pressed=true]{background:#1f6fd1;border-color:#1f6fd1;color:#fff}
+#sdoor{background:var(--chip);width:100%}
+#sdoor[aria-pressed=true]{background:#d8262e;border-color:#d8262e;color:#fff}
+#pedals{display:flex;gap:10px;align-items:flex-end}
+.pedal{position:relative;width:86px;height:180px;border-radius:14px;background:#1d2227e8;border:2px solid #3a434c;overflow:hidden;touch-action:none;box-shadow:0 4px 14px #0005}
+#pBr{height:150px}
+.pedal span{position:absolute;left:0;right:0;bottom:0;height:0}
+#pGa span{background:#2fb35e}
+#pBr span{background:#d8262e}
+.pedal i{position:absolute;left:0;right:0;top:8px;text-align:center;font-style:normal;font-weight:700;font-size:14px;color:#fff}
+.pedal::after{content:"";position:absolute;left:14px;right:14px;top:34px;bottom:12px;background:repeating-linear-gradient(0deg,#ffffff1a 0 3px,transparent 3px 11px);border-radius:6px}
+body.self #top,body.self #panel,body.self #hud{display:none}
+body.self #attr{left:50%;right:auto;bottom:2px;transform:translateX(-50%);font-size:11px;background:#ffffffa0;white-space:nowrap}
+body.self #load{bottom:auto;top:200px}
+body.cab #kombi{transform:translateX(-50%) scale(.8);transform-origin:50% 100%;bottom:12px;background:#15191dc8}
+body.self #attr .lg{display:none}
+@media (max-width:1000px){
+  #sbar{max-width:none}
+  #guide{top:64px;left:12px;right:12px;width:auto}
+  #toast{top:146px}
+}
+@media (max-width:900px) and (orientation:portrait){
+  #kombi{bottom:auto;top:140px}
+  #toast{top:330px}
+  body.self #load{top:450px}
+}
+@media (max-width:640px){
+  #kombi svg{width:110px;height:110px}
+  #kmid{width:76px}
+  #wheel{width:150px;height:150px}
+  .pedal{width:70px;height:140px}
+  #pBr{height:118px}
+}
 @media (max-width:760px){
   #top p{display:none}
   #panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:42vh;border-radius:14px 14px 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
@@ -104,8 +176,9 @@ button:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
   <div class="row" id="modes">
     <button id="mOv" aria-pressed="true">Übersicht</button>
     <button id="mDr" aria-pressed="false">Mitfahren</button>
-    <button id="dep" aria-pressed="true" title="Fahrt im Betriebshof beginnen">Betriebshof</button>
+    <button id="mSf" aria-pressed="false">Selbst fahren</button>
   </div>
+  <div class="row"><button id="dep" aria-pressed="true" style="flex:1">Start im Betriebshof</button></div>
   <div id="drv" hidden>
     <div class="row">
       <button id="vCh" aria-pressed="true">Hinter dem Bus</button>
@@ -124,6 +197,44 @@ button:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
   <div class="clk"><span id="clk">–</span><span id="dly"></span></div>
   <div class="big"><span id="kmh">0</span> <small>km/h</small></div>
   <div class="nx"><span id="nxl">Nächster Halt</span><b id="nxn">–</b><span id="nxd"></span></div>
+</div>
+<div id="self" hidden>
+  <div id="sbar">
+    <button id="sx">Beenden</button>
+    <button id="scam">Fahrerplatz</button>
+    <button id="stilt" aria-pressed="false">Neigen</button>
+    <button id="smid" hidden>Mitte</button>
+    <button id="sguide" aria-pressed="true">Linienweg</button>
+    <button id="sfull">Vollbild</button>
+  </div>
+  <div id="guide">
+    <span id="gline">–</span>
+    <svg id="garrow" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0 9V-7M-6-1L0-7L6-1"/></svg>
+    <div id="gmid"><b id="gtxt">–</b><span id="gstop"></span></div>
+    <div id="gclk"><span id="sclk">–</span><span id="sdly"></span></div>
+  </div>
+  <div id="toast" role="status" hidden></div>
+  <div id="kombi" aria-label="Tacho und Drehzahlmesser">
+    <svg id="dSpd" viewBox="0 0 160 160"></svg>
+    <div id="kmid"><b id="kGear">N</b><span id="kSpd">0 km/h</span><span id="kRpm">600 /min</span>
+      <div id="lamps"><span id="lHalt">HALT</span><span id="lDoor">TÜR</span><span id="lRet">RET</span><span id="lLim">80</span></div></div>
+    <svg id="dRpm" viewBox="0 0 160 160"></svg>
+  </div>
+  <div id="wheel" aria-label="Lenkrad: greifen und drehen">
+    <svg viewBox="-100 -100 200 200" aria-hidden="true">
+      <circle r="84" fill="none" stroke="#16191c" stroke-width="22"/>
+      <circle r="84" fill="none" stroke="#3b434b" stroke-width="2" stroke-dasharray="3 7"/>
+      <path d="M-74 6L-24 14L-14 34L-10 76L10 76L14 34L24 14L74 6L74 -10L24 -6L-24 -6L-74 -10Z" fill="#2a3036" stroke="#4a535c" stroke-width="2"/>
+      <circle r="30" fill="#1d2125" stroke="#4a535c" stroke-width="2"/>
+      <rect x="-6" y="-100" width="12" height="20" rx="3" fill="#ffb21a"/>
+    </svg>
+    <span class="tl">Neigen</span>
+  </div>
+  <div id="ctl">
+    <div id="gearbox" role="group" aria-label="Fahrstufe"><button data-s="D">D</button><button data-s="N" aria-pressed="true">N</button><button data-s="R">R</button></div>
+    <button id="sdoor" aria-pressed="false">Türen</button>
+    <div id="pedals"><div class="pedal" id="pBr" aria-label="Bremse"><span></span><i>Bremse</i></div><div class="pedal" id="pGa" aria-label="Gas"><span></span><i>Gas</i></div></div>
+  </div>
 </div>
 <div id="load"><span id="lt">Welt wird geladen …</span><div id="bar"><span id="lb"></span></div></div>
 <footer id="attr"><span class="lg">Kartendaten </span>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a><span class="lg"> (ODbL)</span>, Overture Maps<span class="lg"> Foundation · Gelände: Terrain Tiles (Mapzen, AWS)</span> · Fahrplan: <a href="https://www.vgn.de/opendata">VGN</a><span class="lg"> (CC BY-SA 3.0 DE)</span></footer>
@@ -364,7 +475,7 @@ function updateTiles(center, radius) {
   for (const [k, v] of tiles) {
     if (!keep.has(k) && v.obj && v.d0 > 0) {
       const d = tileCenter(v.t).distanceTo(new THREE.Vector3(center.x, 0, center.z));
-      if (d > radius + T * 1.6) { scene.remove(v.obj); disposeTile(v.obj); tiles.delete(k); }
+      if (d > radius + T * 1.6) { scene.remove(v.obj); disposeTile(v.obj); tiles.delete(k); ground.delete(k); }
     }
   }
   for (const {t} of want) {
@@ -641,7 +752,7 @@ function goStop(k) {
 }
 
 // ---------------------------------------------------------------- Bus
-let bus = null, busLoading = false, wheels = [], steerW = [], doors = [], doorPos = 0, doorTarget = 0;
+let bus = null, busLoading = false, wheels = [], steerW = [], doors = [], doorPos = 0, doorTarget = 0, lenk = null, lenkQ0 = null;
 const WB = 6.03, REAR = -2.73, R_W = 0.505;
 async function ensureBus() {
   if (bus || busLoading) return;
@@ -673,6 +784,8 @@ async function ensureBus() {
       wheels.push(o);
       if (n.startsWith('Rad_V')) steerW.push(o);
     }
+    lenk = root.getObjectByName('Lenkrad');
+    if (lenk) lenkQ0 = lenk.quaternion.clone();
     for (const name of ['Tuer1_vorn', 'Tuer1_hinten', 'Tuer2_vorn', 'Tuer2_hinten']) {
       const leaf = root.getObjectByName(name);
       if (!leaf) continue;
@@ -832,9 +945,13 @@ function hud() {
 function setMode(m) {
   mode = m;
   $('#mOv').setAttribute('aria-pressed', m === 'overview');
-  $('#mDr').setAttribute('aria-pressed', m !== 'overview');
   $('#drv').hidden = m === 'overview';
-  $('#hud').hidden = m === 'overview';
+  $('#hud').hidden = m === 'overview' || selfDrive;
+  $('#self').hidden = m === 'overview' || !selfDrive;
+  document.body.classList.toggle('self', selfDrive && m !== 'overview');
+  document.body.classList.toggle('cab', m === 'drive-cab');
+  $('#mSf').setAttribute('aria-pressed', selfDrive && m !== 'overview');
+  $('#mDr').setAttribute('aria-pressed', !selfDrive && m !== 'overview');
   controls.enabled = m === 'overview';
   sun.castShadow = m !== 'overview';
   routes.forEach(r => r.mesh.visible = m === 'overview');
@@ -850,24 +967,34 @@ $('#mOv').addEventListener('click', () => {
   setMode('overview');
   if (bus) { controls.target.copy(bus.position); flyTo(bus.position, 320); }
 });
+function pickTrip() {                 // keine Fahrt gewählt: die nächste Abfahrt des Tages
+  if (trip()) return true;
+  const T = tripsOfDay();
+  if (!T.length) { $('#msg').textContent = 'An diesem Tag fährt die Linie nicht. Bitte einen anderen Tag wählen.'; return false; }
+  const now = new Date(), sec = now.getHours() * 3600 + now.getMinutes() * 60;
+  const pick = ymd(now) === ymd(day) ? (T.find(x => x.f.ab[0] >= sec) || T[0]) : T[0];
+  curTrip = pick.i;
+  renderStops(); showView(); highlight(); makeLabels();
+  return true;
+}
 $('#mDr').addEventListener('click', async () => {
   if (mode !== 'overview') return;
-  if (!trip()) {                      // keine Fahrt gewählt: die nächste Abfahrt des Tages
-    const T = tripsOfDay();
-    if (!T.length) { $('#msg').textContent = 'An diesem Tag fährt die Linie nicht. Bitte einen anderen Tag wählen.'; return; }
-    const now = new Date(), sec = now.getHours() * 3600 + now.getMinutes() * 60;
-    const pick = ymd(now) === ymd(day) ? (T.find(x => x.f.ab[0] >= sec) || T[0]) : T[0];
-    curTrip = pick.i;
-    renderStops(); showView(); highlight(); makeLabels();
-  }
+  if (!pickTrip()) return;
   try { await ensureBus(); } catch (e) { return; }
   setMode(view === 'cab' ? 'drive-cab' : 'drive');
   startRun(0);
 });
+$('#mSf').addEventListener('click', async () => {
+  if (selfDrive && mode !== 'overview') return;
+  const take = mode !== 'overview' && !!run;          // aus dem Mitfahren heraus: an Ort und Stelle übernehmen
+  if (!take && !pickTrip()) return;
+  try { await ensureBus(); } catch (e) { return; }
+  startSelf(take);
+});
 $('#dep').addEventListener('click', e => {
   useDepot = !useDepot;
   e.currentTarget.setAttribute('aria-pressed', useDepot);
-  if (mode !== 'overview' && trip()) startRun(0);
+  if (mode !== 'overview' && trip() && !selfDrive) startRun(0);
 });
 for (const [id, v] of [['vCh', 'chase'], ['vDr', 'cab']]) $('#' + id).addEventListener('click', () => {
   view = v; look = {yaw: 0, pitch: -0.12};
@@ -892,6 +1019,609 @@ addEventListener('pointermove', e => {
   drag = {x: e.clientX, y: e.clientY};
 });
 
+// ---------------------------------------------------------------- Selbst fahren: Boden- und Wandraster aus den geladenen Kacheln
+// Je Kachel ein 8-m-Raster mit den befahrbaren Dreiecken (Gelände, Straßen, Brücken, Hof) und den Wänden (Fassaden, Hallen, Zaun).
+// Koordinaten im Raster: X Osten, Y Norden (= −z), H Höhe (= y).
+const GC = 8, GM = 400, ground = new Map();
+let stamp = 1, stamps = new Uint32Array(1 << 16);
+function buildIndex(entry) {
+  const tri = [], wal = [];
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), Q = [A, B, C];
+  entry.obj.updateMatrixWorld(true);
+  entry.obj.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh) return;
+    const nm = o.material.name;
+    if (nm === 'Wasser') return;
+    const P = o.geometry.attributes.position, I = o.geometry.index, M = o.matrixWorld, cnt = I ? I.count : P.count;
+    for (let k = 0; k + 2 < cnt; k += 3) {
+      A.fromBufferAttribute(P, I ? I.getX(k) : k).applyMatrix4(M);
+      B.fromBufferAttribute(P, I ? I.getX(k + 1) : k + 1).applyMatrix4(M);
+      C.fromBufferAttribute(P, I ? I.getX(k + 2) : k + 2).applyMatrix4(M);
+      const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = C.x - A.x, vy = C.y - A.y, vz = C.z - A.z;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.hypot(nx, ny, nz);
+      if (L < 1e-8) continue;
+      const up = Math.abs(ny) / L;
+      if (nm === 'Gelaende' || (nm !== 'Fassade' && up > 0.6)) { tri.push(A.x, -A.z, A.y, B.x, -B.z, B.y, C.x, -C.z, C.y); continue; }
+      if (up > 0.25) continue;
+      // senkrechtes Dreieck: die längste Kante im Grundriss ist das Wandstück
+      let best = 0, i0 = 0, i1 = 1;
+      for (let a = 0; a < 3; a++) {
+        const b = (a + 1) % 3, d = (Q[a].x - Q[b].x) ** 2 + (Q[a].z - Q[b].z) ** 2;
+        if (d > best) { best = d; i0 = a; i1 = b; }
+      }
+      const h0 = Math.min(A.y, B.y, C.y), h1 = Math.max(A.y, B.y, C.y);
+      if (best < 0.09 || h1 - h0 < 0.4) continue;     // Masten, Pfosten und Bordsteine zählen nicht
+      wal.push(Q[i0].x, -Q[i0].z, Q[i1].x, -Q[i1].z, h0, h1);
+    }
+  });
+  const x0 = entry.t.i * T - GM, y0 = entry.t.j * T - GM, n = Math.ceil((T + 2 * GM) / GC);
+  const cellsOf = (ax, ay, bx, by) => {
+    const i0 = Math.max(0, Math.floor((ax - x0) / GC)), j0 = Math.max(0, Math.floor((ay - y0) / GC));
+    const i1 = Math.min(n - 1, Math.floor((bx - x0) / GC)), j1 = Math.min(n - 1, Math.floor((by - y0) / GC));
+    return i0 > i1 || j0 > j1 ? null : [i0, j0, i1, j1];
+  };
+  const grid = (data, stride, xs) => {     // xs: Lage der x-Werte im Eintrag (y folgt jeweils danach)
+    const cnt = data.length / stride, start = new Int32Array(n * n + 1), boxes = new Array(cnt);
+    for (let q = 0; q < cnt; q++) {
+      let ax = 1e9, ay = 1e9, bx = -1e9, by = -1e9;
+      for (const o of xs) { const x = data[q * stride + o], y = data[q * stride + o + 1]; ax = Math.min(ax, x); bx = Math.max(bx, x); ay = Math.min(ay, y); by = Math.max(by, y); }
+      const c = boxes[q] = cellsOf(ax, ay, bx, by);
+      if (c) for (let j = c[1]; j <= c[3]; j++) for (let i = c[0]; i <= c[2]; i++) start[j * n + i + 1]++;
+    }
+    for (let i = 0; i < n * n; i++) start[i + 1] += start[i];
+    const fill = start.slice(0, n * n), items = new Int32Array(start[n * n]);
+    for (let q = 0; q < cnt; q++) {
+      const c = boxes[q];
+      if (c) for (let j = c[1]; j <= c[3]; j++) for (let i = c[0]; i <= c[2]; i++) items[fill[j * n + i]++] = q;
+    }
+    return {start, items};
+  };
+  const tg = grid(tri, 9, [0, 3, 6]), wg = grid(wal, 6, [0, 2]);
+  return {x0, y0, n, tri: new Float32Array(tri), ts: tg.start, ti: tg.items, wal: new Float32Array(wal), ws: wg.start, wi: wg.items};
+}
+// höchste befahrbare Fläche unter hMax am Punkt (X, Y), sonst die niedrigste; null, wenn dort kein Raster geladen ist
+function groundH(X, Y, hMax) {
+  let best = -Infinity, low = Infinity;
+  for (const g of ground.values()) {
+    const i = Math.floor((X - g.x0) / GC), j = Math.floor((Y - g.y0) / GC);
+    if (i < 0 || j < 0 || i >= g.n || j >= g.n) continue;
+    const c = j * g.n + i, P = g.tri;
+    for (let q = g.ts[c]; q < g.ts[c + 1]; q++) {
+      const t = g.ti[q] * 9;
+      const ax = P[t], ay = P[t + 1], bx = P[t + 3], by = P[t + 4], cx = P[t + 6], cy = P[t + 7];
+      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(d) < 1e-9) continue;
+      const l1 = ((by - cy) * (X - cx) + (cx - bx) * (Y - cy)) / d;
+      if (l1 < -1e-4 || l1 > 1.0001) continue;
+      const l2 = ((cy - ay) * (X - cx) + (ax - cx) * (Y - cy)) / d, l3 = 1 - l1 - l2;
+      if (l2 < -1e-4 || l3 < -1e-4) continue;
+      const h = l1 * P[t + 2] + l2 * P[t + 5] + l3 * P[t + 8];
+      if (h <= hMax && h > best) best = h;
+      if (h < low) low = h;
+    }
+  }
+  return best > -Infinity ? best : low < Infinity ? low : null;
+}
+// Strecke gegen Rechteck (Liang–Barsky)
+function segRect(x0, y0, x1, y1, xa, xb, ya, yb) {
+  let t0 = 0, t1 = 1;
+  const dx = x1 - x0, dy = y1 - y0;
+  const clip = (p, q) => {
+    if (p === 0) return q >= 0;
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+    else { if (r < t0) return false; if (r < t1) t1 = r; }
+    return true;
+  };
+  return clip(-dx, x0 - xa) && clip(dx, xb - x0) && clip(-dy, y0 - ya) && clip(dy, yb - y0);
+}
+// berührt der Bus (Grundriss um die Hinterachse) eine Wand, die in seine Höhe reicht? Die Unterkante des Aufbaus folgt
+// der Neigung zwischen Hinter- und Vorderachse, damit Brückenplatten und Rampen unter den Rädern nicht zählen.
+const BODY = {back: -3.40, front: 8.73, half: 1.15};      // seitlich etwas Spiel: Hausumrisse sind nicht zentimetergenau
+function hitsWall(st, hR, hF) {
+  const c = Math.cos(st.psi), s = Math.sin(st.psi);
+  let ax = 1e9, ay = 1e9, bx = -1e9, by = -1e9;
+  for (const lx of [BODY.back, BODY.front]) for (const ly of [-BODY.half, BODY.half]) {
+    const x = st.x + lx * c - ly * s, y = st.y + lx * s + ly * c;
+    ax = Math.min(ax, x); bx = Math.max(bx, x); ay = Math.min(ay, y); by = Math.max(by, y);
+  }
+  stamp++;
+  for (const g of ground.values()) {
+    const i0 = Math.max(0, Math.floor((ax - g.x0) / GC)), j0 = Math.max(0, Math.floor((ay - g.y0) / GC));
+    const i1 = Math.min(g.n - 1, Math.floor((bx - g.x0) / GC)), j1 = Math.min(g.n - 1, Math.floor((by - g.y0) / GC));
+    if (stamps.length < g.wal.length / 6) stamps = new Uint32Array(g.wal.length / 6 + 1024);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const cc = j * g.n + i;
+      for (let q = g.ws[cc]; q < g.ws[cc + 1]; q++) {
+        const w = g.wi[q];
+        if (stamps[w] === stamp) continue;
+        stamps[w] = stamp;
+        const W6 = g.wal, o = w * 6;
+        const px = W6[o] - st.x, py = W6[o + 1] - st.y, qx = W6[o + 2] - st.x, qy = W6[o + 3] - st.y;
+        const lx0 = px * c + py * s, lx1 = qx * c + qy * s;
+        const hb = hR + (hF - hR) * clamp((lx0 + lx1) / 2, BODY.back, BODY.front) / WB;
+        if (W6[o + 5] < hb + 0.5 || W6[o + 4] > hb + 3.2) continue;
+        if (segRect(lx0, -px * s + py * c, lx1, -qx * s + qy * c, BODY.back, BODY.front, -BODY.half, BODY.half)) return true;
+      }
+    }
+    stamp++;           // jede Kachel hat eigene Nummern
+  }
+  return false;
+}
+// je Bild höchstens eine Kachel in Busnähe aufbereiten
+function indexNear() {
+  if (!bus) return;
+  let best = null, bd = 1e9;
+  for (const [k, e] of tiles) {
+    if (!e.obj || ground.has(k)) continue;
+    const d = tileCenter(e.t).setY(0).distanceTo(new THREE.Vector3(bus.position.x, 0, bus.position.z));
+    if (d < 1800 && d < bd) { bd = d; best = [k, e]; }
+  }
+  if (best) ground.set(best[0], buildIndex(best[1]));
+}
+
+// ---------------------------------------------------------------- Selbst fahren: Iveco Cursor 9, ZF-Sechsgangautomatik mit Wandler
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const tab = (P, x) => {
+  if (x <= P[0][0]) return P[0][1];
+  for (let i = 1; i < P.length; i++) if (x <= P[i][0]) { const [x0, y0] = P[i - 1], [x1, y1] = P[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); }
+  return P[P.length - 1][1];
+};
+// Volllast-Drehmoment (Nm) über der Drehzahl: 1650 Nm von 1200 bis 1650/min, Abregeln ab 2500/min
+const TQ = [[0, 0], [500, 620], [700, 950], [900, 1280], [1100, 1560], [1200, 1650], [1650, 1650], [1900, 1460], [2200, 1150], [2400, 960], [2500, 820], [2540, 0]];
+const GR = [3.36, 1.91, 1.42, 1.00, 0.72, 0.62], G_R = 4.0, TLIM = [680, 980, 1250, 1500, 1650, 1650],   // Motormoment je Gang begrenzt (sanftes Anfahren)
+      AXLE = 6.2, RW = 0.476, MASS = 13200, IE = 3.2, NIDLE = 600, NMAX = 2500;
+const C0 = 1650 / 1.75 ** 2;                 // Wandler: Pumpenmoment C0·(n/1000)², Festbremsdrehzahl um 1750/min
+const KN = AXLE * 60 / (2 * Math.PI) / RW;   // Drehzahl je m/s und Gangübersetzung
+const DMAX = 0.62, WMAX = 4.71, LENK = WMAX / DMAX;   // Radeinschlag, Drehbereich des Lenkrads (±270°), Lenkrad im Bus dreht wie das auf dem Bildschirm
+let selfDrive = false;
+const S = {x: 0, y: 0, psi: 0, v: 0, delta: 0, ne: NIDLE, nVis: NIDLE, gear: 1, sel: 'N', lock: false, shiftT: 0, cool: 0,
+  th: 0, br: 0, ret: 0, halt: true, doors: false, hR: 0, hF: 0, pitch: 0, roll: 0, vis: null, s: 0, off: 0, ready: false};
+const SD = {next: 0, served: -1, clock: 0, delay: null, hits: 0, msg: ''};
+const keys = {};
+const ped = {gas: 0, brk: 0, kg: 0, kb: 0};
+let wAng = 0, wGrab = null;
+
+function powertrain(h) {
+  const v = S.v, kmh = Math.abs(v) * 3.6;
+  const g = S.sel === 'D' ? GR[S.gear - 1] : S.sel === 'R' ? -G_R : 0;
+  const nt = v * g * KN;                     // Turbinendrehzahl
+  let th = S.halt || S.doors ? 0 : S.th;
+  if (S.sel === 'D' && kmh > 78.5) th *= clamp((80.5 - kmh) / 2, 0, 1);      // Begrenzer 80 km/h
+  if (S.sel === 'R' && kmh > 8) th *= clamp((10 - kmh) / 2, 0, 1);
+  const shifting = S.shiftT > 0;
+  if (shifting) S.shiftT -= h;
+  if (S.cool > 0) S.cool -= h;
+  const thE = Math.max(th * (shifting ? 0.45 : 1), clamp((NIDLE + 20 - S.ne) / 150, 0, 0.4));   // Leerlaufregler
+  const Te = Math.min(tab(TQ, S.ne) * thE, g ? (S.sel === 'R' ? 600 : TLIM[S.gear - 1]) : 1e9) - (50 + 0.045 * S.ne);
+  let Tt = 0;
+  if (g === 0) {
+    S.lock = false;
+    S.ne += Te / IE * h * 9.549;
+  } else if (shifting) {                     // Lastschaltung: Kupplungen gleiten, Motor wird auf die neue Drehzahl geführt
+    S.lock = false;
+    Tt = clamp(Te, 0, 1650) * 0.7;
+    S.ne += (Math.max(nt, NIDLE) - S.ne) * (1 - Math.exp(-h / 0.12));
+  } else {
+    const sr = nt / Math.max(S.ne, 1);
+    if (S.lock && S.ne < 820) S.lock = false;
+    if (!S.lock && S.sel === 'D' && S.gear >= 2 && sr > 0.9 && nt > 900) S.lock = true;
+    if (S.lock) Tt = Te;
+    else {
+      const Tp = C0 * (S.ne * S.ne - nt * Math.abs(nt)) / 1e6;
+      Tt = Tp > 0 ? Tp * Math.max(1, 1.9 - Math.max(0, sr)) : Tp;
+      S.ne += (Te - Tp) / IE * h * 9.549;
+    }
+  }
+  // Kräfte am Rad
+  const gN = 9.81, sinP = Math.sin(S.pitch), cosP = Math.cos(S.pitch);
+  const Fd = clamp(Tt * g * AXLE * 0.9 / RW, -68000, 68000);
+  const Fo = Fd - MASS * gN * sinP - 3.1 * v * Math.abs(v);
+  const b = S.br;
+  S.ret = S.sel === 'D' && b > 0.03 ? clamp((b - 0.03) / 0.2, 0, 1) : 0;          // erste Pedalstufe: Retarder
+  const Fret = 25000 * S.ret * clamp(Math.abs(v) / 5, 0, 1);
+  const Fsvc = clamp((b - 0.23) / 0.77, 0, 1) * 5.6 * MASS;                      // dann Betriebsbremse (zusammen mit Retarder gut 7 m/s²)
+  const Ff = 0.008 * MASS * gN * cosP + Fret + Fsvc + (S.halt || S.doors ? 0.35 * MASS * gN : 0);
+  const me = MASS + 450 + (S.lock ? IE * (g * AXLE / RW) ** 2 : 0);
+  if (Math.abs(v) < 0.02) S.v = Math.abs(Fo) <= Ff ? 0 : v + (Fo - Math.sign(Fo) * Ff) / me * h;
+  else {
+    const nv = v + (Fo - Math.sign(v) * Ff) / me * h;
+    S.v = Math.sign(nv) !== Math.sign(v) && Math.abs(Fo) <= Ff ? 0 : nv;
+  }
+  if (S.lock) S.ne = S.v * g * KN;
+  S.ne = clamp(S.ne, 0, NMAX + 80);
+  if (S.sel === 'D') shiftLogic();
+}
+// Schaltprogramm: bei Vollgas bis kurz vor 2500/min, sonst früh hoch; Kickdown bei durchgetretenem Gas
+function shiftLogic() {
+  const vv = Math.max(0, S.v), nG = k => vv * GR[k - 1] * KN, th = S.th;
+  if (vv < 0.4 && S.gear > 1 && S.shiftT <= 0) { S.gear = 1; S.lock = false; return; }
+  if (S.shiftT > 0 || S.cool > 0) return;
+  const up = 1150 + 1300 * th ** 1.4 - (S.gear === 1 ? 100 : 0), dn = 760 + 450 * th;
+  if (S.gear < 6 && nG(S.gear) > up && nG(S.gear + 1) > dn + 100) { S.gear++; S.shiftT = 0.45; S.cool = 1.1; S.lock = false; }
+  else if (S.gear > 1 && (nG(S.gear) < dn || (th > 0.93 && nG(S.gear - 1) < 2250 && nG(S.gear) < 1850))) { S.gear--; S.shiftT = 0.4; S.cool = 1.0; S.lock = false; }
+}
+
+// ---------------------------------------------------------------- Lenken: iPad neigen, Bildschirmlenkrad oder Pfeiltasten
+const tilt = {want: false, ok: false, gx: 0, gy: -9.8, zero: null, ang: 0, t: 0};
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x == null) return;
+  tilt.gx += (a.x - tilt.gx) * 0.3; tilt.gy += (a.y - tilt.gy) * 0.3;
+  if (Math.hypot(tilt.gx, tilt.gy) < 2.5) return;        // fast flach gehalten: Lenkwinkel nicht messbar
+  // Drehung um die Bildschirmachse; im Uhrzeigersinn = rechts. Die Bezugsrichtung setzt »Mitte«.
+  const ang = Math.atan2(tilt.gx, -tilt.gy);
+  if (tilt.zero == null) tilt.zero = ang;
+  const d = ang - tilt.zero;
+  tilt.ang = Math.atan2(Math.sin(d), Math.cos(d));
+  tilt.ok = true; tilt.t = performance.now();
+}
+const tiltLive = () => tilt.want && tilt.ok && performance.now() - tilt.t < 1000;
+async function toggleTilt() {
+  if (tilt.want) { tilt.want = tilt.ok = false; removeEventListener('devicemotion', onMotion); tiltUI(); return; }
+  try {
+    if (!('DeviceMotionEvent' in window)) throw new Error('kein Sensor');
+    if (typeof DeviceMotionEvent.requestPermission === 'function' && await DeviceMotionEvent.requestPermission() !== 'granted') throw new Error('abgelehnt');
+  } catch (e) { toast('Neigen geht hier nicht: der Browser gibt die Lagesensoren nicht frei. Lenke mit dem Lenkrad unten links.', 6); return; }
+  tilt.want = true; tilt.ok = false; tilt.zero = null;
+  addEventListener('devicemotion', onMotion);
+  tiltUI();
+  setTimeout(() => {
+    if (tilt.want && !tilt.ok) {
+      tilt.want = false; removeEventListener('devicemotion', onMotion);
+      toast('Neigen geht hier nicht: es kommen keine Lagedaten an (im Claude-Fenster sperrt der Browser die Sensoren). Lenke mit dem Lenkrad unten links.', 7);
+    }
+    tiltUI();
+  }, 1600);
+}
+function tiltUI() {
+  $('#stilt').setAttribute('aria-pressed', tilt.want);
+  $('#smid').hidden = !tilt.want;
+  $('#wheel').classList.toggle('tilt', tilt.want);
+}
+// Lenkvorgabe −1 … 1, positiv = rechts
+function steerU() {
+  if (tiltLive()) { const u = clamp(tilt.ang / 0.7, -1, 1); return Math.sign(u) * Math.abs(u) ** 1.5; }
+  return wAng / WMAX;
+}
+function inputs(dt) {
+  if (keys.ArrowLeft || keys.ArrowRight) wAng = clamp(wAng + ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * 2.4 * dt, -WMAX, WMAX);
+  else if (!wGrab) wAng -= wAng * Math.min(1, dt * 0.9 * Math.min(1, Math.abs(S.v) / 8));    // Rückstellung beim Fahren
+  ped.kg = keys.ArrowUp ? Math.min(1, ped.kg + dt * 1.6) : 0;
+  ped.kb = keys.ArrowDown ? Math.min(1, ped.kb + dt * 1.2) : 0;
+  S.th = Math.max(ped.gas, ped.kg);
+  S.br = Math.max(ped.brk, ped.kb);
+  if (S.halt && !S.doors && S.th > 0.1 && S.sel !== 'N') S.halt = false;      // Haltestellenbremse löst beim Gasgeben
+}
+
+// ---------------------------------------------------------------- Fahrt und Linienweg
+let guide = null;
+function buildGuide() {
+  if (guide) { scene.remove(guide.mesh); guide.mesh.geometry.dispose(); guide.mesh.material.dispose(); }
+  const p = run.p, n = p.length, nrm = [], idx = [];
+  for (let i = 0; i < n; i++) {
+    const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)];
+    const t = new THREE.Vector3(b.x - a.x, 0, b.z - a.z).normalize();
+    nrm.push(-t.z * 0.38, t.x * 0.38);
+    if (i) { const k = 2 * i; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+  }
+  const pos = new Float32Array(n * 6);
+  p.forEach((q, i) => pos.set([q.x + nrm[2 * i], q.y + 0.32, q.z + nrm[2 * i + 1], q.x - nrm[2 * i], q.y + 0.32, q.z - nrm[2 * i + 1]], 6 * i));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const col = run.L.farbe;
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: col, toneMapped: false, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3}));
+  mesh.frustumCulled = false; mesh.renderOrder = 2;
+  scene.add(mesh);
+  guide = {mesh, nrm, done: new Uint8Array(n)};
+}
+function updateGuide() {
+  if (!guide) return;
+  const i0 = at(run, S.s - 20).i, i1 = Math.min(run.p.length - 1, at(run, S.s + 450).i + 1);
+  guide.mesh.geometry.setDrawRange(i0 * 6, Math.max(0, i1 - i0) * 6);
+  const a = guide.mesh.geometry.attributes.position;
+  let k = 0;
+  for (let i = i0; i <= i1 && k < 40; i++) {
+    if (guide.done[i]) continue;
+    const q = run.p[i], h = groundH(q.x, -q.z, q.y + 6);
+    if (h == null) continue;
+    a.array[6 * i + 1] = a.array[6 * i + 4] = h + 0.07;
+    guide.done[i] = 1; k++;
+  }
+  if (k) a.needsUpdate = true;
+  guide.mesh.visible = $('#sguide').getAttribute('aria-pressed') === 'true';
+}
+// Lage auf dem Linienweg: nächster Wegpunkt in der Nähe der bisherigen Stelle, abseits des Wegs über die ganze Fahrt gesucht
+function trackRoute(wide) {
+  const p = run.p, cum = run.cum, X = S.x, Y = S.y;
+  let bs = S.s, bd = 1e9;
+  const lo = wide ? 0 : Math.max(0, at(run, S.s - 40).i), hi = wide ? p.length - 1 : Math.min(p.length - 1, at(run, S.s + 160).i + 1);
+  const sg = S.v < -0.3 ? -1 : 1, hx = Math.cos(S.psi) * sg, hy = Math.sin(S.psi) * sg;
+  for (let i = lo; i < hi; i++) {
+    const ax = p[i].x, ay = -p[i].z, bx = p[i + 1].x, by = -p[i + 1].z, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+    const f = clamp(((X - ax) * dx + (Y - ay) * dy) / L2, 0, 1), ex = ax + dx * f - X, ey = ay + dy * f - Y;
+    const s = cum[i] + f * (cum[i + 1] - cum[i]);
+    // Gegenrichtung zählt schlechter (Wenden in Sackgassen: Hin- und Rückweg liegen übereinander)
+    const d = Math.hypot(ex, ey) + (wide ? 0 : Math.abs(s - S.s) * 0.01) + ((dx * hx + dy * hy) / Math.sqrt(L2) < -0.3 ? 6 : 0);
+    if (d < bd) { bd = d; bs = s; }
+  }
+  return {s: bs, d: bd};
+}
+// nächstes Abbiegen oder Wenden auf dem Linienweg (Richtungsänderung über 30 m)
+function nextTurn(s0) {
+  const hd = (s, k) => { const a = at(run, s - k).pt, b = at(run, s + k).pt; return Math.atan2(-(b.z - a.z), b.x - a.x); };
+  for (let s = s0 + 5; s < Math.min(run.len, s0 + 400); s += 5) {
+    const u = hd(s + 8, 4) - hd(s - 8, 4);
+    if (Math.abs(Math.atan2(Math.sin(u), Math.cos(u))) > 2.5) return {dist: s - s0, dir: 0, uturn: true};
+    let d = hd(s + 14, 12) - hd(s - 14, 12);
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    if (Math.abs(d) > 0.55) return {dist: s - s0, dir: d > 0 ? -1 : 1, sharp: Math.abs(d) > 1.05};
+  }
+  return null;
+}
+
+function startSelf(takeover) {
+  selfDrive = true;
+  if (takeover && run && bus) {
+    run.L = routes[trip().weg].L;               // aus dem Mitfahren übernehmen: Lage, Tempo, Uhr und nächster Halt bleiben
+    const fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(bus.quaternion).setY(0).normalize();
+    const rear = bus.position.clone().addScaledVector(fwd, REAR);
+    Object.assign(S, {x: rear.x, y: -rear.z, psi: Math.atan2(-fwd.z, fwd.x), v: D.v, sel: D.v > 0.2 ? 'D' : 'N', halt: D.atStop, doors: doorTarget > 0, s: D.s, delta: D.steer});
+    S.gear = 1;
+    for (let k = 6; k > 1; k--) if (S.v * GR[k - 1] * KN > 900) { S.gear = k; break; }
+    S.ne = Math.max(NIDLE, S.v * GR[S.gear - 1] * KN);
+    Object.assign(SD, {clock: D.clock, delay: D.delay, next: D.atStop ? D.cur : D.next, served: D.atStop ? D.cur : -1});
+  } else {
+    run = makeRun();
+    run.L = routes[trip().weg].L;
+    const h0 = run.halts[0], dep = !!h0.depot, s0 = dep ? 4 : h0.s;
+    const r = dep ? {pt: at(run, s0).pt} : sideOffset(run, s0), f = dep ? {pt: at(run, s0 + 6).pt} : sideOffset(run, s0 + 6);
+    Object.assign(S, {x: r.pt.x, y: -r.pt.z, psi: Math.atan2(-(f.pt.z - r.pt.z), f.pt.x - r.pt.x), v: 0, delta: 0, sel: 'N', gear: 1, lock: false,
+      ne: NIDLE, halt: true, doors: !dep, s: s0, shiftT: 0, cool: 0});
+    const h1 = run.halts[dep ? 1 : 0];
+    SD.clock = dep ? h1.ab - Math.ceil((h1.s / 6 + 180) / 60) * 60 : h1.ab - 60;
+    Object.assign(SD, {next: dep ? 1 : 0, served: dep ? -1 : 0, delay: null});
+    doorTarget = dep ? 0 : 1;
+  }
+  SD.hits = 0; S.ready = false; S.vis = null; S.hR = S.hF = at(run, S.s).pt.y + 0.22;
+  wAng = 0; ped.gas = ped.brk = 0;
+  buildGuide();
+  setMode(view === 'cab' ? 'drive-cab' : 'drive');
+  gearUI();
+  $('#sdoor').setAttribute('aria-pressed', S.doors);
+  if (!takeover) toast(S.doors ? 'Türen schließen, Fahrstufe D wählen und Gas geben' : 'Fahrstufe D wählen und Gas geben. Gelenkt wird mit dem Lenkrad unten links, den Pfeiltasten oder durch Neigen.', 6);
+  poseSelf(0, true);
+}
+function stopSelf() {
+  selfDrive = false;
+  if (guide) { scene.remove(guide.mesh); guide.mesh.geometry.dispose(); guide.mesh.material.dispose(); guide = null; }
+  ground.clear();
+}
+
+// Lage des Busses aus den vier Radaufstandspunkten
+function poseSelf(dt, snap) {
+  const c = Math.cos(S.psi), s = Math.sin(S.psi);
+  const up = snap ? 8 : 1.2;                 // beim Aufsetzen großzügig (Hoffläche liegt über dem Gelände des Linienwegs)
+  const gh = (lx, ly, ref) => groundH(S.x + lx * c - ly * s, S.y + lx * s + ly * c, ref + up);
+  const fl = gh(WB, 1.1, S.hF), fr = gh(WB, -1.1, S.hF), rl = gh(0, 1.0, S.hR), rr = gh(0, -1.0, S.hR);
+  if (fl == null || fr == null || rl == null || rr == null) {
+    if (snap && bus) bus.position.set(S.x - REAR * c, S.hR, -(S.y - REAR * s));      // damit Kacheln und Raster hier geladen werden
+    return false;
+  }
+  S.hF = (fl + fr) / 2; S.hR = (rl + rr) / 2;
+  S.pitch = Math.atan2(S.hF - S.hR, WB);
+  const roll = Math.atan2((fl + rl - fr - rr) / 2, 2.1);
+  const hb = S.hR + (S.hF - S.hR) * (-REAR / WB);
+  if (!S.vis || snap) S.vis = {h: hb, p: S.pitch, r: roll};
+  const k = snap ? 1 : 1 - Math.exp(-dt / 0.09);
+  S.vis.h += (hb - S.vis.h) * k; S.vis.p += (S.pitch - S.vis.p) * k; S.vis.r += (roll - S.vis.r) * k;
+  if (!bus) return true;
+  bus.position.set(S.x - REAR * c, S.vis.h + 0.01, -(S.y - REAR * s));
+  bus.rotation.set(S.vis.r, S.psi, S.vis.p, 'YZX');
+  for (const w of steerW) w.rotation.y = S.delta;
+  bus.updateMatrixWorld(true);
+  if (snap) { camPos.copy(bus.localToWorld(new THREE.Vector3(-17, 7, 0))); camLook.copy(bus.position); }
+  return true;
+}
+
+function stepSelf(dt) {
+  inputs(dt);
+  indexNear();
+  if (!S.ready) {                              // erst losfahren, wenn der Boden unter dem Bus bekannt ist
+    if (!poseSelf(dt, true)) { SD.msg = 'Gelände wird geladen …'; return; }
+    S.ready = true; SD.msg = '';
+  }
+  SD.clock += dt;
+  const prev = {x: S.x, y: S.y, psi: S.psi};
+  const u = steerU();
+  const vv = Math.max(Math.abs(S.v), 0.5), lim = Math.atan(4.0 * WB / (vv * vv));      // Querbeschleunigung höchstens 4 m/s²
+  const dT = clamp(-u * DMAX, -Math.min(DMAX, lim), Math.min(DMAX, lim));
+  const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+  for (let k = 0; k < n; k++) {
+    S.delta += clamp(dT - S.delta, -0.9 * h, 0.9 * h);
+    powertrain(h);
+    S.psi += S.v * Math.tan(S.delta) / WB * h;
+    S.x += S.v * Math.cos(S.psi) * h;
+    S.y += S.v * Math.sin(S.psi) * h;
+  }
+  if (hitsWall(S, S.hR, S.hF) && !hitsWall(prev, S.hR, S.hF)) {
+    if (Math.abs(S.v) > 1.2) { SD.hits++; toast('Anstoß!', 1.6); }
+    Object.assign(S, prev);
+    S.v *= -0.1;
+  }
+  if (!poseSelf(dt, false)) Object.assign(S, prev);
+  for (const w of wheels) w.rotation.z -= S.v * dt / R_W;
+  // Linienweg und Halte
+  let tr = trackRoute(false);
+  if (tr.d > 35) { const t2 = trackRoute(true); if (t2.d < tr.d) tr = t2; }
+  S.s = tr.s; S.off = tr.d;
+  stops();
+  updateGuide();
+}
+// Halte bedienen: im Stand mit offenen Türen höchstens 20 m vom Haltepunkt
+function stops() {
+  const H = run.halts, h = H[SD.next];
+  if (!h) return;
+  const sDoor = S.s + 7.7;
+  if (SD.served !== SD.next) {
+    if (S.doors && Math.abs(S.v) < 0.3 && Math.abs(sDoor - h.s) < 20 && S.off < 9) {
+      SD.served = SD.next;
+      if (h.an != null) SD.delay = SD.clock - h.an;
+      toast(`${h.name} · ${dlyText(SD.delay) || 'angekommen'}`, 3);
+      if (SD.next === H.length - 1) toast(`Endhaltestelle ${h.name} · Fahrt beendet`, 6);
+    } else if (sDoor > h.s + 30 && S.off < 40) {
+      toast(`Halt ausgelassen: ${h.name}`, 3);
+      SD.next++;
+    }
+  } else if (!S.doors && sDoor > h.s + 6 && SD.next < H.length - 1) {
+    if (h.ab != null) {
+      SD.delay = SD.clock - h.ab;
+      if (SD.delay < -30) toast('Zu früh abgefahren', 3);
+    }
+    SD.next++;
+  }
+}
+const dlyText = dl => dl == null ? '' : Math.abs(dl) < 60 ? 'pünktlich' : (dl > 0 ? '+' : '−') + Math.floor(Math.abs(dl) / 60) + ' min';
+
+// ---------------------------------------------------------------- Bedienung
+let toastT = 0;
+function toast(t, sec = 2.5) { const el = $('#toast'); el.textContent = t; el.hidden = false; toastT = sec; }
+function setSel(s) {
+  if (s === 'R' && S.v > 0.4 || s === 'D' && S.v < -0.4) { toast('Erst anhalten'); return; }
+  S.sel = s;
+  if (s === 'D') { S.gear = 1; for (let k = 6; k > 1; k--) if (S.v * GR[k - 1] * KN > 900) { S.gear = k; break; } }
+  S.lock = false;
+  gearUI();
+}
+function gearUI() { for (const b of document.querySelectorAll('#gearbox button')) b.setAttribute('aria-pressed', b.dataset.s === S.sel); }
+function toggleDoors() {
+  if (!S.doors && Math.abs(S.v) > 0.3) { toast('Türen öffnen erst im Stand'); return; }
+  S.doors = !S.doors;
+  if (S.doors) S.halt = true;
+  doorTarget = S.doors ? 1 : 0;
+  $('#sdoor').setAttribute('aria-pressed', S.doors);
+}
+for (const b of document.querySelectorAll('#gearbox button')) b.addEventListener('click', () => setSel(b.dataset.s));
+$('#sdoor').addEventListener('click', toggleDoors);
+$('#stilt').addEventListener('click', toggleTilt);
+$('#smid').addEventListener('click', () => { tilt.zero = null; wAng = 0; });
+$('#sguide').addEventListener('click', e => e.currentTarget.setAttribute('aria-pressed', e.currentTarget.getAttribute('aria-pressed') !== 'true'));
+$('#scam').addEventListener('click', () => {
+  view = view === 'cab' ? 'chase' : 'cab'; look = {yaw: 0, pitch: -0.12};
+  $('#scam').textContent = view === 'cab' ? 'Hinter dem Bus' : 'Fahrerplatz';
+  setMode(view === 'cab' ? 'drive-cab' : 'drive');
+  $('#vCh').setAttribute('aria-pressed', view === 'chase'); $('#vDr').setAttribute('aria-pressed', view === 'cab');
+});
+$('#sfull').addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else await (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement);
+  } catch (e) { toast('Vollbild geht hier nicht'); }
+});
+$('#sx').addEventListener('click', () => {
+  stopSelf(); setMode('overview');
+  if (bus) { controls.target.copy(bus.position); flyTo(bus.position, 320); }
+});
+// Pedale: Daumen höher = mehr; loslassen = 0
+for (const [id, key] of [['#pGa', 'gas'], ['#pBr', 'brk']]) {
+  const el = $(id);
+  let pid = null;
+  const set = e => { const r = el.getBoundingClientRect(); ped[key] = clamp(0.12 + (r.bottom - e.clientY) / r.height, 0.12, 1); };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); pid = e.pointerId; el.setPointerCapture(pid); set(e); });
+  el.addEventListener('pointermove', e => { if (e.pointerId === pid) set(e); });
+  const up = e => { if (e.pointerId === pid) { pid = null; ped[key] = 0; } };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+// Bildschirmlenkrad: greifen und drehen
+{
+  const el = $('#wheel');
+  const ang = e => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2); };
+  el.addEventListener('pointerdown', e => { if (tiltLive()) return; e.preventDefault(); el.setPointerCapture(e.pointerId); wGrab = {id: e.pointerId, a: ang(e)}; });
+  el.addEventListener('pointermove', e => {
+    if (!wGrab || e.pointerId !== wGrab.id) return;
+    const r = el.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
+    if (Math.hypot(dx, dy) < r.width * 0.12) return;          // in der Mitte ist der Winkel unruhig
+    const a = ang(e); let d = a - wGrab.a; d = Math.atan2(Math.sin(d), Math.cos(d));
+    wAng = clamp(wAng + d, -WMAX, WMAX); wGrab.a = a;
+  });
+  const up = e => { if (wGrab && e.pointerId === wGrab.id) wGrab = null; };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+addEventListener('keydown', e => {
+  if (!selfDrive || mode === 'overview') return;
+  if (e.key.startsWith('Arrow')) { keys[e.key] = true; e.preventDefault(); return; }
+  const k = e.key.toLowerCase();
+  if (k === 'd' || k === 'n' || k === 'r') setSel(k.toUpperCase());
+  else if (k === 't') toggleDoors();
+  else if (k === 'k') $('#scam').click();
+});
+addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) keys[e.key] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+// ---------------------------------------------------------------- Kombiinstrument und Hinweise
+function dialSVG(max, step, major, red, unit) {
+  const A0 = 135, SW = 270, cx = 80, cy = 80, r = 74, pt = (v, rr) => { const a = (A0 + SW * v / max) * Math.PI / 180; return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]; };
+  let s = `<circle cx="80" cy="80" r="${r}" fill="#0c0f12" stroke="#454e57" stroke-width="2.5"/>`;
+  if (red) { const [x0, y0] = pt(red, 64), [x1, y1] = pt(max, 64); s += `<path d="M${x0} ${y0}A64 64 0 0 1 ${x1} ${y1}" fill="none" stroke="#e03a2e" stroke-width="6"/>`; }
+  for (let v = 0; v <= max + 1e-6; v += step) {
+    const big = Math.abs(v / major - Math.round(v / major)) < 1e-6, [x0, y0] = pt(v, big ? 56 : 61), [x1, y1] = pt(v, 68);
+    s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#e8ecef" stroke-width="${big ? 2.6 : 1.2}"/>`;
+    if (big) { const [tx, ty] = pt(v, 44); s += `<text x="${tx}" y="${ty}">${v}</text>`; }
+  }
+  s += `<text x="80" y="112" class="u">${unit}</text><g class="ndl"><line x1="70" y1="80" x2="140" y2="80" stroke="#ff4a2a" stroke-width="4" stroke-linecap="round"/></g><circle cx="80" cy="80" r="8" fill="#2b3036"/>`;
+  return s;
+}
+$('#dSpd').innerHTML = dialSVG(100, 5, 10, 0, 'km/h');
+$('#dRpm').innerHTML = dialSVG(30, 1, 5, 25, '×100 /min');
+const needle = (svg, v, max) => svg.querySelector('.ndl').setAttribute('transform', `rotate(${135 + 270 * clamp(v / max, 0, 1.02)} 80 80)`);
+let hudT = 0;
+function hudSelf(dt) {
+  S.nVis += (S.ne - S.nVis) * (1 - Math.exp(-dt / 0.07));
+  needle($('#dSpd'), Math.abs(S.v) * 3.6, 100);
+  needle($('#dRpm'), S.nVis / 100, 30);
+  $('#wheel svg').style.transform = `rotate(${(tiltLive() ? steerU() * WMAX : wAng) * 57.3}deg)`;
+  $('#pGa span').style.height = S.th * 100 + '%';
+  $('#pBr span').style.height = S.br * 100 + '%';
+  if (toastT > 0 && (toastT -= dt) <= 0) $('#toast').hidden = true;
+  if ((hudT -= dt) > 0) return;
+  hudT = 0.2;
+  $('#kGear').textContent = S.sel === 'D' ? 'D' + S.gear : S.sel;
+  $('#kRpm').textContent = Math.round(S.nVis / 10) * 10 + ' /min';
+  $('#kSpd').textContent = Math.round(Math.abs(S.v) * 3.6) + ' km/h';
+  $('#lHalt').classList.toggle('on', S.halt || S.doors);
+  $('#lDoor').classList.toggle('on', doorPos > 0.02);
+  $('#lRet').classList.toggle('on', S.ret > 0 && Math.abs(S.v) > 1);
+  $('#lLim').classList.toggle('on', S.sel === 'D' && Math.abs(S.v) * 3.6 > 78.5);
+  $('#sclk').textContent = hhmmss(SD.clock);
+  const dl = SD.delay;
+  $('#sdly').textContent = dlyText(dl);
+  $('#sdly').className = dl != null && dl >= 60 ? 'late' : '';
+  const H = run.halts, h = H[Math.min(SD.next, H.length - 1)];
+  const L = run.L;
+  $('#gline').textContent = L.nr;
+  $('#gline').style.setProperty('--c', L.farbe);
+  if (SD.msg) { $('#gtxt').textContent = SD.msg; $('#gstop').textContent = ''; $('#garrow').style.visibility = 'hidden'; return; }
+  const sF = S.s + WB;
+  const done = SD.next >= H.length - 1 && SD.served === H.length - 1;
+  let txt = 'Dem Linienweg folgen', rot = 0, show = true;
+  if (done) { txt = 'Fahrt beendet'; show = false; }
+  else if (S.off > 35) { txt = `Linienweg ${dist(S.off)} entfernt`; show = false; }
+  else {
+    const t = nextTurn(sF);
+    if (t && t.uturn && t.dist < 300) { txt = (t.dist < 25 ? 'Jetzt' : `In ${dist(t.dist)}`) + ' wenden'; rot = 180; }
+    else if (t && t.dist < 300) { txt = (t.dist < 25 ? 'Jetzt ' : `In ${dist(t.dist)} `) + (t.dir < 0 ? 'links' : 'rechts') + ' abbiegen'; rot = t.dir * (t.sharp ? 90 : 45); }
+    else txt = 'Geradeaus';
+  }
+  $('#gtxt').textContent = txt;
+  $('#garrow').style.visibility = show ? 'visible' : 'hidden';
+  $('#garrow').style.transform = `rotate(${rot}deg)`;
+  if (done) $('#gstop').textContent = `Endhaltestelle ${h.name}`;
+  else if (SD.served === SD.next) $('#gstop').textContent = `${h.name} · Abfahrt ${hhmm(h.ab)}${SD.clock < h.ab ? ' · noch ' + Math.ceil(h.ab - SD.clock) + ' s' : ''}`;
+  else if (h.depot) $('#gstop').textContent = 'Betriebshof';
+  else $('#gstop').textContent = `Nächster Halt ${h.name} · ${dist(Math.max(0, h.s - S.s - 7.7))} · an ${hhmm(h.an)}`;
+}
+
 // ---------------------------------------------------------------- Start
 const ease = k => k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2;
 fetch('welt.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(w => {
@@ -908,6 +1638,7 @@ fetch('welt.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); r
 }).catch(err => { $('#lt').textContent = 'Die Weltdaten konnten nicht geladen werden (' + err.message + ').'; });
 
 let last = performance.now(), tileTimer = 0;
+const tmpQ = new THREE.Quaternion(), Y_UP = new THREE.Vector3(0, 1, 0);
 renderer.setAnimationLoop(now => {
   const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now;
   if (fly) {
@@ -918,8 +1649,9 @@ renderer.setAnimationLoop(now => {
     if (fly.k >= 1) fly = null;
   }
   if (W && mode !== 'overview' && bus) {
-    if (!paused) for (let k = 0; k < tscale; k++) stepDrive(dt);
-    hud();
+    if (selfDrive) { stepSelf(dt); hudSelf(dt); }
+    else { if (!paused) for (let k = 0; k < tscale; k++) stepDrive(dt); hud(); }
+    if (lenk) lenk.quaternion.copy(lenkQ0).multiply(tmpQ.setFromAxisAngle(Y_UP, (selfDrive ? S.delta : D.steer) * LENK));
     const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), look.yaw);
     if (mode === 'drive-cab') {
       const EYE = new THREE.Vector3(4.42, 2.0, -0.62);
@@ -931,7 +1663,7 @@ renderer.setAnimationLoop(now => {
       camera.near = 0.08; camera.far = 7000; camera.fov = 68;
     } else {
       const nar = 1 - Math.min(1, camera.aspect);          // Hochformat: etwas weiter zurück
-      const yard = run && D.s < run.yard;                   // im Hof von schräg oben, nicht aus der Halle heraus
+      const yard = run && (selfDrive ? S.s : D.s) < run.yard;                   // im Hof von schräg oben, nicht aus der Halle heraus
       const off = (yard ? new THREE.Vector3(-6, 15 + 3 * nar, 15 + 6 * nar) : new THREE.Vector3(-17 - 8 * nar, 7 + 3 * nar, 0)).applyQuaternion(yawQ);
       const want = bus.localToWorld(off);
       const k = 1 - Math.exp(-dt * 2.5);

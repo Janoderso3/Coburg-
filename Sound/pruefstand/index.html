@@ -170,10 +170,11 @@ function toast(msg) {
 }
 
 // ---------------- Fahrzeug ----------------
-const R_W = 0.476, AXLE = 6.2, GR = [0, 3.36, 1.91, 1.42, 1.0, 0.72, 0.62], MASS = 12800, IDLE = 560, NMAX = 2150;
-const TMAX = [[0, 0], [500, 650], [800, 1150], [1000, 1500], [1500, 1500], [1900, 1290], [2200, 1100]];
+const R_W = 0.476, AXLE = 6.2, GR = [0, 3.36, 1.91, 1.42, 1.0, 0.72, 0.62], MASS = 12800, IDLE = 560, NMAX = 2500;
+// Cursor 9: 1650 Nm von 1200 bis 1650/min, Nennleistung um 2200/min, Abregeln ab 2500/min
+const TMAX = [[0, 0], [500, 620], [700, 950], [900, 1280], [1100, 1560], [1200, 1650], [1650, 1650], [1900, 1460], [2200, 1150], [2400, 960], [2500, 820]];
 // Abregeln kurz vor der Höchstdrehzahl
-const gov = (n) => clamp((NMAX - n) / 120, 0, 1);
+const gov = (n) => clamp((NMAX + 30 - n) / 60, 0, 1);
 const bus = {
   on: false, crank: 0, stopT: 0, n: 0, v: 0, gear: 0, drive: true, shift: 0, shiftTo: 0,
   thr: 0, brk: 0, ret: 0, retEff: 0, hsb: true, p: 7.9, comp: false, load: 0,
@@ -201,12 +202,12 @@ function stepBus(dt) {
   const standN = b.v < 0.3 && (b.hsb || !b.drive || doorsOpen());
   if (b.gear === 0 && b.on && b.drive && !standN && b.shift <= 0) { b.gear = pickGear(); nT = wheelN() * GR[b.gear]; snd.clunk(0.08); }
   if (b.gear > 0 && ((standN && b.v < 0.1) || !b.drive || !b.on)) b.gear = 0;
-  // Schaltprogramm (sparsam wie im Stadtbus: früh hoch)
+  // Schaltprogramm: Teilgas früh hoch, Vollgas bis kurz vor 2500/min
   if (b.on && b.gear > 0 && b.shift <= 0) {
-    const up = 1150 + 480 * b.thr, down = 720 + 320 * b.thr;
+    const up = 1150 + 1300 * b.thr ** 1.4 - (b.gear === 1 ? 100 : 0), down = 720 + 450 * b.thr;
     if (b.gear < 6 && nT > up) { b.shift = 0.42; b.shiftTo = b.gear + 1; }
     else if (b.gear > 1 && nT < down) { b.shift = 0.32; b.shiftTo = b.gear - 1; }
-    else if (b.gear > 1 && b.thr > 0.92 && wheelN() * GR[b.gear - 1] < 1500) { b.shift = 0.35; b.shiftTo = b.gear - 1; }
+    else if (b.gear > 1 && b.thr > 0.92 && wheelN() * GR[b.gear - 1] < 2250 && nT < 1850) { b.shift = 0.35; b.shiftTo = b.gear - 1; }
     if (b.shift > 0) b.gear = b.shiftTo, nT = wheelN() * GR[b.gear];
   }
   // Drehmoment und Motordrehzahl
@@ -222,7 +223,7 @@ function stepBus(dt) {
     const conv = b.gear === 1 && nT < 0.92 * Math.max(b.n, 1) || b.gear === 1 && nT < 880;
     if (conv) {
       // Wandler im 1. Gang: Motor dreht über der Turbine, Drehmoment wird bis gut zweifach verstärkt
-      const stall = IDLE + thrE * (1380 - IDLE);
+      const stall = IDLE + thrE * (1750 - IDLE);
       const tgt = Math.max(nT + 30, stall - (stall - nT) * 0.45 * clamp(nT / stall, 0, 1));
       b.n += (tgt - b.n) * Math.min(1, dt * (tgt > b.n ? 3.5 : 2.2));
       const tr = 1 + 1.15 * (1 - clamp(nT / Math.max(b.n, 1), 0, 1));
@@ -860,12 +861,12 @@ function drawCockpit() {
   if (narrow) {
     const r = rN;
     dial(W * 0.25, r + 6, r, kmh, 100, 5, 10, (v) => v, 0, 'km/h');
-    dial(W * 0.75, r + 6, r, n / 100, 25, 1, 5, (v) => v, 21, '×100 U/min');
+    dial(W * 0.75, r + 6, r, n / 100, 30, 1, 5, (v) => v, 25, '×100 U/min');
     tft(4, r * 2 + 20, W - 8, tH);
   } else {
     const r = H * 0.46;
     dial(r + 8, H / 2, r, kmh, 100, 5, 10, (v) => v, 0, 'km/h');
-    dial(W - r - 8, H / 2, r, n / 100, 25, 1, 5, (v) => v, 21, '×100 U/min');
+    dial(W - r - 8, H / 2, r, n / 100, 30, 1, 5, (v) => v, 25, '×100 U/min');
     const tw = Math.min(W - 4 * r - 60, H * 1.75), th = Math.min(H * 0.9, tw * 0.62);
     tft(W / 2 - tw / 2, (H - th) / 2, tw, th);
   }

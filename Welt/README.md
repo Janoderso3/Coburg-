@@ -33,6 +33,7 @@ Den genauen Straßenverlauf nennt der Fahrplan nicht. `welt_bauen.py` legt jeden
 
 - Einbahnstraßen gelten; Busspuren und Fußgängerzonen mit Busfreigabe sind befahrbar (Coburg: Georgengasse, Theaterplatz).
 - Gewichts- und Höhengrenzen gelten nach den Maßen des Busses (18 t, 3,2 m), ebenso allgemeine Sperren. Sie machen eine Straße nur teuer, weil Ausnahmen wie „Linienverkehr frei“ in den Daten oft fehlen. So meidet der Bus die 2,5-t-Straße durch den Rosenau-Park, erreicht aber Gnailes.
+- Wege, die nur mit Zweck freigegeben sind (etwa „Lieferverkehr frei“) und keine allgemeine Freigabe haben, sind für alle anderen gesperrt und deshalb ebenfalls teuer. So nimmt die Leerfahrt am Bahnhof Rödental nicht mehr die Gasse zwischen den Häusern.
 - Jede Haltestelle hat bis zu vier mögliche Straßenstücke in der Nähe; welches der Bus nimmt, wird für die ganze Fahrt gemeinsam entschieden (kürzester Gesamtweg).
 - Wenden an einer Haltestelle ist erlaubt, wenn eine Schleife deutlich länger wäre (10 Stellen, meist Endpunkte in Dörfern).
 - 65 Haltepunkte des Fahrplans fehlen in den Kartendaten und sind als Mast mit H-Schild ergänzt.
@@ -51,6 +52,35 @@ Er hat eine Abstellhalle mit vier Toren, Werkstatt mit Büro, Tankstelle mit Dac
 - **Mitfahren:** Der Bus startet im Betriebshof (abschaltbar), fährt zur ersten Haltestelle und dann die Fahrt nach Uhrzeit. Ist er zu früh, wartet er mit offenen Türen bis zur Abfahrtszeit. Die Anzeige zeigt Uhrzeit, Pünktlichkeit, Tempo, nächsten Halt und dessen Ankunftszeit. Die Reisegeschwindigkeit je Abschnitt richtet sich nach der Fahrplanzeit (innerorts höchstens 50 km/h, sonst 80 km/h).
 - Haben mehrere Halte hintereinander dieselbe Minute, verteilt der Betrachter die Zeiten für die Fahrt nach der Strecke.
 
+## Selbst fahren
+
+Mit **Selbst fahren** steuert man den Bus selbst, entweder ab dem Betriebshof oder ab der ersten Haltestelle. Aus dem Mitfahren heraus übernimmt man ihn an Ort und Stelle.
+
+- **Lenken:**
+  - Das Lenkrad unten links greifen und drehen. Der Drehbereich ist ±270°, das Lenkrad im Bus dreht mit. Beim Fahren stellt es sich langsam zurück.
+  - Oder die Pfeiltasten links und rechts.
+  - Oder **Neigen**: das iPad wie ein Lenkrad drehen. »Mitte« setzt die Geradeausstellung, rund 40° Neigung ist voller Einschlag.
+  - Neigen braucht die Lagesensoren. Im Claude-Fenster gibt der Browser sie nicht frei. Dann meldet der Betrachter das, und man lenkt mit dem Lenkrad auf dem Bildschirm.
+- **Pedale** unten rechts, je höher der Daumen, desto mehr; loslassen heißt 0.
+  - Das erste Fünftel des Bremspedals schaltet den Retarder zu, darüber wirkt die Betriebsbremse. Mit Retarder sind gut 7 m/s² möglich.
+  - Tasten: Pfeil hoch = Gas, Pfeil runter = Bremse.
+- **Fahrstufen D, N, R** (Tasten D, N, R).
+  - Zwischen D und R erst anhalten.
+  - In D kriecht der Bus ohne Gas mit gut 4 km/h.
+- **Türen** (Taste T) öffnen nur im Stand. Offene Türen halten den Bus mit der Haltestellenbremse; sie löst beim Gasgeben, wenn die Türen zu sind.
+- **Antrieb:** Iveco Cursor 9 mit 1650 Nm von 1200 bis 1650/min und Abregeln bei 2500/min. Dazu eine ZF-Sechsgangautomatik mit Wandler (Übersetzungen 3,36 / 1,91 / 1,42 / 1,00 / 0,72 / 0,62, Achse 6,2).
+  - Bei Vollgas schaltet sie erst kurz vor 2500/min hoch, bei Teilgas früh.
+  - Kickdown bei durchgetretenem Gas; der Wandler ist ab dem 2. Gang überbrückt.
+  - Damit es sanft anfährt, ist das Motormoment in den unteren Gängen begrenzt.
+  - Höchstens 80 km/h (Begrenzer), rückwärts 10 km/h.
+  - Offline gerechnet bei 13,2 t: 0–50 km/h in rund 13 s.
+- **Gelände und Hindernisse:** Der Bus steht auf den echten Flächen der Kacheln: Gelände, Straßen, Brücken und Hof. Häuserwände, Hallen und Zäune halten ihn auf (»Anstoß«); Bäume und Masten nicht.
+- **Fahrt:**
+  - Oben rechts stehen Linie, Abbiegehinweis, nächster Halt mit Entfernung und Soll-Ankunft, Uhrzeit und Pünktlichkeit.
+  - Ein Halt gilt als bedient, wenn der Bus höchstens 20 m davor oder dahinter steht und die Türen öffnet. Wer vorbeifährt, bekommt »Halt ausgelassen«.
+  - »Linienweg« blendet die Führungslinie auf der Straße ein und aus.
+- **Kombiinstrument:** Tacho bis 100 km/h, Drehzahlmesser bis 3000/min mit rotem Bereich ab 2500/min, Fahrstufe mit Gang, Leuchten für Haltestellenbremse, Tür, Retarder und Begrenzer.
+
 ## Ordner
 
 - `werkzeuge/overture_laden.py`: lädt Straßen, Gebäude, Haltestellen, Gewässer, Landnutzung und Orte aus Overture Maps. Es werden nur die Zeilengruppen im Rechteck per HTTP-Range gelesen.
@@ -60,7 +90,7 @@ Er hat eine Abstellhalle mit vier Toren, Werkstatt mit Büro, Tankstelle mit Dac
 - `werkzeuge/packen.sh`: komprimiert die Kacheln (meshopt, 16-Bit-Positionen) und wandelt sie für den Web-Betrachter um.
 - `kacheln/`: die fertigen, komprimierten Kacheln und `welt.json`. In Unity mit glTFast und meshopt-Dekompression laden.
 - `fahrplan/`: der Fahrplanauszug (`fahrplan.json`) mit Quelle und Lizenz.
-- `betrachter/index.html`: Web-Betrachter (three.js). Er bietet Linien- und Fahrtauswahl, eine Übersicht, das Mitfahren nach Fahrplan hinter dem Bus oder vom Fahrerplatz aus, Halte mit Türöffnen und Bäume aus der Waldfläche.
+- `betrachter/index.html`: Web-Betrachter (three.js). Er bietet Linien- und Fahrtauswahl, eine Übersicht, das Mitfahren nach Fahrplan, das Selbstfahren mit Lenkrad, Pedalen und Automatik (hinter dem Bus oder vom Fahrerplatz aus), Halte mit Türöffnen und Bäume aus der Waldfläche.
 
 ## Neu bauen
 

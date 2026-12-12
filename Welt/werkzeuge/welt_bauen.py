@@ -802,21 +802,26 @@ def bus_access(r, cls, t):
       teuer: Ausnahmen wie „Linienverkehr frei“ fehlen oft in den Daten, und eine echte Haltestelle dahinter zeigt,
       dass der Bus dort fährt. Gibt es einen anderen Weg, meidet der Bus sie.
     - Fußgängerzonen ohne Busfreigabe ebenso (Coburg Theaterplatz).
-    Regeln mit Uhrzeit oder Zweck bleiben außen vor."""
+    - Nur Freigaben mit Zweck (z. B. „Lieferverkehr frei“) und keine allgemeine: gesperrt für alle anderen, also teuer.
+    Sonstige Regeln mit Uhrzeit oder Zweck bleiben außen vor."""
     base = 1.0 if cls in CAR_CLASSES else 3.5 if cls == "pedestrian" else 0.0
     fac = {"forward": base, "backward": base}
     bus = {}
+    cond_ok = free_ok = False
     for a in r.get("access_restrictions") or []:
         w = a.get("when") or {}
+        modes = set(w.get("mode") or [])
+        motor = not modes or bool(modes & (ALL_MOTOR | BUS_MODES))
         if any(w.get(k) for k in ("during", "using", "recognized")):
+            cond_ok |= a.get("access_type") in ("allowed", "designated") and motor
             continue
+        free_ok |= a.get("access_type") in ("allowed", "designated") and motor
         if w.get("vehicle") and not _trifft_bus(w["vehicle"]):
             continue
         btw = a.get("between")
         if btw and not (btw[0] - 1e-6 <= t <= btw[1] + 1e-6):
             continue
         ok = a.get("access_type") in ("allowed", "designated")
-        modes = set(w.get("mode") or [])
         heads = [w["heading"]] if w.get("heading") else ["forward", "backward"]
         for h in heads:
             if modes & BUS_MODES:
@@ -829,6 +834,8 @@ def bus_access(r, cls, t):
                     fac[h] = 0.0
                 else:
                     fac[h] *= 3.0 if w.get("vehicle") else 4.0
+    if cond_ok and not free_ok:
+        fac = {h: v * 4.0 for h, v in fac.items()}
     f, b = (bus.get(h, fac[h]) for h in ("forward", "backward"))
     return f > 0, b > 0, max(f, b, 1.0)
 
