@@ -330,9 +330,8 @@ def build_roads(rows, surf, tiles, T):
         sub, cls = r.get("subtype"), r.get("class") or "unknown"
         mid = g.interpolate(0.5, normalized=True)
         key = (int(math.floor(mid.x / T)), int(math.floor(mid.y / T)))
-        if sub == "road" and cls not in ("footway", "sidewalk", "crosswalk", "cycleway", "path", "steps", "bridleway",
-                                          "pedestrian", "track"):
-            graph_edges.append((r, g, cls))
+        if sub == "road":
+            graph_edges.append((r, g, cls))         # Befahrbarkeit für Busse entscheidet der Router
         pieces, has_bridge = profile(r, g, surf)
         m = tiles[key]["farbig"]
         if sub == "rail":
@@ -743,159 +742,471 @@ def dijkstra(adj, a, b, ban=None):
     return path[::-1]
 
 
-COST = {"motorway": 9.0, "trunk": 0.85, "primary": 0.9, "secondary": 1.0, "tertiary": 1.1, "residential": 1.5,
+COST = {"pedestrian": 1.3, "motorway": 9.0, "trunk": 0.85, "primary": 0.9, "secondary": 1.0, "tertiary": 1.1, "residential": 1.5,
         "unclassified": 1.3, "living_street": 3.0, "service": 2.5, "unknown": 2.0}
 
-# Linienwege (Annahme nach Haltestellen und Hauptstraßen, nicht aus dem Fahrplan): Haltestellen als Wegpunkte
-LINIEN = [
-    {"name": "Coburg ZOB – Dörfles-Esbach – Rödental – Mönchröden – Neustadt Bahnhof", "farbe": "#d8262e",
-     "wegpunkte": ["Bahnhof ZOB", "Theaterplatz", "Neustadter Straße", ("Coburger Straße", 10.988, 50.278),
-                   "Dörfles-Esbach", "Dörfles-Esbach Sportland", "Rödental Schulze", "Rödental, Bahnhofsplatz",
-                   "Rödental Annawerk", "Rödental Rathaus/Hallenbad", "Rödental, Abzweig Am Gründlein",
-                   "Rödental, Gh. Wildpark", ("Coburger Straße", 11.1006, 50.3178), "Neustadt (Cob.) Coburger Str.",
-                   ("Bahnhof", 11.1217, 50.3325)]},
-    {"name": "Rödental Bahnhofsplatz – Mittelberg – Fischbach – Froschgrundsee", "farbe": "#1f6fd1",
-     "wegpunkte": ["Rödental, Bahnhofsplatz", "Rödental Rathaus/Hallenbad", "Mittelberg", "Fischbach (b. Rödental)",
-                   "Froschgrundsee"]},
-]
+# ---------------------------------------------------------------- echte Linien (VGN-Fahrplan) und Betriebshof
+FAHRPLAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fahrplan", "fahrplan.json")
+LINIEN_FARBE = {"1452": "#d8262e", "1403": "#1f6fd1", "1475": "#2e9d4f", "1481": "#ef8a17", "1482": "#8e44ad"}
+BBOX = (10.90, 50.225, 11.16, 50.36)          # Kartengebiet (Länge, Breite)
+# Betriebshof: frei gewählte Fläche ohne Gebäude, Straßen, Gleise und Gewässer, rund 270 m südwestlich vom
+# Bahnhofsplatz Rödental an der Zufahrt zum großen Parkplatz (Suche in den Kartendaten, lange Seite an der Straße).
+# Der echte Standort des Betreibers ist nicht bekannt.
+BETRIEBSHOF = {"name": "Betriebshof Rödental", "x": 4507.75, "y": 3204.52, "winkel": -58.2, "laenge": 80.0, "breite": 48.0}
 
 
-def build_routes(edges, surf, stops):
-    nodes = {}
-    adj = defaultdict(list)
-    geoms = []
-    for r, g, cls in edges:
-        cons = sorted([(c["at"], c["connector_id"]) for c in (r.get("connectors") or [])])
-        if len(cons) < 2:
-            continue
-        for (a0, c0), (a1, c1) in zip(cons, cons[1:]):
-            part = substring(g, a0, a1, normalized=True)
-            if part.length <= 0:
-                continue
-            ei = len(geoms)
-            geoms.append(part)
-            w = part.length * COST.get(cls, 2.0)
-            adj[c0].append((c1, w, ei))
-            adj[c1].append((c0, w, (ei, True)))
-            p0, p1 = part.coords[0], part.coords[-1]
-            nodes.setdefault(c0, p0)
-            nodes.setdefault(c1, p1)
-    edge_tree = shapely.STRtree(geoms)
-    edge_cls = []
-    for r, g, cls in edges:
-        cons = sorted([(c["at"], c["connector_id"]) for c in (r.get("connectors") or [])])
-        for (a0, c0), (a1, c1) in zip(cons, cons[1:]):
-            if substring(g, a0, a1, normalized=True).length > 0:
-                edge_cls.append((cls, c0, c1))
-    vcount = [0]
-    vcache = {}
-    degree = {k: len(v) for k, v in adj.items()}
-
-    def nearest(p):
-        if p in vcache:
-            return vcache[p]
-        vcache[p] = v = _nearest(p)
-        return v
-
-    def _nearest(p):
-        """Wegpunkt auf die nächste befahrbare Kante legen (Hauptstraßen bevorzugt) und dort einen Knoten einfügen,
-        damit der Weg nicht über eine Seitenstraße hin und zurück führt."""
-        pt = Point(p)
-        cand = edge_tree.query(pt.buffer(40))
-        if len(cand) == 0:
-            cand = [int(edge_tree.nearest(pt))]
-        def score(k):
-            cls_, e0, e1 = edge_cls[k]
-            dead = degree.get(e0, 0) < 2 or degree.get(e1, 0) < 2          # Stich/Sackgasse meiden
-            return geoms[k].distance(pt) + 15.0 * (2 - min(2, ROAD_RANK.get(cls_, 0))) + (60.0 if dead else 0.0)
-
-        best = min(cand, key=score)
-        g, (cls, c0, c1) = geoms[best], edge_cls[best]
-        t = g.project(pt)
-        vid = f"_v{vcount[0]}"
-        vcount[0] += 1
-        f = COST.get(cls, 2.0)
-        adj[c0][:] = [x for x in adj[c0] if eid(x[2]) != best]
-        adj[c1][:] = [x for x in adj[c1] if eid(x[2]) != best]
-        q = g.interpolate(t)
-        for end, part in ((c0, substring(g, 0, t)), (c1, substring(g, t, g.length))):
-            if part.length <= 0.01:
-                part = LineString([q.coords[0], q.coords[0]]) if end == c1 else LineString([q.coords[0], q.coords[0]])
-            ei = len(geoms)
-            geoms.append(part if end == c1 else LineString(list(part.coords)[::-1]))   # immer vom virtuellen Knoten weg
-            adj[vid].append((end, part.length * f, ei))
-            adj[end].append((vid, part.length * f, (ei, True)))
-        return vid
-
-    by_name = defaultdict(list)
-    for s in stops:
-        by_name[s["name"]].append(s)
-    out = []
-    for L in LINIEN:
-        coords = []
-        def find(w):
-            if isinstance(w, tuple):
-                nm, lon, lat = w
-                x, y = (lon - LON0) * KX, (lat - LAT0) * KY
-                return min(by_name[nm], key=lambda s: (s["x"] - x) ** 2 + (s["y"] - y) ** 2)
-            return by_name[w][0]
-
-        plen = lambda path: sum(geoms[eid(e)].length for e in path)
-        node = lambda w: nearest((find(w)["x"], find(w)["y"]))
-        wps, dropped = [L["wegpunkte"][0]], []
-        cur, ban, legs = node(L["wegpunkte"][0]), None, []
-        rest = list(L["wegpunkte"][1:])
-        while rest:
-            w = rest.pop(0)
-            path = dijkstra(adj, cur, node(w), ban)
-            if path is None:
-                print("  kein Weg zu", w)
-                dropped.append(w if isinstance(w, str) else w[0])
-                continue
-            if rest:          # lohnt sich der Halt? Weiterfahrt ohne Wenden gegen direkten Weg vergleichen
-                nxt = dijkstra(adj, node(w), node(rest[0]), eid(path[-1]) if path else None)
-                direct = dijkstra(adj, cur, node(rest[0]), ban)
-                if nxt is None or (direct is not None and plen(path) + plen(nxt) - plen(direct) > 1500):
-                    print("  Wegpunkt ausgelassen (nur mit Wenden/Umweg erreichbar):", w)
-                    dropped.append(w if isinstance(w, str) else w[0])
-                    continue
-            legs.append(path)
-            wps.append(w)
-            cur, ban = node(w), (eid(path[-1]) if path else ban)
-        for path in legs:
-            for e in path:
-                rev = isinstance(e, tuple)
-                c = list(geoms[e[0] if rev else e].coords)
-                if rev:
-                    c = c[::-1]
-                coords += c if not coords else c[1:]
-        line = LineString(coords)
-        forced = []
-        for w in wps:
-            st = find(w)
-            forced.append((line.project(Point(st["x"], st["y"])), st["name"]))
-        on = []
-        for s in stops:
-            pt = Point(s["x"], s["y"])
-            if line.distance(pt) < 25 and s["name"] != "Haltestelle":
-                pos = line.project(pt)
-                if all(abs(pos - f) > 60 for f, _ in forced):
-                    on.append((pos, s["name"]))
-        on.sort()
-        seq = sorted(forced)
-        for pos, nm in on:
-            if all(abs(pos - q) > 60 and not (nm == m2 and abs(pos - q) < 400) for q, m2 in seq):
-                seq.append((pos, nm))
-                seq.sort()
-        line = shapely.segmentize(line, 10)
-        c = np.asarray(line.coords)
-        z = surf(c[:, 0], c[:, 1])
-        out.append({"name": L["name"], "farbe": L["farbe"], "laenge_km": round(line.length / 1000, 2),
-                    "weg": [[round(float(x), 1), round(float(zz - H0), 1), round(float(-y), 1)] for (x, y), zz in zip(c[:, :2], z)],
-                    "halte": [{"name": nm, "km": round(pos / 1000, 2)} for pos, nm in seq],
-                    "ausgelassen": dropped,
-                    "hinweis": "Linienweg angenommen (Haltestellen als Wegpunkte, Hauptstraßen bevorzugt), nicht aus dem Fahrplan"})
+def gtfs_stops_local(fp):
+    out = {}
+    for sid, h in fp["haltestellen"].items():
+        out[sid] = {"name": h["name"], "x": (h["laenge"] - LON0) * KX, "y": (h["breite"] - LAT0) * KY,
+                    "innen": BBOX[0] <= h["laenge"] <= BBOX[2] and BBOX[1] <= h["breite"] <= BBOX[3]}
     return out
+
+
+def _sub(g, t0, t1):
+    if t1 - t0 < 0.01:
+        q = g.interpolate(t0).coords[0]
+        return LineString([q, q])
+    return substring(g, t0, t1)
+
+
+CAR_CLASSES = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street",
+               "service", "unknown"}
+BUS_MODES = {"bus", "psv"}
+ALL_MOTOR = {"motor_vehicle", "vehicle"}
+# Iveco Crossway LE 12 m, voll besetzt (für Gewichts-, Höhen- und Breitenbeschränkungen)
+BUS_MASSE = {"weight": (18.0, "t"), "height": (3.2, "m"), "width": (2.55, "m"), "length": (12.1, "m"), "axle_load": (11.5, "t")}
+
+
+def _trifft_bus(vehicle):
+    """Gilt eine Regel mit Fahrzeugmaßen (z. B. „über 2,5 t verboten“) für den Bus?"""
+    for c in vehicle:
+        val, unit = BUS_MASSE.get(c.get("dimension"), (None, None))
+        if val is None or c.get("value") is None:
+            return False
+        v = float(c["value"]) * {"kg": 0.001, "lb": 0.000454, "st": 0.907, "lt": 1.016, "cm": 0.01, "ft": 0.3048,
+                                 "in": 0.0254}.get(c.get("unit"), 1.0)
+        ok = {"greater_than": val > v, "greater_than_equal": val >= v, "less_than": val < v,
+              "less_than_equal": val <= v, "equal": abs(val - v) < 1e-6}.get(c.get("comparison"))
+        if not ok:
+            return False
+    return True
+
+
+def bus_access(r, cls, t):
+    """Darf ein Linienbus den Abschnitt an der Stelle t (0…1 entlang der Geometrie) befahren?
+    → (vorwärts, rückwärts, Kostenfaktor). Overture-Zugangsregeln:
+    - Einbahnstraßen und ausdrückliche Bus-Sperren gelten streng; Freigaben für Bus/ÖPNV gehen vor (Busspuren,
+      Fußgängerzonen mit „Bus frei“, Busbahnhof).
+    - Allgemeine Sperren, Gewichts-, Höhen- und Breitengrenzen (nach den Maßen des Busses) machen den Abschnitt nur
+      teuer: Ausnahmen wie „Linienverkehr frei“ fehlen oft in den Daten, und eine echte Haltestelle dahinter zeigt,
+      dass der Bus dort fährt. Gibt es einen anderen Weg, meidet der Bus sie.
+    - Fußgängerzonen ohne Busfreigabe ebenso (Coburg Theaterplatz).
+    Regeln mit Uhrzeit oder Zweck bleiben außen vor."""
+    base = 1.0 if cls in CAR_CLASSES else 3.5 if cls == "pedestrian" else 0.0
+    fac = {"forward": base, "backward": base}
+    bus = {}
+    for a in r.get("access_restrictions") or []:
+        w = a.get("when") or {}
+        if any(w.get(k) for k in ("during", "using", "recognized")):
+            continue
+        if w.get("vehicle") and not _trifft_bus(w["vehicle"]):
+            continue
+        btw = a.get("between")
+        if btw and not (btw[0] - 1e-6 <= t <= btw[1] + 1e-6):
+            continue
+        ok = a.get("access_type") in ("allowed", "designated")
+        modes = set(w.get("mode") or [])
+        heads = [w["heading"]] if w.get("heading") else ["forward", "backward"]
+        for h in heads:
+            if modes & BUS_MODES:
+                bus[h] = 1.0 if ok else 0.0
+            elif not modes or (modes & ALL_MOTOR):
+                if ok:
+                    if cls in CAR_CLASSES:
+                        fac[h] = 1.0
+                elif w.get("heading"):
+                    fac[h] = 0.0
+                else:
+                    fac[h] *= 3.0 if w.get("vehicle") else 4.0
+    f, b = (bus.get(h, fac[h]) for h in ("forward", "backward"))
+    return f > 0, b > 0, max(f, b, 1.0)
+
+
+class Router:
+    """Straßengraph für Linienbusse aus den Overture-Abschnitten zwischen Verbindungspunkten, mit Einbahnstraßen und
+    Busfreigaben. Alle Wegpunkte werden vorab auf eine Kante gelegt; liegen mehrere auf derselben Kante, wird sie der
+    Reihe nach unterteilt (kein Hin und Zurück). adj: Fahrtrichtungen beachtet; adj_all: ohne Einbahnregeln (Notlösung)."""
+
+    def __init__(self, edges):
+        self.adj = defaultdict(list)
+        self.adj_all = defaultdict(list)
+        self.geoms, self.cls, self.ends, self.dirs = [], [], [], []
+        for r, g, cls in edges:
+            cons = sorted([(c["at"], c["connector_id"]) for c in (r.get("connectors") or [])])
+            for (a0, c0), (a1, c1) in zip(cons, cons[1:]):
+                fwd, bwd, fac = bus_access(r, cls, (a0 + a1) / 2)
+                if not (fwd or bwd):
+                    continue
+                part = substring(g, a0, a1, normalized=True)
+                if part.length > 0:
+                    self._edge(c0, c1, part, cls, fwd, bwd, fac)
+        self.n0 = len(self.geoms)
+        self.tree = shapely.STRtree(self.geoms)
+        self.degree = {k: len(v) for k, v in self.adj_all.items()}
+
+    def _edge(self, a, b, geom, cls, fwd=True, bwd=True, fac=1.0):
+        ei = len(self.geoms)
+        self.geoms.append(geom)
+        self.cls.append(cls)
+        self.ends.append((a, b))
+        self.dirs.append((fwd, bwd, fac))
+        w = geom.length * COST.get(cls, 2.0) * fac
+        if fwd:
+            self.adj[a].append((b, w, ei))
+        if bwd:
+            self.adj[b].append((a, w, (ei, True)))
+        self.adj_all[a].append((b, w * 3.0 if not fwd else w, ei))
+        self.adj_all[b].append((a, w * 3.0 if not bwd else w, (ei, True)))
+
+    def snap_all(self, pts, radius=35.0, kmax=4):
+        """pts: {Schlüssel: (x, y)} → {Schlüssel: [(Knoten, Strafe)]}: bis zu kmax Straßenstücke in Reichweite
+        (das nächste und alle, die höchstens 25 m weiter weg liegen). Welches davon der Bus nimmt, entscheidet erst der
+        Linienweg (siehe build_lines). Strafe: Abstand plus Aufschlag für kleine Straßen und Sackgassen."""
+        hits = defaultdict(list)
+        out = defaultdict(list)
+        for key, p in pts.items():
+            pt = Point(p)
+            cand = list(self.tree.query(pt.buffer(radius)))
+            if not cand:
+                cand = [int(self.tree.nearest(pt))]
+
+            def score(k):
+                a, b = self.ends[k]
+                dead = self.degree.get(a, 0) < 2 or self.degree.get(b, 0) < 2
+                return (self.geoms[k].distance(pt) + 6.0 * (2 - min(2, ROAD_RANK.get(self.cls[k], 0)))
+                        + (20.0 if dead else 0.0))
+            cand.sort(key=score)
+            d0 = self.geoms[cand[0]].distance(pt)
+            keep = [k for k in cand if self.geoms[k].distance(pt) <= d0 + 25.0][:kmax]
+            for j, k in enumerate(keep):
+                sub = f"{key}#{j}"
+                hits[int(k)].append((self.geoms[k].project(pt), sub))
+                out[key].append((sub, score(k)))
+        nodes = {}
+        for k, lst in hits.items():
+            a, b = self.ends[k]
+            g, cls, (fwd, bwd, fac) = self.geoms[k], self.cls[k], self.dirs[k]
+            for adj in (self.adj, self.adj_all):
+                adj[a][:] = [x for x in adj[a] if eid(x[2]) != k]
+                adj[b][:] = [x for x in adj[b] if eid(x[2]) != k]
+            lst.sort()
+            prev, pt_ = a, 0.0
+            for t, sub in lst:
+                if prev != a and t - pt_ < 0.5:
+                    nodes[sub] = prev
+                    continue
+                v = f"_v{k}_{len(nodes)}"
+                self._edge(prev, v, _sub(g, pt_, t), cls, fwd, bwd, fac)
+                nodes[sub] = v
+                prev, pt_ = v, t
+            self._edge(prev, b, _sub(g, pt_, g.length), cls, fwd, bwd, fac)
+        return {key: [(nodes[sub], pen) for sub, pen in lst] for key, lst in out.items()}
+
+    def coords(self, path):
+        out = []
+        for e in path:
+            rev = isinstance(e, tuple)
+            c = list(self.geoms[e[0] if rev else e].coords)
+            out += (c[::-1] if rev else c)[0 if not out else 1:]
+        return out
+
+    def length(self, path):
+        return sum(self.geoms[eid(e)].length for e in path)
+
+
+def _quad(mesh, pts, col, nrm):
+    """Viereck (4×3 lokal: Ost, Nord, Höhe), Vorderseite in Richtung nrm (lokal)."""
+    pts = np.asarray(pts, float)
+    q = gl(pts[:, 0], pts[:, 1], pts[:, 2])
+    n = np.array([nrm[0], nrm[2], -nrm[1]], float)
+    n /= np.linalg.norm(n)
+    idx = [0, 1, 2, 0, 2, 3]
+    if np.dot(np.cross(q[1] - q[0], q[2] - q[0]), n) < 0:
+        idx = [0, 2, 1, 0, 3, 2]
+    mesh.add(q, n, col, idx)
+
+
+def _box(mesh, P, a0, a1, b0, b1, z0, z1, col, top=True, roof=None):
+    """Quader im Hofsystem P(a, b) → (x, y), Seiten nach außen, Dach oben."""
+    cs = [P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)]
+    cx, cy = np.mean([c[0] for c in cs]), np.mean([c[1] for c in cs])
+    for k in range(4):
+        (x0, y0), (x1, y1) = cs[k], cs[(k + 1) % 4]
+        mx, my = (x0 + x1) / 2 - cx, (y0 + y1) / 2 - cy
+        _quad(mesh, [(x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1)], col, (mx, my, 0.0))
+    if top:
+        _quad(mesh, [(x, y, z1) for x, y in cs], roof or col, (0, 0, 1))
+
+
+def build_depot(depot, surf, tiles, T, road_lines):
+    """Betriebshof: Hoffläche (Asphalt, eben), Abstellhalle mit vier Toren, Werkstatt/Büro, Tankdach, Stellplätze mit
+    Markierung, Zaun mit Tor zur Straße und Zufahrt. Gibt Lage, Stellplätze und Ausfahrweg zurück."""
+    cx, cy, ang = depot["x"], depot["y"], math.radians(depot["winkel"])
+    L_, B_ = depot["laenge"], depot["breite"]
+    u = np.array([math.cos(ang), math.sin(ang)])
+    v = np.array([-u[1], u[0]])
+    near = min(road_lines, key=lambda lw: lw[0].distance(Point(cx, cy)))[0]
+    q = near.interpolate(near.project(Point(cx, cy)))
+    if np.dot(np.array([q.x - cx, q.y - cy]), v) < 0:          # v zeigt zur Straße
+        v = -v
+    P = lambda a, b: (cx + a * u[0] + b * v[0], cy + a * u[1] + b * v[1])
+    key = (int(math.floor(cx / T)), int(math.floor(cy / T)))
+    m = tiles[key]["farbig"]
+    ga, gb = np.meshgrid(np.linspace(-L_ / 2, L_ / 2, 41), np.linspace(-B_ / 2, B_ / 2, 25))
+    gx, gy = cx + ga * u[0] + gb * v[0], cy + ga * u[1] + gb * v[1]
+    zg = surf(gx.ravel(), gy.ravel())
+    h0 = float(zg.max()) + 0.08
+    zlo = float(zg.min()) - 0.6
+    hb, he = -L_ / 2, L_ / 2
+    bb, be = -B_ / 2, B_ / 2
+    # Hoffläche mit Rand bis ins Gelände
+    _box(m, P, hb, he, bb, be, zlo, h0, (0.30, 0.30, 0.31), roof=(0.27, 0.27, 0.285))
+    # Abstellhalle (hinten), Tore zum Hof
+    _box(m, P, -38, 6, -24, -4, h0, h0 + 7.5, (0.74, 0.75, 0.76), roof=(0.40, 0.41, 0.43))
+    _box(m, P, -38.2, 6.2, -24.2, -3.8, h0 + 6.6, h0 + 7.2, (0.12, 0.25, 0.45), top=False)       # Farbband
+    for k in range(4):
+        a = -38 + 5.5 + 11 * k
+        _box(m, P, a - 2.2, a + 2.2, -4.0, -3.92, h0, h0 + 4.6, (0.22, 0.24, 0.27))
+    # Werkstatt und Büro
+    _box(m, P, 24, 38, -24, -14, h0, h0 + 4.2, (0.80, 0.78, 0.72), roof=(0.38, 0.38, 0.40))
+    for k in range(3):
+        a = 26.5 + 4.2 * k
+        _box(m, P, a - 1.2, a + 1.2, -14.0, -13.94, h0 + 1.1, h0 + 2.5, (0.15, 0.22, 0.30))
+    # Tankdach mit vier Stützen und Zapfsäule
+    _box(m, P, 11, 21, -21, -12, h0 + 4.8, h0 + 5.4, (0.85, 0.86, 0.88))
+    for a_, b_ in ((11.5, -20.5), (20.5, -20.5), (11.5, -12.5), (20.5, -12.5)):
+        _box(m, P, a_ - 0.15, a_ + 0.15, b_ - 0.15, b_ + 0.15, h0, h0 + 4.8, (0.6, 0.6, 0.62))
+    _box(m, P, 15.4, 16.6, -16.9, -16.1, h0, h0 + 1.9, (0.80, 0.18, 0.15))
+    # Stellplätze vor der Halle (Markierung), Busse stehen mit dem Heck zur Halle
+    bays = []
+    for k in range(9):
+        a = -36 + 4.6 * k
+        for edge in (a - 2.3, a + 2.3):
+            _box(m, P, edge - 0.06, edge + 0.06, -2.5, 10.5, h0, h0 + 0.012, (0.92, 0.92, 0.90))
+        bays.append(a)
+    _box(m, P, -38.6, 6.0, 10.4, 10.55, h0, h0 + 0.012, (0.92, 0.92, 0.90))
+    # Zaun mit Tor (Lücke an der Straßenseite)
+    gate = (14.0, 28.0)
+    posts = []
+    for (a0, b0), (a1, b1) in (((hb, bb), (he, bb)), ((he, bb), (he, be)), ((he, be), (hb, be)), ((hb, be), (hb, bb))):
+        n = max(2, int(math.hypot(a1 - a0, b1 - b0) / 3))
+        for t in np.linspace(0, 1, n + 1):
+            a, b = a0 + (a1 - a0) * t, b0 + (b1 - b0) * t
+            if abs(b - be) < 0.01 and gate[0] - 0.5 < a < gate[1] + 0.5:
+                continue
+            posts.append((a, b))
+    for a, b in posts:
+        _box(m, P, a - 0.05, a + 0.05, b - 0.05, b + 0.05, h0, h0 + 2.0, (0.35, 0.40, 0.36))
+    for (a0, b0), (a1, b1) in (((hb, bb), (he, bb)), ((he, bb), (he, be)), ((hb, be), (hb, bb)),
+                               ((hb, be), (gate[0], be)), ((gate[1], be), (he, be))):
+        for zz in (0.9, 1.95):
+            x0, y0 = P(a0, b0)
+            x1, y1 = P(a1, b1)
+            dx, dy = (x1 - x0), (y1 - y0)
+            ln = math.hypot(dx, dy)
+            nx, ny = -dy / ln * 0.03, dx / ln * 0.03
+            _quad(m, [(x0 + nx, y0 + ny, h0 + zz), (x1 + nx, y1 + ny, h0 + zz), (x1 + nx, y1 + ny, h0 + zz + 0.05),
+                      (x0 + nx, y0 + ny, h0 + zz + 0.05)], (0.35, 0.40, 0.36), (nx, ny, 0))
+            _quad(m, [(x0 - nx, y0 - ny, h0 + zz), (x1 - nx, y1 - ny, h0 + zz), (x1 - nx, y1 - ny, h0 + zz + 0.05),
+                      (x0 - nx, y0 - ny, h0 + zz + 0.05)], (0.35, 0.40, 0.36), (-nx, -ny, 0))
+    # Zufahrt vom Tor zur Straße (Rampe auf Geländehöhe)
+    gx_, gy_ = P((gate[0] + gate[1]) / 2, be)
+    rp = near.interpolate(near.project(Point(gx_, gy_)))
+    d = np.array([rp.x - gx_, rp.y - gy_])
+    dl = float(np.linalg.norm(d))
+    if dl > 0.5:
+        d /= dl
+        n = np.array([-d[1], d[0]]) * 4.5
+        za, zb = h0, float(surf.at(rp.x, rp.y)) + 0.06
+        _quad(m, [(gx_ + n[0], gy_ + n[1], za), (gx_ - n[0], gy_ - n[1], za), (rp.x - n[0], rp.y - n[1], zb),
+                  (rp.x + n[0], rp.y + n[1], zb)], (0.30, 0.30, 0.31), (0, 0, 1))
+    # Ausfahrt vom Stellplatz (Platz 9, nahe am Tor) bis an die Straße
+    a_bay = bays[-1]
+    yard = [P(a_bay, -1.0), P(a_bay, 4.0), P(a_bay + 1.0, 9.5), P(a_bay + 4.0, 13.0), P(14.0, 16.5),
+            P(19.0, 19.5), P(21.0, 22.0), P(21.0, be)]
+    yard_xyz = [(x, y, h0) for x, y in yard] + [(rp.x, rp.y, float(surf.at(rp.x, rp.y)))]
+    stell = []
+    for a in bays:
+        x, y = P(a, 4.0)
+        hx, hy = v
+        stell.append({"x": round(x, 2), "y": round(h0 + 0.0 - H0, 2), "z": round(-y, 2),
+                      "richtung": [round(float(hx), 4), 0, round(float(-hy), 4)]})
+    c_ = P(0, 0)
+    return {"name": depot["name"], "x": round(c_[0], 1), "y": round(h0 - H0, 2), "z": round(-c_[1], 1),
+            "stellplaetze": stell, "anschluss": (rp.x, rp.y), "ausfahrt": yard_xyz,
+            "flaeche_xy": [P(a, b) for a, b in ((hb, bb), (he, bb), (he, be), (hb, be))],
+            "hinweis": "Lage frei gewählt (freie Fläche beim Bahnhof Rödental), nicht der echte Betriebshof"}
+
+
+def dijkstra_multi(adj, a, targets, ban=None, limit=1e18):
+    """kürzeste Wege von a zu mehreren Zielen (bricht ab, wenn alle gefunden sind oder die Kosten limit übersteigen)
+    → {Ziel: (Kosten, Weg)}"""
+    dist, prev, pq_ = {a: 0.0}, {}, [(0.0, a)]
+    left = set(targets)
+    while pq_ and left:
+        d, u = heapq.heappop(pq_)
+        if d > dist.get(u, 1e18):
+            continue
+        if d > limit:
+            break
+        left.discard(u)
+        if not left:
+            break
+        for v, w, e in adj[u]:
+            if u == a and ban is not None and eid(e) == ban:
+                continue
+            nd = d + w
+            if nd < dist.get(v, 1e18):
+                dist[v], prev[v] = nd, (u, e)
+                heapq.heappush(pq_, (nd, v))
+    out = {}
+    for t in targets:
+        if t in dist and t not in left:
+            path, u = [], t
+            while u != a:
+                u, e = prev[u]
+                path.append(e)
+            out[t] = (dist[t], path[::-1])
+    return out
+
+
+WENDEN = 500.0          # Aufschlag (gewichtete Meter) fürs Wenden an einer Haltestelle statt einer Schleife
+GEGEN_EINBAHN = 4000.0  # Notlösung, wenn es nur gegen eine Einbahnstraße weitergeht
+
+
+def build_lines(router, surf, fp, gst, depot):
+    """Linienwege über alle Haltepunkte der echten Fahrwege (VGN), Fahrten mit Soll-Zeiten, Leerfahrten vom
+    Betriebshof zu allen Anfangshaltestellen. Jede Haltestelle hat bis zu vier mögliche Straßenstücke; der Weg einer
+    Linie wählt sie gemeinsam (kürzester Gesamtweg, Wenden nur, wenn die Schleife deutlich länger wäre)."""
+    use = {}
+    for L in fp["linien"]:
+        for v in L["varianten"]:
+            for sid in v["halte"]:
+                if gst[sid]["innen"]:
+                    use[sid] = (gst[sid]["x"], gst[sid]["y"])
+    use["_depot"] = depot["anschluss"]
+    cands = router.snap_all(use)
+    cache = {}
+
+    def trans(src, ban, targets, limit):
+        """von src (angekommen über Kante ban) zu den Zielen → {Ziel: (Kosten, Weg, Notlösung)}"""
+        k = (src, ban, targets)
+        if k not in cache:
+            res = {}
+            for t, (c, p) in dijkstra_multi(router.adj, src, targets, ban, limit).items():
+                res[t] = (c, p, 0)
+            if ban is not None:
+                for t, (c, p) in dijkstra_multi(router.adj, src, targets, None, limit).items():
+                    if t not in res or c + WENDEN < res[t][0]:
+                        res[t] = (c + WENDEN, p, 1)
+            miss = tuple(t for t in targets if t not in res)
+            if miss:
+                for t, (c, p) in dijkstra_multi(router.adj_all, src, miss, None, limit * 2).items():
+                    res[t] = (c + GEGEN_EINBAHN, p, 2)
+            cache[k] = res
+        return cache[k]
+
+    def to_weg(xyz_or_xy):
+        c = np.asarray(xyz_or_xy, float)
+        line = shapely.segmentize(LineString(c[:, :2]), 10)
+        cc = np.asarray(line.coords)
+        z = surf(cc[:, 0], cc[:, 1])
+        return line.length, [[round(float(x), 1), round(float(zz - H0), 1), round(float(-y), 1)] for (x, y), zz in zip(cc, z)]
+
+    routes, fahr_out, notes, missing, first_nodes = [], [], set(), 0, set()
+    for L in fp["linien"]:
+        idx = {}
+        for vi, v in enumerate(L["varianten"]):
+            inner = [i for i, sid in enumerate(v["halte"]) if gst[sid]["innen"]]
+            # Viterbi über die Kandidaten aller Haltestellen: (Kosten, Ankunftskante, Vorgänger, Weg, Notlösung)
+            rows = [[(pen, None, None, [], 0) for node, pen in cands[v["halte"][inner[0]]]]]
+            for ia, ib in zip(inner, inner[1:]):
+                a, b = v["halte"][ia], v["halte"][ib]
+                tg = tuple(node for node, _ in cands[b])
+                lim = 8.0 * math.dist(use[a], use[b]) + 5000.0
+                row = []
+                for node_b, pen_b in cands[b]:
+                    best = (1e18, None, None, None, 0)
+                    for ci, (cost, ban, _, _, _) in enumerate(rows[-1]):
+                        if cost >= 1e18:
+                            continue
+                        r = trans(cands[a][ci][0], ban, tg, lim).get(node_b)
+                        if r and cost + r[0] + pen_b < best[0]:
+                            last = eid(r[1][-1]) if r[1] else ban
+                            best = (cost + r[0] + pen_b, last, ci, r[1], r[2])
+                    row.append(best)
+                if all(x[0] >= 1e18 for x in row):          # kein Weg: Abschnitt überspringen
+                    missing += 1
+                    print("  kein Weg:", L["nr"], gst[a]["name"], "→", gst[b]["name"])
+                    m0 = min(range(len(rows[-1])), key=lambda c: rows[-1][c][0])
+                    row = [(rows[-1][m0][0] + 1e6, None, m0, [], 0) for _ in cands[b]]
+                rows.append(row)
+            ci = min(range(len(rows[-1])), key=lambda c: rows[-1][c][0])
+            pick = [None] * len(rows)
+            for r_ in range(len(rows) - 1, -1, -1):
+                pick[r_] = ci
+                ci = rows[r_][ci][2]
+            first_nodes.add(cands[v["halte"][inner[0]]][pick[0]][0])
+            coords, km, tot = [], {inner[0]: 0.0}, 0.0
+            for n_, ib in enumerate(inner[1:], 1):
+                _, _, _, p, how = rows[n_][pick[n_]]
+                if how:
+                    notes.add((how, gst[v["halte"][inner[n_ - 1]]]["name"], gst[v["halte"][ib]]["name"]))
+                c = router.coords(p)
+                if c:
+                    coords += c if not coords else c[1:]
+                tot += router.length(p)
+                km[ib] = tot
+            if len(coords) < 2:
+                q = use[v["halte"][inner[0]]]
+                coords = [q, (q[0] + 0.5, q[1])]
+            length, weg = to_weg(coords)
+            halte = [{"id": sid, "name": gst[sid]["name"], "km": round(km[i] / 1000, 3) if i in km else None}
+                     for i, sid in enumerate(v["halte"])]
+            idx[vi] = len(routes)
+            routes.append({"nr": L["nr"], "variante": vi, "richtung": v["richtung"], "start": v["start"], "ziel": v["ziel"],
+                           "name": f"{L['nr']} {v['start']} – {v['ziel']}", "farbe": LINIEN_FARBE.get(L["nr"], "#555"),
+                           "fahrten": v["fahrten"], "laenge_km": round(length / 1000, 2), "weg": weg, "halte": halte,
+                           "kartenrand": len(inner) < len(v["halte"]),
+                           "_start_knoten": cands[v["halte"][inner[0]]][pick[0]][0]})
+        fahr_out.append({"nr": L["nr"], "name": L["name"], "farbe": LINIEN_FARBE.get(L["nr"], "#555"),
+                         "fahrten": [{"weg": idx[f["variante"]], "ziel": f["ziel"], "tage": f["verkehrstage"],
+                                      "ab": f["ab"], "an": f["an"]} for f in L["fahrten"]]})
+    # Leerfahrten vom Betriebshof zum Startpunkt jedes Fahrwegs (im Kartengebiet)
+    dep = cands["_depot"][0][0]
+    reach = dijkstra_multi(router.adj, dep, tuple(sorted(first_nodes)))
+    miss = tuple(n for n in first_nodes if n not in reach)
+    if miss:
+        reach.update(dijkstra_multi(router.adj_all, dep, miss))
+    xyz = np.asarray(depot["ausfahrt"], float)           # Hof (eben, Hofhöhe) bis an die Straße
+    yard = shapely.segmentize(LineString(xyz[:-1, :2]), 2.0)
+    yard_weg = [[round(float(x), 1), round(float(xyz[0, 2] - H0), 1), round(float(-y), 1)] for x, y in yard.coords]
+    leer = {}
+    for ri, r in enumerate(routes):
+        node = r.pop("_start_knoten")
+        if node not in reach:
+            print("  keine Leerfahrt zu", r["name"])
+            continue
+        length, road = to_weg([tuple(xyz[-2, :2])] + router.coords(reach[node][1]))
+        r["leerfahrt"] = {"laenge_km": round((length + yard.length) / 1000, 2), "weg": yard_weg + road[1:]}
+    hof = {k: v for k, v in depot.items() if k not in ("anschluss", "ausfahrt", "flaeche_xy")}
+    for how, a, b in sorted(notes):
+        print("  ", ("", "wendet:", "gegen Einbahn:")[how], a, "→", b)
+    print(f"  {len(routes)} Fahrwege, {sum(h == 1 for h, *_ in notes)} Abschnitte mit Wenden, "
+          f"{sum(h == 2 for h, *_ in notes)} gegen Einbahnrichtung, {missing} ohne Weg, "
+          f"{sum('leerfahrt' in r for r in routes)} Leerfahrten", flush=True)
+    return routes, fahr_out, hof
 
 
 # ---------------------------------------------------------------- Hauptablauf
@@ -958,7 +1269,9 @@ def main():
                 ribbon(tiles[key]["wasser"], xy, None, w, WASSER, surf, 0.06)
     wtree = shapely.STRtree([pg for pg, _ in water_cut]) if water_cut else None
     print("Gewässer fertig", flush=True)
-    # Haltestellen
+    # Haltestellen (OSM) und Haltepunkte der echten Linien (VGN), die in den Kartendaten fehlen
+    fp = json.load(open(FAHRPLAN, encoding="utf-8"))
+    gst = gtfs_stops_local(fp)
     stops = []
     seen = set()
     for r in rd("infrastructure"):
@@ -972,6 +1285,17 @@ def main():
         seen.add(k)
         stops.append({"name": nm, "x": round(g.x, 1), "y": round(g.y, 1), "z": round(surf.at(g.x, g.y) - H0, 2),
                       "art": r.get("class")})
+    used = {sid for L in fp["linien"] for v in L["varianten"] for sid in v["halte"] if gst[sid]["innen"]}
+    otree = shapely.STRtree([Point(s["x"], s["y"]) for s in stops])
+    added = 0
+    for sid in sorted(used):
+        g = gst[sid]
+        p = Point(g["x"], g["y"])
+        if p.distance(otree.geometries[int(otree.nearest(p))]) > 30:
+            stops.append({"name": g["name"], "x": round(g["x"], 1), "y": round(g["y"], 1),
+                          "z": round(surf.at(g["x"], g["y"]) - H0, 2), "art": "bus_stop", "quelle": "VGN"})
+            added += 1
+    print("Haltepunkte aus dem Fahrplan ergänzt:", added, flush=True)
     # Mast neben die Fahrbahn stellen, Schild quer zur Straße
     road_lines = [(LineString(xy), w) for t in tiles.values() for xy, w in t["roads"]]
     rtree = shapely.STRtree([l for l, _ in road_lines])
@@ -993,8 +1317,8 @@ def main():
         key = (int(math.floor(px / T)), int(math.floor(py / T)))
         s["mast"] = [round(px, 1), round(py, 1)]
         stop_mesh(tiles[key]["farbig"], px, py, surf.at(px, py), ang + math.pi / 2)
-    routes = build_routes(edges, surf, stops)
-    print("Linien", [(r["name"], r["laenge_km"], len(r["halte"])) for r in routes], flush=True)
+    depot = build_depot(BETRIEBSHOF, surf, tiles, T, road_lines)
+    routes, fahrplan, hof = build_lines(Router(edges), surf, fp, gst, depot)
 
     # Landnutzung für die Geländetextur
     lc = [(to_local(wkb.loads(r["geometry"])), r.get("subtype")) for r in rd("land_cover")]
@@ -1004,6 +1328,7 @@ def main():
         (lu, lambda s: LANDUSE.get(s), None),
         (water_polys, lambda s: (70, 104, 124), None),
         (water_lines, lambda s: (70, 104, 124), lambda s: {"river": 8.0, "canal": 6.0, "stream": 2.5}.get(s, 1.5)),
+        ([(Polygon(depot["flaeche_xy"]), None)], lambda s: (92, 92, 95), None),     # Betriebshof: kein Wald, keine Bäume
     ]
     x0, y0 = (10.90 - LON0) * KX, (50.225 - LAT0) * KY
     x1, y1 = (11.16 - LON0) * KX, (50.36 - LAT0) * KY
@@ -1039,9 +1364,12 @@ def main():
         "kacheln": index,
         "haltestellen": [{k: v for k, v in s.items()} for s in stops],
         "linien": routes,
+        "fahrplan": {"quelle": fp["quelle"], "stand": fp["stand"], "verkehrstage": fp["verkehrstage"], "linien": fahrplan},
+        "betriebshof": hof,
         "orte": [],
         "quellen": "Kartendaten © OpenStreetMap-Mitwirkende (ODbL) über Overture Maps (Release 2026-11-18.0); "
-                   "Gelände: Mapzen/Tilezen Terrain Tiles auf AWS (SRTM, EU-DEM u. a.)",
+                   "Gelände: Mapzen/Tilezen Terrain Tiles auf AWS (SRTM, EU-DEM u. a.); "
+                   "Linien und Fahrpläne: VGN Open Data (GTFS), © VGN – Verkehrsverbund Großraum Nürnberg GmbH, CC BY-SA 3.0 DE",
     }
     for r in rd("division"):
         if r.get("subtype") in ("locality", "macrohood"):

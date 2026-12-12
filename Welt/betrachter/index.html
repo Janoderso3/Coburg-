@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Strecke Coburg–Neustadt</title>
-<meta name="claude:search" content="Begehbare 3D-Spielwelt der Busstrecke von Coburg über Dörfles-Esbach und Rödental nach Neustadt bei Coburg, mit Abzweig zum Froschgrundsee. Man fliegt frei über Gelände, Straßen, Häuser und Haltestellen oder fährt in einem weißen Linienbus die Strecke ab, von hinten oder vom Fahrerplatz aus, mit Halten und Türöffnen. Eine Karte im Stil eines Bussimulators mit Haltestellenliste.">
+<meta name="claude:search" content="Begehbare 3D-Spielwelt der Busstrecke von Coburg über Dörfles-Esbach und Rödental nach Neustadt bei Coburg, mit Abzweig zum Froschgrundsee. Man fliegt frei über Gelände, Straßen, Häuser und Haltestellen oder fährt in einem weißen Linienbus eine echte Fahrt der Linien 1452, 1403, 1475, 1481 und 1482 nach dem VGN-Fahrplan, ab dem Betriebshof Rödental, von hinten oder vom Fahrerplatz aus, mit Uhrzeit, Verspätung, Halten und Türöffnen. Abfahrtslisten je Linie und Tag.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -17,7 +17,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:
 #top{position:fixed;left:16px;top:12px;right:16px;pointer-events:none}
 h1{margin:0;font-size:clamp(26px,4vw,42px);line-height:1.05;font-weight:700;color:#0c1a28}
 #top p{margin:4px 0 0;font-size:15px;color:#1f3448;max-width:62ch}
-#panel{position:fixed;left:16px;top:104px;bottom:44px;width:320px;display:flex;flex-direction:column;gap:10px;background:var(--chip);border-radius:14px;padding:14px;box-shadow:0 6px 24px #0003;overflow:hidden}
+#panel{position:fixed;left:16px;top:104px;bottom:44px;width:360px;display:flex;flex-direction:column;gap:10px;background:var(--chip);border-radius:14px;padding:14px;box-shadow:0 6px 24px #0003;overflow:hidden}
 #panel h2{margin:0;font-size:13px;font-weight:600;color:var(--sub)}
 .row{display:flex;flex-wrap:wrap;gap:6px}
 button{font:600 15px Barlow,system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#1f2730);color:var(--ink);cursor:pointer}
@@ -25,15 +25,29 @@ button[aria-pressed=true]{background:var(--ink);color:light-dark(#fff,#10161c);b
 button:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
 .ln{display:flex;align-items:center;gap:8px;text-align:left;width:100%;padding:8px 12px;line-height:1.2}
 .ln i{flex:none;width:14px;height:14px;border-radius:4px}
-#stops{list-style:none;margin:0;padding:0;overflow:auto;flex:1;border-top:1px solid var(--line)}
-#stops li{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
-#stops li:hover{background:light-dark(#0000000a,#ffffff0d)}
-#stops b{flex:none;width:44px;font-weight:600;color:var(--sub);font-variant-numeric:tabular-nums;text-align:right}
-#stops li.now{color:var(--acc);font-weight:700}
+#lnr{gap:4px}
+.nr{flex:1;padding:0 6px;border-left:6px solid var(--c);font-variant-numeric:tabular-nums}
+#dayrow button{padding:0 10px}
+.view{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0}
+.view[hidden]{display:none}
+.list{list-style:none;margin:0;padding:0;overflow:auto;flex:1;min-height:0;border-top:1px solid var(--line)}
+.list li{display:flex;gap:10px;align-items:baseline;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
+.list li:hover{background:light-dark(#0000000a,#ffffff0d)}
+.list b{flex:none;width:44px;font-weight:600;color:var(--sub);font-variant-numeric:tabular-nums;text-align:right}
+.list small{display:block;font-size:13px;font-weight:500;color:var(--sub)}
+.list li.now{color:var(--acc);font-weight:700}
+.list li.out{color:var(--sub);cursor:default}
+.list li.none{color:var(--sub);cursor:default}
+#dayrow input{font:600 15px Barlow,system-ui,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#1f2730);color:var(--ink);padding:0 6px;flex:1 1 120px}
+#modes button{flex:1;padding:0 10px}
+#lname{font-size:14px}
 #drv[hidden]{display:none}
 .note{font-size:13px;color:var(--sub);margin:0}
 #hud{position:fixed;right:16px;top:104px;background:var(--chip);border-radius:14px;padding:12px 16px;box-shadow:0 6px 24px #0003;min-width:220px}
 #hud[hidden]{display:none}
+#hud .clk{display:flex;gap:10px;align-items:baseline;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;margin-bottom:6px}
+#dly{font-size:15px;font-weight:600;color:#1b7a3e}
+#dly.late{color:var(--acc)}
 #hud .big{font-size:40px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 #hud .big small{font-size:16px;font-weight:600;color:var(--sub)}
 #hud .nx{margin-top:8px;font-size:15px}
@@ -41,6 +55,7 @@ button:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .lab{position:absolute;left:0;top:0;white-space:nowrap;font-size:13px;font-weight:600;padding:2px 7px 2px 4px;border-radius:7px;background:#ffffffe8;color:#10161c;display:flex;align-items:center;gap:5px;box-shadow:0 1px 4px #0003;will-change:transform}
 .lab i{width:15px;height:15px;border-radius:50%;background:#f8cc1c;border:2px solid #1b7a3e;flex:none;font:700 9px/11px Barlow,sans-serif;font-style:normal;text-align:center;color:#1b7a3e}
+.lab.hof i{background:#12305a;border-color:#12305a;color:#fff;border-radius:4px}
 .lab.ort{background:none;box-shadow:none;font-size:17px;color:#0c1a28;text-shadow:0 0 3px #fff,0 0 6px #fff;padding:0}
 #load{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:var(--chip);padding:10px 16px;border-radius:12px;font-size:15px;box-shadow:0 4px 16px #0003;min-width:240px}
 #load[hidden]{display:none}
@@ -55,7 +70,8 @@ button:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
   #hud .big{font-size:30px}
   #attr{bottom:auto;top:58px;left:8px;right:auto;max-width:56%;background:#ffffffa0}
   #attr .lg{display:none}
-  body.drive #lines,body.drive .note{display:none}
+  body.drive #lnr,body.drive #lname,body.drive #dayrow,body.drive .note,body.drive #panel>h2{display:none}
+
   #load{bottom:46vh}
 }
 </style>
@@ -65,14 +81,30 @@ button:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
 <div id="labels"></div>
 <header id="top">
   <h1>Coburg – Neustadt</h1>
-  <p>Gelände, Straßen, 51 000 Gebäude und alle Haltestellen aus Kartendaten</p>
+  <p>Gelände, Straßen, 51 000 Gebäude und Haltestellen aus Kartendaten, dazu die echten Linien mit ihren Abfahrtszeiten</p>
 </header>
 <aside id="panel">
-  <h2>Linienweg</h2>
-  <div id="lines"></div>
-  <div class="row">
+  <div id="lnr" class="row" role="group" aria-label="Linie"></div>
+  <p id="lname" class="note"></p>
+  <div id="dayrow" class="row">
+    <button data-g="wt" aria-pressed="false">Mo–Fr</button>
+    <button data-g="sa" aria-pressed="false">Sa</button>
+    <button data-g="so" aria-pressed="false">So</button>
+    <input type="date" id="date" aria-label="Fahrtag">
+  </div>
+  <div id="tview" class="view">
+    <h2 id="thead">Abfahrten</h2>
+    <ol id="trips" class="list"></ol>
+  </div>
+  <div id="sview" class="view" hidden>
+    <button id="back" class="ln">‹ Alle Abfahrten</button>
+    <h2 id="shead"></h2>
+    <ol id="stops" class="list"></ol>
+  </div>
+  <div class="row" id="modes">
     <button id="mOv" aria-pressed="true">Übersicht</button>
     <button id="mDr" aria-pressed="false">Mitfahren</button>
+    <button id="dep" aria-pressed="true" title="Fahrt im Betriebshof beginnen">Betriebshof</button>
   </div>
   <div id="drv" hidden>
     <div class="row">
@@ -82,19 +114,19 @@ button:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
     <div class="row" style="margin-top:6px">
       <button id="pause" aria-pressed="false">Pause</button>
       <button id="t1" aria-pressed="true">1×</button>
-      <button id="t2" aria-pressed="false">2×</button>
       <button id="t4" aria-pressed="false">4×</button>
+      <button id="t10" aria-pressed="false">10×</button>
     </div>
   </div>
-  <ol id="stops"></ol>
-  <p class="note">Linienwege angenommen: über die Haltestellen und Hauptstraßen gelegt, nicht aus dem Fahrplan.</p>
+  <p class="note" id="msg">Linien und Zeiten nach dem VGN-Sollfahrplan. Die Wege sind über die echten Haltestellen durchs Straßennetz gelegt. Der Betriebshof beim Bahnhof Rödental ist frei gewählt.</p>
 </aside>
 <div id="hud" hidden>
+  <div class="clk"><span id="clk">–</span><span id="dly"></span></div>
   <div class="big"><span id="kmh">0</span> <small>km/h</small></div>
   <div class="nx"><span id="nxl">Nächster Halt</span><b id="nxn">–</b><span id="nxd"></span></div>
 </div>
 <div id="load"><span id="lt">Welt wird geladen …</span><div id="bar"><span id="lb"></span></div></div>
-<footer id="attr"><span class="lg">Kartendaten </span>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a><span class="lg"> (ODbL)</span>, Overture Maps<span class="lg"> Foundation · Gelände: Terrain Tiles (Mapzen, AWS)</span></footer>
+<footer id="attr"><span class="lg">Kartendaten </span>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a><span class="lg"> (ODbL)</span>, Overture Maps<span class="lg"> Foundation · Gelände: Terrain Tiles (Mapzen, AWS)</span> · Fahrplan: <a href="https://www.vgn.de/opendata">VGN</a><span class="lg"> (CC BY-SA 3.0 DE)</span></footer>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
@@ -137,9 +169,11 @@ function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // schmaler Bildschirm: Tafel liegt unten, Bildmitte nach oben in den freien Teil schieben
-  const off = w <= 760 ? Math.round($('#panel').offsetHeight / 2) : 0;
-  if (off) camera.setViewOffset(w, h, 0, off, w, h); else camera.clearViewOffset();
+  // Bildmitte in den freien Teil neben bzw. über der Tafel schieben (schmal: Tafel unten, breit: Tafel links)
+  const pn = $('#panel');
+  const offY = w <= 760 ? Math.round(pn.offsetHeight / 2) : 0;
+  const offX = w > 760 ? -Math.round((pn.offsetLeft + pn.offsetWidth) / 2) : 0;
+  if (offX || offY) camera.setViewOffset(w, h, offX, offY, w, h); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
@@ -369,80 +403,113 @@ function updateTiles(center, radius) {
   } else if (!busLoading) $('#load').hidden = true;
 }
 
-// ---------------------------------------------------------------- Linien, Haltestellen, Beschriftung
-const lines = [];
-let cur = 0;
-const routeMeshes = [];
-function buildLine(L) {
-  const p = L.weg.map(q => new THREE.Vector3(q[0], q[1], q[2]));
-  const cum = [0];
-  for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + p[i].distanceTo(p[i - 1]));
-  // Kurvengeschwindigkeit je Punkt aus der Richtungsänderung über ±10 m
-  const vlim = p.map((_, i) => {
+// ---------------------------------------------------------------- Linien, Fahrplan, Haltestellen
+const routes = [];                    // je Fahrweg: Weg, Haltestellen und Band über der Straße
+let FP = null, curLine = 0, curTrip = -1, day = null, useDepot = true, run = null;
+const two = n => String(n).padStart(2, '0');
+const hhmm = t => t == null ? '' : `${two(Math.floor(t / 3600) % 24)}:${two(Math.floor(t / 60) % 60)}`;
+const hhmmss = t => `${hhmm(t)}:${two(Math.floor(t) % 60)}`;
+const WD = ['so', 'mo', 'di', 'mi', 'do', 'fr', 'sa'], WD_DE = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const ymd = d => `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}`;
+const fromYmd = s => new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), 12);
+function runsOn(sid, d) {
+  const v = FP.verkehrstage[sid], s = ymd(d);
+  if (!v || v.entfaellt.includes(s)) return false;
+  if (v.zusaetzlich.includes(s)) return true;
+  return s >= v.von && s <= v.bis && v.wochentage.includes(WD[d.getDay()]);
+}
+function pathOf(weg) {
+  const p = weg.map(q => new THREE.Vector3(q[0], q[1], q[2]));
+  const cum = [0];                    // Länge in der Ebene gemessen, wie die Kilometer der Haltestellen
+  for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z));
+  return {p, cum, len: cum[cum.length - 1]};
+}
+function curveLimits(p) {             // Kurvengeschwindigkeit je Punkt aus der Richtungsänderung
+  return p.map((_, i) => {
     const a = p[Math.max(0, i - 1)], b = p[i], c = p[Math.min(p.length - 1, i + 1)];
     const d1 = new THREE.Vector2(b.x - a.x, b.z - a.z), d2 = new THREE.Vector2(c.x - b.x, c.z - b.z);
     if (d1.length() < 0.1 || d2.length() < 0.1) return 99;
-    let ang = Math.abs(Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.dot(d2)));
+    const ang = Math.abs(Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.dot(d2)));
     const R = (d1.length() + d2.length()) / 2 / Math.max(ang, 1e-4);
     return Math.sqrt(1.6 * R);
   });
-  const halts = L.halte.map(h => {
-    const s = h.km * 1000;
-    return {name: h.name, s: Math.min(Math.max(s, 0), cum[cum.length - 1])};
-  });
-  // Band über der Straße als Linienweg
-  const pos = [], idx = [];
+}
+function buildRoute(L) {
+  const {p, cum, len} = pathOf(L.weg);
+  const nrm = [], idx = [];
   for (let i = 0; i < p.length; i++) {
     const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
     const t = new THREE.Vector3(b.x - a.x, 0, b.z - a.z).normalize();
-    const n = new THREE.Vector3(-t.z, 0, t.x).multiplyScalar(3.2);
-    pos.push(p[i].x + n.x, p[i].y + 0.9, p[i].z + n.z, p[i].x - n.x, p[i].y + 0.9, p[i].z - n.z);
+    nrm.push(-t.z, t.x);
     if (i) { const k = 2 * i; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(p.length * 6), 3));
   g.setIndex(idx);
-  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: L.farbe, toneMapped: false, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4}));
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: L.farbe, toneMapped: false, fog: false, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4}));
   mesh.renderOrder = 2;
   scene.add(mesh);
-  routeMeshes.push(mesh);
-  return {L, p, cum, vlim, halts, len: cum[cum.length - 1], mesh};
+  const halts = L.halte.map((h, k) => ({name: h.name, k, s: h.km == null ? null : Math.min(h.km * 1000, len)}));
+  const R = {L, p, cum, len, halts, mesh, nrm, w: 0};
+  bandWidth(R, 3.2);
+  return R;
+}
+function bandWidth(R, w) {            // halbe Bandbreite in Metern; aus der Ferne breiter, damit die Linie sichtbar bleibt
+  if (Math.abs(R.w - w) < R.w * 0.08) return;
+  R.w = w;
+  const a = R.mesh.geometry.attributes.position, P = a.array, lift = 0.9 + w * 0.15;
+  R.p.forEach((q, i) => {
+    const nx = R.nrm[2 * i] * w, nz = R.nrm[2 * i + 1] * w;
+    P.set([q.x + nx, q.y + lift, q.z + nz, q.x - nx, q.y + lift, q.z - nz], 6 * i);
+  });
+  a.needsUpdate = true;
+  R.mesh.geometry.computeBoundingSphere();
+  R.mesh.material.depthTest = w < 7;
 }
 function at(line, s) {
   const {p, cum} = line, n = p.length;
   if (s > line.len || s < 0) {          // über die Enden hinaus geradeaus verlängern
     const [a, b, s0] = s > line.len ? [p[n - 2], p[n - 1], line.len] : [p[1], p[0], 0];
     const d = new THREE.Vector3().subVectors(b, a).normalize();
-    return {pt: (s > line.len ? b : b).clone().addScaledVector(d, Math.abs(s - s0)), i: s > line.len ? n - 2 : 0};
+    return {pt: b.clone().addScaledVector(d, Math.abs(s - s0)), i: s > line.len ? n - 2 : 0};
   }
   let lo = 0, hi = cum.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
   const f = (s - cum[lo]) / Math.max(1e-6, cum[hi] - cum[lo]);
   return {pt: new THREE.Vector3().lerpVectors(p[lo], p[hi], f), i: lo};
 }
+const lineRoutes = () => routes.filter(r => r.L.nr === FP.linien[curLine].nr);
+const trip = () => curTrip >= 0 ? FP.linien[curLine].fahrten[curTrip] : null;
 
 const labels = $('#labels');
 let labs = [];
+function addLab(cls, icon, text, pt, far, near) {
+  const el = document.createElement('div');
+  el.className = cls;
+  if (icon) { el.innerHTML = '<i></i><span></span>'; el.firstChild.textContent = icon; el.lastChild.textContent = text; }
+  else el.textContent = text;
+  labels.appendChild(el);
+  labs.push({el, pt, far, near});
+}
 function makeLabels() {
   labels.textContent = '';
   labs = [];
-  const line = lines[cur];
-  for (const h of line.halts) {
-    const el = document.createElement('div');
-    el.className = 'lab';
-    el.innerHTML = '<i>H</i><span></span>';
-    el.lastChild.textContent = h.name;
-    labels.appendChild(el);
-    const pt = at(line, h.s).pt; pt.y += 4;
-    labs.push({el, pt, far: 2600});
+  const seen = new Set();
+  for (const R of trip() ? [routes[trip().weg]] : lineRoutes()) {
+    for (const h of R.halts) {
+      if (h.s == null || seen.has(h.name)) continue;
+      seen.add(h.name);
+      const pt = at(R, h.s).pt; pt.y += 4;
+      addLab('lab', 'H', h.name, pt, 2600);
+    }
+  }
+  if (W.betriebshof) {
+    const b = W.betriebshof;
+    addLab('lab hof', 'B', b.name, new THREE.Vector3(b.x, b.y + 12, b.z), 6000);
   }
   for (const o of W.orte) {
-    if (!o.name || !(o.einwohner > 1400 || ['Coburg', 'Rödental', 'Neustadt bei Coburg', 'Dörfles-Esbach', 'Mönchröden', 'Oeslau', 'Einberg', 'Froschgrund', 'Fischbach', 'Mittelberg', 'Weißenbrunn vorm Wald', 'Haarbrücken', 'Wildenheid'].includes(o.name))) continue;
-    const el = document.createElement('div');
-    el.className = 'lab ort';
-    el.textContent = o.name;
-    labels.appendChild(el);
-    labs.push({el, pt: new THREE.Vector3(o.x, o.y + 60, o.z), near: 1800, far: 16000});
+    if (!o.name || !(o.einwohner > 1400 || ['Coburg', 'Rödental', 'Neustadt bei Coburg', 'Dörfles-Esbach', 'Mönchröden', 'Oeslau', 'Einberg', 'Froschgrund', 'Fischbach', 'Mittelberg', 'Weißenbrunn vorm Wald', 'Haarbrücken', 'Wildenheid', 'Rosenau'].includes(o.name))) continue;
+    addLab('lab ort', null, o.name, new THREE.Vector3(o.x, o.y + 60, o.z), 16000, 1800);
   }
 }
 const tmpV = new THREE.Vector3();
@@ -460,20 +527,93 @@ function drawLabels() {
   }
 }
 
+// ---------------------------------------------------------------- Auswahl: Linie, Tag, Fahrt
 function renderLines() {
-  $('#lines').innerHTML = lines.map((l, k) => `<button class="ln" data-k="${k}" aria-pressed="${k === cur}"><i style="background:${esc(l.L.farbe)}"></i><span>${esc(l.L.name)} · ${l.L.laenge_km.toFixed(1).replace('.', ',')} km</span></button>`).join('');
-  $('#lines').querySelectorAll('button').forEach(b => b.addEventListener('click', () => selectLine(+b.dataset.k)));
-  const line = lines[cur];
-  $('#stops').innerHTML = line.halts.map((h, k) => `<li data-k="${k}"><b>${(h.s / 1000).toFixed(1).replace('.', ',')}</b><span>${esc(h.name)}</span></li>`).join('');
-  $('#stops').querySelectorAll('li').forEach(li => li.addEventListener('click', () => goStop(+li.dataset.k)));
+  $('#lnr').innerHTML = FP.linien.map((L, k) => `<button class="nr" data-k="${k}" aria-pressed="${k === curLine}" style="--c:${esc(L.farbe)}">${esc(L.nr)}</button>`).join('');
+  $('#lnr').querySelectorAll('button').forEach(b => b.addEventListener('click', () => selectLine(+b.dataset.k)));
+  $('#lname').textContent = FP.linien[curLine].name;
 }
-function selectLine(k) {
-  cur = k;
-  routeMeshes.forEach((m, i) => m.material.opacity = i === k ? 0.85 : 0.35);
-  renderLines(); makeLabels();
-  if (mode === 'overview') flyToLine();
-  else startDrive(0);
+function tripsOfDay() {
+  return FP.linien[curLine].fahrten.map((f, i) => ({f, i})).filter(x => runsOn(x.f.tage, day)).sort((a, b) => a.f.ab[0] - b.f.ab[0]);
 }
+function renderDay() {
+  $('#date').value = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+  const g = day.getDay() === 0 ? 'so' : day.getDay() === 6 ? 'sa' : 'wt';
+  $('#dayrow').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === g));
+}
+function renderTrips() {
+  const T = tripsOfDay();
+  $('#thead').textContent = `Abfahrten am ${WD_DE[day.getDay()]} ${day.getDate()}.${day.getMonth() + 1}.${day.getFullYear()} · ${T.length}`;
+  $('#trips').innerHTML = T.length ? T.map(({f, i}) => {
+    const L = routes[f.weg].L;
+    const night = f.ab[0] >= 86400 ? `in der Nacht zum ${WD_DE[(day.getDay() + 1) % 7]} · ` : '';
+    return `<li data-i="${i}"><b>${hhmm(f.ab[0])}</b><span>${esc(f.ziel)}<small>${night}ab ${esc(L.halte[0].name)} · ${L.halte.length} Halte${L.kartenrand ? ' · teils außerhalb der Karte' : ''}</small></span></li>`;
+  }).join('') : '<li class="none">An diesem Tag fährt die Linie nicht.</li>';
+  $('#trips').querySelectorAll('li[data-i]').forEach(li => li.addEventListener('click', () => selectTrip(+li.dataset.i)));
+}
+function renderStops() {
+  const F = trip(), L = routes[F.weg].L, last = L.halte.length - 1;
+  $('#shead').textContent = `${FP.linien[curLine].nr} ab ${hhmm(F.ab[0])} → ${F.ziel}`;
+  $('#stops').innerHTML = L.halte.map((h, k) => `<li data-k="${k}"${h.km == null ? ' class="out"' : ''}><b>${hhmm(k === last ? F.an[k] : F.ab[k])}</b><span>${esc(h.name)}${h.km == null ? '<small>außerhalb der Karte</small>' : ''}</span></li>`).join('');
+  $('#stops').querySelectorAll('li:not(.out)').forEach(li => li.addEventListener('click', () => goStop(+li.dataset.k)));
+}
+function showView() {
+  $('#tview').hidden = curTrip >= 0;
+  $('#sview').hidden = curTrip < 0;
+}
+function highlight() {
+  const nr = FP.linien[curLine].nr, sel = trip() ? trip().weg : -1;
+  routes.forEach((r, i) => {
+    const mine = r.L.nr === nr;
+    r.mesh.material.opacity = i === sel ? 0.95 : sel >= 0 ? (mine ? 0.28 : 0.1) : (mine ? 0.85 : 0.14);
+    r.mesh.renderOrder = i === sel ? 3 : mine ? 2 : 1;
+  });
+}
+function selectLine(k, fly = true) {
+  curLine = k; curTrip = -1;
+  if (mode !== 'overview') setMode('overview');
+  renderLines(); renderTrips(); showView(); highlight(); makeLabels();
+  if (fly) flyToRoutes(lineRoutes());
+}
+function selectTrip(i) {
+  curTrip = i;
+  renderStops(); showView(); highlight(); makeLabels();
+  if (mode === 'overview') flyToRoutes([routes[trip().weg]]);
+  else startRun(0);
+}
+function setDay(d) {
+  day = d;
+  renderDay();
+  if (trip() && !runsOn(trip().tage, day)) { curTrip = -1; showView(); highlight(); makeLabels(); }
+  renderTrips();
+}
+function firstDay() {                 // heute; liegt heute vor dem Fahrplanbeginn, der erste Werktag des Fahrplans
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  const vt = Object.values(FP.verkehrstage);
+  const start = fromYmd(vt.map(v => v.von).sort()[0]), end = fromYmd(vt.map(v => v.bis).sort().pop());
+  $('#date').min = `${start.getFullYear()}-${two(start.getMonth() + 1)}-${two(start.getDate())}`;
+  $('#date').max = `${end.getFullYear()}-${two(end.getMonth() + 1)}-${two(end.getDate())}`;
+  if (today >= start && today <= end) return today;
+  const d = new Date(start);
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+  return d;
+}
+$('#dayrow').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  const ok = d => b.dataset.g === 'so' ? d.getDay() === 0 : b.dataset.g === 'sa' ? d.getDay() === 6 : d.getDay() >= 1 && d.getDay() <= 5;
+  const d = new Date(day);
+  for (let n = 0; n < 7 && !ok(d); n++) d.setDate(d.getDate() + 1);
+  setDay(d);
+}));
+$('#date').addEventListener('change', e => {
+  const [y, m, dd] = e.target.value.split('-').map(Number);
+  if (y) setDay(new Date(y, m - 1, dd, 12));
+});
+$('#back').addEventListener('click', () => {
+  curTrip = -1;
+  if (mode !== 'overview') setMode('overview');
+  showView(); highlight(); makeLabels();
+  flyToRoutes(lineRoutes());
+});
 
 // ---------------------------------------------------------------- Kamera-Flüge (Übersicht)
 let fly = null;
@@ -482,20 +622,22 @@ function flyTo(target, dist, dirXZ = new THREE.Vector3(-0.6, 0, 0.8)) {
   const p = t.clone().add(dirXZ.clone().normalize().multiplyScalar(dist * 0.78)).add(new THREE.Vector3(0, dist * 0.62, 0));
   fly = {k: 0, p0: camera.position.clone(), t0: controls.target.clone(), p, t};
 }
-function flyToLine() {
-  const line = lines[cur];
-  const box = new THREE.Box3().setFromPoints(line.p);
+function flyToRoutes(list) {
+  if (!list.length) return;
+  const box = new THREE.Box3();
+  for (const r of list) box.expandByPoint(r.p[0]).expandByPoint(r.p[r.p.length - 1]), r.p.forEach((q, i) => i % 8 || box.expandByPoint(q));
   const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
   flyTo(c, Math.max(s.x, s.z) * 0.95 + 800);
 }
 function goStop(k) {
-  const line = lines[cur];
+  const R = routes[trip().weg], h = R.halts[k];
+  if (h.s == null) return;
   if (mode === 'overview') {
-    const {pt, i} = at(line, line.halts[k].s);
-    const a = line.p[Math.max(0, i - 3)], b = line.p[Math.min(line.p.length - 1, i + 3)];
+    const {pt, i} = at(R, h.s);
+    const a = R.p[Math.max(0, i - 3)], b = R.p[Math.min(R.p.length - 1, i + 3)];
     const back = new THREE.Vector3(a.x - b.x, 0, a.z - b.z).normalize();
     flyTo(pt, 260, back.add(new THREE.Vector3(-back.z, 0, back.x).multiplyScalar(0.6)));
-  } else startDrive(k);
+  } else if (run) startRun(Math.max(0, run.halts.findIndex(x => x.k === k)));
 }
 
 // ---------------------------------------------------------------- Bus
@@ -552,14 +694,53 @@ async function ensureBus() {
 
 // ---------------------------------------------------------------- Mitfahren
 let mode = 'overview', view = 'chase', paused = false, tscale = 1;
-const D = {s: 0, v: 0, next: 1, cur: 0, dwell: 0, steer: 0};
+// Fahrzustand: Weg-Position s, Tempo v, Uhrzeit clock (Sekunden ab Mitternacht des Betriebstags)
+const D = {s: 0, v: 0, cur: 0, next: 1, atStop: true, arrived: 0, departAt: 0, clock: 0, delay: null, done: false, steer: 0};
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 let look = {yaw: 0, pitch: -0.12};
-function startDrive(k) {
-  const line = lines[cur];
-  D.s = line.halts[k] ? line.halts[k].s : 0;
-  D.v = 0; D.cur = k; D.next = k + 1; D.dwell = 4; doorTarget = 1;
+function makeRun() {
+  const F = trip(), R = routes[F.weg], L = R.L;
+  const leer = useDepot && L.leerfahrt ? L.leerfahrt : null;
+  const off = leer ? pathOf(leer.weg).len : 0;
+  const path = pathOf(leer ? leer.weg.concat(L.weg.slice(1)) : L.weg);
+  const halts = [];
+  if (leer) halts.push({name: W.betriebshof.name, s: 0, depot: true, k: -1});
+  for (const h of R.halts) if (h.s != null) halts.push({name: h.name, s: Math.min(path.len, off + h.s), an: F.an[h.k], ab: F.ab[h.k], k: h.k});
+  // Der Fahrplan nennt oft mehreren Halten hintereinander dieselbe Minute: für die Fahrt nach der Strecke verteilen
+  const st = halts.filter(h => !h.depot);
+  for (let i = 1, f0 = 0; i < st.length; i++) {
+    if (st[i].ab === st[f0].ab && st[i].an === st[f0].an) continue;
+    for (let j = f0 + 1; j < i; j++) {
+      const r = (st[j].s - st[f0].s) / Math.max(1, st[i].s - st[f0].s);
+      st[j].an = st[j].ab = Math.round(st[f0].ab + (st[i].an - st[f0].ab) * r);
+    }
+    f0 = i;
+  }
+  // Reisegeschwindigkeit je Abschnitt so, dass die Fahrplanzeit reicht (innerorts höchstens 50, sonst 80 km/h)
+  for (let i = 0; i < halts.length; i++) {
+    const a = halts[i], b = halts[i + 1];
+    if (!b) { a.vmax = 50 / 3.6; continue; }
+    const d = b.s - a.s;
+    if (a.depot) { a.vmax = 50 / 3.6; continue; }
+    const t = b.an - a.ab;
+    a.vmax = Math.min(d < 800 ? 50 / 3.6 : 80 / 3.6, Math.max(30 / 3.6, d / Math.max(20, t - 25) * 1.15));
+  }
+  return {...path, vlim: curveLimits(path.p), halts, yard: leer ? 70 : 0};
+}
+function startRun(k) {
+  run = makeRun();
+  k = Math.max(0, Math.min(k, run.halts.length - 1));
+  const h = run.halts[k];
+  Object.assign(D, {s: h.s, v: 0, cur: k, next: k + 1, atStop: true, done: false, delay: null});
+  if (h.depot) {                      // Ausfahrt so, dass der Bus kurz vor der ersten Abfahrt am Startpunkt ist
+    const h1 = run.halts[1];
+    D.clock = h1.ab - Math.ceil((h1.s / 8 + 120) / 60) * 60;
+    D.arrived = D.clock; D.departAt = D.clock + 5; doorTarget = 0;
+  } else {
+    D.clock = h.ab - 25; D.arrived = D.clock; doorTarget = 1;
+  }
   placeBus(true);
+  hud();
 }
 function sideOffset(line, s) {
   const a = at(line, s - 3).pt, b = at(line, s + 3).pt;
@@ -567,9 +748,8 @@ function sideOffset(line, s) {
   return {pt: at(line, s).pt.add(new THREE.Vector3(-t.z, 0, t.x).multiplyScalar(1.6)), t};
 }
 function placeBus(snap) {
-  if (!bus) return;
-  const line = lines[cur];
-  const r = sideOffset(line, D.s), f = sideOffset(line, D.s + WB);
+  if (!bus || !run) return;
+  const r = sideOffset(run, D.s), f = sideOffset(run, D.s + WB);
   const dir = new THREE.Vector3().subVectors(f.pt, r.pt);
   const hd = Math.atan2(-dir.z, dir.x);
   const pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
@@ -578,51 +758,76 @@ function placeBus(snap) {
   bus.position.y += 0.22;
   bus.rotation.set(0, hd, pitch, 'YZX');
   // Lenkeinschlag: Richtung der Straße an der Vorderachse gegen Busrichtung
-  const ft = sideOffset(line, D.s + WB + 2).t;
+  const ft = sideOffset(run, D.s + WB + 2).t;
   let st = Math.atan2(-ft.z, ft.x) - hd;
   st = Math.atan2(Math.sin(st), Math.cos(st));
   D.steer += (Math.max(-0.6, Math.min(0.6, st * 1.6)) - D.steer) * 0.2;
   for (const w of steerW) w.rotation.y = D.steer;
   bus.updateMatrixWorld(true);
-  if (snap) { camPos.copy(bus.localToWorld(new THREE.Vector3(-17, 7, 0))); camLook.copy(bus.position); }
+  if (snap) { camPos.copy(bus.localToWorld(D.s < run.yard ? new THREE.Vector3(-6, 15, 15) : new THREE.Vector3(-17, 7, 0))); camLook.copy(bus.position); }
 }
 function stepDrive(dt) {
-  const line = lines[cur];
-  const halts = line.halts;
-  if (D.dwell > 0) {
-    D.dwell -= dt;
-    doorTarget = D.dwell > 1.6 ? 1 : 0;
-    if (D.dwell <= 0 && D.next >= halts.length) { D.s = 0; D.v = 0; D.cur = 0; D.next = 1; D.dwell = 5; doorTarget = 1; placeBus(true); }
+  if (!run) return;
+  D.clock += dt;
+  const H = run.halts;
+  if (D.atStop) {
+    const h = H[D.cur];
+    if (D.cur === H.length - 1) {     // Endhaltestelle: aussteigen lassen, dann Türen zu
+      D.done = true;
+      doorTarget = D.clock - D.arrived < 20 ? 1 : 0;
+    } else {
+      const depart = h.depot ? D.departAt : Math.max(D.arrived + 6, h.ab);
+      if (!h.depot) doorTarget = D.clock < depart - 1.6 ? 1 : 0;
+      if (D.clock >= depart) { D.atStop = false; if (!h.depot) D.delay = D.clock - h.ab; }
+    }
   } else {
-    const target = halts[D.next] ? halts[D.next].s : line.len;
-    const dNext = target - D.s;
+    const target = H[D.next].s, dNext = target - D.s;
     const vStop = Math.sqrt(Math.max(0, 2 * 1.1 * Math.max(0, dNext - 0.5)));
     let vCurve = 99;
-    const i0 = at(line, D.s).i;
-    for (let i = i0; i < line.p.length && line.cum[i] - D.s < 120; i++) {
-      vCurve = Math.min(vCurve, Math.sqrt(line.vlim[i] ** 2 + 2 * 1.2 * Math.max(0, line.cum[i] - D.s - WB)));
+    const i0 = at(run, D.s).i;
+    for (let i = i0; i < run.p.length && run.cum[i] - D.s < 120; i++) {
+      vCurve = Math.min(vCurve, Math.sqrt(run.vlim[i] ** 2 + 2 * 1.2 * Math.max(0, run.cum[i] - D.s - WB)));
     }
-    const vt = Math.min(50 / 3.6, vStop, vCurve);
+    let vt = Math.min(H[D.cur].vmax, vStop, vCurve);
+    if (D.s < run.yard) vt = Math.min(vt, 4);        // im Hof Schritttempo
     D.v = D.v < vt ? Math.min(vt, D.v + 1.1 * dt) : Math.max(vt, D.v - 2.2 * dt);
     D.s += D.v * dt;
     if (dNext < 1.0 && D.v < 0.6) {
-      D.v = 0; D.s = target; D.dwell = D.next >= halts.length - 1 ? 9 : 7;
+      D.v = 0; D.s = target; D.atStop = true; D.arrived = D.clock;
       D.cur = D.next; D.next++;
+      if (H[D.cur].an != null) D.delay = D.clock - H[D.cur].an;
     }
   }
   for (const w of wheels) w.rotation.z -= D.v * dt / R_W;
   placeBus(false);
 }
+const dist = m => m > 950 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m / 10) * 10 + ' m';
+let nowK = -2;
 function hud() {
-  const line = lines[cur];
+  if (!run) return;
+  const H = run.halts;
   $('#kmh').textContent = Math.round(D.v * 3.6);
-  const atStop = D.dwell > 0;
-  const k = atStop ? D.cur : Math.min(D.next, line.halts.length - 1);
-  const h = line.halts[k];
-  $('#nxl').textContent = atStop ? 'Halt' : 'Nächster Halt';
-  $('#nxn').textContent = h ? h.name : '–';
-  $('#nxd').textContent = atStop || !h ? '' : `in ${Math.max(0, h.s - D.s) > 950 ? ((h.s - D.s) / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(Math.max(0, h.s - D.s) / 10) * 10 + ' m'}`;
-  $('#stops').querySelectorAll('li').forEach((li, i) => li.classList.toggle('now', i === k));
+  $('#clk').textContent = hhmmss(D.clock);
+  const dl = D.delay;
+  $('#dly').textContent = dl == null ? '' : Math.abs(dl) < 60 ? 'pünktlich' : (dl > 0 ? '+' : '−') + Math.floor(Math.abs(dl) / 60) + ' min';
+  $('#dly').className = dl != null && dl >= 60 ? 'late' : '';
+  const h = H[Math.min(D.atStop ? D.cur : D.next, H.length - 1)];
+  if (D.done) {
+    $('#nxl').textContent = 'Endhaltestelle'; $('#nxn').textContent = h.name; $('#nxd').textContent = 'Fahrt beendet';
+  } else if (D.atStop) {
+    $('#nxl').textContent = h.depot ? 'Betriebshof' : 'Halt';
+    $('#nxn').textContent = h.depot ? h.name : h.name;
+    $('#nxd').textContent = h.depot ? `Ausfahrt zur ersten Haltestelle · ${dist(H[1].s)}` : `Abfahrt ${hhmm(h.ab)}${D.clock < h.ab - 2 ? ' · wartet' : ''}`;
+  } else {
+    $('#nxl').textContent = 'Nächster Halt'; $('#nxn').textContent = h.name;
+    $('#nxd').textContent = `in ${dist(Math.max(0, h.s - D.s))} · an ${hhmm(h.an)}`;
+  }
+  if (h.k !== nowK) {
+    nowK = h.k;
+    $('#stops').querySelectorAll('li').forEach((li, i) => li.classList.toggle('now', i === h.k));
+    const el = $('#stops').children[h.k];
+    if (el) el.scrollIntoView({block: 'nearest'});
+  }
 }
 function setMode(m) {
   mode = m;
@@ -632,22 +837,37 @@ function setMode(m) {
   $('#hud').hidden = m === 'overview';
   controls.enabled = m === 'overview';
   sun.castShadow = m !== 'overview';
-  routeMeshes.forEach(r => r.visible = m === 'overview');
+  routes.forEach(r => r.mesh.visible = m === 'overview');
   document.body.classList.toggle('drive', m !== 'overview');
   requestAnimationFrame(resize);
   scene.fog.near = m === 'overview' ? 3500 : 1200;
   scene.fog.far = m === 'overview' ? 14000 : 5200;
-  if (bus) bus.visible = m !== 'overview' || D.s > 0;
+  if (bus) bus.visible = m !== 'overview' || !!run;
+  if (m === 'overview') nowK = -2;
 }
 $('#mOv').addEventListener('click', () => {
+  if (mode === 'overview') return;
   setMode('overview');
   if (bus) { controls.target.copy(bus.position); flyTo(bus.position, 320); }
 });
 $('#mDr').addEventListener('click', async () => {
   if (mode !== 'overview') return;
+  if (!trip()) {                      // keine Fahrt gewählt: die nächste Abfahrt des Tages
+    const T = tripsOfDay();
+    if (!T.length) { $('#msg').textContent = 'An diesem Tag fährt die Linie nicht. Bitte einen anderen Tag wählen.'; return; }
+    const now = new Date(), sec = now.getHours() * 3600 + now.getMinutes() * 60;
+    const pick = ymd(now) === ymd(day) ? (T.find(x => x.f.ab[0] >= sec) || T[0]) : T[0];
+    curTrip = pick.i;
+    renderStops(); showView(); highlight(); makeLabels();
+  }
   try { await ensureBus(); } catch (e) { return; }
   setMode(view === 'cab' ? 'drive-cab' : 'drive');
-  startDrive(0);
+  startRun(0);
+});
+$('#dep').addEventListener('click', e => {
+  useDepot = !useDepot;
+  e.currentTarget.setAttribute('aria-pressed', useDepot);
+  if (mode !== 'overview' && trip()) startRun(0);
 });
 for (const [id, v] of [['vCh', 'chase'], ['vDr', 'cab']]) $('#' + id).addEventListener('click', () => {
   view = v; look = {yaw: 0, pitch: -0.12};
@@ -657,9 +877,9 @@ for (const [id, v] of [['vCh', 'chase'], ['vDr', 'cab']]) $('#' + id).addEventLi
   if (bus) placeBus(true);
 });
 $('#pause').addEventListener('click', e => { paused = !paused; e.currentTarget.setAttribute('aria-pressed', paused); });
-for (const k of [1, 2, 4]) $('#t' + k).addEventListener('click', () => {
+for (const k of [1, 4, 10]) $('#t' + k).addEventListener('click', () => {
   tscale = k;
-  for (const j of [1, 2, 4]) $('#t' + j).setAttribute('aria-pressed', j === k);
+  for (const j of [1, 4, 10]) $('#t' + j).setAttribute('aria-pressed', j === k);
 });
 // Umschauen am Fahrerplatz: ziehen
 let drag = null;
@@ -675,12 +895,14 @@ addEventListener('pointermove', e => {
 // ---------------------------------------------------------------- Start
 const ease = k => k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2;
 fetch('welt.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(w => {
-  W = w;
-  for (const L of W.linien) lines.push(buildLine(L));
-  selectLine(0);
+  W = w; FP = W.fahrplan;
+  for (const L of W.linien) routes.push(buildRoute(L));
+  day = firstDay();
+  renderDay();
+  selectLine(0, false);
   // Startansicht: Coburg vom Bahnhof ZOB, Blick nach Nordosten die Strecke entlang
-  const start = at(lines[0], 0).pt;
-  controls.target.copy(start).add(new THREE.Vector3(250, 0, -250));
+  const zob = routes.find(r => r.L.halte[0].name.startsWith('Coburg Bahnhof')) || routes[0];
+  controls.target.copy(zob.p[0]).add(new THREE.Vector3(250, 0, -250));
   camera.position.copy(controls.target).add(new THREE.Vector3(-700, 620, 760));
   fly = null;
 }).catch(err => { $('#lt').textContent = 'Die Weltdaten konnten nicht geladen werden (' + err.message + ').'; });
@@ -709,7 +931,8 @@ renderer.setAnimationLoop(now => {
       camera.near = 0.08; camera.far = 7000; camera.fov = 68;
     } else {
       const nar = 1 - Math.min(1, camera.aspect);          // Hochformat: etwas weiter zurück
-      const off = new THREE.Vector3(-17 - 8 * nar, 7 + 3 * nar, 0).applyQuaternion(yawQ);
+      const yard = run && D.s < run.yard;                   // im Hof von schräg oben, nicht aus der Halle heraus
+      const off = (yard ? new THREE.Vector3(-6, 15 + 3 * nar, 15 + 6 * nar) : new THREE.Vector3(-17 - 8 * nar, 7 + 3 * nar, 0)).applyQuaternion(yawQ);
       const want = bus.localToWorld(off);
       const k = 1 - Math.exp(-dt * 2.5);
       camPos.lerp(want, k);
@@ -724,6 +947,9 @@ renderer.setAnimationLoop(now => {
   } else {
     if (camera.near !== 1.5) { camera.near = 1.5; camera.far = 30000; camera.fov = 50; camera.updateProjectionMatrix(); }
     controls.update();
+    const w = Math.min(70, Math.max(3.2, camera.position.distanceTo(controls.target) * 0.0018));
+    const sel = trip() ? trip().weg : -1;
+    if (FP) routes.forEach((r, i) => bandWidth(r, i === sel ? w * 1.5 : w));
   }
   if (doors.length && doorPos !== doorTarget) {
     doorPos += Math.sign(doorTarget - doorPos) * Math.min(Math.abs(doorTarget - doorPos), dt / 1.4);
