@@ -33,7 +33,7 @@ BAND_TOP = 2.86                  # Oberkante Fensterband (dann weißes Dach)
 WIN_BOT, WIN_TOP = 1.50, 2.55    # durchsichtige Scheiben
 BLK_FRONT = 0.985                # Unterkante schwarze Frontmaske (Mitte)
 BLK_SIDE = 1.09                  # ... an den Ecken und Seiten
-WS_BOT, WS_TOP = 1.30, 2.62      # Frontscheibe (durchsichtig)
+WS_BOT, WS_TOP = 1.175, 2.62     # Frontscheibe (durchsichtig) bis auf die Zierleiste (Fotos: Lippe 1.17)
 DISPLAY = (2.67, 2.905)          # Zielanzeige
 
 RIGHT_WINDOWS = [(2.98, 4.22, True), (1.42, 2.90, True), (0.03, 1.34, False),
@@ -774,14 +774,14 @@ class Bus:
         return self.obj(mb, "Spiegel")
 
     def wipers(self):
-        """Parkstellung nach zwei Frontfotos (Red Dot, Wikimedia): Drehpunkte in den Ecken auf der schwarzen
-        Maske unter der Scheibe, Arme steigen nach innen, Blätter liegen waagerecht übereinander
+        """Parkstellung nach zwei Frontfotos (Red Dot, Wikimedia): Drehpunkte in den Ecken auf der Lippe
+        über der Zierleiste, Arme steigen nach innen, Blätter liegen waagerecht übereinander
         (türseitig oben bei 1.49 m, fahrerseitig bei 1.41 m)."""
         M = self.M
         mb = B.MeshBuilder()
         # (Drehpunkt y, Gelenk y, Blattende y, Blatthöhe)
         for (y_piv, y_j, y_end, zb) in ((-0.90, -0.46, 0.44, 1.49), (0.90, 0.58, -0.38, 1.41)):
-            z_piv = 1.215
+            z_piv = 1.20                    # auf der Lippe unter der Scheibe
             pv = K.place(UF(y_piv), z_piv, 0.035)
             jn = K.place(UF(y_j), zb - 0.012, 0.05)
             # Arm: am Drehpunkt kräftig, leicht gewölbt bis zum Gelenk, dann flach über dem Blatt bis zur Mitte

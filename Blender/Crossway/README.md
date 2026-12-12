@@ -72,5 +72,12 @@ Zielanzeige, Kennzeichen) werden im Code erzeugt. Die Rechte am IVECO-Schriftzug
 und -Logo liegen beim Projektinhaber (Logo-Lizenz).
 
 Wischer in Parkstellung nach zwei Frontfotos (Red Dot, Wikimedia): Drehpunkte in
-den Ecken auf der schwarzen Maske, Blätter waagerecht auf 1,41 m und 1,49 m. Die
-Scheibenunterkante liegt nach beiden Fotos bei etwa 1,30 m.
+den Ecken auf der Lippe über der Zierleiste, Blätter waagerecht auf 1,41 m und 1,49 m.
+
+Frontscheibe und Armaturenbrett sind mit allen drei Fotos abgeglichen (Kameras aus den
+Fotos gelöst; die Cockpitkamera ist am karosseriefesten Fahrerfenster geprüft):
+die Scheibe reicht bis auf die Zierleiste (1,175 m). Die helle Brettoberseite endet an
+der Kuppe, davor fällt das Brett dunkel und steil zur Scheibe ab. Vom Cockpitstandpunkt
+sieht man deshalb über der Brettkante Glas, von außen einen dunklen Streifen unter der
+hellen Brettkante (1,30 m), wie auf den Frontfotos. Die Brettkante liegt im Cockpitfoto
+an fünf Messpunkten auf etwa 10 px genau.

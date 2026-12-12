@@ -321,11 +321,11 @@ _INNER_CACHE = {}
 
 def x_inner(y, z, wall=0.04):
     """x der Innenseite der Frontwand (Haut minus Wandstärke entlang der Normalen) bei (y, z)."""
-    key = round(float(z), 4)
+    key = (round(float(z), 4), round(float(wall), 4))      # Wandstärke gehört zum Schlüssel
     tab = _INNER_CACHE.get(key)
     if tab is None:
         us = np.linspace(K.XF_C - 0.05, K.U4 + 0.05, 400)
-        zz = np.full_like(us, key)
+        zz = np.full_like(us, key[0])
         P = K.surface(us, zz) - K.normal(us, zz) * wall
         o = np.argsort(P[:, 1])
         ys, xs = P[o, 1], P[o, 0]
@@ -429,7 +429,8 @@ def materials(bus):
 # ---------------------------------------------------------------- umlaufendes Armaturenbrett
 C_DRV = np.array([4.86, 0.60])          # Bezugspunkt des Fahrers (Draufsicht): das Brett wölbt sich darum
 DASH_TH = (-52.0, 40.0)                 # Winkelbereich (Grad, 0 = geradeaus, + = links)
-GLASS_Z = 1.315                         # Brettabschluss an der Frontscheibe (Unterkante der Scheibe 1.30)
+GLASS_Z = 1.185                         # Brettabschluss an der Frontscheibe (Scheibe ab 1.175): dunkle Defroster-
+                                        # schräge von der hellen Brettkante steil hinab, vom Fahrer aus verdeckt
 Y_END = 0.0                             # rechts endet das Fahrerbrett mit einer Seitenwand (Foto: daneben die tiefe Ablage)
 # schwarze Blende rechts vom Kombiinstrument (Fotokontur, Winkel / Höhe auf der Brettfront)
 RPANEL = [(-20.0, 1.372), (-22.4, 1.372), (-27.3, 1.358), (-31.9, 1.343), (-37.1, 1.321), (-41.9, 1.300), (-44.9, 1.288),
@@ -440,8 +441,8 @@ RP_Z = [1.200, 1.228, 1.261, 1.288, 1.300, 1.321, 1.343, 1.358, 1.372, 1.372]
 # Profile (Abstand d vom Bezugspunkt, Höhe z) vom Boden bis zur Frontscheibe; gleiche Punktzahl
 _PZ = PLATFORM_Z
 DASH_MID = np.array([(1.00, _PZ), (0.86, _PZ + 0.03), (0.82, 0.78), (0.77, 0.92), (0.735, 1.00), (0.72, 1.06),
-                     (0.74, 1.13), (0.772, 1.275), (0.690, 1.325), (0.700, 1.350), (0.77, 1.372), (0.90, 1.355),
-                     (1.04, 1.33), (1.22, 1.300)])
+                     (0.74, 1.13), (0.772, 1.275), (0.690, 1.325), (0.700, 1.350), (0.77, 1.372), (0.86, 1.358),
+                     (0.97, 1.27), (1.22, 1.300)])
 DASH_SIDE = np.array([(1.00, _PZ), (0.86, _PZ + 0.03), (0.82, 0.78), (0.77, 0.92), (0.74, 1.02), (0.725, 1.10),
                       (0.72, 1.16), (0.72, 1.22), (0.725, 1.255), (0.745, 1.272), (0.80, 1.282), (0.92, 1.288),
                       (1.06, 1.293), (1.22, 1.300)])
@@ -454,7 +455,8 @@ DASH_LOW = np.array([(1.00, _PZ), (0.86, _PZ + 0.03), (0.82, 0.78), (0.77, 0.92)
                      (0.72, 1.16), (0.722, 1.20), (0.73, 1.23), (0.76, 1.245), (0.86, 1.25), (0.98, 1.26),
                      (1.10, 1.275), (1.22, 1.285)])
 # Materialien der Profilstreifen (Streifen k liegt zwischen Punkt k und k+1)
-DASH_MATS = ["armatur_mittel"] * 5 + ["armatur_dunkel"] * 3 + ["armatur"] * 5
+# Streifen 11 und 12: dunkle Defrosterschräge vor der Kuppe, vom Fahrerplatz aus verdeckt
+DASH_MATS = ["armatur_mittel"] * 5 + ["armatur_dunkel"] * 3 + ["armatur"] * 3 + ["armatur_dunkel"] * 2
 X_WING = 5.525                          # Front des linken Flügels (knapp vor der Konsolenkante 5.50)
 
 
@@ -480,9 +482,12 @@ def side_profile(th):
     P[7, 1] = zt - 0.035
     P[8, 1] = zt - 0.008
     P[9, 1] = zt + 0.006
-    P[10, 1] = zt + 0.014
-    for k, f in ((11, 0.35), (12, 0.7)):
-        P[k, 1] = zt + 0.014 + (1.30 - zt - 0.014) * f
+    # Kuppe = Oberkante der Front (Punkt 9); davor fällt das Brett unter den Blick vom Fotostandpunkt
+    # (Strahlabgleich: helle Oberseite endet bei d ~ 0.75) und dunkel steil zur Scheibe
+    P[10] = (0.80, zt - 0.03)
+    P[11] = (0.86, zt - 0.075)
+    P[12] = (0.97, min(zt - 0.14, 1.25))
+    P[13] = (1.22, GLASS_Z)                      # Fuß der Schräge an der Scheibe (auch dort, wo die Seitenwand schneidet)
     return P
 
 
@@ -598,12 +603,14 @@ def dash_sweep(mb, M):
     nt, nr = profs.shape[:2]
     V = np.array([[dash_point(t, d, z) for d, z in profs[i]] for i, t in enumerate(ths)])
     cut = np.array([[d > _d_end(t) - 0.001 for d, z in profs[i]] for i, t in enumerate(ths)])
-    # Abschluss an der Scheibe: die letzte Kante läuft bis an die Scheibeninnenseite knapp über deren
-    # Unterkante, sonst sieht man über dem Brett einen schwarzen Streifen der Frontwand (Foto: keiner)
+    # Abschluss an der Scheibe: vom hellen Brettrand (Punkt 12) fällt eine dunkle Defrosterschräge steil bis
+    # an die Scheibeninnenseite knapp über deren Unterkante. Steiler als der Blick vom Fahrer, daher verdeckt:
+    # über der Brettkante sieht man Glas (Cockpitfoto); von außen erscheint der Streifen 1.19-1.30 dunkel
+    # mit der hellen Brettkante als Linie darüber (Frontfotos)
     for i, t in enumerate(ths):
         d, z = profs[i][-1]
         if not cut[i, -1]:
-            V[i, -1] = dash_point(t, d + 0.3, max(z, GLASS_Z), wall=0.022)
+            V[i, -1] = dash_point(t, d + 0.3, GLASS_Z, wall=0.022)
     Pt = np.gradient(V, axis=0)
     left, right = [], []
     for k in range(nr - 1):
@@ -816,7 +823,7 @@ def door_side_dash(mb, M):
             else:
                 run = []
     # vorn: Anstieg zur Scheibe
-    prism_xz_inside(mb, M["armatur_grau"], [(5.74, Z_SH - 0.01), (6.40, Z_SH - 0.01), (6.40, GLASS_Z), (6.00, GLASS_Z),
+    prism_xz_inside(mb, M["armatur_grau"], [(5.74, Z_SH - 0.01), (6.40, Z_SH - 0.01), (6.40, GLASS_Z), (6.02, GLASS_Z),
                                             (5.96, 1.28), (5.90, 1.265), (5.80, 0.97), (5.77, 0.895), (5.74, Z_SH)],
                     -1.22, -0.005, wall=0.022)
 
@@ -1048,7 +1055,7 @@ def steering_wheel(mb, M):
     # die Speichen steigen erst kurz vor dem Kranz an
     DISH = 0.055
 
-    R_RISE = (0.212, 0.245)                     # hier steigen Speichen und Bügel zum Kranz an (linear)
+    R_RISE = (0.222, 0.248)                     # hier steigen Speichen und Bügel zum Kranz an (linear)
 
     def dish(x, y):
         return -DISH * (1 - np.clip((np.hypot(x, y) - R_RISE[0]) / (R_RISE[1] - R_RISE[0]), 0, 1))
@@ -1068,7 +1075,8 @@ def steering_wheel(mb, M):
     ring = [L(rr * math.cos(a), rr * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 120, endpoint=False)]
     _closed_tube(mb, M["lenkrad"], ring, 0.025, 16)
     # Pralltopf: Trapez, oben breit, in zwei Lagen (gewölbt)
-    pad = Polygon([(0.085, 0.125), (0.085, -0.125), (-0.095, -0.08), (-0.095, 0.08)]).buffer(-0.03).buffer(0.03, quad_segs=8)
+    # Größe nach Foto (Topfbreite und Abstand der Tastenfelder per Kameraabgleich gemessen)
+    pad = Polygon([(0.095, 0.14), (0.095, -0.14), (-0.106, -0.09), (-0.106, 0.09)]).buffer(-0.033).buffer(0.033, quad_segs=8)
     B.extrude_2d(mb, M["lenkrad"], pad, 0.040, to3d(0.0))
     dome(mb, M["lenkrad"], pad, 0.040, 0.026, 0.06, WHEEL_C - R[:, 2] * DISH, R)
     # seitliche Speichen zum Kranz
@@ -1077,9 +1085,9 @@ def steering_wheel(mb, M):
         for part in split_rise(sp):
             B.extrude_2d(mb, M["lenkrad"], part, 0.03, to3d(0.0))
         # Tastenfeld (dunkle Tasten mit Symbolen) mit offenem Silberrahmen zum Kranz hin (Foto)
-        fc = (0.022, sgn * 0.158)
-        frame = shapely.affinity.scale(Point(fc).buffer(1.0, quad_segs=12), 0.038, 0.052)
-        hub_side = box(-0.2, -0.3, 0.2, 0.14) if sgn > 0 else box(-0.2, -0.14, 0.2, 0.3)
+        fc = (0.022, sgn * 0.178)
+        frame = shapely.affinity.scale(Point(fc).buffer(1.0, quad_segs=12), 0.038, 0.047)
+        hub_side = box(-0.2, -0.3, 0.2, 0.16) if sgn > 0 else box(-0.2, -0.16, 0.2, 0.3)
         ring = frame.difference(frame.buffer(-0.0055)).difference(hub_side)
         B.extrude_2d(mb, M["silber"], ring, 0.006, to3d(0.03))
         B.extrude_2d(mb, M["panel"], frame.buffer(-0.0055), 0.003, to3d(0.03))
