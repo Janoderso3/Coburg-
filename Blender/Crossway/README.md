@@ -88,3 +88,12 @@ Unten auf der Frontscheibe liegt ein schwarzer Siebdruckrand bis 1,30 m; auf bei
 Frontfotos ist dort ein schwarzes Band mit der Glanzkante bei 1,30 m. Im Cockpitfoto ist
 über der Brettkante dagegen klares Glas zu sehen. Der Rand ist deshalb einseitig: von
 außen schwarz, von innen durchsichtig (im glTF einseitiges Material).
+
+Lenkrad und Fahrersitz mit dem Cockpitfoto abgeglichen (Umrissüberlagerung in der
+Fotokamera, Lenkrad um −15° gedreht wie auf dem Foto): Pralltopf 2,6 cm tiefer und 5 %
+größer, IVECO-Schriftzug und Chromband sitzen damit auf dem Fotoumriss; die
+Vier-Wege-Tastenfelder liegen 19,4 cm neben der Lenkachse, unten links daneben je drei
+Zusatztasten in einer Reihe wie auf dem Foto. Topf, Speichen und U-Bügel sind aus
+hellerem Kunststoff als der Lederkranz (Topf: Foto 129, Modell 124). Sitzstoff mit
+Gewebetextur (Texturkoordinaten auf den Polstern), Kissen heller als die Lehne wie auf
+dem Foto: Kissen Foto 91, Modell 95; Lehne Foto 81, Modell 85 (Grauwerte 0 bis 255).

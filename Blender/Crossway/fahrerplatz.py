@@ -196,13 +196,13 @@ def climate_image():
     return np.array(im)
 
 
-def weave_image(n=256, base=(36, 37, 40), seed=5):
+def weave_image(n=256, base=(50, 50, 53), seed=5):
     """Feines Stoffgewebe (dunkelgrau) für den Fahrersitz."""
     from PIL import Image
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:n, 0:n]
-    w = ((x // 2 + y // 2) % 2) * 6 + ((x // 8 + y // 8) % 2) * 3
-    a = np.stack([np.full((n, n), c, float) for c in base], -1) + w[..., None] + rng.normal(0, 3, (n, n, 1))
+    w = ((x // 2 + y // 2) % 2) * 8 + ((x // 8 + y // 8) % 2) * 4
+    a = np.stack([np.full((n, n), c, float) for c in base], -1) + w[..., None] + rng.normal(0, 4, (n, n, 1))
     return np.clip(a, 0, 255).astype(np.uint8)
 
 
@@ -462,8 +462,12 @@ def materials(bus):
     M["armatur_dunkel"] = B._principled("Armaturen Dunkelgrau", (0.028, 0.029, 0.032), rough=0.5)
     M["panel"] = B._principled("Schalttafel Schwarz", (0.010, 0.010, 0.011), rough=0.35, coat=0.3)
     M["lenkrad"] = B._principled("Lenkrad Leder", (0.032, 0.033, 0.036), rough=0.55)
+    # Prallpolster, Speichen und U-Bügel (Kunststoff): auf dem Foto heller als der Lederkranz (Messung Polster 129/117 sRGB gegen Render 112/82)
+    M["prallpolster"] = B._principled("Lenkrad Prallpolster", (0.052, 0.054, 0.058), rough=0.6)
     M["silber"] = B._principled("Zierteile Silber", (0.62, 0.63, 0.65), rough=0.18, metal=1.0)
     M["fahrersitz"] = B.image_material("Fahrersitz Stoff", np_image("Sitzstoff", weave_image()), rough=0.95)
+    # Kissen: auf dem Pressefoto heller als die Lehne (Messung Foto 91/81 sRGB gegen Render 78/82 bei gleichem Stoff)
+    M["sitzkissen"] = B.image_material("Fahrersitz Kissen", np_image("Sitzstoff hell", weave_image(base=(60, 60, 63), seed=6)), rough=0.95)
     M["gurt"] = B._principled("Gurt", (0.02, 0.02, 0.02), rough=0.8)
     M["rot_knopf"] = B._principled("Not-Aus Rot", (0.6, 0.02, 0.02), rough=0.3, coat=0.5)
     M["drucker"] = B._principled("Drucker Gehäuse", (0.06, 0.065, 0.07), rough=0.45)
@@ -1128,22 +1132,30 @@ def steering_wheel(mb, M):
     _closed_tube(mb, M["lenkrad"], ring, 0.025, 16)
     # Pralltopf: Trapez, oben breit, in zwei Lagen (gewölbt)
     # Größe nach Foto (Topfbreite und Abstand der Tastenfelder per Kameraabgleich gemessen)
+    # Abgleich mit dem Cockpitfoto (Umrissüberlagerung): Topf 2,6 cm tiefer und 5 % größer, der IVECO-Schriftzug
+    # sitzt dann wie im Foto auf der Lenkachse
+    HUB_DX, PAD_S = -0.026, 1.05
     pad = Polygon([(0.095, 0.14), (0.095, -0.14), (-0.106, -0.09), (-0.106, 0.09)]).buffer(-0.033).buffer(0.033, quad_segs=8)
-    B.extrude_2d(mb, M["lenkrad"], pad, 0.040, to3d(0.0))
-    dome(mb, M["lenkrad"], pad, 0.040, 0.026, 0.06, WHEEL_C - R[:, 2] * DISH, R)
+    pad = shapely.affinity.translate(shapely.affinity.scale(pad, PAD_S, PAD_S, origin=(0, 0)), HUB_DX, 0)
+    B.extrude_2d(mb, M["prallpolster"], pad, 0.040, to3d(0.0))
+    dome(mb, M["prallpolster"], pad, 0.040, 0.026, 0.06, WHEEL_C - R[:, 2] * DISH, R)
     # seitliche Speichen zum Kranz
     for sgn in (-1, 1):
-        sp = Polygon([(0.06, sgn * 0.10), (0.03, sgn * 0.235), (-0.025, sgn * 0.235), (-0.06, sgn * 0.10)]).buffer(0.012, quad_segs=6)
+        sp = Polygon([(0.04, sgn * 0.10), (0.03, sgn * 0.235), (-0.025, sgn * 0.235), (-0.08, sgn * 0.10)]).buffer(0.012, quad_segs=6)
         for part in split_rise(sp):
-            B.extrude_2d(mb, M["lenkrad"], part, 0.03, to3d(0.0))
+            B.extrude_2d(mb, M["prallpolster"], part, 0.03, to3d(0.0))
         # Tastenfeld (dunkle Tasten mit Symbolen) mit offenem Silberrahmen zum Kranz hin (Foto)
-        fc = (0.022, sgn * 0.178)
+        # Mitte der Vier-Wege-Felder per Kameraabgleich (Foto 815/274 und 1021/434 px): 19,4 cm neben der Achse
+        fc = (0.002, sgn * 0.194)
         frame = shapely.affinity.scale(Point(fc).buffer(1.0, quad_segs=12), 0.038, 0.047)
-        hub_side = box(-0.2, -0.3, 0.2, 0.16) if sgn > 0 else box(-0.2, -0.16, 0.2, 0.3)
+        cut = abs(fc[1]) - 0.018
+        hub_side = box(-0.2, -0.3, 0.2, cut) if sgn > 0 else box(-0.2, -cut, 0.2, 0.3)
         ring = frame.difference(frame.buffer(-0.0055)).difference(hub_side)
         B.extrude_2d(mb, M["silber"], ring, 0.006, to3d(0.03))
         B.extrude_2d(mb, M["panel"], frame.buffer(-0.0055), 0.003, to3d(0.03))
-        keys = ((0.014, 0.0, 12), (-0.014, 0.0, 15), (0.0, 0.02, 3), (0.0, -0.02, 5), (0.0, 0.0, None), (-0.034, sgn * 0.012, 2))
+        # Vier-Wege-Feld und darunter (Foto: unten links bei beiden Feldern) drei Zusatztasten in einer Reihe
+        keys = ((0.014, 0.0, 12), (-0.014, 0.0, 15), (0.0, 0.02, 3), (0.0, -0.02, 5), (0.0, 0.0, None),
+                (-0.054, 0.004, 2), (-0.058, 0.027, 8), (-0.058, 0.050, 13))
         for dx, dy, ic in keys:
             B.add_rounded_box(mb, M["taste_schwarz"], (0.012, 0.014, 0.008), 0.003, L(fc[0] + dx, fc[1] + dy, 0.035), rot=R, seg=1)
             if ic is not None:
@@ -1155,16 +1167,16 @@ def steering_wheel(mb, M):
     from shapely.geometry import LineString
     ub = LineString(spline(u_path, 48)).buffer(0.018, quad_segs=6, cap_style="flat")
     for part in split_rise(ub):
-        B.extrude_2d(mb, M["lenkrad"], part, 0.026, to3d(-0.002))
+        B.extrude_2d(mb, M["prallpolster"], part, 0.026, to3d(-0.002))
     # Chromband um die untere Hälfte des Topfs (seitlich bis zu den Tastenfeldern)
-    band = pad.buffer(0.0055, quad_segs=8).difference(pad.buffer(-0.001, quad_segs=8)).intersection(box(-0.2, -0.2, 0.035, 0.2))
+    band = pad.buffer(0.0055, quad_segs=8).difference(pad.buffer(-0.001, quad_segs=8)).intersection(box(-0.2, -0.2, 0.035 + HUB_DX, 0.2))
     B.extrude_2d(mb, M["chrom"], band, 0.046, to3d(0.0))
     from crossway import iveco_letters
     letters, lw = iveco_letters()
     hl = 0.023
 
     def on_pad(xy, h):
-        loc = np.column_stack([0.015 + xy[:, 1] * hl, -(xy[:, 0] - lw / 2) * hl, np.full(len(xy), 0.069 - DISH + h)])
+        loc = np.column_stack([0.015 + HUB_DX + xy[:, 1] * hl, -(xy[:, 0] - lw / 2) * hl, np.full(len(xy), 0.069 - DISH + h)])
         return WHEEL_C + loc @ R.T
     B.extrude_2d(mb, M["silber"], letters, 0.0015, on_pad)
 
@@ -1221,7 +1233,8 @@ def pad(mb, mat, poly, hfun, origin, R, ulines, vlines):
             n = -n
         N[[a, b, c]] += n
     N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
-    mb.add(origin + P @ R.T, tris.tolist(), mat, normals=N @ R.T, flip_to=N @ R.T)
+    # Stoffgewebe: 256-px-Kachel auf 12,5 cm (Bindung ~1 mm, Muster ~4 mm wie auf dem Foto sichtbar)
+    mb.add(origin + P @ R.T, tris.tolist(), mat, normals=N @ R.T, uvs=(uv * 8.0).tolist(), flip_to=N @ R.T)
 
 
 def _grid(lo, hi, step, seams, w):
@@ -1274,8 +1287,9 @@ def driver_seat(mb, M):
         return z
 
     th = 0.075
-    B.extrude_2d(mb, fab, cpoly, th, lambda xy, hh: oc + np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), hh - th)]) @ rc.T)
-    pad(mb, fab, cpoly, h_cush, oc, rc, _grid(X0, X1, 0.014, [XS], 0.008), _grid(-YH, YH, 0.014, [-YS, YS], 0.008))
+    cush = M["sitzkissen"]
+    B.extrude_2d(mb, cush, cpoly, th, lambda xy, hh: oc + np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), hh - th)]) @ rc.T)
+    pad(mb, cush, cpoly, h_cush, oc, rc, _grid(X0, X1, 0.014, [XS], 0.008), _grid(-YH, YH, 0.014, [-YS, YS], 0.008))
 
     # ---- Lehne mit integrierter Kopfstütze, weit zurückgeklappt (lokal u = nach oben, v = -y, w = nach vorn)
     back = B.rot_y(-SEAT_RECLINE)
