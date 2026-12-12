@@ -22,7 +22,7 @@ Lackierung neutral weiß, Kennzeichen `CO-CW 125`.
 | `karosserie.py` | Außenhaut als glatte Fläche P(u, z): Grundriss mit Superellipsen-Ecken, Front- und Heckprofil, Dach- und Unterkantenrundung |
 | `bau.py` | Werkzeuge: 2D-Formen auf die Haut legen (shapely + earcut), Prägungen, Drehkörper, Rohre, Materialien |
 | `crossway.py` | Zusammenbau: Scheiben, schwarze Maske, Scheinwerfer, IVECO-Logo, Grill, Türen, Räder, Spiegel, Wischer, Dach, Innenraum |
-| `fahrerplatz.py` | Fahrerplatz nach dem Iveco-Cockpitfoto (Lagen per Kameraabgleich und Rückprojektion): um den Fahrer gezogenes Armaturenbrett mit Instrumentenhutze, Kombiinstrument (Rundtacho, TFT mit Geschwindigkeit und Fahrstufe), Lenkrad mit gewölbtem Pralltopf, Tastenfeldern mit offenem Chromrahmen und flachem U-Bügel, Schalterturm mit 7 × 2 Wippschaltern, Konsole mit drei gestuften Schalterreihen, Gangtasten R N D 3 2 1, Licht/Klima und Not-Aus, Getränkehaltern, Hebel und Türtasten; rechts hohe schwarze Blende in der Fotokontur mit Düse, Drehknopf und schräger Warnblinkleiste, Brettende als Seitenwand, daneben tiefe helle Ablage auf der Türseite, schräg liegendes Kniemodul (Umriss, Gitter und Fach rückprojiziert), Fußraumverkleidung; Ablage mit Getränkehaltern auf 1,10 m, bauchig zum Fahrer, darunter langes Wandfach; Fahrersitz mit Seitenwangen und zurückgeklappter Lehne wie auf dem Foto; Podest mit schräger Alu-Kante, Pedale; Wippschalter als 3D-Teile mit Piktogrammen; Fahrscheindrucker als eigenes Objekt auf einer Säule |
+| `fahrerplatz.py` | Fahrerplatz nach dem Iveco-Cockpitfoto (Lagen per Kameraabgleich und Rückprojektion): um den Fahrer gezogenes Armaturenbrett mit Instrumentenhutze, Kombiinstrument (Rundtacho, TFT mit Geschwindigkeit und Fahrstufe), Lenkrad (eigenes Objekt, Schüsselform: Topf 5,5 cm unter dem Kranz) mit gewölbtem Pralltopf, Tastenfeldern mit offenem Chromrahmen und flachem U-Bügel, Schalterturm mit 7 × 2 Wippschaltern, Konsole mit drei gestuften Schalterreihen, Gangtasten R N D 3 2 1, Licht/Klima und Not-Aus, Getränkehaltern, Hebel und Türtasten; rechts hohe schwarze Blende in der Fotokontur mit Düse, Drehknopf und schräger Warnblinkleiste, Brettende als Seitenwand, daneben tiefe helle Ablage auf der Türseite, schräg liegendes Kniemodul (Umriss, Gitter und Fach rückprojiziert), Fußraumverkleidung; Ablage mit Getränkehaltern auf 1,10 m, bauchig zum Fahrer, darunter langes Wandfach, darüber ein gerundeter Wulst unter dem Fenster; Brettoberseite läuft bis an die Scheibe; Boden mit gesprenkeltem Sicherheitsbelag (Textur, kachelbar); Fahrersitz mit Seitenwangen und zurückgeklappter Lehne wie auf dem Foto; Podest mit schräger Alu-Kante, Pedale; Wippschalter als 3D-Teile mit Piktogrammen; Fahrscheindrucker als eigenes Objekt auf einer Säule |
 | `ansichten.py` | Vergleichsansichten rendern (Cycles) |
 | `glb2json.py` | GLB in glTF-JSON mit eingebettetem Puffer umwandeln |
 | `viewer/index.html` | 3D-Betrachter: Ansichten, Türen öffnen |
@@ -58,5 +58,19 @@ Konsolen- und Bodenebene). Die Kamera der Ansicht `fahrer` entspricht ungefähr 
 Standpunkt dieses Fotos.
 
 Die GLB-Datei (Y-oben) ist für Unity bzw. three.js gedacht. Türflügel, Räder,
-Wischer und der Fahrscheindrucker sind eigene Objekte, damit sie im Spiel
-bewegt bzw. bedient werden können.
+Wischer, Lenkrad und der Fahrscheindrucker sind eigene Objekte, damit sie im Spiel
+bewegt bzw. bedient werden können. Das Lenkrad hat seinen Ursprung in der Nabe;
+gelenkt wird um seine lokale z-Achse (Blender) = Lenksäule.
+
+## Fotos und Lizenzen
+
+Die Fotos (Iveco-Pressefotos, Red-Dot-Bilder, Wikimedia Commons) dienen nur
+zum Abmessen: Kameras werden aus den Fotos gelöst, Konturen auf die Modellflächen
+zurückprojiziert. Im Modell steckt kein Foto als Textur, und die Fotos liegen nicht
+im Repository. Alle Texturen (Bodenbelag, Sitzstoff, Piktogramme, Kombiinstrument,
+Zielanzeige, Kennzeichen) werden im Code erzeugt. Die Rechte am IVECO-Schriftzug
+und -Logo liegen beim Projektinhaber (Logo-Lizenz).
+
+Wischer in Parkstellung nach zwei Frontfotos (Red Dot, Wikimedia): Drehpunkte in
+den Ecken auf der schwarzen Maske, Blätter waagerecht auf 1,41 m und 1,49 m. Die
+Scheibenunterkante liegt nach beiden Fotos bei etwa 1,30 m.

@@ -401,10 +401,10 @@ def materials(bus):
     from crossway import np_image
     M = bus.M
     # Farben nach dem Iveco-Cockpitfoto: helle Oberseite, mittelgraue Konsole, dunkle Instrumentenfront
-    M["armatur"] = B._principled("Armaturen Hellgrau", (0.30, 0.31, 0.325), rough=0.62)
+    M["armatur"] = B._principled("Armaturen Hellgrau", (0.205, 0.205, 0.2), rough=0.62)
     M["armatur_mittel"] = B._principled("Armaturen Mittelgrau", (0.085, 0.092, 0.11), rough=0.55)
     M["armatur_grau"] = B._principled("Armaturen Grau", (0.115, 0.12, 0.13), rough=0.55)
-    M["konsole"] = B._principled("Konsole Blaugrau", (0.095, 0.105, 0.13), rough=0.5)
+    M["konsole"] = B._principled("Konsole Blaugrau", (0.13, 0.14, 0.18), rough=0.5)
     M["etikett"] = B.image_material("Etikett Konsole", np_image("Etikett", label_card_image()), rough=0.4)
     M["armatur_dunkel"] = B._principled("Armaturen Dunkelgrau", (0.028, 0.029, 0.032), rough=0.5)
     M["panel"] = B._principled("Schalttafel Schwarz", (0.010, 0.010, 0.011), rough=0.35, coat=0.3)
@@ -416,7 +416,7 @@ def materials(bus):
     M["drucker"] = B._principled("Drucker Gehäuse", (0.06, 0.065, 0.07), rough=0.45)
     M["fahrschein"] = B._principled("Fahrschein Papier", (0.9, 0.9, 0.86), rough=0.8)
     M["taste"] = B._principled("Taste Grau", (0.3, 0.32, 0.34), rough=0.4)
-    M["boden_fahrer"] = B._principled("Boden Fahrerplatz", (0.165, 0.17, 0.18), rough=0.85)
+    M["boden_fahrer"] = B.image_material("Boden Fahrerplatz", B.image_from_array("Bodenbelag", B.speckle_image()), rough=0.85)
     M["taste_schwarz"] = B._principled("Wippschalter", (0.016, 0.016, 0.018), rough=0.42)
     M["piktogramme"] = B.image_material("Piktogramme", np_image("Piktogramme", icon_atlas_image()), rough=0.42, emit_strength=0.08)
     M["kombi"] = B.image_material("Kombiinstrument", np_image("Kombiinstrument", cluster_image()), rough=0.15, emit_strength=1.4)
@@ -429,6 +429,7 @@ def materials(bus):
 # ---------------------------------------------------------------- umlaufendes Armaturenbrett
 C_DRV = np.array([4.86, 0.60])          # Bezugspunkt des Fahrers (Draufsicht): das Brett wölbt sich darum
 DASH_TH = (-52.0, 40.0)                 # Winkelbereich (Grad, 0 = geradeaus, + = links)
+GLASS_Z = 1.315                         # Brettabschluss an der Frontscheibe (Unterkante der Scheibe 1.30)
 Y_END = 0.0                             # rechts endet das Fahrerbrett mit einer Seitenwand (Foto: daneben die tiefe Ablage)
 # schwarze Blende rechts vom Kombiinstrument (Fotokontur, Winkel / Höhe auf der Brettfront)
 RPANEL = [(-20.0, 1.372), (-22.4, 1.372), (-27.3, 1.358), (-31.9, 1.343), (-37.1, 1.321), (-41.9, 1.300), (-44.9, 1.288),
@@ -597,6 +598,12 @@ def dash_sweep(mb, M):
     nt, nr = profs.shape[:2]
     V = np.array([[dash_point(t, d, z) for d, z in profs[i]] for i, t in enumerate(ths)])
     cut = np.array([[d > _d_end(t) - 0.001 for d, z in profs[i]] for i, t in enumerate(ths)])
+    # Abschluss an der Scheibe: die letzte Kante läuft bis an die Scheibeninnenseite knapp über deren
+    # Unterkante, sonst sieht man über dem Brett einen schwarzen Streifen der Frontwand (Foto: keiner)
+    for i, t in enumerate(ths):
+        d, z = profs[i][-1]
+        if not cut[i, -1]:
+            V[i, -1] = dash_point(t, d + 0.3, max(z, GLASS_Z), wall=0.022)
     Pt = np.gradient(V, axis=0)
     left, right = [], []
     for k in range(nr - 1):
@@ -809,9 +816,9 @@ def door_side_dash(mb, M):
             else:
                 run = []
     # vorn: Anstieg zur Scheibe
-    prism_xz_inside(mb, M["armatur_grau"], [(5.74, Z_SH - 0.01), (6.40, Z_SH - 0.01), (6.40, 1.28), (5.96, 1.28),
-                                            (5.90, 1.265), (5.80, 0.97), (5.77, 0.895), (5.74, Z_SH)],
-                    -1.22, -0.005, wall=0.11)
+    prism_xz_inside(mb, M["armatur_grau"], [(5.74, Z_SH - 0.01), (6.40, Z_SH - 0.01), (6.40, GLASS_Z), (6.00, GLASS_Z),
+                                            (5.96, 1.28), (5.90, 1.265), (5.80, 0.97), (5.77, 0.895), (5.74, Z_SH)],
+                    -1.22, -0.005, wall=0.022)
 
 
 def knee_module(mb, M):
@@ -1004,6 +1011,31 @@ def side_trim(mb, M):
         hgt = zt - zb if x1 - x0 > 0.03 or y1_ - y0_ > 0.1 else zt - zb
         B.add_rounded_box(mb, M["konsole"], (x1 - x0, y1_ - y0_, hgt), 0.008, ((x0 + x1) / 2, (y0_ + y1_) / 2, zb + hgt / 2), seg=2)
     B.tube(mb, M["konsole"], np.array([(xa + 0.01, ya + 0.0125, zt), (xb - 0.01, ya + 0.0125, zt)]), 0.014, 12)
+    # Wulst unter dem Fenster (Foto): gerundete Rolle über dem Fach, Oberkante fällt nach vorn zur Konsole ab
+    wall_bulge(mb, M["konsole"], yi - 0.006, 4.10, 4.80, [4.10, 4.34, 4.55, 4.67, 4.80], [1.225, 1.212, 1.17, 1.115, 1.07],
+               zb=0.99, depth=0.07)
+
+
+def wall_bulge(mb, mat, y_wall, x0, x1, kx, kz, zb, depth, nx=40, nf=14):
+    """Gerundeter Wulst an der linken Seitenwand: Querschnitt halbe Superellipse von zb bis zt(x),
+    Tiefe zu den Enden weich auslaufend."""
+    xs = np.linspace(x0, x1, nx)
+    zt = np.interp(xs, kx, kz)
+    dep = depth * _ss((xs - x0) / 0.09) * _ss((x1 - xs) / 0.09)
+    ph = np.linspace(-math.pi / 2, math.pi / 2, nf)
+    V = np.zeros((nx, nf, 3))
+    for i, x in enumerate(xs):
+        zm, hz = (zb + zt[i]) / 2, (zt[i] - zb) / 2
+        c = np.cos(ph)
+        V[i, :, 0] = x
+        V[i, :, 1] = y_wall - dep[i] * np.sign(c) * np.abs(c) ** 0.55
+        V[i, :, 2] = zm + hz * np.sin(ph)
+    N = np.cross(np.gradient(V, axis=0), np.gradient(V, axis=1))
+    N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-12)
+    N *= -np.sign(N[:, nf // 2, 1].sum())                  # zum Fahrer (-y) zeigen (Vorzeichen aus der Mitte)
+    idx = np.arange(nx * nf).reshape(nx, nf)
+    faces = [(idx[i, k], idx[i + 1, k], idx[i + 1, k + 1], idx[i, k + 1]) for i in range(nx - 1) for k in range(nf - 1)]
+    mb.add(V.reshape(-1, 3), faces, mat, normals=N.reshape(-1, 3), flip_to=N.reshape(-1, 3))
 
 
 # ---------------------------------------------------------------- Lenkrad
@@ -1012,22 +1044,38 @@ def steering_wheel(mb, M):
     seitliche Speichen mit Tastenfeldern, unten offener U-Bügel."""
     R = B.rot_y(-WHEEL_TILT)                    # lokal: x = oben auf dem Kranz, y = links, z = zum Fahrer
 
+    # Schüssel (Foto): Topf, Speichen und Tastenfelder liegen 5.5 cm tiefer als der Kranz,
+    # die Speichen steigen erst kurz vor dem Kranz an
+    DISH = 0.055
+
+    R_RISE = (0.212, 0.245)                     # hier steigen Speichen und Bügel zum Kranz an (linear)
+
+    def dish(x, y):
+        return -DISH * (1 - np.clip((np.hypot(x, y) - R_RISE[0]) / (R_RISE[1] - R_RISE[0]), 0, 1))
+
+    hub_disc = Point(0, 0).buffer(R_RISE[0], quad_segs=32)
+
+    def split_rise(g):
+        """Innen flach, außen eigener Teil: sonst spannen große Dreiecke über den Anstieg (Facetten)."""
+        return [p for p in (g.intersection(hub_disc), g.difference(hub_disc)) if not p.is_empty]
+
     def L(x, y, z=0.0):
-        return WHEEL_C + R @ np.array([x, y, z])
+        return WHEEL_C + R @ np.array([x, y, z + float(dish(x, y))])
 
     def to3d(z0):
-        return lambda xy, h: WHEEL_C + np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), z0 + h)]) @ R.T
+        return lambda xy, h: WHEEL_C + np.column_stack([xy[:, 0], xy[:, 1], z0 + h + dish(xy[:, 0], xy[:, 1])]) @ R.T
     rr = 0.25
     ring = [L(rr * math.cos(a), rr * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 120, endpoint=False)]
     _closed_tube(mb, M["lenkrad"], ring, 0.025, 16)
     # Pralltopf: Trapez, oben breit, in zwei Lagen (gewölbt)
     pad = Polygon([(0.085, 0.125), (0.085, -0.125), (-0.095, -0.08), (-0.095, 0.08)]).buffer(-0.03).buffer(0.03, quad_segs=8)
     B.extrude_2d(mb, M["lenkrad"], pad, 0.040, to3d(0.0))
-    dome(mb, M["lenkrad"], pad, 0.040, 0.026, 0.06, WHEEL_C, R)
+    dome(mb, M["lenkrad"], pad, 0.040, 0.026, 0.06, WHEEL_C - R[:, 2] * DISH, R)
     # seitliche Speichen zum Kranz
     for sgn in (-1, 1):
         sp = Polygon([(0.06, sgn * 0.10), (0.03, sgn * 0.235), (-0.025, sgn * 0.235), (-0.06, sgn * 0.10)]).buffer(0.012, quad_segs=6)
-        B.extrude_2d(mb, M["lenkrad"], sp, 0.03, to3d(0.0))
+        for part in split_rise(sp):
+            B.extrude_2d(mb, M["lenkrad"], part, 0.03, to3d(0.0))
         # Tastenfeld (dunkle Tasten mit Symbolen) mit offenem Silberrahmen zum Kranz hin (Foto)
         fc = (0.022, sgn * 0.158)
         frame = shapely.affinity.scale(Point(fc).buffer(1.0, quad_segs=12), 0.038, 0.052)
@@ -1046,7 +1094,8 @@ def steering_wheel(mb, M):
               (-0.232, -0.055), (-0.20, -0.080), (-0.14, -0.078), (-0.075, -0.062)]
     from shapely.geometry import LineString
     ub = LineString(spline(u_path, 48)).buffer(0.018, quad_segs=6, cap_style="flat")
-    B.extrude_2d(mb, M["lenkrad"], ub, 0.026, to3d(-0.002))
+    for part in split_rise(ub):
+        B.extrude_2d(mb, M["lenkrad"], part, 0.026, to3d(-0.002))
     # Chromband um die untere Hälfte des Topfs (seitlich bis zu den Tastenfeldern)
     band = pad.buffer(0.0055, quad_segs=8).difference(pad.buffer(-0.001, quad_segs=8)).intersection(box(-0.2, -0.2, 0.035, 0.2))
     B.extrude_2d(mb, M["chrom"], band, 0.046, to3d(0.0))
@@ -1055,7 +1104,7 @@ def steering_wheel(mb, M):
     hl = 0.023
 
     def on_pad(xy, h):
-        loc = np.column_stack([0.015 + xy[:, 1] * hl, -(xy[:, 0] - lw / 2) * hl, np.full(len(xy), 0.069 + h)])
+        loc = np.column_stack([0.015 + xy[:, 1] * hl, -(xy[:, 0] - lw / 2) * hl, np.full(len(xy), 0.069 - DISH + h)])
         return WHEEL_C + loc @ R.T
     B.extrude_2d(mb, M["silber"], letters, 0.0015, on_pad)
 
@@ -1228,7 +1277,13 @@ def build(bus):
     dashboard(mb, M)
     console(mb, M)
     side_trim(mb, M)
-    steering_wheel(mb, M)
+    # Lenkrad als eigenes Objekt: Ursprung in der Nabe, lokale z-Achse = Lenksäule (zum Fahrer),
+    # lokale x-Achse = 12 Uhr; das Spiel dreht es um die lokale z-Achse
+    mb_w = B.MeshBuilder()
+    steering_wheel(mb_w, M)
+    Rw = B.rot_y(-WHEEL_TILT)
+    mb_w.localize(WHEEL_C, Rw)
+    B.set_frame(bus.obj(mb_w, "Lenkrad"), WHEEL_C, Rw)
     # Pedale (Stehpedale mit Rippen auf verschraubter Grundplatte) und Bodenschalter (Lage aus dem Foto)
     for x, y, w, h in ((5.585, 0.505, 0.10, 0.27), (5.64, 0.79, 0.13, 0.22)):
         B.add_rounded_box(mb, M["armatur_dunkel"], (0.20, w + 0.05, 0.008), 0.003, (x - 0.03, y, PLATFORM_Z + 0.004), seg=1)
@@ -1247,6 +1302,7 @@ def build(bus):
     driver_seat(mb, M)
 
     ob = bus.obj(mb, "Fahrerplatz")
+    B.box_uv(ob, [M["boden_fahrer"]])
     # Fahrscheindrucker als eigene Objekte (Gehäuse und Bildschirm), damit das Spiel ihn bedienen kann
     mb_p, mb_s = B.MeshBuilder(), B.MeshBuilder()
     # Kassentisch / Wechselgeldschale rechts vom Fahrer auf einer Säule vom Boden, darauf der Drucker

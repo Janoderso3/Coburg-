@@ -147,6 +147,14 @@ class MeshBuilder:
                 self.lnorm.append([fn] * len(f))
             self.uvs.append([uvs[i] for i in f] if uvs is not None else None)
 
+    def localize(self, origin, R):
+        """In ein lokales System umrechnen (Ursprung origin, Achsen = Spalten von R); danach das Objekt mit
+        set_frame() wieder an seinen Platz setzen. Für bewegliche Teile mit eigenem Drehpunkt."""
+        R = np.asarray(R, float)
+        V = (np.asarray(self.verts, float) - np.asarray(origin, float)) @ R
+        self.verts = V.tolist()
+        self.lnorm = [[np.asarray(n, float) @ R for n in fl] for fl in self.lnorm]
+
     def build(self, name, coll=None, parent=None):
         # entartete Flächen vorher entfernen: validate() würde sie sonst löschen und damit die
         # Zuordnung der eigenen Normalen (lnorm je Fläche) verschieben
@@ -199,6 +207,15 @@ class MeshBuilder:
         if parent is not None:
             ob.parent = parent
         return ob
+
+
+def set_frame(ob, origin, R):
+    """Objekt an origin mit den Achsen R (3x3, Spalten) setzen (Gegenstück zu MeshBuilder.localize)."""
+    from mathutils import Matrix
+    T = np.eye(4)
+    T[:3, :3] = np.asarray(R, float)
+    T[:3, 3] = np.asarray(origin, float)
+    ob.matrix_basis = Matrix(T.tolist())
 
 
 def skin_piece(mb, geom, mat, off=0.0, ulines=None, zlines=None, uvmap=None):
@@ -446,6 +463,72 @@ def extrude_2d(mb, mat, geom, depth, to3d, cell=None, side_mat=None):
             mb.add(P, F, side_mat, flip_to=W)
 
 
+def speckle_image(n=512, base=(118, 118, 122), seed=11):
+    """Kachelbarer Bodenbelag (Sicherheitsbelag, Foto): mittelgrau, feine helle und dunkle Sprenkel,
+    leicht wolkig. n Pixel = 0.5 m (1 px ~ 1 mm)."""
+    rng = np.random.default_rng(seed)
+    f = np.hypot(np.fft.fftfreq(n)[:, None], np.fft.fftfreq(n)[None, :])
+
+    def blur(a, sigma):                     # periodisch (FFT), damit die Kachel nahtlos bleibt
+        return np.real(np.fft.ifft2(np.fft.fft2(a) * np.exp(-2 * (np.pi * f * sigma) ** 2)))
+    cloud = blur(rng.normal(0, 1, (n, n)), 14.0)
+    cloud /= cloud.std()
+    grain = blur(rng.normal(0, 1, (n, n)), 0.8)
+    grain /= grain.std()
+    g = 3.0 * cloud + 4.0 * grain
+    for count, amp in ((7000, 75.0), (5000, -50.0), (1500, 120.0)):
+        imp = np.zeros((n, n))
+        ij = rng.integers(0, n, (count, 2))
+        np.add.at(imp, (ij[:, 0], ij[:, 1]), rng.uniform(0.5, 1.0, count))
+        g += blur(imp, 0.6) * amp * 2.0
+    a = np.stack([np.full((n, n), c, float) for c in base], -1) + g[..., None]
+    return np.clip(a, 0, 255).astype(np.uint8)
+
+
+def image_from_array(name, arr):
+    """Bild (uint8 RGB, Zeile 0 oben) als gepacktes Blender-Bild; gleicher Name -> vorhandenes Bild."""
+    img = bpy.data.images.get(name)
+    if img:
+        return img
+    h, w = arr.shape[:2]
+    img = bpy.data.images.new(name, w, h, alpha=True)
+    rgba = np.ones((h, w, 4), np.float32)
+    rgba[..., :3] = arr[::-1].astype(np.float32) / 255.0
+    img.pixels.foreach_set(rgba.ravel())
+    img.pack()
+    return img
+
+
+def box_uv(ob, mats, scale=0.5):
+    """Würfelprojektion in Weltkoordinaten (1 UV-Einheit = scale Meter) für Flächen mit den Materialien mats."""
+    me = ob.data
+    names = {m.name for m in mats}
+    idx = {i for i, m in enumerate(me.materials) if m is not None and m.name in names}
+    if not idx:
+        return
+    uvl = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
+    n = len(me.loops)
+    uv = np.zeros(n * 2)
+    uvl.data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2)
+    co = np.zeros(len(me.vertices) * 3)
+    me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3)
+    W = np.array(ob.matrix_basis)
+    co = co @ W[:3, :3].T + W[:3, 3]
+    lv = np.zeros(n, int)
+    me.loops.foreach_get("vertex_index", lv)
+    axes = ((1, 2), (0, 2), (0, 1))
+    for p in me.polygons:
+        if p.material_index not in idx:
+            continue
+        a, b = axes[int(np.argmax(np.abs(W[:3, :3] @ np.array(p.normal))))]
+        for li in range(p.loop_start, p.loop_start + p.loop_total):
+            c = co[lv[li]]
+            uv[li] = (c[a] / scale, c[b] / scale)
+    uvl.data.foreach_set("uv", uv.ravel())
+
+
 # ================================================================== Materialien
 def _principled(name, color, rough=0.5, metal=0.0, coat=0.0, coat_rough=0.03, alpha=1.0,
                 emit=None, emit_strength=0.0, ior=1.5, spec=0.5, transmission=0.0):
@@ -543,7 +626,7 @@ def materials():
     M["dunkel"] = _principled("Unterboden", (0.02, 0.02, 0.022), rough=0.9)
     M["innen_hell"] = _principled("Innen Hellgrau", (0.42, 0.44, 0.46), rough=0.5)
     M["innen_dunkel"] = _principled("Innen Dunkelgrau", (0.08, 0.085, 0.09), rough=0.55)
-    M["boden"] = _principled("Boden Grau", (0.16, 0.165, 0.17), rough=0.7)
+    M["boden"] = image_material("Boden Grau", image_from_array("Bodenbelag", speckle_image()), rough=0.75)
     M["sitz"] = _principled("Sitzbezug", (0.05, 0.07, 0.13), rough=0.9)
     M["sitzschale"] = _principled("Sitzschale Kunststoff", (0.03, 0.032, 0.036), rough=0.42)
     M["haltewunsch"] = _principled("Haltewunsch Rot", (0.55, 0.015, 0.015), rough=0.3, coat=0.4)

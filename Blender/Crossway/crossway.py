@@ -774,17 +774,30 @@ class Bus:
         return self.obj(mb, "Spiegel")
 
     def wipers(self):
+        """Parkstellung nach zwei Frontfotos (Red Dot, Wikimedia): Drehpunkte in den Ecken auf der schwarzen
+        Maske unter der Scheibe, Arme steigen nach innen, Blätter liegen waagerecht übereinander
+        (türseitig oben bei 1.49 m, fahrerseitig bei 1.41 m)."""
         M = self.M
         mb = B.MeshBuilder()
-        for (y_piv, y_tip) in ((-0.10, -1.02), (0.86, -0.06)):
-            pv = K.place(UF(y_piv), 1.205, 0.03)
-            tip = K.place(UF(y_tip), 1.345, 0.035)
-            mid = K.place(UF((y_piv + y_tip) / 2), 1.36, 0.045)
-            B.tube(mb, M["schwarz"], np.array([pv, (pv + mid) / 2 + np.array([0.02, 0, 0.03]), mid]), 0.009, 8)
-            us = np.linspace(UF(y_tip), UF(y_tip + (y_piv - y_tip) * 0.92), 12)
-            blade = K.place(us, np.linspace(1.345, 1.33, 12), 0.03)
-            B.tube(mb, M["gummi"], blade, 0.007, 8)
-            B.add_rounded_box(mb, M["schwarz"], (0.05, 0.06, 0.05), 0.02, pv - np.array([0.01, 0, 0]), seg=2)
+        # (Drehpunkt y, Gelenk y, Blattende y, Blatthöhe)
+        for (y_piv, y_j, y_end, zb) in ((-0.90, -0.46, 0.44, 1.49), (0.90, 0.58, -0.38, 1.41)):
+            z_piv = 1.215
+            pv = K.place(UF(y_piv), z_piv, 0.035)
+            jn = K.place(UF(y_j), zb - 0.012, 0.05)
+            # Arm: am Drehpunkt kräftig, leicht gewölbt bis zum Gelenk, dann flach über dem Blatt bis zur Mitte
+            ys = np.linspace(y_piv, y_j, 9)
+            zs = np.linspace(z_piv, zb - 0.012, 9)
+            arm = K.place(UF(ys), zs, 0.035 + 0.02 * np.sin(np.linspace(0, np.pi, 9)))
+            arm[-1] = jn
+            B.tube(mb, M["schwarz"], arm, 0.011, 8)
+            ym = (y_j + y_end) / 2
+            yy = np.linspace(y_j, ym, 8)
+            B.tube(mb, M["schwarz"], K.place(UF(yy), np.full(8, zb - 0.004), 0.045), 0.007, 8)
+            # Blatt mit Gummilippe
+            yy = np.linspace(y_j, y_end, 16)
+            B.tube(mb, M["gummi"], K.place(UF(yy), np.full(16, zb), 0.028), 0.008, 8)
+            # Abdeckkappe am Drehpunkt
+            B.add_rounded_box(mb, M["schwarz"], (0.05, 0.07, 0.06), 0.022, pv - np.array([0.012, 0, 0]), seg=2)
         return self.obj(mb, "Wischer")
 
     def roof(self):
@@ -950,6 +963,7 @@ class Bus:
         info = B.image_material("Fahrgastinformation", np_image("Fahrgastinfo", passenger_info_image()), rough=0.2, emit_strength=1.4)
         quad(mb, info, (4.322, 0.0, 2.50), np.array([0, -0.28, 0]), np.array([0, 0, 0.155]))   # Bild nach hinten
         ob = self.obj(mb, "Innenraum")
+        B.box_uv(ob, [M["boden"]])
         import fahrerplatz
         fahrerplatz.materials(self)
         fahrerplatz.build(self)
