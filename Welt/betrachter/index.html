@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strecke Coburg–Neustadt</title>
+<meta name="claude:search" content="Begehbare 3D-Spielwelt der Busstrecke von Coburg über Dörfles-Esbach und Rödental nach Neustadt bei Coburg, mit Abzweig zum Froschgrundsee. Man fliegt frei über Gelände, Straßen, Häuser und Haltestellen oder fährt in einem weißen Linienbus die Strecke ab, von hinten oder vom Fahrerplatz aus, mit Halten und Türöffnen. Eine Karte im Stil eines Bussimulators mit Haltestellenliste.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--chip:light-dark(#fffffff0,#161c22f0);--ink:light-dark(#10161c,#eef2f6);--sub:light-dark(#4a5562,#a9b4c0);--line:light-dark(#d9dee4,#2c353f);--acc:#d8262e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#a9c9e8}
+body{font:16px/1.4 Barlow,system-ui,sans-serif;color:var(--ink)}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#top{position:fixed;left:16px;top:12px;right:16px;pointer-events:none}
+h1{margin:0;font-size:clamp(26px,4vw,42px);line-height:1.05;font-weight:700;color:#0c1a28}
+#top p{margin:4px 0 0;font-size:15px;color:#1f3448;max-width:62ch}
+#panel{position:fixed;left:16px;top:104px;bottom:44px;width:320px;display:flex;flex-direction:column;gap:10px;background:var(--chip);border-radius:14px;padding:14px;box-shadow:0 6px 24px #0003;overflow:hidden}
+#panel h2{margin:0;font-size:13px;font-weight:600;color:var(--sub)}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 15px Barlow,system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#1f2730);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:light-dark(#fff,#10161c);border-color:var(--ink)}
+button:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
+.ln{display:flex;align-items:center;gap:8px;text-align:left;width:100%;padding:8px 12px;line-height:1.2}
+.ln i{flex:none;width:14px;height:14px;border-radius:4px}
+#stops{list-style:none;margin:0;padding:0;overflow:auto;flex:1;border-top:1px solid var(--line)}
+#stops li{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
+#stops li:hover{background:light-dark(#0000000a,#ffffff0d)}
+#stops b{flex:none;width:44px;font-weight:600;color:var(--sub);font-variant-numeric:tabular-nums;text-align:right}
+#stops li.now{color:var(--acc);font-weight:700}
+#drv[hidden]{display:none}
+.note{font-size:13px;color:var(--sub);margin:0}
+#hud{position:fixed;right:16px;top:104px;background:var(--chip);border-radius:14px;padding:12px 16px;box-shadow:0 6px 24px #0003;min-width:220px}
+#hud[hidden]{display:none}
+#hud .big{font-size:40px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+#hud .big small{font-size:16px;font-weight:600;color:var(--sub)}
+#hud .nx{margin-top:8px;font-size:15px}
+#hud .nx b{display:block;font-size:18px}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;left:0;top:0;white-space:nowrap;font-size:13px;font-weight:600;padding:2px 7px 2px 4px;border-radius:7px;background:#ffffffe8;color:#10161c;display:flex;align-items:center;gap:5px;box-shadow:0 1px 4px #0003;will-change:transform}
+.lab i{width:15px;height:15px;border-radius:50%;background:#f8cc1c;border:2px solid #1b7a3e;flex:none;font:700 9px/11px Barlow,sans-serif;font-style:normal;text-align:center;color:#1b7a3e}
+.lab.ort{background:none;box-shadow:none;font-size:17px;color:#0c1a28;text-shadow:0 0 3px #fff,0 0 6px #fff;padding:0}
+#load{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:var(--chip);padding:10px 16px;border-radius:12px;font-size:15px;box-shadow:0 4px 16px #0003;min-width:240px}
+#load[hidden]{display:none}
+#bar{height:5px;border-radius:3px;background:var(--line);margin-top:6px;overflow:hidden}
+#bar span{display:block;height:100%;width:0;background:var(--acc)}
+#attr{position:fixed;right:8px;bottom:6px;font-size:13px;color:#16283a;background:#ffffffb8;padding:2px 8px;border-radius:6px;max-width:calc(100% - 16px)}
+#attr a{color:inherit}
+@media (max-width:760px){
+  #top p{display:none}
+  #panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:42vh;border-radius:14px 14px 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  #hud{top:62px;right:12px;min-width:0;padding:8px 12px}
+  #hud .big{font-size:30px}
+  #attr{bottom:auto;top:58px;left:8px;right:auto;max-width:56%;background:#ffffffa0}
+  #attr .lg{display:none}
+  body.drive #lines,body.drive .note{display:none}
+  #load{bottom:46vh}
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<header id="top">
+  <h1>Coburg – Neustadt</h1>
+  <p>Gelände, Straßen, 51 000 Gebäude und alle Haltestellen aus Kartendaten</p>
+</header>
+<aside id="panel">
+  <h2>Linienweg</h2>
+  <div id="lines"></div>
+  <div class="row">
+    <button id="mOv" aria-pressed="true">Übersicht</button>
+    <button id="mDr" aria-pressed="false">Mitfahren</button>
+  </div>
+  <div id="drv" hidden>
+    <div class="row">
+      <button id="vCh" aria-pressed="true">Hinter dem Bus</button>
+      <button id="vDr" aria-pressed="false">Fahrerplatz</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button id="pause" aria-pressed="false">Pause</button>
+      <button id="t1" aria-pressed="true">1×</button>
+      <button id="t2" aria-pressed="false">2×</button>
+      <button id="t4" aria-pressed="false">4×</button>
+    </div>
+  </div>
+  <ol id="stops"></ol>
+  <p class="note">Linienwege angenommen: über die Haltestellen und Hauptstraßen gelegt, nicht aus dem Fahrplan.</p>
+</aside>
+<div id="hud" hidden>
+  <div class="big"><span id="kmh">0</span> <small>km/h</small></div>
+  <div class="nx"><span id="nxl">Nächster Halt</span><b id="nxn">–</b><span id="nxd"></span></div>
+</div>
+<div id="load"><span id="lt">Welt wird geladen …</span><div id="bar"><span id="lb"></span></div></div>
+<footer id="attr"><span class="lg">Kartendaten </span>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a><span class="lg"> (ODbL)</span>, Overture Maps<span class="lg"> Foundation · Gelände: Terrain Tiles (Mapzen, AWS)</span></footer>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/meshopt_decoder.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+if (!window.THREE || !THREE.GLTFLoader) { $('#lt').textContent = 'Die 3D-Bibliothek konnte nicht geladen werden.'; throw new Error('three'); }
+
+// ---------------------------------------------------------------- Szene
+const renderer = new THREE.WebGLRenderer({canvas: $('#c'), antialias: true, powerPreference: 'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const SKY = new THREE.Color(0xa9c9e8);
+scene.background = SKY;
+scene.fog = new THREE.Fog(SKY, 3500, 14000);
+const camera = new THREE.PerspectiveCamera(50, 1, 1.5, 30000);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xdcebff, 0x4a5234, 0.4));
+const sun = new THREE.DirectionalLight(0xfff0d8, 1.9);
+const SUN_DIR = new THREE.Vector3(-0.55, 0.75, 0.38).normalize();
+sun.position.copy(SUN_DIR).multiplyScalar(3000);
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left: -45, right: 45, top: 45, bottom: -45, near: 10, far: 600});
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+scene.add(sun, sun.target);
+const controls = new THREE.MapControls(camera, renderer.domElement);
+Object.assign(controls, {enableDamping: true, dampingFactor: 0.08, screenSpacePanning: false, maxPolarAngle: 1.42, minDistance: 25, maxDistance: 18000});
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  // schmaler Bildschirm: Tafel liegt unten, Bildmitte nach oben in den freien Teil schieben
+  const off = w <= 760 ? Math.round($('#panel').offsetHeight / 2) : 0;
+  if (off) camera.setViewOffset(w, h, 0, off, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// ---------------------------------------------------------------- glTF-JSON → GLB im Speicher
+function toGlb(text) {
+  const doc = JSON.parse(text);
+  const s = atob(doc.buffers[0].uri.split(',')[1]);
+  delete doc.buffers[0].uri;
+  const bin = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) bin[i] = s.charCodeAt(i);
+  const jb = new TextEncoder().encode(JSON.stringify(doc));
+  const jl = (jb.length + 3) & ~3, bl = (bin.length + 3) & ~3;
+  const out = new Uint8Array(28 + jl + bl), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+  dv.setUint32(12, jl, true); dv.setUint32(16, 0x4E4F534A, true);
+  out.fill(0x20, 20, 20 + jl); out.set(jb, 20);
+  dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004E4942, true);
+  out.set(bin, 28 + jl);
+  return out.buffer;
+}
+const loader = new THREE.GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
+async function loadGltf(url, onBytes) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  let text;
+  if (onBytes && res.body) {
+    const reader = res.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      parts.push(value); got += value.length; onBytes(got);
+    }
+    const buf = new Uint8Array(got); let o = 0;
+    for (const p of parts) { buf.set(p, o); o += p.length; }
+    text = new TextDecoder().decode(buf);
+  } else text = await res.text();
+  await MeshoptDecoder.ready;
+  return new Promise((ok, fail) => loader.parse(toGlb(text), '', ok, fail));
+}
+
+// ---------------------------------------------------------------- Welt-Kacheln nach Bedarf laden
+let W = null;
+const tiles = new Map();
+let busy = 0, loadedOnce = 0, wantCount = 0;
+const T = 2000;
+function tileCenter(t) { return new THREE.Vector3((t.i + 0.5) * T, 0, -(t.j + 0.5) * T); }
+// feine Bodenstruktur (Rauschen, nach Entfernung ausgeblendet) gegen den verwaschenen Nahbereich
+const detailTex = (() => {
+  const n = 128, cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const cx = cv.getContext('2d'), im = cx.createImageData(n, n);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const v = new Float32Array(n * n).map(rnd);
+  for (let i = 0; i < n * n; i++) {
+    const x = i % n, y = (i / n) | 0;
+    let a = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) a += v[((y + dy + n) % n) * n + (x + dx + n) % n];
+    const g = Math.round(255 * (0.5 * v[i] + 0.5 * a / 9));
+    im.data.set([g, g, g, 255], i * 4);
+  }
+  cx.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+})();
+function terrainShader(sh) {
+  sh.uniforms.detailMap = {value: detailTex};
+  sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <project_vertex>',
+    '#include <project_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = 'uniform sampler2D detailMap;\nvarying vec3 vWPos;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    float dn = texture2D(detailMap, vWPos.xz / 11.0).r * 0.55 + texture2D(detailMap, vWPos.xz / 2.7).r * 0.45;
+    float fade = clamp(1.0 - length(vWPos - cameraPosition) / 700.0, 0.0, 1.0);
+    diffuseColor.rgb *= mix(1.0, 0.74 + 0.52 * dn, fade);`);
+}
+// Fenster als Muster aus den Fassadenkoordinaten (Meter): Geschosse 2,9 m, Achsen 3,2 m
+function facadeShader(sh) {
+  sh.vertexShader = 'varying vec2 vFac;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFac = uv;');
+  sh.fragmentShader = 'varying vec2 vFac;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    vec2 fq = vec2(fract(vFac.x / 3.2), fract((vFac.y - 1.0) / 2.9));
+    vec2 aw = fwidth(vFac / vec2(3.2, 2.9)) * 1.5;
+    float wx = smoothstep(0.22 - aw.x, 0.22 + aw.x, fq.x) * (1.0 - smoothstep(0.66 - aw.x, 0.66 + aw.x, fq.x));
+    float wy = smoothstep(0.28 - aw.y, 0.28 + aw.y, fq.y) * (1.0 - smoothstep(0.78 - aw.y, 0.78 + aw.y, fq.y));
+    float win = wx * wy * step(1.4, vFac.y) * (1.0 - clamp(max(aw.x, aw.y) * 2.0 - 0.3, 0.0, 1.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.19, 0.23), win * 0.88);`).replace('#include <roughnessmap_fragment>',
+    '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.18, win);');
+}
+function prepTile(root) {
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.receiveShadow = true;
+    o.matrixAutoUpdate = false; o.updateMatrix();
+    const m = o.material;
+    if (m.name === 'Gelaende') {
+      if (m.map) m.map.anisotropy = maxAniso;
+      m.envMapIntensity = 0.2;
+      Object.assign(m, {polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2});   // Straßen gewinnen gegen das Gelände
+      m.onBeforeCompile = terrainShader;
+      m.customProgramCacheKey = () => 'gelaende';
+    }
+    else if (m.name === 'Fassade') {
+      m.envMapIntensity = 0.5; m.extensions = {derivatives: true};
+      m.onBeforeCompile = facadeShader;
+      m.customProgramCacheKey = () => 'fassade';
+    }
+    else if (m.name === 'Wasser') { m.vertexColors = false; m.color.set(0x4f7384); m.roughness = 0.08; m.metalness = 0.1; m.envMapIntensity = 1.2; }
+    else { m.envMapIntensity = 0.25; m.side = THREE.FrontSide; }
+  });
+}
+// Bäume: aus der Geländetextur (Waldfarbe) gesetzt, Höhe aus dem Geländeraster der Kachel
+const crownGeo = new THREE.IcosahedronGeometry(1, 0).scale(3.6, 4.4, 3.6).translate(0, 6.2, 0);
+const coneGeo = new THREE.ConeGeometry(2.6, 11, 7).translate(0, 8.2, 0);
+const trunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 3.2, 4, 1, true).translate(0, 1.4, 0);
+const leafMat = new THREE.MeshLambertMaterial({color: 0xffffff});
+const trunkMat = new THREE.MeshLambertMaterial({color: 0x4a3a2c});
+function plantTrees(entry) {
+  const root = entry.obj, t = entry.t;
+  let terr = null;
+  root.traverse(o => { if (o.isMesh && o.material.name === 'Gelaende') terr = o; });
+  if (!terr || !terr.material.map || !terr.material.map.image) return;
+  root.updateMatrixWorld(true);
+  const G = 20, n = T / G + 1, H = new Float32Array(n * n);
+  const pos = terr.geometry.attributes.position, v = new THREE.Vector3(), x0 = t.i * T, y0 = t.j * T;
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).applyMatrix4(terr.matrixWorld);
+    const gi = Math.round((v.x - x0) / G), gj = Math.round((-v.z - y0) / G);
+    if (gi >= 0 && gi < n && gj >= 0 && gj < n) H[gj * n + gi] = v.y;
+  }
+  const hAt = (x, y) => {
+    const fx = (x - x0) / G, fy = (y - y0) / G, i = Math.min(n - 2, Math.floor(fx)), j = Math.min(n - 2, Math.floor(fy));
+    const a = fx - i, b = fy - j;
+    return H[j * n + i] * (1 - a) * (1 - b) + H[j * n + i + 1] * a * (1 - b) + H[(j + 1) * n + i] * (1 - a) * b + H[(j + 1) * n + i + 1] * a * b;
+  };
+  const N = 128, cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const cx = cv.getContext('2d', {willReadFrequently: true});
+  cx.drawImage(terr.material.map.image, 0, 0, N, N);
+  const px = cx.getImageData(0, 0, N, N).data;
+  let seed = (t.i + 50) * 977 + t.j + 50;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const decid = [], conif = [];
+  for (let py = 0; py < N; py++) for (let qx = 0; qx < N; qx++) {
+    const k = (py * N + qx) * 4, r = px[k], g = px[k + 1], b = px[k + 2], lum = (r + g + b) / 3;
+    let p = 0;
+    if (lum < 92 && g > r + 12 && g > b + 14) p = 0.92;            // Wald
+    else if (lum < 128 && g > r + 22 && g > b + 30) p = 0.025;     // Wiesen, Parks, Gärten: einzelne Bäume
+    if (rnd() >= p) continue;
+    const x = x0 + (qx + rnd()) * T / N, y = y0 + T - (py + rnd()) * T / N;
+    const h = hAt(x, y);
+    if (!isFinite(h)) continue;
+    (rnd() < (p > 0.5 ? 0.45 : 0.15) ? conif : decid).push(x, h - 0.3, -y, 0.75 + rnd() * 0.6, rnd() * 6.28, rnd());
+  }
+  const grp = new THREE.Group(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), col = new THREE.Color();
+  for (const [list, geo, base] of [[decid, crownGeo, [0.20, 0.30, 0.12]], [conif, coneGeo, [0.10, 0.20, 0.11]]]) {
+    const cnt = list.length / 6;
+    if (!cnt) continue;
+    const crowns = new THREE.InstancedMesh(geo, leafMat, cnt), trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, cnt);
+    for (let i = 0; i < cnt; i++) {
+      const [x, h, z, s, r, c] = list.slice(i * 6, i * 6 + 6);
+      m4.compose(v.set(x, h, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r), sc.set(s, s * (0.85 + c * 0.3), s));
+      crowns.setMatrixAt(i, m4); trunks.setMatrixAt(i, m4);
+      crowns.setColorAt(i, col.setRGB(base[0] * (0.8 + c * 0.45), base[1] * (0.85 + c * 0.35), base[2] * (0.8 + c * 0.4)));
+    }
+    for (const im of [crowns, trunks]) { im.frustumCulled = false; im.receiveShadow = true; grp.add(im); }
+  }
+  grp.name = 'Baeume';
+  root.add(grp);
+  entry.trees = grp;
+}
+function disposeTile(obj) {
+  obj.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh) { if (o.isInstancedMesh) o.dispose(); return; }
+    o.geometry.dispose();
+    if (o.material.map) o.material.map.dispose();
+    o.material.dispose();
+  });
+}
+function updateTiles(center, radius) {
+  if (!W) return;
+  const want = W.kacheln.map(t => ({t, d: tileCenter(t).setY(0).distanceTo(new THREE.Vector3(center.x, 0, center.z))}))
+    .filter(x => x.d < radius + T * 0.71).sort((a, b) => a.d - b.d).slice(0, 44);
+  const keep = new Set(want.map(x => x.t.datei));
+  wantCount = want.length;
+  for (const [k, v] of tiles) {
+    if (!keep.has(k) && v.obj && v.d0 > 0) {
+      const d = tileCenter(v.t).distanceTo(new THREE.Vector3(center.x, 0, center.z));
+      if (d > radius + T * 1.6) { scene.remove(v.obj); disposeTile(v.obj); tiles.delete(k); }
+    }
+  }
+  for (const {t} of want) {
+    if (busy >= 3) break;
+    if (tiles.has(t.datei)) continue;
+    const entry = {t, obj: null, d0: 1};
+    tiles.set(t.datei, entry);
+    busy++;
+    loadGltf('kacheln/' + t.datei.replace('.glb', '.gltf.json')).then(g => {
+      if (tiles.get(t.datei) !== entry) { disposeTile(g.scene); return; }
+      prepTile(g.scene);
+      entry.obj = g.scene;
+      scene.add(g.scene);
+      loadedOnce++;
+    }).catch(err => { console.warn(t.datei, err); entry.failed = true; })
+      .finally(() => { busy--; });
+  }
+  // Bäume nur im Nahbereich (sonst zu viele Dreiecke)
+  let planted = 0;
+  for (const v of tiles.values()) {
+    if (!v.obj) continue;
+    const d = tileCenter(v.t).distanceTo(new THREE.Vector3(center.x, 0, center.z));
+    if (!v.trees && d < 3700 && planted < 1) {
+      try { plantTrees(v); } catch (e) { console.warn('Bäume', e); v.trees = new THREE.Group(); }
+      planted++;
+    } else if (v.trees && d > 4800) {
+      v.trees.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+      v.obj.remove(v.trees); v.trees = null;
+    }
+  }
+  const ready = want.filter(x => tiles.get(x.t.datei)?.obj).length;
+  if (ready < want.length) {
+    $('#load').hidden = false;
+    $('#lt').textContent = `Gelände wird geladen … ${ready} von ${want.length} Kacheln`;
+    $('#lb').style.width = (100 * ready / Math.max(1, want.length)) + '%';
+  } else if (!busLoading) $('#load').hidden = true;
+}
+
+// ---------------------------------------------------------------- Linien, Haltestellen, Beschriftung
+const lines = [];
+let cur = 0;
+const routeMeshes = [];
+function buildLine(L) {
+  const p = L.weg.map(q => new THREE.Vector3(q[0], q[1], q[2]));
+  const cum = [0];
+  for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + p[i].distanceTo(p[i - 1]));
+  // Kurvengeschwindigkeit je Punkt aus der Richtungsänderung über ±10 m
+  const vlim = p.map((_, i) => {
+    const a = p[Math.max(0, i - 1)], b = p[i], c = p[Math.min(p.length - 1, i + 1)];
+    const d1 = new THREE.Vector2(b.x - a.x, b.z - a.z), d2 = new THREE.Vector2(c.x - b.x, c.z - b.z);
+    if (d1.length() < 0.1 || d2.length() < 0.1) return 99;
+    let ang = Math.abs(Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.dot(d2)));
+    const R = (d1.length() + d2.length()) / 2 / Math.max(ang, 1e-4);
+    return Math.sqrt(1.6 * R);
+  });
+  const halts = L.halte.map(h => {
+    const s = h.km * 1000;
+    return {name: h.name, s: Math.min(Math.max(s, 0), cum[cum.length - 1])};
+  });
+  // Band über der Straße als Linienweg
+  const pos = [], idx = [];
+  for (let i = 0; i < p.length; i++) {
+    const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
+    const t = new THREE.Vector3(b.x - a.x, 0, b.z - a.z).normalize();
+    const n = new THREE.Vector3(-t.z, 0, t.x).multiplyScalar(3.2);
+    pos.push(p[i].x + n.x, p[i].y + 0.9, p[i].z + n.z, p[i].x - n.x, p[i].y + 0.9, p[i].z - n.z);
+    if (i) { const k = 2 * i; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: L.farbe, toneMapped: false, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4}));
+  mesh.renderOrder = 2;
+  scene.add(mesh);
+  routeMeshes.push(mesh);
+  return {L, p, cum, vlim, halts, len: cum[cum.length - 1], mesh};
+}
+function at(line, s) {
+  const {p, cum} = line, n = p.length;
+  if (s > line.len || s < 0) {          // über die Enden hinaus geradeaus verlängern
+    const [a, b, s0] = s > line.len ? [p[n - 2], p[n - 1], line.len] : [p[1], p[0], 0];
+    const d = new THREE.Vector3().subVectors(b, a).normalize();
+    return {pt: (s > line.len ? b : b).clone().addScaledVector(d, Math.abs(s - s0)), i: s > line.len ? n - 2 : 0};
+  }
+  let lo = 0, hi = cum.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
+  const f = (s - cum[lo]) / Math.max(1e-6, cum[hi] - cum[lo]);
+  return {pt: new THREE.Vector3().lerpVectors(p[lo], p[hi], f), i: lo};
+}
+
+const labels = $('#labels');
+let labs = [];
+function makeLabels() {
+  labels.textContent = '';
+  labs = [];
+  const line = lines[cur];
+  for (const h of line.halts) {
+    const el = document.createElement('div');
+    el.className = 'lab';
+    el.innerHTML = '<i>H</i><span></span>';
+    el.lastChild.textContent = h.name;
+    labels.appendChild(el);
+    const pt = at(line, h.s).pt; pt.y += 4;
+    labs.push({el, pt, far: 2600});
+  }
+  for (const o of W.orte) {
+    if (!o.name || !(o.einwohner > 1400 || ['Coburg', 'Rödental', 'Neustadt bei Coburg', 'Dörfles-Esbach', 'Mönchröden', 'Oeslau', 'Einberg', 'Froschgrund', 'Fischbach', 'Mittelberg', 'Weißenbrunn vorm Wald', 'Haarbrücken', 'Wildenheid'].includes(o.name))) continue;
+    const el = document.createElement('div');
+    el.className = 'lab ort';
+    el.textContent = o.name;
+    labels.appendChild(el);
+    labs.push({el, pt: new THREE.Vector3(o.x, o.y + 60, o.z), near: 1800, far: 16000});
+  }
+}
+const tmpV = new THREE.Vector3();
+function drawLabels() {
+  const w = innerWidth, h = innerHeight;
+  for (const L of labs) {
+    const d = camera.position.distanceTo(L.pt);
+    let show = d < L.far && !(L.near && d < L.near) && mode !== 'drive-cab';
+    if (show) {
+      tmpV.copy(L.pt).project(camera);
+      show = tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1;
+      if (show) L.el.style.transform = `translate(${((tmpV.x + 1) / 2 * w).toFixed(1)}px,${((1 - tmpV.y) / 2 * h).toFixed(1)}px) translate(-50%,-100%)`;
+    }
+    L.el.style.display = show ? '' : 'none';
+  }
+}
+
+function renderLines() {
+  $('#lines').innerHTML = lines.map((l, k) => `<button class="ln" data-k="${k}" aria-pressed="${k === cur}"><i style="background:${esc(l.L.farbe)}"></i><span>${esc(l.L.name)} · ${l.L.laenge_km.toFixed(1).replace('.', ',')} km</span></button>`).join('');
+  $('#lines').querySelectorAll('button').forEach(b => b.addEventListener('click', () => selectLine(+b.dataset.k)));
+  const line = lines[cur];
+  $('#stops').innerHTML = line.halts.map((h, k) => `<li data-k="${k}"><b>${(h.s / 1000).toFixed(1).replace('.', ',')}</b><span>${esc(h.name)}</span></li>`).join('');
+  $('#stops').querySelectorAll('li').forEach(li => li.addEventListener('click', () => goStop(+li.dataset.k)));
+}
+function selectLine(k) {
+  cur = k;
+  routeMeshes.forEach((m, i) => m.material.opacity = i === k ? 0.85 : 0.35);
+  renderLines(); makeLabels();
+  if (mode === 'overview') flyToLine();
+  else startDrive(0);
+}
+
+// ---------------------------------------------------------------- Kamera-Flüge (Übersicht)
+let fly = null;
+function flyTo(target, dist, dirXZ = new THREE.Vector3(-0.6, 0, 0.8)) {
+  const t = target.clone();
+  const p = t.clone().add(dirXZ.clone().normalize().multiplyScalar(dist * 0.78)).add(new THREE.Vector3(0, dist * 0.62, 0));
+  fly = {k: 0, p0: camera.position.clone(), t0: controls.target.clone(), p, t};
+}
+function flyToLine() {
+  const line = lines[cur];
+  const box = new THREE.Box3().setFromPoints(line.p);
+  const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  flyTo(c, Math.max(s.x, s.z) * 0.95 + 800);
+}
+function goStop(k) {
+  const line = lines[cur];
+  if (mode === 'overview') {
+    const {pt, i} = at(line, line.halts[k].s);
+    const a = line.p[Math.max(0, i - 3)], b = line.p[Math.min(line.p.length - 1, i + 3)];
+    const back = new THREE.Vector3(a.x - b.x, 0, a.z - b.z).normalize();
+    flyTo(pt, 260, back.add(new THREE.Vector3(-back.z, 0, back.x).multiplyScalar(0.6)));
+  } else startDrive(k);
+}
+
+// ---------------------------------------------------------------- Bus
+let bus = null, busLoading = false, wheels = [], steerW = [], doors = [], doorPos = 0, doorTarget = 0;
+const WB = 6.03, REAR = -2.73, R_W = 0.505;
+async function ensureBus() {
+  if (bus || busLoading) return;
+  busLoading = true;
+  $('#load').hidden = false;
+  try {
+    const g = await loadGltf('bus.gltf.json', got => {
+      $('#lt').textContent = `Bus wird geladen … ${(got / 1e6).toFixed(1)} MB von 3,6 MB`;
+      $('#lb').style.width = Math.min(100, got / 3.63e4) + '%';
+    });
+    const root = g.scene;
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) {
+        if (m.transparent) { m.depthWrite = false; m.envMapIntensity = 1.4; }
+        if (m.emissiveMap) { m.emissiveIntensity = 1.6; m.side = THREE.FrontSide; }
+      }
+    });
+    bus = new THREE.Group();
+    bus.add(root);
+    scene.add(bus);
+    root.updateMatrixWorld(true);
+    for (const n of ['Rad_VL', 'Rad_VR', 'Rad_HL_aussen', 'Rad_HL_innen', 'Rad_HR_aussen', 'Rad_HR_innen']) {
+      const o = root.getObjectByName(n);
+      if (!o) continue;
+      o.rotation.order = 'YXZ';
+      wheels.push(o);
+      if (n.startsWith('Rad_V')) steerW.push(o);
+    }
+    for (const name of ['Tuer1_vorn', 'Tuer1_hinten', 'Tuer2_vorn', 'Tuer2_hinten']) {
+      const leaf = root.getObjectByName(name);
+      if (!leaf) continue;
+      const box = new THREE.Box3().setFromObject(leaf), c = box.getCenter(new THREE.Vector3());
+      const hinge = leaf.position.clone();
+      const pivot = new THREE.Group();
+      pivot.position.set(hinge.x, 0, box.max.z - 0.05);
+      leaf.parent.add(pivot);
+      pivot.attach(leaf);
+      doors.push({pivot, s: Math.sign(c.x - hinge.x) || 1});
+    }
+  } catch (err) {
+    $('#lt').textContent = 'Der Bus konnte nicht geladen werden (' + err.message + ').';
+    busLoading = false;
+    throw err;
+  }
+  busLoading = false;
+}
+
+// ---------------------------------------------------------------- Mitfahren
+let mode = 'overview', view = 'chase', paused = false, tscale = 1;
+const D = {s: 0, v: 0, next: 1, cur: 0, dwell: 0, steer: 0};
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+let look = {yaw: 0, pitch: -0.12};
+function startDrive(k) {
+  const line = lines[cur];
+  D.s = line.halts[k] ? line.halts[k].s : 0;
+  D.v = 0; D.cur = k; D.next = k + 1; D.dwell = 4; doorTarget = 1;
+  placeBus(true);
+}
+function sideOffset(line, s) {
+  const a = at(line, s - 3).pt, b = at(line, s + 3).pt;
+  const t = new THREE.Vector3(b.x - a.x, 0, b.z - a.z).normalize();
+  return {pt: at(line, s).pt.add(new THREE.Vector3(-t.z, 0, t.x).multiplyScalar(1.6)), t};
+}
+function placeBus(snap) {
+  if (!bus) return;
+  const line = lines[cur];
+  const r = sideOffset(line, D.s), f = sideOffset(line, D.s + WB);
+  const dir = new THREE.Vector3().subVectors(f.pt, r.pt);
+  const hd = Math.atan2(-dir.z, dir.x);
+  const pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
+  const fwd = dir.clone().normalize();
+  bus.position.copy(r.pt).addScaledVector(fwd, -REAR);
+  bus.position.y += 0.22;
+  bus.rotation.set(0, hd, pitch, 'YZX');
+  // Lenkeinschlag: Richtung der Straße an der Vorderachse gegen Busrichtung
+  const ft = sideOffset(line, D.s + WB + 2).t;
+  let st = Math.atan2(-ft.z, ft.x) - hd;
+  st = Math.atan2(Math.sin(st), Math.cos(st));
+  D.steer += (Math.max(-0.6, Math.min(0.6, st * 1.6)) - D.steer) * 0.2;
+  for (const w of steerW) w.rotation.y = D.steer;
+  bus.updateMatrixWorld(true);
+  if (snap) { camPos.copy(bus.localToWorld(new THREE.Vector3(-17, 7, 0))); camLook.copy(bus.position); }
+}
+function stepDrive(dt) {
+  const line = lines[cur];
+  const halts = line.halts;
+  if (D.dwell > 0) {
+    D.dwell -= dt;
+    doorTarget = D.dwell > 1.6 ? 1 : 0;
+    if (D.dwell <= 0 && D.next >= halts.length) { D.s = 0; D.v = 0; D.cur = 0; D.next = 1; D.dwell = 5; doorTarget = 1; placeBus(true); }
+  } else {
+    const target = halts[D.next] ? halts[D.next].s : line.len;
+    const dNext = target - D.s;
+    const vStop = Math.sqrt(Math.max(0, 2 * 1.1 * Math.max(0, dNext - 0.5)));
+    let vCurve = 99;
+    const i0 = at(line, D.s).i;
+    for (let i = i0; i < line.p.length && line.cum[i] - D.s < 120; i++) {
+      vCurve = Math.min(vCurve, Math.sqrt(line.vlim[i] ** 2 + 2 * 1.2 * Math.max(0, line.cum[i] - D.s - WB)));
+    }
+    const vt = Math.min(50 / 3.6, vStop, vCurve);
+    D.v = D.v < vt ? Math.min(vt, D.v + 1.1 * dt) : Math.max(vt, D.v - 2.2 * dt);
+    D.s += D.v * dt;
+    if (dNext < 1.0 && D.v < 0.6) {
+      D.v = 0; D.s = target; D.dwell = D.next >= halts.length - 1 ? 9 : 7;
+      D.cur = D.next; D.next++;
+    }
+  }
+  for (const w of wheels) w.rotation.z -= D.v * dt / R_W;
+  placeBus(false);
+}
+function hud() {
+  const line = lines[cur];
+  $('#kmh').textContent = Math.round(D.v * 3.6);
+  const atStop = D.dwell > 0;
+  const k = atStop ? D.cur : Math.min(D.next, line.halts.length - 1);
+  const h = line.halts[k];
+  $('#nxl').textContent = atStop ? 'Halt' : 'Nächster Halt';
+  $('#nxn').textContent = h ? h.name : '–';
+  $('#nxd').textContent = atStop || !h ? '' : `in ${Math.max(0, h.s - D.s) > 950 ? ((h.s - D.s) / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(Math.max(0, h.s - D.s) / 10) * 10 + ' m'}`;
+  $('#stops').querySelectorAll('li').forEach((li, i) => li.classList.toggle('now', i === k));
+}
+function setMode(m) {
+  mode = m;
+  $('#mOv').setAttribute('aria-pressed', m === 'overview');
+  $('#mDr').setAttribute('aria-pressed', m !== 'overview');
+  $('#drv').hidden = m === 'overview';
+  $('#hud').hidden = m === 'overview';
+  controls.enabled = m === 'overview';
+  sun.castShadow = m !== 'overview';
+  routeMeshes.forEach(r => r.visible = m === 'overview');
+  document.body.classList.toggle('drive', m !== 'overview');
+  requestAnimationFrame(resize);
+  scene.fog.near = m === 'overview' ? 3500 : 1200;
+  scene.fog.far = m === 'overview' ? 14000 : 5200;
+  if (bus) bus.visible = m !== 'overview' || D.s > 0;
+}
+$('#mOv').addEventListener('click', () => {
+  setMode('overview');
+  if (bus) { controls.target.copy(bus.position); flyTo(bus.position, 320); }
+});
+$('#mDr').addEventListener('click', async () => {
+  if (mode !== 'overview') return;
+  try { await ensureBus(); } catch (e) { return; }
+  setMode(view === 'cab' ? 'drive-cab' : 'drive');
+  startDrive(0);
+});
+for (const [id, v] of [['vCh', 'chase'], ['vDr', 'cab']]) $('#' + id).addEventListener('click', () => {
+  view = v; look = {yaw: 0, pitch: -0.12};
+  $('#vCh').setAttribute('aria-pressed', v === 'chase');
+  $('#vDr').setAttribute('aria-pressed', v === 'cab');
+  if (mode !== 'overview') setMode(v === 'cab' ? 'drive-cab' : 'drive');
+  if (bus) placeBus(true);
+});
+$('#pause').addEventListener('click', e => { paused = !paused; e.currentTarget.setAttribute('aria-pressed', paused); });
+for (const k of [1, 2, 4]) $('#t' + k).addEventListener('click', () => {
+  tscale = k;
+  for (const j of [1, 2, 4]) $('#t' + j).setAttribute('aria-pressed', j === k);
+});
+// Umschauen am Fahrerplatz: ziehen
+let drag = null;
+renderer.domElement.addEventListener('pointerdown', e => { if (mode === 'drive-cab' || mode === 'drive') drag = {x: e.clientX, y: e.clientY}; });
+addEventListener('pointerup', () => drag = null);
+addEventListener('pointermove', e => {
+  if (!drag) return;
+  look.yaw = Math.max(-2.4, Math.min(2.4, look.yaw - (e.clientX - drag.x) * 0.005));
+  look.pitch = Math.max(-0.7, Math.min(0.5, look.pitch - (e.clientY - drag.y) * 0.004));
+  drag = {x: e.clientX, y: e.clientY};
+});
+
+// ---------------------------------------------------------------- Start
+const ease = k => k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2;
+fetch('welt.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(w => {
+  W = w;
+  for (const L of W.linien) lines.push(buildLine(L));
+  selectLine(0);
+  // Startansicht: Coburg vom Bahnhof ZOB, Blick nach Nordosten die Strecke entlang
+  const start = at(lines[0], 0).pt;
+  controls.target.copy(start).add(new THREE.Vector3(250, 0, -250));
+  camera.position.copy(controls.target).add(new THREE.Vector3(-700, 620, 760));
+  fly = null;
+}).catch(err => { $('#lt').textContent = 'Die Weltdaten konnten nicht geladen werden (' + err.message + ').'; });
+
+let last = performance.now(), tileTimer = 0;
+renderer.setAnimationLoop(now => {
+  const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now;
+  if (fly) {
+    fly.k = Math.min(1, fly.k + Math.min(real, 0.3) / 1.4);
+    const e = ease(fly.k);
+    camera.position.lerpVectors(fly.p0, fly.p, e);
+    controls.target.lerpVectors(fly.t0, fly.t, e);
+    if (fly.k >= 1) fly = null;
+  }
+  if (W && mode !== 'overview' && bus) {
+    if (!paused) for (let k = 0; k < tscale; k++) stepDrive(dt);
+    hud();
+    const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), look.yaw);
+    if (mode === 'drive-cab') {
+      const EYE = new THREE.Vector3(4.42, 2.0, -0.62);
+      const eye = bus.localToWorld(EYE.clone());
+      const dir = new THREE.Vector3(Math.cos(look.pitch), Math.sin(look.pitch), 0).applyQuaternion(yawQ);
+      const tgt = bus.localToWorld(EYE.clone().add(dir.multiplyScalar(10)));
+      camera.position.copy(eye);
+      camera.lookAt(tgt);
+      camera.near = 0.08; camera.far = 7000; camera.fov = 68;
+    } else {
+      const nar = 1 - Math.min(1, camera.aspect);          // Hochformat: etwas weiter zurück
+      const off = new THREE.Vector3(-17 - 8 * nar, 7 + 3 * nar, 0).applyQuaternion(yawQ);
+      const want = bus.localToWorld(off);
+      const k = 1 - Math.exp(-dt * 2.5);
+      camPos.lerp(want, k);
+      camLook.lerp(bus.localToWorld(new THREE.Vector3(5, 1.5, 0)), k * 1.6);
+      camera.position.copy(camPos);
+      camera.lookAt(camLook);
+      camera.near = 0.5; camera.far = 9000; camera.fov = 55;
+    }
+    camera.updateProjectionMatrix();
+    sun.target.position.copy(bus.position);
+    sun.position.copy(bus.position).addScaledVector(SUN_DIR, 300);
+  } else {
+    if (camera.near !== 1.5) { camera.near = 1.5; camera.far = 30000; camera.fov = 50; camera.updateProjectionMatrix(); }
+    controls.update();
+  }
+  if (doors.length && doorPos !== doorTarget) {
+    doorPos += Math.sign(doorTarget - doorPos) * Math.min(Math.abs(doorTarget - doorPos), dt / 1.4);
+    for (const d of doors) d.pivot.rotation.y = d.s * 1.45 * ease(doorPos);
+  }
+  tileTimer -= dt;
+  if (W && tileTimer <= 0) {
+    tileTimer = 0.25;
+    const c = mode === 'overview' ? controls.target : bus.position;
+    const dist = mode === 'overview' ? camera.position.distanceTo(controls.target) : 0;
+    updateTiles(c, mode === 'overview' ? Math.min(9000, Math.max(2600, dist * 1.4)) : 3400);
+  }
+  renderer.render(scene, camera);
+  if (W) drawLabels();
+});
+}
+</script>
+</body>
+</html>
