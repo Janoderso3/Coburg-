@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound-Prüfstand Crossway</title>
+<meta name="claude:search" content="Ein Sound-Prüfstand für einen Linienbus im Browser: Fahrpult mit Gas- und Bremspedal, Türen, Absenken, Blinker, Retarder und Haltewunsch, dazu Tacho, Drehzahlmesser und Anzeige. Der Motor klingt aus einer echten Aufnahme, die wie ein Tonband passend zur Drehzahl abgespielt wird; eine eigene Ton- oder Videodatei kann als Vorlage geladen werden. Ähnlich einem Motorsound-Editor oder Fahrsimulator-Soundtest.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5f5f2,#111315);--ink:light-dark(#15181b,#e8eaec);--mute:light-dark(#5b636b,#9aa3ab);--line:light-dark(#d9dbd6,#2a2f34);--card:light-dark(#ffffff,#181b1e);--pult:#24282c;--pult2:#1b1f22;--pink:#e7eaec;--red:#d8262e;--redsoft:light-dark(#fbe3e4,#3a1c1e);--go:#36c46a;--warn:#f0a020}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(26px,4vw,40px)}
+h2{font-size:clamp(22px,3vw,30px);margin-bottom:10px}
+p{margin:0 0 10px;max-width:70ch}
+a{color:inherit}
+button,select,input{font:inherit;color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header{padding:18px 0 12px}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;justify-content:space-between}
+header .sub{color:var(--mute);margin:4px 0 0}
+.ton{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.btn.main{background:var(--red);border-color:var(--red);color:#fff}
+.btn:focus-visible,.k:focus-visible,.pedal:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
+label.vol{display:flex;gap:8px;align-items:center;color:var(--mute)}
+input[type=range]{accent-color:var(--red);width:120px}
+#pult{background:var(--pult);color:var(--pink);padding:14px 0 16px}
+#cockpit{display:block;width:100%;height:auto;touch-action:manipulation}
+.bed{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:16px;margin-top:14px}
+@media(max-width:760px){.bed{grid-template-columns:minmax(0,1fr)}}
+.pedale{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;height:220px}
+@media(max-width:760px){.pedale{height:170px}}
+.pedal{position:relative;border-radius:14px;background:var(--pult2);border:2px solid #3a4046;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:ns-resize;display:flex;align-items:flex-end;justify-content:center;padding:10px;font-weight:700;letter-spacing:.02em;color:var(--pink)}
+.pedal i{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(#0000,#0000) ,var(--red);opacity:.85}
+.pedal.gas i{background:#e7eaec;opacity:.25}
+.pedal span{position:relative;font-size:17px}
+.pedal small{position:absolute;top:8px;left:0;right:0;text-align:center;font-weight:500;font-size:13px;color:#aab3ba}
+.pedal::before{content:"";position:absolute;inset:14px 14px 40px;background:repeating-linear-gradient(0deg,#3b4248 0 6px,#0000 6px 14px);border-radius:8px;opacity:.7}
+.tasten{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;align-content:start}
+.k{min-height:56px;border-radius:12px;border:1px solid #3d444a;background:#30353a;color:var(--pink);cursor:pointer;font-weight:600;font-size:15px;line-height:1.15;padding:6px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.k small{font-weight:500;font-size:13px;color:#a8b1b8}
+.k.on{background:var(--red);border-color:var(--red);color:#fff}
+.k.on small{color:#ffe1e1}
+.k.go.on{background:var(--go);border-color:var(--go);color:#062010}
+.k.go.on small{color:#0d3a1d}
+.hint{color:#a8b1b8;font-size:14px;margin:12px 0 0}
+.hint kbd{font:600 13px Barlow,sans-serif;border:1px solid #4a5258;border-radius:5px;padding:0 5px;margin:0 1px}
+section.band{padding:22px 0 8px}
+#tape,#vcurve{display:block;width:100%;height:150px;border-radius:12px;background:var(--card);border:1px solid var(--line);cursor:pointer}
+.cap{color:var(--mute);font-size:15px;margin-top:8px;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;padding:18px 0 40px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.file{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.file input{font-size:16px;max-width:100%}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:10px 0}
+.bar i{display:block;height:100%;width:0;background:var(--red)}
+.stats{display:flex;flex-wrap:wrap;gap:8px 22px;margin:10px 0;font-variant-numeric:tabular-nums}
+.stats b{display:block;font-size:24px;line-height:1.1}
+.stats span{color:var(--mute);font-size:14px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+ul.q{list-style:none;padding:0;margin:0}
+ul.q li{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+ul.q li:first-child{border-top:0}
+ul.q b{font-weight:600}
+ul.q span{color:var(--mute)}
+@media(max-width:520px){ul.q li{grid-template-columns:minmax(0,1fr);gap:2px}}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;max-width:calc(100% - 32px);text-align:center}
+#toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Sound-Prüfstand Crossway</h1>
+      <p class="sub">Iveco Crossway LE 12 m · Cursor 9 mit ZF-Automatik · Motor aus echter Aufnahme</p>
+    </div>
+    <div class="ton">
+      <button class="btn main" id="tonAn">Ton an</button>
+      <label class="vol">Lautstärke <input type="range" id="vol" min="0" max="100" value="80"></label>
+      <select id="pos" aria-label="Hörposition">
+        <option value="heck">Hörposition: am Heck</option>
+        <option value="fahrer">Hörposition: Fahrerplatz</option>
+        <option value="fahrgast">Hörposition: hinten im Bus</option>
+      </select>
+    </div>
+  </div>
+</header>
+
+<section id="pult">
+  <div class="wrap">
+    <canvas id="cockpit" aria-label="Tacho, Drehzahlmesser und Anzeige"></canvas>
+    <div class="bed">
+      <div class="pedale">
+        <div class="pedal" id="pBrk" tabindex="0" role="slider" aria-label="Bremspedal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><small>oben = voll</small><i></i><span>Bremse</span></div>
+        <div class="pedal gas" id="pGas" tabindex="0" role="slider" aria-label="Gaspedal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><small>oben = Vollgas</small><i></i><span>Gas</span></div>
+      </div>
+      <div class="tasten" id="tasten"></div>
+    </div>
+    <p class="hint">Tasten: <kbd>↑</kbd>/<kbd>W</kbd> Gas, <kbd>↓</kbd>/<kbd>S</kbd> Bremse (mit <kbd>⇧</kbd> voll) · <kbd>M</kbd> Motor · <kbd>1</kbd> <kbd>2</kbd> Türen · <kbd>K</kbd> Absenken · <kbd>P</kbd> Haltestellenbremse · <kbd>R</kbd> Retarder · <kbd>Q</kbd> <kbd>E</kbd> Blinker · <kbd>X</kbd> Warnblinker · <kbd>H</kbd> Hupe · <kbd>B</kbd> Haltewunsch · <kbd>T</kbd> Fahrschein · <kbd>N</kbd> Neutral/Fahrt</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>So spielt die Aufnahme</h2>
+    <p>Die Kurve ist die Drehzahl der Aufnahme. Der rote Strich zeigt, welche Stelle gerade läuft. Die Stelle wird so schnell abgespielt, dass ihre Drehzahl zur gefahrenen passt. Endet ein passender Abschnitt, blendet der Prüfstand weich auf eine andere Stelle über, im Takt der Zündungen. Rot hinterlegt ist Zug unter Last, hell ist Teillast.</p>
+    <canvas id="tape" aria-label="Drehzahlkurve der Aufnahme mit Abspielstelle"></canvas>
+    <div class="cap" id="tapeCap">Ton noch aus. Tippe auf „Ton an“ und starte den Motor.</div>
+  </div>
+</section>
+
+<div class="wrap grid2">
+  <section class="box" id="vorlage">
+    <h2>Deine Vorlage laden</h2>
+    <p>YouTube kann der Prüfstand nicht abspielen oder auslesen. Wähle stattdessen die Video- oder Tondatei selbst aus, zum Beispiel aus Fotos oder Dateien auf dem iPad. Der Prüfstand sucht darin die Motordrehzahl und spielt den Motor dann aus deiner Aufnahme.</p>
+    <div class="file"><input type="file" id="datei" accept="audio/*,video/*,.wav,.mp3,.m4a,.aac,.mp4,.mov"></div>
+    <div class="bar" id="vbar" hidden><i></i></div>
+    <div class="cap" id="vstat">Noch keine Datei gewählt.</div>
+    <div id="vres" hidden>
+      <div class="stats" id="vstats"></div>
+      <canvas id="vcurve" aria-label="Drehzahlkurve der Vorlage"></canvas>
+      <div class="cap">Tippe in die Kurve, um die Vorlage ab dieser Stelle anzuhören.</div>
+      <div class="acts">
+        <button class="btn main" id="vUse">Als Motor verwenden</button>
+        <button class="btn" id="vPlay">Vorlage anhören</button>
+        <button class="btn" id="vCopy">Notizen kopieren</button>
+      </div>
+    </div>
+  </section>
+  <section class="box">
+    <h2>Was du hörst</h2>
+    <ul class="q" id="quellen"></ul>
+  </section>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+'use strict';
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const tab = (t, x) => {
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) if (x <= t[i][0]) { const [a, b] = [t[i - 1], t[i]]; return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]); }
+  return t[t.length - 1][1];
+};
+const fmt = (x, d = 0) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+let toastT = 0;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ---------------- Fahrzeug ----------------
+const R_W = 0.476, AXLE = 6.2, GR = [0, 3.36, 1.91, 1.42, 1.0, 0.72, 0.62], MASS = 12800, IDLE = 560, NMAX = 2150;
+const TMAX = [[0, 0], [500, 650], [800, 1150], [1000, 1500], [1500, 1500], [1900, 1290], [2200, 1100]];
+// Abregeln kurz vor der Höchstdrehzahl
+const gov = (n) => clamp((NMAX - n) / 120, 0, 1);
+const bus = {
+  on: false, crank: 0, stopT: 0, n: 0, v: 0, gear: 0, drive: true, shift: 0, shiftTo: 0,
+  thr: 0, brk: 0, ret: 0, retEff: 0, hsb: true, p: 7.9, comp: false, load: 0,
+  doors: [{ pos: 0, dir: 0, warn: 0 }, { pos: 0, dir: 0, warn: 0 }],
+  kneel: { pos: 0, dir: 0 }, blink: '', blinkT: 0, stopReq: false, horn: false, brkHold: 0, brkPeak: 0,
+};
+const doorsOpen = () => bus.doors.some((d) => d.pos > 0.02 || d.dir !== 0);
+
+function wheelN() { return (bus.v / R_W) * 60 / (2 * Math.PI) * AXLE; }
+// beim Einlegen im Rollen den passenden Gang wählen
+function pickGear() { for (let k = 6; k > 1; k--) if (wheelN() * GR[k] >= 760) return k; return 1; }
+
+function stepBus(dt) {
+  const b = bus;
+  // Motor anlassen / abstellen
+  if (b.crank > 0) {
+    b.crank -= dt;
+    b.n += (170 - b.n) * Math.min(1, dt * 6);
+    if (b.crank <= 0) { b.on = true; b.n = 640; snd.starter(false); b.catchT = 1.6; }
+  }
+  if (b.catchT > 0) b.catchT -= dt;
+  const thrE = b.on && !b.hsb && !doorsOpen() && b.drive && b.kneel.pos < 0.05 ? b.thr : 0;
+  let nT = wheelN() * GR[b.gear];
+  // Wählhebel und Neutral im Stand
+  const standN = b.v < 0.3 && (b.hsb || !b.drive || doorsOpen());
+  if (b.gear === 0 && b.on && b.drive && !standN && b.shift <= 0) { b.gear = pickGear(); nT = wheelN() * GR[b.gear]; snd.clunk(0.08); }
+  if (b.gear > 0 && ((standN && b.v < 0.1) || !b.drive || !b.on)) b.gear = 0;
+  // Schaltprogramm (sparsam wie im Stadtbus: früh hoch)
+  if (b.on && b.gear > 0 && b.shift <= 0) {
+    const up = 1150 + 480 * b.thr, down = 720 + 320 * b.thr;
+    if (b.gear < 6 && nT > up) { b.shift = 0.42; b.shiftTo = b.gear + 1; }
+    else if (b.gear > 1 && nT < down) { b.shift = 0.32; b.shiftTo = b.gear - 1; }
+    else if (b.gear > 1 && b.thr > 0.92 && wheelN() * GR[b.gear - 1] < 1500) { b.shift = 0.35; b.shiftTo = b.gear - 1; }
+    if (b.shift > 0) b.gear = b.shiftTo, nT = wheelN() * GR[b.gear];
+  }
+  // Drehmoment und Motordrehzahl
+  let Tw = 0;
+  const shifting = b.shift > 0;
+  if (shifting) b.shift -= dt;
+  if (!b.on) {
+    if (b.crank <= 0) b.n = Math.max(0, b.n - dt * (b.n > 300 ? 380 : 600));
+  } else if (b.gear === 0) {
+    const tgt = (b.catchT > 0 ? IDLE + 230 * Math.min(1, b.catchT) : IDLE) + (b.drive ? 0 : b.thr * (NMAX - 200 - IDLE));
+    b.n += (tgt - b.n) * Math.min(1, dt * (tgt > b.n ? 3.2 : 1.8));
+  } else {
+    const conv = b.gear === 1 && nT < 0.92 * Math.max(b.n, 1) || b.gear === 1 && nT < 880;
+    if (conv) {
+      // Wandler im 1. Gang: Motor dreht über der Turbine, Drehmoment wird bis gut zweifach verstärkt
+      const stall = IDLE + thrE * (1380 - IDLE);
+      const tgt = Math.max(nT + 30, stall - (stall - nT) * 0.45 * clamp(nT / stall, 0, 1));
+      b.n += (tgt - b.n) * Math.min(1, dt * (tgt > b.n ? 3.5 : 2.2));
+      const tr = 1 + 1.15 * (1 - clamp(nT / Math.max(b.n, 1), 0, 1));
+      const creep = 35 * (1 - clamp(nT / 700, 0, 1));
+      Tw = (thrE * tab(TMAX, b.n) * gov(b.n) + creep) * tr;
+    } else {
+      // Wandler überbrückt: Motor hängt am Antrieb
+      const tgt = Math.max(nT, IDLE * 0.92);
+      b.n += (tgt - b.n) * Math.min(1, dt * (shifting ? 7 : 14));
+      Tw = thrE * tab(TMAX, b.n) * gov(b.n) - (thrE < 0.02 ? 70 + 0.06 * b.n : 0);
+    }
+    if (shifting) Tw *= 0.25;
+  }
+  b.n = Math.min(b.n, NMAX + 80);
+  // Kräfte
+  const Fd = (Tw * GR[b.gear] * AXLE * 0.92) / R_W;
+  b.retEff = Math.max(b.ret, b.brk > 0.05 ? 1 + (b.brk > 0.3) + (b.brk > 0.6) : 0);
+  const Fret = b.gear > 0 ? (b.retEff / 3) * Math.min(1, b.v / 3) * 26000 : 0;
+  const Fres = (b.v > 0.01 ? 0.009 * MASS * 9.81 : 0) + 0.5 * 1.2 * 0.65 * 8.2 * b.v * b.v;
+  const Fb = (b.brk * 4.6 + (b.hsb ? 3 : 0)) * MASS;
+  let a = (Fd - Fret - Fres) / MASS;
+  b.v += a * dt;
+  if (b.v > 0) b.v = Math.max(0, b.v - (Fb / MASS) * dt);
+  if (b.v < 0) b.v = 0;
+  // Last für den Ton: Zug = 1, Teillast, Schub/Leerlauf = 0
+  let L = 0;
+  if (b.on && b.gear > 0 && !shifting) L = thrE > 0.04 ? 0.35 + 0.65 * Math.pow(thrE, 0.8) : 0;
+  if (b.on && b.gear === 0 && !b.drive) L = b.thr > 0.04 ? 0.6 : 0;
+  b.load = L;
+  // Druckluft: Verdichter läuft von 8,6 bis 10,0 bar
+  if (b.on) {
+    if (!b.comp && b.p < 8.6) { b.comp = true; }
+    if (b.comp) {
+      b.p += 0.085 * (b.n / 600) * dt;
+      if (b.p >= 10) { b.p = 10; b.comp = false; snd.air({ off: 0, len: 0.75, vol: 0.55, f: 900, type: 'highpass' }); }
+    }
+  }
+  // Bremse: beim Lösen nach festem Bremsen zischt das Ventil
+  if (b.brk > 0.05) { b.brkHold += dt; b.brkPeak = Math.max(b.brkPeak, b.brk); }
+  else if (b.brkHold > 0) {
+    if (b.brkHold > 0.4 && b.brkPeak > 0.25) { snd.air({ off: 0.05, len: 0.32 + 0.3 * b.brkPeak, vol: 0.18 + 0.25 * b.brkPeak, f: 1800, type: 'highpass' }); b.p -= 0.08 * b.brkPeak; }
+    b.brkHold = 0; b.brkPeak = 0;
+  }
+  // Türen
+  bus.doors.forEach((d, i) => {
+    if (d.warn > 0) {
+      d.warn -= dt;
+      if (d.warn <= 0) { d.dir = -1; snd.air({ off: 0.6, len: 0.9, vol: 0.16, f: 2400, type: 'bandpass' }); }
+    }
+    if (d.dir) {
+      d.pos += d.dir * dt / (d.dir > 0 ? 1.3 : 1.7);
+      if (d.pos >= 1) { d.pos = 1; d.dir = 0; snd.clunk(0.5); }
+      if (d.pos <= 0) { d.pos = 0; d.dir = 0; snd.clunk(0.7); snd.air({ off: 0.9, len: 0.35, vol: 0.14, f: 2000, type: 'highpass' }); b.p -= 0.1; }
+    }
+  });
+  // Absenken
+  const k = b.kneel;
+  if (k.dir) {
+    k.pos += k.dir * dt / (k.dir > 0 ? 2.6 : 3.4);
+    if (k.pos >= 1 || k.pos <= 0) { k.pos = clamp(k.pos, 0, 1); k.dir = 0; snd.kneelBeep(false); snd.clunk(0.3); }
+  }
+  if (k.pos > 0.5 && k.dir === 0 && b.thr > 0.05) kneelToggle();
+  // Haltestellenbremse löst beim Anfahren selbst, wenn die Türen zu sind
+  if (b.hsb && b.thr > 0.15 && !doorsOpen() && b.on && b.drive && k.pos < 0.05) hsbSet(false);
+  // Blinker
+  if (b.blink) {
+    const ph = Math.floor(b.blinkT / 0.36);
+    b.blinkT += dt;
+    const ph2 = Math.floor(b.blinkT / 0.36);
+    if (ph2 !== ph) snd.relay(ph2 % 2 === 0);
+  }
+}
+
+// Bedienung
+function motor() {
+  if (bus.on || bus.crank > 0) { bus.on = false; bus.crank = 0; bus.comp = false; snd.starter(false); toast('Motor aus'); }
+  else { bus.crank = 1.1; bus.n = 0; snd.starter(true); }
+  ui();
+}
+function door(i) {
+  const d = bus.doors[i];
+  if (d.pos <= 0.001 && d.dir === 0) {
+    if (bus.v > 0.4) { toast('Türfreigabe erst im Stand'); return; }
+    d.dir = 1;
+    if (!bus.hsb) hsbSet(true);
+    snd.air({ off: 0.25, len: 0.85, vol: 0.32, f: 2200, type: 'bandpass' });
+    bus.p -= 0.12;
+    if (bus.stopReq) bus.stopReq = false;
+  } else if (d.warn > 0 || d.dir < 0) {
+    // Reversieren
+    d.warn = 0; d.dir = 1; snd.air({ off: 0.3, len: 0.5, vol: 0.25, f: 2200, type: 'bandpass' });
+  } else {
+    d.dir = 0; d.warn = 1.05; snd.doorChime();
+  }
+  ui();
+}
+function hsbSet(on) {
+  if (bus.hsb === on) return;
+  if (!on && doorsOpen()) { toast('Erst die Türen schließen'); return; }
+  bus.hsb = on;
+  if (on) snd.air({ off: 0.1, len: 0.3, vol: 0.12, f: 1500, type: 'highpass' });
+  else { snd.air({ off: 0, len: 0.7, vol: 0.4, f: 1100, type: 'highpass' }); bus.p -= 0.06; }
+  ui();
+}
+function kneelToggle() {
+  const k = bus.kneel;
+  if (bus.v > 0.4 && k.pos === 0) { toast('Absenken nur im Stand'); return; }
+  if (k.dir > 0 || (k.dir === 0 && k.pos > 0.5)) { k.dir = -1; snd.kneelBeep(true); snd.hiss(true); bus.p -= 0.45; }
+  else { k.dir = 1; snd.kneelBeep(true); snd.air({ off: 0.15, len: 2.6, vol: 0.42, f: 1300, type: 'highpass', rate: 0.86 }); }
+  ui();
+}
+function blink(m) {
+  bus.blink = bus.blink === m ? '' : m;
+  bus.blinkT = 0;
+  if (bus.blink) snd.relay(true); else snd.relay(false);
+  ui();
+}
+
+// ---------------- Ton ----------------
+const QUELLEN = [
+  ['Motor', 'Eigene Aufnahme eines Iveco Cursor 9 (Leerlauf, Anfahren, Hochdrehen). Läuft wie ein Tonband, passend zur Drehzahl nachgestimmt.'],
+  ['Druckluft', 'Echte Aufnahme: Freesound #504865 „air_brakes_loud_fade_out“ von rabbydaw, CC0. Für Bremse, Türen, Haltestellenbremse, Absenken und Abblasen in Länge und Klang angepasst.'],
+  ['Verdichter', 'Erzeugt: gepulstes Rauschen im Takt der Kurbelwelle, läuft von 8,6 bis 10 bar und bläst dann ab.'],
+  ['Türwarnton', 'Erzeugt: drei Töne vor dem Schließen, wie im Linienbus vorgeschrieben.'],
+  ['Blinkrelais', 'Erzeugt: Klicken beim An und Aus, 83 Takte je Minute.'],
+  ['Haltewunsch', 'Erzeugt: Glockenton mit drei Teiltönen.'],
+  ['Retarder', 'Erzeugt: Rauschen, das mit Stufe und Tempo zunimmt.'],
+  ['Abrollen und Wind', 'Erzeugt: gefiltertes Rauschen, wird mit dem Tempo lauter und heller.'],
+  ['Hupe', 'Erzeugt: zwei Töne, 410 und 510 Hz.'],
+  ['Fahrscheindrucker', 'Erzeugt: Thermodruck im Zeilentakt, danach Abschneiden.'],
+];
+$('quellen').innerHTML = QUELLEN.map(([a, b]) => `<li><b>${a}</b><span>${b}</span></li>`).join('');
+
+const REC_XF = 0.12, REC_SEG = 0.04;
+// Motor aus einer Aufnahme: Tonband mit Drehzahl-Notizen (je 20 ms, 0 = nicht verwenden) und Last 0–9
+class Band {
+  constructor(ctx, out, buf, notes, name) {
+    this.ctx = ctx; this.buf = buf; this.name = name;
+    this.data = buf.getChannelData(0); this.sr = buf.sampleRate;
+    this.step = notes.step; this.rpm = notes.rpm;
+    this.load = Array.from(notes.load, (c) => +c / 9);
+    const v = this.rpm.filter((r) => r > 0);
+    this.rmin = Math.min(...v); this.rmax = Math.max(...v);
+    // Lautstärke angleichen: Effektivwert der verwendbaren Stellen
+    let e = 0, n = 0;
+    for (let i = 0; i < this.rpm.length; i += 3) if (this.rpm[i]) { const s = Math.round(i * this.step * this.sr); for (let k = 0; k < 400 && s + k < this.data.length; k += 4) { e += this.data[s + k] ** 2; n++; } }
+    this.gain = clamp(0.12 / Math.sqrt(e / Math.max(1, n) + 1e-9), 0.2, 6);
+    this.out = ctx.createGain(); this.out.gain.value = 0; this.out.connect(out);
+    this.voice = null; this.R = 600; this.L = 0; this.jumps = 0; this.recent = [];
+  }
+  score(i, R) {
+    const j = i + Math.round(0.3 / this.step);
+    if (i < 0 || j >= this.rpm.length || !this.rpm[i] || !this.rpm[j]) return -1;
+    return Math.abs(Math.log(this.rpm[i] / R)) * 12 + Math.abs(Math.log(this.rpm[j] / R)) * 4 + Math.abs(this.load[i] - this.L) * 1.5;
+  }
+  best(R) {
+    if (this.bR !== undefined && Math.abs(this.bR - R) < 3 && Math.abs(this.bL - this.L) < 0.03) return this.bV;
+    let b = 1e9;
+    for (let i = 0; i < this.rpm.length; i += 2) { const s = this.score(i, R); if (s >= 0 && s < b) b = s; }
+    this.bR = R; this.bL = this.L; this.bV = b;
+    return b;
+  }
+  pick(avoid) {
+    const R = clamp(this.R, this.rmin, this.rmax);
+    let b = 1e9;
+    const cand = [];
+    for (let i = 0; i < this.rpm.length; i += 2) { const s = this.score(i, R); if (s < 0) continue; cand.push(s, i); if (s < b) b = s; }
+    const far = (t) => Math.abs(t - avoid) > 0.4 && this.recent.every((r) => Math.abs(t - r) > 0.35);
+    let pool = [];
+    for (let k = 0; k < cand.length; k += 2) if (cand[k] < b + 0.5 && far(cand[k + 1] * this.step)) pool.push(cand[k + 1]);
+    if (!pool.length) for (let k = 0; k < cand.length; k += 2) if (cand[k] <= b) pool.push(cand[k + 1]);
+    const i = pool.length ? pool[(Math.random() * pool.length) | 0] : 0;
+    this.recent.push(i * this.step);
+    if (this.recent.length > 3) this.recent.shift();
+    return i * this.step;
+  }
+  // Zielstelle p um höchstens eine Zündperiode verschieben, bis sie zur laufenden Stelle o passt
+  align(o, p) {
+    const d = this.data, sr = this.sr, W = Math.round(0.05 * sr), P = Math.round((20 / Math.max(this.R, 400)) * sr);
+    const io = Math.round(o * sr), ip = Math.round(p * sr);
+    if (io < 0 || io + W >= d.length) return p;
+    let best = -Infinity, bd = 0;
+    for (let dd = -P; dd <= P; dd += 2) {
+      const j = ip + dd;
+      if (j < 0 || j + W >= d.length) continue;
+      let c = 0, e = 0;
+      for (let k = 0; k < W; k += 2) { const q = d[j + k]; c += d[io + k] * q; e += q * q; }
+      const s = c / Math.sqrt(e + 1e-9);
+      if (s > best) { best = s; bd = dd; }
+    }
+    return (ip + bd) / sr;
+  }
+  start(t, p) {
+    const ctx = this.ctx, src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = this.buf;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(1, t + REC_XF);
+    src.connect(g).connect(this.out);
+    src.start(t, p);
+    const old = this.voice;
+    if (old) {
+      old.g.gain.cancelScheduledValues(t);
+      old.g.gain.setValueAtTime(1, t);
+      old.g.gain.linearRampToValueAtTime(0, t + REC_XF);
+      old.src.stop(t + REC_XF + 0.02);
+      old.src.onended = () => { old.src.disconnect(); old.g.disconnect(); };
+      this.ghost = { pos: old.pos, until: performance.now() + REC_XF * 1000 + 250 };
+    }
+    this.voice = { src, g, pos: p, t0: t, tSched: t, calm: t + 0.3, rate: 1 };
+  }
+  stopVoice(now) {
+    if (!this.voice) return;
+    const v = this.voice;
+    v.g.gain.cancelScheduledValues(now);
+    v.g.gain.setTargetAtTime(0, now, 0.05);
+    v.src.stop(now + 0.4);
+    this.voice = null;
+  }
+  tick(now, st, dt) {
+    this.R = st.R;
+    this.L += (st.load - this.L) * Math.min(1, dt * 4);
+    this.out.gain.setTargetAtTime(st.on ? (0.75 + 0.35 * this.L) * st.vol * this.gain : 0, now, 0.12);
+    if (!st.on) { this.stopVoice(now); return; }
+    if (!this.voice || this.voice.tSched < now) this.start(now + 0.03, this.pick(-1));
+    let v = this.voice;
+    for (let n = 0; n < 12 && v.tSched < now + 0.1; n++) {
+      const R = this.R, Rc = clamp(R, this.rmin, this.rmax);
+      const i = Math.round(v.pos / this.step), look = i + Math.round(0.2 / this.step);
+      const valid = i >= 0 && look < this.rpm.length && this.rpm[i] > 0 && this.rpm[look] > 0;
+      let jump = !valid;
+      if (valid && v.tSched >= v.calm) {
+        const cur = this.score(i, Rc);
+        if (cur < 0 || cur > this.best(Rc) + 2.0) jump = true;
+      }
+      if (jump && (v.tSched >= v.t0 + REC_XF || !valid)) {
+        const c = this.pick(v.pos);
+        this.start(v.tSched, valid ? this.align(v.pos, c) : c);
+        this.jumps++;
+        v = this.voice;
+        continue;
+      }
+      const ii = clamp(i, 0, this.rpm.length - 1);
+      const rate = clamp(R / (this.rpm[ii] || R), 0.5, 2);
+      v.src.playbackRate.setValueAtTime(rate, v.tSched);
+      v.rate = rate;
+      v.pos += rate * REC_SEG;
+      v.tSched += REC_SEG;
+    }
+  }
+}
+
+const snd = {
+  ctx: null, band: null, bands: {}, air: () => {}, clunk: () => {}, relay: () => {}, starter: () => {}, doorChime: () => {}, kneelBeep: () => {}, hiss: () => {}, bell: () => {}, printer: () => {},
+};
+const POS = {
+  heck: { lp: 16000, eng: 1, road: 0.8 },
+  fahrer: { lp: 1500, eng: 0.55, road: 1 },
+  fahrgast: { lp: 3200, eng: 0.85, road: 0.9 },
+};
+async function fetchBuf(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url + ': ' + r.status);
+  const ab = await r.arrayBuffer();
+  return decode(ab);
+}
+function decode(ab) {
+  return new Promise((ok, bad) => snd.ctx.decodeAudioData(ab, ok, bad));
+}
+function ctxOnly() {
+  if (snd.ctx) return snd.ctx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  snd.ctx = new AC();
+  return snd.ctx;
+}
+function initAudio() {
+  if (snd.ready) { if (snd.ctx.state !== 'running') snd.ctx.resume(); return; }
+  const ctx = ctxOnly();
+  snd.ready = true;
+  ctx.resume();
+  ctx.addEventListener('statechange', tonBtn);
+  const master = (snd.master = ctx.createGain());
+  master.gain.value = +$('vol').value / 100;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -12; comp.ratio.value = 4;
+  master.connect(comp).connect(ctx.destination);
+  // Motorweg mit Hörposition
+  snd.engLp = ctx.createBiquadFilter(); snd.engLp.type = 'lowpass'; snd.engLp.Q.value = 0.5;
+  snd.engG = ctx.createGain();
+  snd.engLp.connect(snd.engG).connect(master);
+  setPos();
+  // Rauschen
+  const len = ctx.sampleRate * 2, nb = (snd.noise = ctx.createBuffer(1, len, ctx.sampleRate)), nd = nb.getChannelData(0);
+  let br = 0;
+  for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; br = 0.985 * br + 0.015 * w; nd[i] = w * 0.5 + br * 4; }
+  const loopNoise = () => { const s = ctx.createBufferSource(); s.buffer = nb; s.loop = true; s.loopStart = Math.random(); s.start(0, Math.random() * 1.5); return s; };
+  const filt = (type, f, q = 0.7) => { const x = ctx.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; };
+  const gain = (v = 0) => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  // Abrollgeräusch und Wind
+  snd.roadLp = filt('lowpass', 300); snd.roadG = gain();
+  loopNoise().connect(snd.roadLp).connect(snd.roadG).connect(master);
+  snd.windHp = filt('bandpass', 900, 0.5); snd.windG = gain();
+  loopNoise().connect(snd.windHp).connect(snd.windG).connect(master);
+  // Retarder
+  snd.retBp = filt('bandpass', 700, 1.4); snd.retG = gain();
+  loopNoise().connect(snd.retBp).connect(snd.retG).connect(master);
+  // Verdichter: Rauschen, im Kurbelwellentakt gepulst
+  const cBp = filt('bandpass', 650, 1.6), cAm = gain(0.5), cLfo = ctx.createOscillator(), cLfoG = gain(0.5);
+  cLfo.type = 'square'; cLfo.frequency.value = 10; cLfo.connect(cLfoG).connect(cAm.gain); cLfo.start();
+  snd.compG = gain(); snd.compLfo = cLfo;
+  loopNoise().connect(cBp).connect(cAm).connect(snd.compG).connect(master);
+  // Hupe
+  snd.hornG = gain();
+  const hLp = filt('lowpass', 2200), hSh = ctx.createWaveShaper(), curve = new Float32Array(256);
+  for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; curve[i] = Math.tanh(2.5 * x); }
+  hSh.curve = curve;
+  for (const f of [410, 510]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const g = gain(0.3); o.connect(g).connect(hSh); o.start(); }
+  hSh.connect(hLp).connect(snd.hornG).connect(master);
+  // Anlasser
+  snd.stG = gain();
+  const so = ctx.createOscillator(); so.type = 'sawtooth'; so.frequency.value = 160;
+  const sAm = gain(0.6), sLfo = ctx.createOscillator(), sLfoG = gain(0.4);
+  sLfo.frequency.value = 7; sLfo.connect(sLfoG).connect(sAm.gain); sLfo.start();
+  const sLp = filt('lowpass', 900);
+  so.connect(sAm).connect(sLp).connect(snd.stG).connect(master); so.start();
+  snd.stOsc = so; snd.stLfo = sLfo;
+
+  // Einzelgeräusche
+  snd.air = (o) => {
+    if (!snd.airBuf) return;
+    const t = ctx.currentTime, s = ctx.createBufferSource(), f = filt(o.type || 'highpass', o.f || 1200, o.type === 'bandpass' ? 0.6 : 0.7), g = gain();
+    s.buffer = snd.airBuf; s.playbackRate.value = (o.rate || 1) * (0.95 + Math.random() * 0.1);
+    const len = o.len || 0.6, v = o.vol || 0.3;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.015);
+    g.gain.setValueAtTime(v, t + len * 0.45); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    s.connect(f).connect(g).connect(master);
+    s.start(t, o.off || 0, len + 0.05);
+  };
+  snd.hiss = () => {
+    // Anheben nach dem Absenken: leises, langes Füllen der Bälge
+    const t = ctx.currentTime, s = loopNoise(), f = filt('bandpass', 3200, 0.8), g = gain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.3); g.gain.setValueAtTime(0.05, t + 2.9); g.gain.linearRampToValueAtTime(0, t + 3.4);
+    s.connect(f).connect(g).connect(master); s.stop(t + 3.5);
+  };
+  snd.clunk = (v) => {
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = gain();
+    o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.18);
+    g.gain.setValueAtTime(0.5 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    o.connect(g).connect(master); o.start(t); o.stop(t + 0.25);
+    const s = ctx.createBufferSource(), f = filt('bandpass', 1700, 1.5), g2 = gain();
+    s.buffer = nb; g2.gain.setValueAtTime(0.35 * v, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+    s.connect(f).connect(g2).connect(master); s.start(t, Math.random(), 0.08);
+  };
+  snd.relay = (on) => {
+    const t = ctx.currentTime, s = ctx.createBufferSource(), f = filt('bandpass', on ? 2900 : 1900, 4), g = gain();
+    s.buffer = nb; g.gain.setValueAtTime(on ? 0.5 : 0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+    s.connect(f).connect(g).connect(master); s.start(t, Math.random(), 0.04);
+  };
+  const tone = (f, t0, dur, v, type = 'square', lp = 3000) => {
+    const o = ctx.createOscillator(), g = gain(), l = filt('lowpass', lp);
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v, t0 + 0.008); g.gain.setValueAtTime(v, t0 + dur - 0.02); g.gain.linearRampToValueAtTime(0, t0 + dur);
+    o.connect(l).connect(g).connect(master); o.start(t0); o.stop(t0 + dur + 0.02);
+  };
+  snd.doorChime = () => { const t = ctx.currentTime; for (let i = 0; i < 3; i++) tone(1180, t + i * 0.34, 0.2, 0.06, 'square', 2600); };
+  snd.kneelBeep = (on) => {
+    clearInterval(snd.kbIv);
+    if (on) { const b = () => tone(2350, ctx.currentTime, 0.12, 0.035, 'square', 4000); b(); snd.kbIv = setInterval(b, 520); }
+  };
+  snd.bell = () => {
+    const t = ctx.currentTime;
+    [[1318, 0.16, 1.4], [2637, 0.06, 0.9], [3956, 0.035, 0.5]].forEach(([f, v, d]) => {
+      const o = ctx.createOscillator(), g = gain(); o.frequency.value = f;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, t + d);
+      o.connect(g).connect(master); o.start(t); o.stop(t + d + 0.05);
+    });
+  };
+  snd.printer = () => {
+    const t = ctx.currentTime, s = loopNoise(), f = filt('bandpass', 3800, 1.2), am = gain(0), lfo = ctx.createOscillator(), lg = gain(0.5), g = gain();
+    lfo.type = 'square'; lfo.frequency.value = 190; lfo.connect(lg).connect(am.gain); lfo.start(t); lfo.stop(t + 1.5);
+    am.gain.value = 0.5;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.03); g.gain.setValueAtTime(0.07, t + 1.25); g.gain.linearRampToValueAtTime(0, t + 1.3);
+    s.connect(f).connect(am).connect(g).connect(master); s.stop(t + 1.5);
+    // Abschneiden
+    const c = ctx.createBufferSource(), cf = filt('bandpass', 1200, 2), cg = gain();
+    c.buffer = nb; cf.frequency.setValueAtTime(1200, t + 1.38); cf.frequency.exponentialRampToValueAtTime(5200, t + 1.5);
+    cg.gain.setValueAtTime(0, t + 1.37); cg.gain.linearRampToValueAtTime(0.22, t + 1.39); cg.gain.exponentialRampToValueAtTime(0.001, t + 1.52);
+    c.connect(cf).connect(cg).connect(master); c.start(t + 1.37, Math.random(), 0.2);
+  };
+  snd.starter = (on) => {
+    const t = ctx.currentTime;
+    snd.stG.gain.setTargetAtTime(on ? 0.11 : 0, t, on ? 0.03 : 0.06);
+    if (on) { snd.stOsc.frequency.setValueAtTime(110, t); snd.stOsc.frequency.linearRampToValueAtTime(175, t + 0.6); }
+  };
+  // Aufnahmen laden
+  fetchBuf('ton/druckluft.wav').then((b) => (snd.airBuf = b)).catch(() => toast('Druckluft-Aufnahme fehlt'));
+  Promise.all([fetchBuf('ton/c9_aufnahme.wav'), fetch('ton/c9_aufnahme.json').then((r) => r.json())])
+    .then(([buf, notes]) => { snd.bands.c9 = new Band(ctx, snd.engLp, buf, notes, 'Cursor 9, eigene Aufnahme'); if (!snd.band) snd.band = snd.bands.c9; drawTape(); })
+    .catch((e) => toast('Motoraufnahme fehlt: ' + e.message));
+  tonBtn();
+}
+function setPos() {
+  if (!snd.engLp) return;
+  const p = POS[$('pos').value] || POS.heck, t = snd.ctx.currentTime;
+  snd.engLp.frequency.setTargetAtTime(p.lp, t, 0.05);
+  snd.engG.gain.setTargetAtTime(p.eng, t, 0.05);
+  snd.roadPos = p.road;
+}
+$('pos').addEventListener('change', setPos);
+$('vol').addEventListener('input', () => { if (snd.master) snd.master.gain.setTargetAtTime(+$('vol').value / 100, snd.ctx.currentTime, 0.03); });
+function tonBtn() {
+  const run = snd.ctx && snd.ready && snd.ctx.state === 'running';
+  $('tonAn').hidden = !!run;
+}
+$('tonAn').addEventListener('click', initAudio);
+for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(ev, () => { if (!snd.ready || snd.ctx.state !== 'running') initAudio(); }, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (!snd.ctx || !snd.ready) return; if (document.hidden) snd.ctx.suspend(); else snd.ctx.resume(); });
+
+function stepSound(dt) {
+  if (!snd.ready || snd.ctx.state !== 'running') return;
+  const ctx = snd.ctx, t = ctx.currentTime, b = bus, kmh = b.v * 3.6;
+  const engOn = (b.on || b.n > 250) && !snd.vPlaying;
+  for (const k in snd.bands) {
+    const B = snd.bands[k];
+    B.tick(t, { on: engOn && B === snd.band, R: Math.max(280, b.n), load: b.load, vol: clamp((b.n - 220) / 260, 0, 1) }, dt);
+  }
+  const rp = snd.roadPos || 1;
+  snd.roadLp.frequency.setTargetAtTime(160 + kmh * 18, t, 0.1);
+  snd.roadG.gain.setTargetAtTime(rp * 0.0016 * Math.pow(kmh, 1.25), t, 0.1);
+  snd.windHp.frequency.setTargetAtTime(500 + kmh * 14, t, 0.1);
+  snd.windG.gain.setTargetAtTime(rp * 2.4e-6 * kmh * kmh, t, 0.1);
+  const rv = b.gear > 0 ? (b.retEff / 3) * clamp(b.v / 6, 0, 1) : 0;
+  snd.retBp.frequency.setTargetAtTime(480 + kmh * 9, t, 0.1);
+  snd.retG.gain.setTargetAtTime(0.05 * rv, t, 0.15);
+  snd.compG.gain.setTargetAtTime(b.comp && b.on ? 0.045 : 0, t, 0.15);
+  snd.compLfo.frequency.setTargetAtTime(Math.max(5, b.n / 60), t, 0.1);
+  snd.hornG.gain.setTargetAtTime(b.horn ? 0.09 : 0, t, 0.012);
+}
+
+// ---------------- Pedale und Tasten ----------------
+const TASTEN = [
+  ['motor', 'Motor', 'M', motor],
+  ['wahl', 'Fahrt', 'N', () => { bus.drive = !bus.drive; ui(); }],
+  ['t1', 'Tür 1', '1', () => door(0)],
+  ['t2', 'Tür 2', '2', () => door(1)],
+  ['hsb', 'Haltebremse', 'P', () => hsbSet(!bus.hsb)],
+  ['kneel', 'Absenken', 'K', kneelToggle],
+  ['ret', 'Retarder', 'R', () => { bus.ret = (bus.ret + 1) % 4; ui(); }],
+  ['bl', 'Blinker links', 'Q', () => blink('L')],
+  ['wb', 'Warnblinker', 'X', () => blink('W')],
+  ['br', 'Blinker rechts', 'E', () => blink('R')],
+  ['horn', 'Hupe', 'H', null],
+  ['halt', 'Haltewunsch', 'B', () => { if (doorsOpen() || bus.stopReq) return; bus.stopReq = true; snd.bell(); ui(); }],
+  ['ticket', 'Fahrschein', 'T', () => { snd.printer(); toast('Fahrschein wird gedruckt'); }],
+];
+$('tasten').innerHTML = TASTEN.map(([id, name, key]) => `<button class="k" id="k_${id}" type="button">${name}<small>${key}</small></button>`).join('');
+for (const [id, , , fn] of TASTEN) {
+  const el = $('k_' + id);
+  if (fn) el.addEventListener('click', () => { initAudio(); fn(); });
+}
+const hornEl = $('k_horn');
+hornEl.addEventListener('pointerdown', (e) => { e.preventDefault(); initAudio(); bus.horn = true; ui(); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) hornEl.addEventListener(ev, () => { bus.horn = false; ui(); });
+function ui() {
+  const set = (id, on, label) => { const el = $('k_' + id); el.classList.toggle('on', !!on); if (label) el.firstChild.textContent = label; };
+  set('motor', bus.on || bus.crank > 0, bus.crank > 0 ? 'Startet …' : bus.on ? 'Motor läuft' : 'Motor an');
+  set('wahl', !bus.drive, bus.drive ? 'Fahrt (D)' : 'Neutral (N)');
+  set('t1', bus.doors[0].pos > 0 || bus.doors[0].dir || bus.doors[0].warn > 0, bus.doors[0].pos > 0.5 ? 'Tür 1 zu' : 'Tür 1 auf');
+  set('t2', bus.doors[1].pos > 0 || bus.doors[1].dir || bus.doors[1].warn > 0, bus.doors[1].pos > 0.5 ? 'Tür 2 zu' : 'Tür 2 auf');
+  set('hsb', bus.hsb);
+  set('kneel', bus.kneel.pos > 0.02 || bus.kneel.dir > 0, bus.kneel.pos > 0.5 ? 'Anheben' : 'Absenken');
+  set('ret', bus.ret > 0, 'Retarder ' + bus.ret);
+  set('bl', bus.blink === 'L'); set('wb', bus.blink === 'W'); set('br', bus.blink === 'R');
+  set('horn', bus.horn); set('halt', bus.stopReq);
+  for (const id of ['bl', 'br']) $('k_' + id).classList.add('go');
+}
+ui();
+// Pedal: Tiefe aus der Höhe des Fingers (oben = ganz durchgetreten)
+const pedals = { thr: $('pGas'), brk: $('pBrk') };
+const pedalKey = { thr: 0, brk: 0 };
+for (const [key, el] of Object.entries(pedals)) {
+  let id = null;
+  const depth = (e) => { const r = el.getBoundingClientRect(); return clamp(1 - (e.clientY - r.top) / r.height, 0.15, 1) ** 0.9 * 1.08; };
+  el.addEventListener('pointerdown', (e) => { id = e.pointerId; el.setPointerCapture(id); bus[key] = clamp(depth(e), 0, 1); });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId === id) bus[key] = clamp(depth(e), 0, 1); });
+  const up = (e) => { if (e.pointerId === id) { id = null; bus[key] = pedalKey[key]; } };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+const KEYS = { m: 'motor', n: 'wahl', 1: 't1', 2: 't2', p: 'hsb', k: 'kneel', r: 'ret', q: 'bl', x: 'wb', e: 'br', b: 'halt', t: 'ticket' };
+addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('input,select')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'arrowup' || k === 'w') { pedalKey.thr = e.shiftKey ? 1 : 0.65; bus.thr = pedalKey.thr; e.preventDefault(); return; }
+  if (k === 'arrowdown' || k === 's') { pedalKey.brk = e.shiftKey ? 1 : 0.4; bus.brk = pedalKey.brk; e.preventDefault(); return; }
+  if (k === 'h') { bus.horn = true; ui(); return; }
+  if (e.repeat) return;
+  const id = KEYS[k];
+  if (id) { const t = TASTEN.find((x) => x[0] === id); if (t && t[3]) t[3](); }
+});
+addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === 'arrowup' || k === 'w') { pedalKey.thr = 0; bus.thr = 0; }
+  if (k === 'arrowdown' || k === 's') { pedalKey.brk = 0; bus.brk = 0; }
+  if (k === 'shift') { if (pedalKey.thr) bus.thr = pedalKey.thr = 0.65; if (pedalKey.brk) bus.brk = pedalKey.brk = 0.4; }
+  if (k === 'h') { bus.horn = false; ui(); }
+});
+
+// ---------------- Anzeige ----------------
+const cv = $('cockpit'), g = cv.getContext('2d');
+function sizeCanvas(c, h) {
+  const dpr = Math.min(2, devicePixelRatio || 1), w = c.clientWidth;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.height = h + 'px'; }
+  return [w, h, dpr];
+}
+function dial(x, y, r, val, max, step, major, label, red, unit) {
+  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, ang = (v) => a0 + (a1 - a0) * clamp(v / max, 0, 1.02);
+  g.fillStyle = '#111416'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  g.lineWidth = Math.max(2, r * 0.025); g.strokeStyle = '#4b535a'; g.stroke();
+  if (red) { g.strokeStyle = '#d8262e'; g.lineWidth = r * 0.06; g.beginPath(); g.arc(x, y, r * 0.86, ang(red), ang(max)); g.stroke(); }
+  g.strokeStyle = '#e7eaec'; g.fillStyle = '#e7eaec';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `600 ${Math.max(13, r * 0.15)}px "Barlow Semi Condensed",sans-serif`;
+  for (let v = 0; v <= max + 1e-6; v += step) {
+    const a = ang(v), big = Math.abs(v / major - Math.round(v / major)) < 1e-6, c = Math.cos(a), s = Math.sin(a);
+    g.lineWidth = big ? Math.max(2, r * 0.025) : 1.2;
+    g.beginPath(); g.moveTo(x + c * r * (big ? 0.78 : 0.84), y + s * r * (big ? 0.78 : 0.84)); g.lineTo(x + c * r * 0.92, y + s * r * 0.92); g.stroke();
+    if (big) g.fillText(label(v), x + c * r * 0.62, y + s * r * 0.62);
+  }
+  g.font = `500 ${Math.max(13, r * 0.11)}px Barlow,sans-serif`; g.fillStyle = '#a8b1b8';
+  g.fillText(unit, x, y + r * 0.27);
+  const a = ang(val);
+  g.strokeStyle = '#ff3b3b'; g.lineWidth = Math.max(3, r * 0.035); g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x - Math.cos(a) * r * 0.12, y - Math.sin(a) * r * 0.12); g.lineTo(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8); g.stroke();
+  g.lineCap = 'butt';
+  g.fillStyle = '#2b3035'; g.beginPath(); g.arc(x, y, r * 0.09, 0, Math.PI * 2); g.fill();
+}
+function tft(x, y, w, h) {
+  const b = bus, u = Math.min(w / 30, h / 18);
+  g.fillStyle = '#0a0d10'; g.strokeStyle = '#3d454c'; g.lineWidth = 2;
+  g.beginPath(); g.roundRect(x, y, w, h, u * 0.8); g.fill(); g.stroke();
+  const p = u * 1.1, X = x + p, Y = y + p, W = w - 2 * p;
+  g.textBaseline = 'middle';
+  // Blinker
+  const lit = b.blink && Math.floor(b.blinkT / 0.36) % 2 === 0;
+  const arrow = (cx, dir, on) => { g.fillStyle = on ? '#36c46a' : '#20352a'; g.beginPath(); g.moveTo(cx + dir * u * 1.1, Y + u * 0.8); g.lineTo(cx - dir * u * 0.3, Y); g.lineTo(cx - dir * u * 0.3, Y + u * 1.6); g.fill(); };
+  arrow(X + u * 0.5, -1, lit && (b.blink === 'L' || b.blink === 'W'));
+  arrow(X + W - u * 0.5, 1, lit && (b.blink === 'R' || b.blink === 'W'));
+  const d = new Date();
+  g.fillStyle = '#cfd8de'; g.textAlign = 'center'; g.font = `500 ${Math.max(13, u * 1.2)}px Barlow,sans-serif`;
+  g.fillText(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, X + W / 2, Y + u * 0.8);
+  // Gang
+  const gear = !b.on ? '–' : b.gear === 0 ? 'N' : (b.drive ? 'D' : 'N') + b.gear;
+  g.fillStyle = '#ffffff'; g.font = `600 ${u * 5.2}px "Barlow Semi Condensed",sans-serif`;
+  g.fillText(gear, X + W * 0.3, Y + u * 5.2);
+  g.font = `500 ${Math.max(13, u * 1.15)}px Barlow,sans-serif`; g.fillStyle = '#93a0a8';
+  g.fillText(b.shift > 0 ? 'schaltet' : !b.drive ? 'Neutral' : 'Automatik', X + W * 0.3, Y + u * 8.1);
+  // Druck
+  const bars = (lab, val, yy) => {
+    g.textAlign = 'left'; g.fillStyle = '#93a0a8'; g.fillText(lab, X + W * 0.56, yy);
+    const bx = X + W * 0.56, bw = W * 0.44, f = clamp((val - 6) / 4.5, 0, 1);
+    g.fillStyle = '#1f262c'; g.fillRect(bx, yy + u * 0.8, bw, u * 0.9);
+    g.fillStyle = val < 7 ? '#f0a020' : '#cfd8de'; g.fillRect(bx, yy + u * 0.8, bw * f, u * 0.9);
+    g.textAlign = 'right'; g.fillStyle = '#e7eaec'; g.fillText(fmt(val, 1) + ' bar', X + W, yy);
+  };
+  bars('Vorrat 1', b.p, Y + u * 3);
+  bars('Vorrat 2', b.p - 0.15, Y + u * 6.2);
+  // Zeile mit Zuständen
+  const lamps = [
+    ['Türen offen', doorsOpen(), '#f0a020'],
+    ['Haltebremse', b.hsb, '#f0a020'],
+    ['Abgesenkt', b.kneel.pos > 0.05, '#f0a020'],
+    ['Retarder ' + (b.gear > 0 ? b.retEff : 0), b.retEff > 0 && b.gear > 0, '#36c46a'],
+    ['Wandler', b.on && b.gear === 1 && wheelN() * GR[1] < 0.92 * b.n, '#93a0a8'],
+    ['Verdichter', b.comp && b.on, '#93a0a8'],
+  ];
+  g.font = `600 ${Math.max(13, u * 1.05)}px Barlow,sans-serif`; g.textAlign = 'center';
+  const lw = W / 3;
+  lamps.forEach(([t, on, col], i) => {
+    const cx = X + lw * ((i % 3) + 0.5), yy = Y + u * (10.2 + 2.2 * Math.floor(i / 3));
+    g.fillStyle = on ? col : '#1d2329'; g.beginPath(); g.roundRect(cx - lw * 0.46, yy - u * 0.9, lw * 0.92, u * 1.8, u * 0.4); g.fill();
+    g.fillStyle = on ? '#0a0d10' : '#5f6b74'; g.fillText(t, cx, yy + 1);
+  });
+  // Wagen hält
+  if (b.stopReq) {
+    g.fillStyle = '#d8262e'; g.beginPath(); g.roundRect(X, Y + u * 13.7, W, u * 2.1, u * 0.5); g.fill();
+    g.fillStyle = '#fff'; g.font = `700 ${Math.max(14, u * 1.5)}px Barlow,sans-serif`; g.fillText('Wagen hält', X + W / 2, Y + u * 14.8);
+  } else {
+    // Last
+    g.textAlign = 'left'; g.fillStyle = '#93a0a8'; g.font = `500 ${Math.max(13, u * 1.05)}px Barlow,sans-serif`;
+    g.fillText('Last', X, Y + u * 14.8);
+    g.fillStyle = '#1f262c'; g.fillRect(X + u * 3.4, Y + u * 14.3, W - u * 3.4, u * 1);
+    g.fillStyle = '#d8262e'; g.fillRect(X + u * 3.4, Y + u * 14.3, (W - u * 3.4) * b.load, u * 1);
+  }
+}
+function drawCockpit() {
+  const cw = cv.clientWidth, narrow = cw < 960;
+  const rN = cw / 4.4, tH = Math.max(210, cw * 0.36);
+  const H = narrow ? Math.round(2 * rN + 26 + tH) : Math.round(clamp(cw * 0.33, 260, 400));
+  const [W] = sizeCanvas(cv, H), dpr = cv.width / W;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const kmh = bus.v * 3.6, n = bus.n;
+  if (narrow) {
+    const r = rN;
+    dial(W * 0.25, r + 6, r, kmh, 100, 5, 10, (v) => v, 0, 'km/h');
+    dial(W * 0.75, r + 6, r, n / 100, 25, 1, 5, (v) => v, 21, '×100 U/min');
+    tft(4, r * 2 + 20, W - 8, tH);
+  } else {
+    const r = H * 0.46;
+    dial(r + 8, H / 2, r, kmh, 100, 5, 10, (v) => v, 0, 'km/h');
+    dial(W - r - 8, H / 2, r, n / 100, 25, 1, 5, (v) => v, 21, '×100 U/min');
+    const tw = Math.min(W - 4 * r - 60, H * 1.75), th = Math.min(H * 0.9, tw * 0.62);
+    tft(W / 2 - tw / 2, (H - th) / 2, tw, th);
+  }
+}
+// Tonband-Ansicht
+const tc = $('tape'), tg = tc.getContext('2d');
+function drawBand(c, x, B, info) {
+  const [W, H] = sizeCanvas(c, 150), dpr = c.width / W;
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.clearRect(0, 0, W, H);
+  const ink = getComputedStyle(document.body).color, mute = getComputedStyle($('tapeCap')).color;
+  if (!B) { x.fillStyle = mute; x.font = '500 15px Barlow,sans-serif'; x.fillText('Aufnahme wird geladen, sobald der Ton an ist.', 14, H / 2); return; }
+  const n = B.rpm.length, dur = n * B.step, lo = Math.floor((B.rmin - 60) / 100) * 100, hi = Math.ceil((Math.max(B.rmax, bus.n) + 60) / 100) * 100;
+  const pl = 44, pr = 10, pt = 10, pb = 22, iw = W - pl - pr, ih = H - pt - pb;
+  const X = (t) => pl + (t / dur) * iw, Y = (r) => pt + ih * (1 - (r - lo) / (hi - lo));
+  // Last als Hintergrund
+  for (let i = 0; i < n; i++) {
+    const l = B.load[i];
+    if (!B.rpm[i] || l < 0.2) continue;
+    x.fillStyle = l > 0.6 ? 'rgba(216,38,46,.16)' : 'rgba(216,38,46,.07)';
+    x.fillRect(X(i * B.step), pt, Math.max(1, iw / n + 0.5), ih);
+  }
+  // Achsen
+  x.fillStyle = mute; x.font = '500 13px Barlow,sans-serif'; x.textAlign = 'right'; x.textBaseline = 'middle';
+  const st = hi - lo > 1200 ? 500 : 200;
+  x.strokeStyle = 'rgba(128,128,128,.25)'; x.lineWidth = 1;
+  for (let r = Math.ceil(lo / st) * st; r <= hi; r += st) { x.beginPath(); x.moveTo(pl, Y(r)); x.lineTo(W - pr, Y(r)); x.stroke(); x.fillText(String(r), pl - 6, Y(r)); }
+  x.textAlign = 'center'; x.textBaseline = 'top';
+  const ts = dur > 120 ? 30 : dur > 40 ? 10 : dur > 12 ? 2 : 1;
+  for (let t = 0; t <= dur; t += ts) x.fillText(fmt(t) + ' s', X(t), H - pb + 4);
+  // Kurve
+  x.strokeStyle = ink; x.lineWidth = 1.6; x.beginPath();
+  let pen = false;
+  for (let i = 0; i < n; i++) { const r = B.rpm[i]; if (!r) { pen = false; continue; } if (!pen) x.moveTo(X(i * B.step), Y(r)); else x.lineTo(X(i * B.step), Y(r)); pen = true; }
+  x.stroke();
+  if (info && info.target) {
+    x.setLineDash([5, 5]); x.strokeStyle = mute; x.beginPath(); x.moveTo(pl, Y(info.target)); x.lineTo(W - pr, Y(info.target)); x.stroke(); x.setLineDash([]);
+  }
+  const mark = (t, a) => { x.strokeStyle = `rgba(216,38,46,${a})`; x.lineWidth = 3; x.beginPath(); x.moveTo(X(t), pt); x.lineTo(X(t), pt + ih); x.stroke(); };
+  if (B.ghost && performance.now() < B.ghost.until) mark(B.ghost.pos, 0.35);
+  if (info && info.pos !== undefined) mark(info.pos, 1);
+}
+function drawTape() {
+  const B = snd.band, v = B && B.voice;
+  drawBand(tc, tg, B, v ? { pos: v.pos, target: bus.n > 250 ? bus.n : 0 } : null);
+  const cap = $('tapeCap');
+  if (!snd.ready) return;
+  if (!B) { cap.textContent = 'Aufnahme wird geladen …'; return; }
+  if (!v) { cap.textContent = `${B.name}: ${fmt(B.rpm.length * B.step, 1)} s, nutzbar von ${fmt(B.rmin)} bis ${fmt(B.rmax)} U/min. Motor starten, dann läuft das Band.`; return; }
+  const i = clamp(Math.round(v.pos / B.step), 0, B.rpm.length - 1);
+  cap.textContent = `${B.name} · Stelle ${fmt(v.pos, 2)} s · Aufnahme ${fmt(B.rpm[i] || 0)} U/min → gefahren ${fmt(bus.n)} U/min · Tempo ×${fmt(v.rate, 2)} · ${B.jumps} Überblendungen`;
+}
+function frame() {
+  for (const [key, el] of Object.entries(pedals)) {
+    const v = Math.round(bus[key] * 100);
+    if (el.dataset.v !== String(v)) { el.dataset.v = v; el.querySelector('i').style.height = v + '%'; el.setAttribute('aria-valuenow', v); }
+  }
+  drawCockpit();
+  drawTape();
+  if (snd.vBand) drawVorlage();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+// für Tests und das Einbinden ins Spiel
+window.pruefstand = { bus, snd };
+let last = performance.now(), uiN = 0;
+setInterval(() => {
+  const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  stepBus(dt);
+  stepSound(dt);
+  if (++uiN % 8 === 0) ui();
+}, 25);
+
+// ---------------- Vorlage ----------------
+let worker = null;
+$('datei').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const stat = $('vstat'), bar = $('vbar'), fill = bar.firstElementChild;
+  $('vres').hidden = true;
+  bar.hidden = false; fill.style.width = '0%';
+  stat.textContent = `Lese „${f.name}“ (${fmt(f.size / 1048576, 1)} MB) …`;
+  try {
+    ctxOnly();
+    const ab = await f.arrayBuffer();
+    fill.style.width = '10%';
+    stat.textContent = 'Entpacke den Ton …';
+    const buf = await decode(ab);
+    const maxS = Math.min(buf.length, buf.sampleRate * 600);
+    const x = new Float32Array(maxS);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < maxS; i++) x[i] += d[i] / buf.numberOfChannels; }
+    stat.textContent = `Suche die Motordrehzahl in ${fmt(maxS / buf.sampleRate, 0)} s Ton …`;
+    const notes = await analyseIn(x, buf.sampleRate, (p) => { fill.style.width = (10 + 90 * p).toFixed(0) + '%'; });
+    const use = notes.rpm.filter((r) => r > 0);
+    if (use.length < 50) { stat.textContent = 'In dieser Datei war kein deutlicher Motorton zu finden (zu leise, zu viel Musik oder Sprache?).'; bar.hidden = true; return; }
+    const bufCut = maxS < buf.length ? cutBuf(buf, maxS) : buf;
+    snd.vFile = f.name; snd.vNotes = notes; snd.vBuf = bufCut;
+    snd.vBand = new Band(snd.ctx, snd.engLp || snd.ctx.destination, bufCut, notes, 'Vorlage „' + f.name + '“');
+    if (!snd.engLp) snd.vPending = true;
+    bar.hidden = true;
+    stat.textContent = `Fertig: „${f.name}“.`;
+    $('vstats').innerHTML = [
+      [fmt(notes.rpm.length * notes.step, 1) + ' s', 'Länge'],
+      [fmt((100 * use.length) / notes.rpm.length) + ' %', 'mit Motorton'],
+      [fmt(Math.min(...use)) + '–' + fmt(Math.max(...use)), 'U/min'],
+      [fmt((100 * Array.from(notes.load).filter((c, i) => notes.rpm[i] && c === '9').length) / use.length) + ' %', 'unter Zug'],
+    ].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('');
+    $('vres').hidden = false;
+    vUseLabel();
+  } catch (err) {
+    bar.hidden = true;
+    stat.textContent = 'Die Datei ließ sich nicht lesen: ' + (err && err.message ? err.message : err) + '. Am besten WAV, MP3, M4A oder MP4.';
+  }
+});
+function cutBuf(buf, n) {
+  const o = snd.ctx.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
+  for (let c = 0; c < buf.numberOfChannels; c++) o.copyToChannel(buf.getChannelData(c).subarray(0, n), c);
+  return o;
+}
+function analyseIn(x, sr, prog) {
+  return new Promise((ok, bad) => {
+    try {
+      if (worker) worker.terminate();
+      worker = new Worker('analyse.js');
+      worker.onmessage = (ev) => {
+        const m = ev.data;
+        if (m.progress !== undefined) prog(m.progress);
+        if (m.notes) { ok(m.notes); worker.terminate(); worker = null; }
+        if (m.error) bad(new Error(m.error));
+      };
+      worker.onerror = (e) => bad(new Error(e.message || 'Analyse fehlgeschlagen'));
+      worker.postMessage({ x, sr }, [x.buffer]);
+    } catch (e) { bad(e); }
+  });
+}
+function vUseLabel() { $('vUse').textContent = snd.band === snd.vBand ? 'Zurück zu Cursor 9' : 'Als Motor verwenden'; }
+$('vUse').addEventListener('click', () => {
+  initAudio();
+  if (!snd.vBand) return;
+  if (snd.vPending && snd.engLp) { snd.vBand.out.disconnect(); snd.vBand.out.connect(snd.engLp); snd.vPending = false; }
+  snd.bands.v = snd.vBand;
+  snd.band = snd.band === snd.vBand ? snd.bands.c9 : snd.vBand;
+  toast(snd.band === snd.vBand ? 'Motor klingt jetzt aus deiner Vorlage' : 'Motor klingt wieder aus der Cursor-9-Aufnahme');
+  vUseLabel();
+});
+const vc = $('vcurve'), vg = vc.getContext('2d');
+let vPos = 0, vT0 = 0, vSrc = null;
+function vStop() { if (vSrc) { try { vSrc.stop(); } catch (e) {} vSrc = null; } snd.vPlaying = false; $('vPlay').textContent = 'Vorlage anhören'; }
+function vStart(pos) {
+  initAudio();
+  vStop();
+  const ctx = snd.ctx;
+  vSrc = ctx.createBufferSource(); vSrc.buffer = snd.vBuf;
+  const gn = ctx.createGain(); gn.gain.value = 0.9;
+  vSrc.connect(gn).connect(snd.master);
+  vSrc.start(0, pos); vPos = pos; vT0 = ctx.currentTime;
+  const me = vSrc;
+  me.onended = () => { if (vSrc === me) vStop(); };
+  snd.vPlaying = true;
+  $('vPlay').textContent = 'Anhalten';
+}
+$('vPlay').addEventListener('click', () => (snd.vPlaying ? vStop() : vStart(0)));
+vc.addEventListener('click', (e) => {
+  if (!snd.vBand) return;
+  const r = vc.getBoundingClientRect(), dur = snd.vNotes.rpm.length * snd.vNotes.step;
+  vStart(clamp(((e.clientX - r.left - 44) / (r.width - 54)) * dur, 0, dur - 0.1));
+});
+function drawVorlage() {
+  const B = snd.vBand;
+  let pos;
+  if (snd.vPlaying) pos = vPos + (snd.ctx.currentTime - vT0);
+  else if (snd.band === B && B.voice) pos = B.voice.pos;
+  drawBand(vc, vg, B, pos !== undefined ? { pos } : null);
+}
+$('vCopy').addEventListener('click', async () => {
+  if (!snd.vNotes) return;
+  try { await navigator.clipboard.writeText(JSON.stringify(snd.vNotes)); toast('Notizen kopiert'); } catch (e) { toast('Kopieren ging nicht'); }
+});
+}
+</script>
+</body>
+</html>
