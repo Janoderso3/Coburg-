@@ -23,40 +23,37 @@ def _font(size, bold=True):
     return ImageFont.truetype(p, size)
 
 
-def cluster_image(speed=0, gear="N"):
-    """Kombiinstrument nach dem Cockpitfoto: links analoger Tacho mit Chromring, Mitte 7-Zoll-TFT
-    (Gangstufe, Bus-Grafik, Bordcomputer), rechts kleines Vorratsdruck-Rundinstrument, Tastenreihe."""
+# Kombiinstrument auf der gewölbten Brettfront: Lage der Elemente als (Winkel, Höhe), per Sichtstrahl aus dem
+# Cockpitfoto auf die Front übertragen (12.12.). Die Textur überdeckt Winkel KOMBI_TH und Höhe KOMBI_Z.
+KOMBI_TH = (17.5, -19.5)
+KOMBI_Z = (1.095, 1.312)
+KOMBI_PX = (2048, 920)
+KOMBI = {
+    "tacho": (10.33, 1.2470), "tacho_r": 0.052,
+    "druck": [(13.70, 1.1927), (10.06, 1.1760)], "druck_r": 0.0235,
+    "tft": [(4.83, 1.2792), (-6.92, 1.2589), (-9.75, 1.1542), (6.07, 1.1703)],      # oben links, oben rechts, ...
+    "leuchten": [(1.81, 1.2911), (0.74, 1.2880)],
+    "tasten": [(6.21, 1.1433), (3.82, 1.1354), (1.42, 1.1282), (-0.67, 1.1237), (-3.27, 1.1175), (-5.65, 1.1141)],
+    "tasten_r": 0.0098,
+    "rechts": (-17.3, 1.2175), "rechts_r": 0.048,
+}
+
+
+def kombi_px(th, z):
+    W, H = KOMBI_PX
+    return ((KOMBI_TH[0] - th) / (KOMBI_TH[0] - KOMBI_TH[1]) * W, (KOMBI_Z[1] - z) / (KOMBI_Z[1] - KOMBI_Z[0]) * H)
+
+
+def kombi_m2px():
+    d = 0.766
+    return KOMBI_PX[0] / (math.radians(KOMBI_TH[0] - KOMBI_TH[1]) * d)
+
+
+def tft_image(speed=0, gear="N"):
+    """7-Zoll-TFT (Gangstufe, Bus-Grafik, Bordcomputer) als eigenes Bild 820 x 290."""
     from PIL import Image, ImageDraw
-    W, H = 1560, 400
-    im = Image.new("RGB", (W, H), (16, 17, 19))
+    im = Image.new("RGB", (1560, 400), (16, 17, 19))
     d = ImageDraw.Draw(im)
-
-    def dial(cx, cy, r, vmax, step, label, val, a0=135, a1=405, nums=True):
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(6, 7, 9), outline=(70, 74, 80), width=5)
-        a0, a1 = math.radians(a0), math.radians(a1)
-        for i in range(0, vmax + 1, max(1, step // 4)):
-            a = a0 + (a1 - a0) * i / vmax
-            big = i % step == 0
-            r1 = r - (26 if big else 14)
-            col = (230, 232, 236) if i < vmax * 0.85 else (230, 60, 40)
-            d.line((cx + r1 * math.cos(a), cy + r1 * math.sin(a), cx + (r - 6) * math.cos(a), cy + (r - 6) * math.sin(a)),
-                   fill=col, width=4 if big else 2)
-            if big and nums:
-                tx, ty = cx + (r - 50) * math.cos(a), cy + (r - 50) * math.sin(a)
-                d.text((tx, ty), str(i), font=_font(22), fill=(225, 228, 232), anchor="mm")
-        a = a0 + (a1 - a0) * min(val, vmax) / vmax
-        d.line((cx, cy, cx + (r - 22) * math.cos(a), cy + (r - 22) * math.sin(a)), fill=(255, 70, 20), width=7)
-        d.ellipse((cx - 16, cy - 16, cx + 16, cy + 16), fill=(40, 42, 46))
-        d.text((cx, cy + r * 0.42), label, font=_font(20, False), fill=(150, 156, 164), anchor="mm")
-
-    dial(235, 200, 170, 120, 20, "km/h", speed)
-    # kleine Doppelanzeige unten links (Vorratsdruck Kreis 1/2) wie auf dem Foto
-    for cx in (80, 190):
-        d.ellipse((cx - 46, 304, cx + 46, 396), fill=(6, 7, 9), outline=(60, 64, 70), width=3)
-        d.arc((cx - 38, 312, cx + 38, 388), 200, 250, fill=(220, 40, 30), width=5)
-        d.line((cx, 350, cx + 28, 330), fill=(235, 238, 242), width=4)
-    # TFT (7 Zoll): dunkelblauer Verlauf mit Fluchtlinien, links J-förmige Leistungsanzeige,
-    # Mitte Geschwindigkeit im Rahmen, rechts Fahrstufe, oben Uhrzeit, unten Reichweite und Kilometer
     X0, Y0, X1, Y1 = 470, 40, 1290, 330
     d.rounded_rectangle((X0, Y0, X1, Y1), 18, fill=(4, 8, 16), outline=(46, 50, 58), width=6)
     for y in range(Y0 + 8, Y1 - 8):
@@ -67,36 +64,92 @@ def cluster_image(speed=0, gear="N"):
     d.line((520, 300, 1010, 70), fill=(170, 200, 230), width=3)
     d.line((640, 312, 1130, 90), fill=(170, 200, 230), width=3)
     d.arc((1080, 60, 1300, 560), 180, 245, fill=(200, 220, 240), width=4)
-    # J-förmige Leistungs-/Rekuperationsanzeige
-    for k in range(40):
+    for k in range(40):                                   # J-förmige Leistungs-/Rekuperationsanzeige
         t = k / 39
         x = 560 + 50 * t
         yy = 100 + 170 * t
         d.ellipse((x - 18, yy - 6, x + 18, yy + 6), fill=(int(90 + 120 * t), int(150 + 80 * t), int(200 + 50 * t)))
     d.line((540, 280, 640, 280), fill=(200, 225, 245), width=4)
-    # Geschwindigkeit
     d.rounded_rectangle((790, 120, 930, 230), 22, outline=(235, 242, 250), width=7)
     d.text((860, 175), f"{speed:d}", font=_font(84), fill=(240, 246, 252), anchor="mm")
     d.text((860, 262), "km/h", font=_font(26, False), fill=(190, 215, 240), anchor="mm")
-    # Fahrstufe
     d.text((1200, 230), gear, font=_font(110, False), fill=(240, 246, 252), anchor="mm")
-    # Uhrzeit, Hinweis, Reichweite, Gesamtkilometer
     d.text((500, 66), "13:01", font=_font(30), fill=(235, 240, 245), anchor="lm")
     d.rounded_rectangle((600, 92, 628, 116), 4, fill=(240, 170, 30))
     d.text((900, 80), "Linie 8  Coburg", font=_font(22, False), fill=(170, 200, 230), anchor="lm")
     d.text((500, 312), "643,2 km", font=_font(22, False), fill=(190, 210, 230), anchor="lm")
     d.text((1270, 312), "456 830 km", font=_font(22, False), fill=(190, 210, 230), anchor="rm")
-    # Kontrollleuchten über dem TFT (orange, rot)
-    for i, c in enumerate([(255, 140, 0), (235, 50, 30)]):
-        d.ellipse((1150 + i * 46, 2, 1184 + i * 46, 36), outline=c, width=5)
-        d.text((1167 + i * 46, 19), "!" if i else "T", font=_font(20), fill=c, anchor="mm")
-    # runde Tastenreihe unter dem TFT
-    for k in range(6):
-        x = 600 + k * 105
-        d.ellipse((x, 344, x + 44, 388), fill=(26, 28, 32), outline=(80, 84, 92), width=3)
-        d.ellipse((x + 16, 360, x + 28, 372), fill=(170, 175, 182))
-    # kleines Rundinstrument rechts (Vorratsdruck)
-    dial(1430, 220, 105, 10, 2, "bar", 8.4, 150, 390, nums=True)
+    return im.crop((X0, Y0, X1, Y1))
+
+
+def cluster_image(speed=0, gear="N"):
+    """Kombiinstrument nach dem Cockpitfoto: links großer analoger Tacho, darunter die Doppelanzeige
+    Vorratsdruck, Mitte 7-Zoll-TFT mit Kontrollleuchten und Tastenreihe, rechts Rundinstrument."""
+    from PIL import Image, ImageDraw
+    W, H = KOMBI_PX
+    im = Image.new("RGB", (W, H), (16, 17, 19))
+    d = ImageDraw.Draw(im)
+    k = kombi_m2px()
+
+    def dial(c, r_m, vmax, step, label, val, a0=135, a1=405, nums=True):
+        cx, cy = kombi_px(*c)
+        r = r_m * k
+        s = r / 170.0
+        d.ellipse((cx - r - 8 * s, cy - r - 8 * s, cx + r + 8 * s, cy + r + 8 * s), fill=(120, 124, 130))   # Chromring
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(6, 7, 9), outline=(70, 74, 80), width=max(2, int(5 * s)))
+        a0, a1 = math.radians(a0), math.radians(a1)
+        for i in range(0, vmax + 1, max(1, step // 4)):
+            a = a0 + (a1 - a0) * i / vmax
+            big = i % step == 0
+            r1 = r - (26 if big else 14) * s
+            col = (230, 232, 236) if i < vmax * 0.85 else (230, 60, 40)
+            d.line((cx + r1 * math.cos(a), cy + r1 * math.sin(a), cx + (r - 6 * s) * math.cos(a), cy + (r - 6 * s) * math.sin(a)),
+                   fill=col, width=max(1, int((4 if big else 2) * s)))
+            if big and nums:
+                tx, ty = cx + (r - 50 * s) * math.cos(a), cy + (r - 50 * s) * math.sin(a)
+                d.text((tx, ty), str(i), font=_font(max(8, int(22 * s))), fill=(225, 228, 232), anchor="mm")
+        a = a0 + (a1 - a0) * min(val, vmax) / vmax
+        d.line((cx, cy, cx + (r - 22 * s) * math.cos(a), cy + (r - 22 * s) * math.sin(a)), fill=(255, 70, 20),
+               width=max(2, int(7 * s)))
+        d.ellipse((cx - 16 * s, cy - 16 * s, cx + 16 * s, cy + 16 * s), fill=(40, 42, 46))
+        d.text((cx, cy + r * 0.42), label, font=_font(max(8, int(20 * s)), False), fill=(150, 156, 164), anchor="mm")
+
+    dial(KOMBI["tacho"], KOMBI["tacho_r"], 120, 20, "km/h", speed)
+    for c in KOMBI["druck"]:                             # Doppelanzeige Vorratsdruck Kreis 1 / 2
+        cx, cy = kombi_px(*c)
+        r = KOMBI["druck_r"] * k
+        d.ellipse((cx - r - 6, cy - r - 6, cx + r + 6, cy + r + 6), fill=(90, 94, 100))
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(6, 7, 9), outline=(60, 64, 70), width=3)
+        for i in range(9):
+            a = math.radians(150 + 30 * i)
+            d.line((cx + 0.72 * r * math.cos(a), cy + 0.72 * r * math.sin(a), cx + 0.92 * r * math.cos(a), cy + 0.92 * r * math.sin(a)),
+                   fill=(225, 228, 232) if i < 7 else (220, 40, 30), width=3)
+        d.line((cx, cy, cx + 0.75 * r * math.cos(math.radians(-30)), cy + 0.75 * r * math.sin(math.radians(-30))),
+               fill=(235, 238, 242), width=5)
+    dial(KOMBI["rechts"], KOMBI["rechts_r"], 10, 2, "bar", 8.4, 150, 390)
+    # TFT: gedrehtes Rechteck an der oberen linken Ecke, Kanten nach den Fotoecken
+    TL, TR, BR, BL = [np.array(kombi_px(*c)) for c in KOMBI["tft"]]
+    e1 = (TR - TL) / np.linalg.norm(TR - TL)
+    e2 = np.array([-e1[1], e1[0]])
+    w = max((TR - TL) @ e1, (BR - BL) @ e1)
+    h = ((BL - TL) @ e2 + (BR - TR) @ e2) / 2
+    src = tft_image(speed, gear)
+    sw, sh = src.size
+    a_, b_, c_ = e1[0] * sw / w, e1[1] * sw / w, -(TL @ e1) * sw / w
+    d_, e_, f_ = e2[0] * sh / h, e2[1] * sh / h, -(TL @ e2) * sh / h
+    warped = src.transform((W, H), Image.AFFINE, (a_, b_, c_, d_, e_, f_), resample=Image.BICUBIC)
+    mask = Image.new("L", (sw, sh), 255).transform((W, H), Image.AFFINE, (a_, b_, c_, d_, e_, f_), resample=Image.BILINEAR)
+    im.paste(warped, (0, 0), mask)
+    d = ImageDraw.Draw(im)
+    for c, col, ch in zip(KOMBI["leuchten"], [(255, 140, 0), (235, 50, 30)], "T!"):   # Kontrollleuchten
+        cx, cy = kombi_px(*c)
+        d.ellipse((cx - 16, cy - 16, cx + 16, cy + 16), outline=col, width=5)
+        d.text((cx, cy), ch, font=_font(18), fill=col, anchor="mm")
+    for c in KOMBI["tasten"]:                            # runde Tastenreihe unter dem TFT
+        cx, cy = kombi_px(*c)
+        r = KOMBI["tasten_r"] * k
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(26, 28, 32), outline=(80, 84, 92), width=3)
+        d.ellipse((cx - r * 0.3, cy - r * 0.3, cx + r * 0.3, cy + r * 0.3), fill=(170, 175, 182))
     return np.array(im)
 
 
@@ -443,7 +496,7 @@ RP_Z = [1.200, 1.232, 1.249, 1.257, 1.264, 1.277, 1.296, 1.310, 1.325, 1.355]
 # Profile (Abstand d vom Bezugspunkt, Höhe z) vom Boden bis zur Frontscheibe; gleiche Punktzahl
 _PZ = PLATFORM_Z
 DASH_MID = np.array([(1.00, _PZ), (0.86, _PZ + 0.03), (0.82, 0.78), (0.77, 0.92), (0.735, 1.00), (0.72, 1.06),
-                     (0.74, 1.13), (0.772, 1.275), (0.690, 1.325), (0.700, 1.350), (0.77, 1.372), (0.86, 1.358),
+                     (0.74, 1.13), (0.775, 1.315), (0.735, 1.335), (0.742, 1.356), (0.79, 1.372), (0.86, 1.358),
                      (0.97, 1.27), (1.22, 1.300)])
 DASH_SIDE = np.array([(1.00, _PZ), (0.86, _PZ + 0.03), (0.82, 0.78), (0.77, 0.92), (0.74, 1.02), (0.725, 1.10),
                       (0.72, 1.16), (0.72, 1.22), (0.725, 1.255), (0.745, 1.272), (0.80, 1.282), (0.92, 1.288),
@@ -605,10 +658,7 @@ def dash_sweep(mb, M):
     nt, nr = profs.shape[:2]
     V = np.array([[dash_point(t, d, z) for d, z in profs[i]] for i, t in enumerate(ths)])
     cut = np.array([[d > _d_end(t) - 0.001 for d, z in profs[i]] for i, t in enumerate(ths)])
-    # Abschluss an der Scheibe: vom hellen Brettrand (Punkt 12) fällt eine dunkle Defrosterschräge steil bis
-    # an die Scheibeninnenseite knapp über deren Unterkante. Steiler als der Blick vom Fahrer, daher verdeckt:
-    # über der Brettkante sieht man Glas (Cockpitfoto); von außen erscheint der Streifen 1.19-1.30 dunkel
-    # mit der hellen Brettkante als Linie darüber (Frontfotos)
+    # Abschluss an der Scheibe: die helle Oberseite endet an der Scheibeninnenseite knapp über deren Unterkante
     for i, t in enumerate(ths):
         d, z = profs[i][-1]
         if not cut[i, -1]:
@@ -722,16 +772,16 @@ def dashboard(mb, M):
     dash_sweep(mb, M)
     face_patch(mb, M["panel"], RPANEL)
     door_side_dash(mb, M)
-    # Kombiinstrument in der Hutze (Rundinstrument links, TFT Mitte, kleines Instrument rechts)
-    R = dash_frame(0, 12)
-    c = dash_pos(0, 1.205, 0.006)
-    cw, chh = 0.42, 0.108
-    panel_quad(mb, M["kombi"], c, R, cw, chh)
-    B.add_rounded_box(mb, M["panel"], (0.02, cw + 0.035, chh + 0.03), 0.018, c + R[:, 0] * 0.0105, rot=R, seg=2)
-    for off, r in ((cw * 545 / 1560, cw * 178 / 1560), (-cw * 650 / 1560, cw * 112 / 1560)):  # Chromringe
-        cc = c - R[:, 0] * 0.003 + R[:, 1] * off
-        ring = [cc + (R[:, 1] * math.cos(a) + R[:, 2] * math.sin(a)) * r for a in np.linspace(0, 2 * math.pi, 48, endpoint=False)]
-        _closed_tube(mb, M["silber"], ring, 0.003, 8)
+    # Kombiinstrument: gewölbt auf der Brettfront (folgt ihr, sonst verschwinden die Ränder dahinter)
+    ths = np.linspace(KOMBI_TH[0], KOMBI_TH[1], 49)
+    zs = np.linspace(KOMBI_Z[0], KOMBI_Z[1], 9)
+    P = np.array([dash_pos(t, z, 0.006) for z in zs for t in ths])
+    nu = len(ths)
+    F = [(j * nu + i, j * nu + i + 1, (j + 1) * nu + i + 1, (j + 1) * nu + i) for j in range(len(zs) - 1) for i in range(nu - 1)]
+    UV = np.array([((KOMBI_TH[0] - t) / (KOMBI_TH[0] - KOMBI_TH[1]), (z - KOMBI_Z[0]) / (KOMBI_Z[1] - KOMBI_Z[0]))
+                   for z in zs for t in ths])
+    tow = np.column_stack([C_DRV[0] - P[:, 0], C_DRV[1] - P[:, 1], np.zeros(len(P))])
+    mb.add(P, F, M["kombi"], uvs=UV, flip_to=tow)
     # links: senkrechte Düse neben der Hutze, darüber hinaus der schwarze Schalterblock (5 x 4)
     R = dash_frame(20, 5, yaw=10)
     vent(mb, M, dash_pos(20, 1.31, 0.004), R, 0.058, 0.11, 5, vertical=True)
