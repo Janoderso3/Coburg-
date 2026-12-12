@@ -573,7 +573,7 @@ def outside_only_material(name, color, rough=0.16, coat=0.7):
     m = bpy.data.materials.get(name)
     if m:
         return m
-    m = _principled(name, color, rough=rough, coat=coat, alpha=0.999)
+    m = _principled(name, color, rough=rough, coat=coat)        # deckend; Cycles nutzt Alpha trotzdem
     nt = m.node_tree
     b = nt.nodes.get("Principled BSDF")
     g = nt.nodes.new("ShaderNodeNewGeometry")

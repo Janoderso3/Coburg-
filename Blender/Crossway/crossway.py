@@ -1059,6 +1059,12 @@ def main(argv=None):
     Bus().build()
     bpy.ops.wm.save_as_mainfile(filepath=a.out)
     if a.glb:
+        # glTF kennt kein "Rückseite durchsichtig": dort deckend und einseitig (Rückseiten werden verworfen)
+        for m in bpy.data.materials:
+            if m.use_nodes and m.use_backface_culling:
+                b = m.node_tree.nodes.get("Principled BSDF")
+                for l in list(b.inputs["Alpha"].links) if b else []:
+                    m.node_tree.links.remove(l)
         bpy.ops.export_scene.gltf(filepath=a.glb, export_format="GLB", export_apply=True, export_yup=True)
     print("fertig", a.out)
 
