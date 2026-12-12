@@ -354,7 +354,7 @@ class Bus:
             side_glass.append(B.rrect(x0, WIN_BOT, x1, WIN_TOP, 0.035))
         for x0, x1, vent in LEFT_WINDOWS:
             side_glass.append(B.rrect(UL(x1), WIN_BOT, UL(x0), WIN_TOP, 0.035))
-        drv = B.smooth_poly([(UL(DRIVER_WIN[1]), 1.22), (UL(DRIVER_WIN[0]), 1.22),
+        drv = B.smooth_poly([(UL(DRIVER_WIN[1]), 1.19), (UL(DRIVER_WIN[0]), 1.19),
                              (UL(DRIVER_WIN[0]), 2.58), (UL(DRIVER_WIN[1] + 0.03), 2.58)], 0.035)
         glass = unary_union(side_glass)
         # Lüftungsklappen (Line): Rahmenstrich im oberen Fensterteil
@@ -852,7 +852,7 @@ class Bus:
             if s < 0:
                 cut += [box(MID_DOOR[0] - 0.02, 0.0, MID_DOOR[1] + 0.02, 2.0), box(FRONT_DOOR[0] - 0.02, 0.0, 5.6, 2.0)]
             else:
-                cut += [box(DRIVER_WIN[0] + 0.02, 1.24, 5.6, 2.0)]
+                cut += [box(DRIVER_WIN[0] + 0.02, 1.19, 5.6, 2.0)]
             wall = wall.difference(unary_union(cut))
             uv, tris = B.tessellate(wall, np.arange(-6.0, 6.0, 0.25), np.arange(0.3, 1.6, 0.1))
             P = np.column_stack([uv[:, 0], np.full(len(uv), s * yi), uv[:, 1]])
@@ -866,15 +866,18 @@ class Bus:
                 Q = np.array([(ax - R - 0.02, s * 0.60, 0.36), (ax + R + 0.02, s * 0.60, 0.36),
                               (ax + R + 0.02, s * 0.60, top), (ax - R - 0.02, s * 0.60, top)])
                 mb.add(Q, [(0, 1, 2, 3)], M["innen_dunkel"], flip_to=np.tile([0, -s, 0], (4, 1)))
-            if s > 0:          # Brüstung und Rahmen des Fahrerfensters innen (schwarz)
-                B.add_rounded_box(mb, M["schwarz"], (DRIVER_WIN[1] - DRIVER_WIN[0] + 0.06, 0.05, 0.05), 0.012,
-                                  ((DRIVER_WIN[0] + DRIVER_WIN[1]) / 2 + 0.03, yi - 0.015, 1.225), seg=2)
-                B.add_rounded_box(mb, M["schwarz"], (0.07, 0.06, 1.40), 0.015, (DRIVER_WIN[0] - 0.005, yi - 0.02, 1.90), seg=2)
-                # Schiebefenster (Cockpitfoto): schräg ansteigender Mittelholm, Steg zwischen den Schiebescheiben
-                xa, za, xb, zb = DRIVER_WIN[0], 1.355, DRIVER_WIN[1] + 0.03, 1.46
-                ang = math.atan2(zb - za, xb - xa)
-                B.add_rounded_box(mb, M["schwarz"], (math.hypot(xb - xa, zb - za), 0.045, 0.036), 0.01,
-                                  ((xa + xb) / 2, K.HW - 0.03, (za + zb) / 2), rot=B.rot_y(-ang), seg=2)
+            if s > 0:          # Rahmen des Fahrerfensters innen (schwarz), Maße per Sichtstrahl aus dem Cockpitfoto
+                def bar(xa, za, xb, zb, h, dep, yc):
+                    ang = math.atan2(zb - za, xb - xa)
+                    B.add_rounded_box(mb, M["schwarz"], (math.hypot(xb - xa, zb - za), dep, h), 0.01,
+                                      ((xa + xb) / 2, yc, (za + zb) / 2), rot=B.rot_y(-ang), seg=2)
+                # Brüstung: zur Front leicht fallend (Glas ab 1.21 hinten bis 1.17 vorn)
+                bar(DRIVER_WIN[0], 1.209, DRIVER_WIN[1] + 0.05, 1.146, 0.036, 0.05, yi - 0.015)
+                # hinterer Rahmen (Foto: x 4.51 bis 4.56), oberhalb des Holms
+                B.add_rounded_box(mb, M["schwarz"], (0.045, 0.028, 2.60 - 1.28), 0.01, (4.52, K.HW - 0.03, (1.28 + 2.60) / 2), seg=2)
+                # Schiebefenster: breiter, nach vorn ansteigender Holm (Unterkante 1.26 hinten bis 1.42 vorn)
+                bar(DRIVER_WIN[0] - 0.06, 1.284, DRIVER_WIN[1] + 0.03, 1.457, 0.075, 0.05, K.HW - 0.035)
+                # Steg zwischen den Schiebescheiben
                 B.add_rounded_box(mb, M["schwarz"], (0.04, 0.045, 2.56 - 1.42), 0.01, (5.04, K.HW - 0.03, (1.42 + 2.56) / 2), seg=2)
             P = np.array([(-5.85, s * yi, 2.56), (5.4, s * yi, 2.56), (5.4, s * (yi - 0.25), 2.75), (-5.85, s * (yi - 0.25), 2.75)])
             mb.add(P, [(0, 1, 2, 3)], M["innen_hell"], flip_to=np.tile([0, -s, -1], (4, 1)))
