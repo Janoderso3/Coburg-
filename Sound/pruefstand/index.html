@@ -143,6 +143,7 @@ ul.q span{color:var(--mute)}
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="analyse.js"></script>
 <script>
 {
 'use strict';
@@ -949,20 +950,25 @@ function cutBuf(buf, n) {
   for (let c = 0; c < buf.numberOfChannels; c++) o.copyToChannel(buf.getChannelData(c).subarray(0, n), c);
   return o;
 }
+// Analyse im Hintergrund (Web Worker); geht das nicht, auf der Seite selbst
 function analyseIn(x, sr, prog) {
+  const here = () => new Promise((ok, bad) => setTimeout(() => {
+    try { ok(window.analyse(x, sr, {}, () => {})); } catch (e) { bad(e); }
+  }, 30));
   return new Promise((ok, bad) => {
+    let w;
     try {
       if (worker) worker.terminate();
-      worker = new Worker('analyse.js');
-      worker.onmessage = (ev) => {
-        const m = ev.data;
-        if (m.progress !== undefined) prog(m.progress);
-        if (m.notes) { ok(m.notes); worker.terminate(); worker = null; }
-        if (m.error) bad(new Error(m.error));
-      };
-      worker.onerror = (e) => bad(new Error(e.message || 'Analyse fehlgeschlagen'));
-      worker.postMessage({ x, sr }, [x.buffer]);
-    } catch (e) { bad(e); }
+      w = worker = new Worker('analyse.js');
+    } catch (e) { here().then(ok, bad); return; }
+    w.onmessage = (ev) => {
+      const m = ev.data;
+      if (m.progress !== undefined) prog(m.progress);
+      if (m.notes) { ok(m.notes); w.terminate(); worker = null; }
+      if (m.error) bad(new Error(m.error));
+    };
+    w.onerror = (e) => { e.preventDefault(); w.terminate(); worker = null; here().then(ok, bad); };
+    w.postMessage({ x, sr });
   });
 }
 function vUseLabel() { $('vUse').textContent = snd.band === snd.vBand ? 'Zurück zu Cursor 9' : 'Als Motor verwenden'; }
