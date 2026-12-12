@@ -464,6 +464,7 @@ def materials(bus):
     M["lenkrad"] = B._principled("Lenkrad Leder", (0.032, 0.033, 0.036), rough=0.55)
     # Prallpolster, Speichen und U-Bügel (Kunststoff): auf dem Foto heller als der Lederkranz (Messung Polster 129/117 sRGB gegen Render 112/82)
     M["prallpolster"] = B._principled("Lenkrad Prallpolster", (0.052, 0.054, 0.058), rough=0.6)
+    M["lenkradtaste"] = B._principled("Lenkradtasten", (0.040, 0.041, 0.045), rough=0.45)
     M["silber"] = B._principled("Zierteile Silber", (0.62, 0.63, 0.65), rough=0.18, metal=1.0)
     M["fahrersitz"] = B.image_material("Fahrersitz Stoff", np_image("Sitzstoff", weave_image()), rough=0.95)
     # Kissen: auf dem Pressefoto heller als die Lehne (Messung Foto 91/81 sRGB gegen Render 78/82 bei gleichem Stoff)
@@ -1111,7 +1112,7 @@ def steering_wheel(mb, M):
     # die Speichen steigen erst kurz vor dem Kranz an
     DISH = 0.055
 
-    R_RISE = (0.222, 0.248)                     # hier steigen Speichen und Bügel zum Kranz an (linear)
+    R_RISE = (0.235, 0.25)                      # hier steigen Speichen und Bügel zum Kranz an (linear, fast ganz im Kranz)
 
     def dish(x, y):
         return -DISH * (1 - np.clip((np.hypot(x, y) - R_RISE[0]) / (R_RISE[1] - R_RISE[0]), 0, 1))
@@ -1127,6 +1128,17 @@ def steering_wheel(mb, M):
 
     def to3d(z0):
         return lambda xy, h: WHEEL_C + np.column_stack([xy[:, 0], xy[:, 1], z0 + h + dish(xy[:, 0], xy[:, 1])]) @ R.T
+
+    # Speichen und Tastenfelder liegen höher als der Topf: im Cockpitfoto liegen beide Vier-Wege-Felder erst dann
+    # spiegelgleich zur Lenkachse, wenn man sie 4,5 cm unter der Kranzebene annimmt (Topf 5,5 cm)
+    KEY_DISH = 0.045
+
+    def spoke3d(z0):
+        def f(xy, h):
+            r = np.hypot(xy[:, 0], xy[:, 1])
+            d = -KEY_DISH * (1 - np.clip((r - R_RISE[0]) / (R_RISE[1] - R_RISE[0]), 0, 1))
+            return WHEEL_C + np.column_stack([xy[:, 0], xy[:, 1], z0 + h + d]) @ R.T
+        return f
     rr = 0.25
     ring = [L(rr * math.cos(a), rr * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 120, endpoint=False)]
     _closed_tube(mb, M["lenkrad"], ring, 0.025, 16)
@@ -1139,28 +1151,15 @@ def steering_wheel(mb, M):
     pad = shapely.affinity.translate(shapely.affinity.scale(pad, PAD_S, PAD_S, origin=(0, 0)), HUB_DX, 0)
     B.extrude_2d(mb, M["prallpolster"], pad, 0.040, to3d(0.0))
     dome(mb, M["prallpolster"], pad, 0.040, 0.026, 0.06, WHEEL_C - R[:, 2] * DISH, R)
-    # seitliche Speichen zum Kranz
+    # seitliche Speichen zum Kranz: breite graue Fläche zwischen Topf, Tastenfeld und Kranz (Foto), unten bis an die
+    # Durchgriffsöffnung über dem U-Bügel
     for sgn in (-1, 1):
-        sp = Polygon([(0.04, sgn * 0.10), (0.03, sgn * 0.235), (-0.025, sgn * 0.235), (-0.08, sgn * 0.10)]).buffer(0.012, quad_segs=6)
+        sp = Polygon([(0.045, sgn * 0.10), (0.036, sgn * 0.235), (-0.072, sgn * 0.235), (-0.095, sgn * 0.10)]).buffer(0.012, quad_segs=6)
         for part in split_rise(sp):
-            B.extrude_2d(mb, M["prallpolster"], part, 0.03, to3d(0.0))
-        # Tastenfeld (dunkle Tasten mit Symbolen) mit offenem Silberrahmen zum Kranz hin (Foto)
-        # Mitte der Vier-Wege-Felder per Kameraabgleich (Foto 815/274 und 1021/434 px): 19,4 cm neben der Achse
-        fc = (0.002, sgn * 0.194)
-        frame = shapely.affinity.scale(Point(fc).buffer(1.0, quad_segs=12), 0.038, 0.047)
-        cut = abs(fc[1]) - 0.018
-        hub_side = box(-0.2, -0.3, 0.2, cut) if sgn > 0 else box(-0.2, -cut, 0.2, 0.3)
-        ring = frame.difference(frame.buffer(-0.0055)).difference(hub_side)
-        B.extrude_2d(mb, M["silber"], ring, 0.006, to3d(0.03))
-        B.extrude_2d(mb, M["panel"], frame.buffer(-0.0055), 0.003, to3d(0.03))
-        # Vier-Wege-Feld und darunter (Foto: unten links bei beiden Feldern) drei Zusatztasten in einer Reihe
-        keys = ((0.014, 0.0, 12), (-0.014, 0.0, 15), (0.0, 0.02, 3), (0.0, -0.02, 5), (0.0, 0.0, None),
-                (-0.054, 0.004, 2), (-0.058, 0.027, 8), (-0.058, 0.050, 13))
-        for dx, dy, ic in keys:
-            B.add_rounded_box(mb, M["taste_schwarz"], (0.012, 0.014, 0.008), 0.003, L(fc[0] + dx, fc[1] + dy, 0.035), rot=R, seg=1)
-            if ic is not None:
-                quad_uv(mb, M["piktogramme"], L(fc[0] + dx, fc[1] + dy, 0.0392), R[:, 1] * -0.004, R[:, 0] * 0.004,
-                        (ic / ICON_N, 0.5, (ic + 1) / ICON_N, 1.0))
+            B.extrude_2d(mb, M["prallpolster"], part, 0.03, spoke3d(0.0))
+        # Tastenfelder flach auf der Speiche (ohne Anstieg): das U reicht im Foto bis an den Kranz
+        keypad(mb, M, sgn, lambda x, y, z=0.0: WHEEL_C + R @ np.array([x, y, z - KEY_DISH]),
+               lambda z0: (lambda xy, h: WHEEL_C + np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), z0 + h - KEY_DISH)]) @ R.T))
     # unterer U-Bügel: breiter flacher Bügel vom Topf zum Kranz (Foto)
     u_path = [(-0.075, 0.062), (-0.14, 0.078), (-0.20, 0.080), (-0.232, 0.055), (-0.245, 0.0),
               (-0.232, -0.055), (-0.20, -0.080), (-0.14, -0.078), (-0.075, -0.062)]
@@ -1169,7 +1168,7 @@ def steering_wheel(mb, M):
     for part in split_rise(ub):
         B.extrude_2d(mb, M["prallpolster"], part, 0.026, to3d(-0.002))
     # Chromband um die untere Hälfte des Topfs (seitlich bis zu den Tastenfeldern)
-    band = pad.buffer(0.0055, quad_segs=8).difference(pad.buffer(-0.001, quad_segs=8)).intersection(box(-0.2, -0.2, 0.035 + HUB_DX, 0.2))
+    band = pad.buffer(0.0055, quad_segs=8).difference(pad.buffer(-0.001, quad_segs=8)).intersection(box(-0.2, -0.2, KEY_C[0] + U_ARM_LO[-1][0] / 100, 0.2))
     B.extrude_2d(mb, M["chrom"], band, 0.046, to3d(0.0))
     from crossway import iveco_letters
     letters, lw = iveco_letters()
@@ -1179,6 +1178,62 @@ def steering_wheel(mb, M):
         loc = np.column_stack([0.015 + HUB_DX + xy[:, 1] * hl, -(xy[:, 0] - lw / 2) * hl, np.full(len(xy), 0.069 - DISH + h)])
         return WHEEL_C + loc @ R.T
     B.extrude_2d(mb, M["silber"], letters, 0.0015, on_pad)
+
+
+# Tastenfeld am Lenkrad nach dem Cockpitfoto (Rückprojektion beider Felder, Maße in cm relativ zur Mitte des
+# Vier-Wege-Felds: u nach oben am Kranz, w nach außen zum Kranz): Chromspange als U um das Vier-Wege-Feld, offen zum
+# Topf; der untere Schenkel geht in das Chromband des Topfs über. Darunter eine eigene dunkle Leiste mit drei Tasten.
+KEY_C = (0.002, 0.190)
+R_KEY = B.rot_y(-WHEEL_TILT)
+U_ARM_HI = [(3.0, -5.9), (2.9, -2.0), (2.7, 1.0)]
+U_TURN = [(2.7, 1.0), (2.1, 2.6), (0.7, 3.4), (-0.9, 3.3), (-2.1, 2.5), (-2.6, 1.0)]
+U_ARM_LO = [(-2.6, 1.0), (-2.7, -1.6), (-2.5, -4.6), (-2.0, -7.2)]
+FIELD = (-2.0, 2.3, -3.6, 2.6)            # u0 u1 w0 w1 des Vier-Wege-Felds
+STRIP = (-6.2, -3.1, -3.6, 3.7)           # Tastenleiste
+STRIP_KEYS = (-2.1, 0.1, 2.3)             # w der drei Zusatztasten (u = Leistenmitte)
+
+
+def keypad(mb, M, sgn, L, to3d):
+    from shapely.geometry import LineString
+    q = lambda u, w: (KEY_C[0] + u / 100, sgn * (KEY_C[1] + w / 100))
+    path = U_ARM_HI[:-1] + U_TURN[:-1] + U_ARM_LO
+    centre = [q(u, w) for u, w in spline(path, 64)]
+    spange = LineString(centre).buffer(0.0042, quad_segs=6, cap_style="flat")
+    # dunkler Träger innerhalb des U bis an den Topf
+    inner = Polygon(centre).buffer(0.001)
+    B.extrude_2d(mb, M["panel"], inner, 0.0025, to3d(0.03))
+    B.extrude_2d(mb, M["chrom"], spange, 0.009, to3d(0.03))
+    # Vier-Wege-Feld: Mitteltaste und vier Segmente, durch ein X getrennt (Foto)
+    u0, u1, w0, w1 = FIELD
+    field = Polygon([q(u0, w0), q(u0, w1), q(u1, w1), q(u1, w0)]).buffer(-0.008).buffer(0.008, quad_segs=6)
+    field = field.intersection(inner.buffer(-0.002))
+    mid = Polygon([q(-0.65, -0.65), q(-0.65, 0.65), q(0.65, 0.65), q(0.65, -0.65)]).buffer(-0.0015).buffer(0.0015, quad_segs=3)
+    corners = [(u0, w0), (u0, w1), (u1, w1), (u1, w0)]
+    icons = (15, 12, 3, 5)
+    for k in range(4):
+        (ua, wa), (ub, wb) = corners[k], corners[(k + 1) % 4]
+        wedge = Polygon([q(0, 0), q(ua * 6, wa * 6), q(ub * 6, wb * 6)])
+        seg = field.intersection(wedge).difference(mid.buffer(0.0012)).buffer(-0.0008)
+        if seg.is_empty:
+            continue
+        B.extrude_2d(mb, M["lenkradtaste"], seg, 0.0055, to3d(0.03))
+        c = seg.representative_point()
+        cc = np.array(seg.centroid.coords[0]) * 0.5 + np.array(c.coords[0]) * 0.5
+        quad_uv(mb, M["piktogramme"], L(cc[0], cc[1], 0.0358), R_KEY[:, 1] * -0.0035, R_KEY[:, 0] * 0.0035,
+                (icons[k] / ICON_N, 0.5, (icons[k] + 1) / ICON_N, 1.0))
+    B.extrude_2d(mb, M["lenkradtaste"], mid.buffer(-0.0004), 0.0065, to3d(0.03))
+    # Leiste mit drei Tasten unter dem U
+    s0, s1, t0, t1 = STRIP
+    strip = Polygon([q(s0, t0), q(s0, t1), q(s1, t1), q(s1, t0)]).buffer(-0.006).buffer(0.006, quad_segs=6)
+    B.extrude_2d(mb, M["armatur_dunkel"], strip, 0.006, to3d(0.03))
+    um = (s0 + s1) / 2
+    for w, ic in zip(STRIP_KEYS, (2, 8, 13)):
+        key = Polygon([q(um - 1.0, w - 1.0), q(um - 1.0, w + 1.0), q(um + 1.0, w + 1.0), q(um + 1.0, w - 1.0)])
+        key = key.buffer(-0.002).buffer(0.002, quad_segs=4)
+        B.extrude_2d(mb, M["lenkradtaste"], key, 0.0035, to3d(0.036))
+        c = q(um, w)
+        quad_uv(mb, M["piktogramme"], L(c[0], c[1], 0.0398), R_KEY[:, 1] * -0.0035, R_KEY[:, 0] * 0.0035,
+                (ic / ICON_N, 0.5, (ic + 1) / ICON_N, 1.0))
 
 
 def dome(mb, mat, poly, z0, h, fall, origin, R, step=0.008):
