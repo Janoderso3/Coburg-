@@ -568,6 +568,24 @@ def _principled(name, color, rough=0.5, metal=0.0, coat=0.0, coat_rough=0.03, al
     return m
 
 
+def outside_only_material(name, color, rough=0.16, coat=0.7):
+    """Schwarz glänzend von außen, von innen durchsichtig (Rückseite: Alpha 0; im glTF einseitig)."""
+    m = bpy.data.materials.get(name)
+    if m:
+        return m
+    m = _principled(name, color, rough=rough, coat=coat, alpha=0.999)
+    nt = m.node_tree
+    b = nt.nodes.get("Principled BSDF")
+    g = nt.nodes.new("ShaderNodeNewGeometry")
+    inv = nt.nodes.new("ShaderNodeMath")
+    inv.operation = "SUBTRACT"
+    inv.inputs[0].default_value = 1.0
+    nt.links.new(g.outputs["Backfacing"], inv.inputs[1])
+    nt.links.new(inv.outputs[0], b.inputs["Alpha"])
+    m.use_backface_culling = True
+    return m
+
+
 def image_material(name, img, rough=0.4, emit_strength=0.0, alpha=1.0, metal=0.0):
     m = bpy.data.materials.get(name)
     if m:
@@ -600,6 +618,8 @@ def materials():
     M["schwarz"] = _principled("Schwarz Hochglanz", (0.006, 0.0065, 0.007), rough=0.16, coat=0.7, coat_rough=0.02)
     M["glas"] = _principled("Glas Seite getönt", (0.006, 0.007, 0.008), rough=0.02, alpha=0.80, spec=1.0, coat=1.0, coat_rough=0.0)
     M["glas_front"] = _principled("Glas Front", (0.02, 0.025, 0.03), rough=0.01, alpha=0.22, spec=0.6, coat=0.6, coat_rough=0.0)
+    # Siebdruckrand unten an der Frontscheibe: außen schwarz wie die Maske, innen vom Brett verdeckt
+    M["glas_rand"] = outside_only_material("Glas Siebdruckrand", (0.006, 0.0065, 0.007))
     M["glas_fahrer"] = _principled("Glas Fahrerfenster", (0.008, 0.009, 0.01), rough=0.02, alpha=0.22, spec=0.25)
     M["glas_tuer"] = _principled("Glas Tür", (0.01, 0.012, 0.013), rough=0.02, alpha=0.8, spec=1.0, coat=1.0, coat_rough=0.0)
     M["gitter"] = _principled("Kunststoff Schwarz", (0.012, 0.012, 0.013), rough=0.55)

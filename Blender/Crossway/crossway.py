@@ -34,6 +34,7 @@ WIN_BOT, WIN_TOP = 1.50, 2.55    # durchsichtige Scheiben
 BLK_FRONT = 0.985                # Unterkante schwarze Frontmaske (Mitte)
 BLK_SIDE = 1.09                  # ... an den Ecken und Seiten
 WS_BOT, WS_TOP = 1.175, 2.62     # Frontscheibe (durchsichtig) bis auf die Zierleiste (Fotos: Lippe 1.17)
+FRIT_TOP = 1.30                   # Oberkante des schwarzen Siebdruckrands (nur von außen sichtbar)
 DISPLAY = (2.67, 2.905)          # Zielanzeige
 
 RIGHT_WINDOWS = [(2.98, 4.22, True), (1.42, 2.90, True), (0.03, 1.34, False),
@@ -344,6 +345,8 @@ class Bus:
         ws = B.rrect(K.XF_C + 0.07, WS_BOT, K.U4 - 0.07, WS_TOP, 0.05)
         disp = B.rrect(UF(-0.80), DISPLAY[0], UF(0.80), DISPLAY[1], 0.01)
         R.append((disp, "anzeige"))
+        # schwarzer Siebdruckrand bis 1.30 (Außenfotos: Glanzkante bei 1.30, darunter schwarz bis zur Zierleiste)
+        R.append((ws.difference(B.rrect(K.XF_C + 0.07, FRIT_TOP, K.U4 - 0.07, WS_TOP, 0.05)), "glas_rand"))
         R.append((ws, "glas_front"))
         # Fahrerfenster links + Seitenscheiben
         side_glass = []

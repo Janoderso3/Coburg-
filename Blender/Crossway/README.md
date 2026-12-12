@@ -77,8 +77,14 @@ den Ecken auf der Lippe über der Zierleiste, Blätter waagerecht auf 1,41 m und
 
 Frontscheibe und Armaturenbrett sind mit allen drei Fotos abgeglichen (Kameras aus den
 Fotos gelöst; die Cockpitkamera ist am karosseriefesten Fahrerfenster geprüft):
-die Scheibe reicht bis auf die Zierleiste (1,175 m). Die helle Brettoberseite endet an
-der Kuppe, davor fällt das Brett dunkel und steil zur Scheibe ab. Vom Cockpitstandpunkt
-sieht man deshalb über der Brettkante Glas, von außen einen dunklen Streifen unter der
-hellen Brettkante (1,30 m), wie auf den Frontfotos. Die Brettkante liegt im Cockpitfoto
-an fünf Messpunkten auf etwa 10 px genau.
+die Scheibe reicht bis auf die Zierleiste (1,175 m), die hellgraue Brettoberseite läuft
+wie im Cockpitfoto bis an die Scheibe. Die Brettkante liegt im Cockpitfoto an fünf
+Messpunkten auf etwa 10 px genau, die Oberkante der schwarzen Blende rechts vom
+Kombiinstrument an zehn Messpunkten auf 1 bis 6 px (Fotokontur per Sichtstrahl auf die
+Brettfront übertragen). Farbe der Brettoberseite an sechs Messpunkten: Foto 166 bis 189,
+Modell 171 bis 181 (Grauwerte 0 bis 255).
+
+Unten auf der Frontscheibe liegt ein schwarzer Siebdruckrand bis 1,30 m; auf beiden
+Frontfotos ist dort ein schwarzes Band mit der Glanzkante bei 1,30 m. Im Cockpitfoto ist
+über der Brettkante dagegen klares Glas zu sehen. Der Rand ist deshalb einseitig: von
+außen schwarz, von innen durchsichtig (im glTF einseitiges Material).

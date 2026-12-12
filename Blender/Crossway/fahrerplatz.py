@@ -429,15 +429,17 @@ def materials(bus):
 # ---------------------------------------------------------------- umlaufendes Armaturenbrett
 C_DRV = np.array([4.86, 0.60])          # Bezugspunkt des Fahrers (Draufsicht): das Brett wölbt sich darum
 DASH_TH = (-52.0, 40.0)                 # Winkelbereich (Grad, 0 = geradeaus, + = links)
-GLASS_Z = 1.185                         # Brettabschluss an der Frontscheibe (Scheibe ab 1.175): dunkle Defroster-
-                                        # schräge von der hellen Brettkante steil hinab, vom Fahrer aus verdeckt
+GLASS_Z = 1.185                         # Brettabschluss an der Frontscheibe (Scheibe ab 1.175); Cockpitfoto: die
+                                        # hellgraue Oberseite reicht sichtbar bis an die Scheibe
 Y_END = 0.0                             # rechts endet das Fahrerbrett mit einer Seitenwand (Foto: daneben die tiefe Ablage)
 # schwarze Blende rechts vom Kombiinstrument (Fotokontur, Winkel / Höhe auf der Brettfront)
-RPANEL = [(-20.0, 1.372), (-22.4, 1.372), (-27.3, 1.358), (-31.9, 1.343), (-37.1, 1.321), (-41.9, 1.300), (-44.9, 1.288),
-          (-48.5, 1.261), (-50.2, 1.236), (-50.9, 1.205), (-50.4, 1.165), (-48.9, 1.107), (-45.4, 1.026), (-40.6, 0.995),
-          (-33.8, 0.993), (-26.9, 1.013), (-22.1, 1.032), (-19.6, 1.059), (-19.6, 1.158), (-19.8, 1.30)]
+RPANEL = [(-20.0, 1.333), (-22.4, 1.325), (-27.3, 1.310), (-31.9, 1.296), (-37.1, 1.277), (-41.9, 1.264), (-44.9, 1.257),
+          (-48.5, 1.249), (-50.2, 1.238), (-51.0, 1.212), (-51.4, 1.180), (-51.0, 1.150), (-50.1, 1.113), (-48.9, 1.085),
+          (-45.4, 1.026), (-40.6, 0.995), (-33.8, 0.993), (-26.9, 1.013), (-22.1, 1.032), (-19.6, 1.059), (-19.6, 1.158),
+          (-19.8, 1.30)]
+# Oberkante der Blende = Höhe der Brettfront rechts (Strahlen der Fotokontur auf die Brettfront, 12.12.)
 RP_TH = [-54.0, -50.7, -48.5, -44.9, -41.9, -37.1, -31.9, -27.3, -22.4, -16.0]
-RP_Z = [1.200, 1.228, 1.261, 1.288, 1.300, 1.321, 1.343, 1.358, 1.372, 1.372]
+RP_Z = [1.200, 1.232, 1.249, 1.257, 1.264, 1.277, 1.296, 1.310, 1.325, 1.355]
 # Profile (Abstand d vom Bezugspunkt, Höhe z) vom Boden bis zur Frontscheibe; gleiche Punktzahl
 _PZ = PLATFORM_Z
 DASH_MID = np.array([(1.00, _PZ), (0.86, _PZ + 0.03), (0.82, 0.78), (0.77, 0.92), (0.735, 1.00), (0.72, 1.06),
@@ -455,8 +457,8 @@ DASH_LOW = np.array([(1.00, _PZ), (0.86, _PZ + 0.03), (0.82, 0.78), (0.77, 0.92)
                      (0.72, 1.16), (0.722, 1.20), (0.73, 1.23), (0.76, 1.245), (0.86, 1.25), (0.98, 1.26),
                      (1.10, 1.275), (1.22, 1.285)])
 # Materialien der Profilstreifen (Streifen k liegt zwischen Punkt k und k+1)
-# Streifen 11 und 12: dunkle Defrosterschräge vor der Kuppe, vom Fahrerplatz aus verdeckt
-DASH_MATS = ["armatur_mittel"] * 5 + ["armatur_dunkel"] * 3 + ["armatur"] * 3 + ["armatur_dunkel"] * 2
+# Oberseite (Streifen 8 bis 12) hellgrau bis an die Scheibe wie im Cockpitfoto
+DASH_MATS = ["armatur_mittel"] * 5 + ["armatur_dunkel"] * 3 + ["armatur"] * 5
 X_WING = 5.525                          # Front des linken Flügels (knapp vor der Konsolenkante 5.50)
 
 
@@ -482,12 +484,12 @@ def side_profile(th):
     P[7, 1] = zt - 0.035
     P[8, 1] = zt - 0.008
     P[9, 1] = zt + 0.006
-    # Kuppe = Oberkante der Front (Punkt 9); davor fällt das Brett unter den Blick vom Fotostandpunkt
-    # (Strahlabgleich: helle Oberseite endet bei d ~ 0.75) und dunkel steil zur Scheibe
-    P[10] = (0.80, zt - 0.03)
-    P[11] = (0.86, zt - 0.075)
-    P[12] = (0.97, min(zt - 0.14, 1.25))
-    P[13] = (1.22, GLASS_Z)                      # Fuß der Schräge an der Scheibe (auch dort, wo die Seitenwand schneidet)
+    # Kuppe = Oberkante der Front (Punkt 9); davor fällt die helle Oberseite gleichmäßig bis zur Scheibe
+    zc = P[9, 1]
+    for k, d in ((10, 0.80), (11, 0.88), (12, 1.00)):
+        s_ = (d - 0.745) / (1.22 - 0.745)
+        P[k] = (d, GLASS_Z + (zc - GLASS_Z) * (1.0 - s_ ** 1.5))
+    P[13] = (1.22, GLASS_Z)                      # an der Scheibe (auch dort, wo die Seitenwand schneidet)
     return P
 
 
