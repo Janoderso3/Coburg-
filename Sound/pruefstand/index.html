@@ -30,6 +30,9 @@ header .sub{color:var(--mute);margin:4px 0 0}
 select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
 label.vol{display:flex;gap:8px;align-items:center;color:var(--mute)}
 input[type=range]{accent-color:var(--red);width:120px}
+.meter{display:inline-block;width:70px;height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--red)}
+.leise{color:var(--mute);font-size:14px;margin:6px 0 0;flex-basis:100%;text-align:right}
 #pult{background:var(--pult);color:var(--pink);padding:14px 0 16px}
 #cockpit{display:block;width:100%;height:auto;touch-action:manipulation}
 .bed{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:16px;margin-top:14px}
@@ -86,11 +89,13 @@ ul.q span{color:var(--mute)}
     <div class="ton">
       <button class="btn main" id="tonAn">Ton an</button>
       <label class="vol">Lautstärke <input type="range" id="vol" min="0" max="100" value="80"></label>
+      <span class="meter" title="Pegel"><i id="meter"></i></span>
       <select id="pos" aria-label="Hörposition">
         <option value="heck">Hörposition: am Heck</option>
         <option value="fahrer">Hörposition: Fahrerplatz</option>
         <option value="fahrgast">Hörposition: hinten im Bus</option>
       </select>
+      <p class="leise" id="leise" hidden>Kein Ton? Am iPad Lautstärke hoch und Stummschaltung aus.</p>
     </div>
   </div>
 </header>
@@ -486,6 +491,31 @@ async function fetchBuf(url) {
 function decode(ab) {
   return new Promise((ok, bad) => snd.ctx.decodeAudioData(ab, ok, bad));
 }
+// iPhone/iPad: Web-Audio gilt als Umgebungston und bleibt bei Stummschaltung lautlos. Ein leise
+// mitlaufendes <audio> (Stille in Schleife) meldet die Seite als Medienwiedergabe an, dann ist alles hörbar.
+let mediaEl = null;
+function silentWav() {
+  const sr = 8000, n = 4000, b = new ArrayBuffer(44 + n), v = new DataView(b);
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true);
+  v.setUint32(28, sr, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+function mediaUnlock() {
+  try {
+    if (!mediaEl) {
+      mediaEl = document.createElement('audio');
+      mediaEl.setAttribute('playsinline', '');
+      mediaEl.loop = true;
+      mediaEl.src = silentWav();
+      mediaEl.hidden = true;
+      document.body.appendChild(mediaEl);
+    }
+    if (mediaEl.paused) { const p = mediaEl.play(); if (p && p.catch) p.catch(() => {}); }
+  } catch (e) {}
+}
 function ctxOnly() {
   if (snd.ctx) return snd.ctx;
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -494,6 +524,7 @@ function ctxOnly() {
   return snd.ctx;
 }
 function initAudio() {
+  mediaUnlock();
   if (snd.ready) { if (snd.ctx.state !== 'running') snd.ctx.resume(); return; }
   const ctx = ctxOnly();
   snd.ready = true;
@@ -504,6 +535,8 @@ function initAudio() {
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -12; comp.ratio.value = 4;
   master.connect(comp).connect(ctx.destination);
+  snd.meter = ctx.createAnalyser(); snd.meter.fftSize = 1024; snd.meterBuf = new Float32Array(1024);
+  comp.connect(snd.meter);
   // Motorweg mit Hörposition
   snd.engLp = ctx.createBiquadFilter(); snd.engLp.type = 'lowpass'; snd.engLp.Q.value = 0.5;
   snd.engG = ctx.createGain();
@@ -634,7 +667,10 @@ function tonBtn() {
 }
 $('tonAn').addEventListener('click', initAudio);
 for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(ev, () => { if (!snd.ready || snd.ctx.state !== 'running') initAudio(); }, { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { if (!snd.ctx || !snd.ready) return; if (document.hidden) snd.ctx.suspend(); else snd.ctx.resume(); });
+document.addEventListener('visibilitychange', () => {
+  if (!snd.ctx || !snd.ready) return;
+  if (document.hidden) { snd.ctx.suspend(); if (mediaEl) mediaEl.pause(); } else { snd.ctx.resume(); mediaUnlock(); }
+});
 
 function stepSound(dt) {
   if (!snd.ready || snd.ctx.state !== 'running') return;
@@ -882,7 +918,19 @@ function drawTape() {
   const i = clamp(Math.round(v.pos / B.step), 0, B.rpm.length - 1);
   cap.textContent = `${B.name} · Stelle ${fmt(v.pos, 2)} s · Aufnahme ${fmt(B.rpm[i] || 0)} U/min → gefahren ${fmt(bus.n)} U/min · Tempo ×${fmt(v.rate, 2)} · ${B.jumps} Überblendungen`;
 }
+let meterSm = 0;
+function drawMeter() {
+  if (!snd.meter) return;
+  snd.meter.getFloatTimeDomainData(snd.meterBuf);
+  let e = 0;
+  for (let i = 0; i < snd.meterBuf.length; i++) e += snd.meterBuf[i] * snd.meterBuf[i];
+  const db = 10 * Math.log10(e / snd.meterBuf.length + 1e-10);
+  meterSm += (clamp((db + 60) / 54, 0, 1) - meterSm) * 0.3;
+  $('meter').style.width = (meterSm * 100).toFixed(0) + '%';
+  $('leise').hidden = !(snd.ctx.state === 'running' && meterSm > 0.05);
+}
 function frame() {
+  drawMeter();
   for (const [key, el] of Object.entries(pedals)) {
     const v = Math.round(bus[key] * 100);
     if (el.dataset.v !== String(v)) { el.dataset.v = v; el.querySelector('i').style.height = v + '%'; el.setAttribute('aria-valuenow', v); }
