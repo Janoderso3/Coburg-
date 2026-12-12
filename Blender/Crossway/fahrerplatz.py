@@ -428,7 +428,14 @@ def materials(bus):
 
 # ---------------------------------------------------------------- umlaufendes Armaturenbrett
 C_DRV = np.array([4.86, 0.60])          # Bezugspunkt des Fahrers (Draufsicht): das Brett wölbt sich darum
-DASH_TH = (-42.0, 40.0)                 # Winkelbereich (Grad, 0 = geradeaus, + = links)
+DASH_TH = (-52.0, 40.0)                 # Winkelbereich (Grad, 0 = geradeaus, + = links)
+Y_END = 0.0                             # rechts endet das Fahrerbrett mit einer Seitenwand (Foto: daneben die tiefe Ablage)
+# schwarze Blende rechts vom Kombiinstrument (Fotokontur, Winkel / Höhe auf der Brettfront)
+RPANEL = [(-20.0, 1.372), (-22.4, 1.372), (-27.3, 1.358), (-31.9, 1.343), (-37.1, 1.321), (-41.9, 1.300), (-44.9, 1.288),
+          (-48.5, 1.261), (-50.2, 1.236), (-50.9, 1.205), (-50.4, 1.165), (-48.9, 1.107), (-45.4, 1.026), (-40.6, 0.995),
+          (-33.8, 0.993), (-26.9, 1.013), (-22.1, 1.032), (-19.6, 1.059), (-19.6, 1.158), (-19.8, 1.30)]
+RP_TH = [-54.0, -50.7, -48.5, -44.9, -41.9, -37.1, -31.9, -27.3, -22.4, -16.0]
+RP_Z = [1.200, 1.228, 1.261, 1.288, 1.300, 1.321, 1.343, 1.358, 1.372, 1.372]
 # Profile (Abstand d vom Bezugspunkt, Höhe z) vom Boden bis zur Frontscheibe; gleiche Punktzahl
 _PZ = PLATFORM_Z
 DASH_MID = np.array([(1.00, _PZ), (0.86, _PZ + 0.03), (0.82, 0.78), (0.77, 0.92), (0.735, 1.00), (0.72, 1.06),
@@ -460,8 +467,22 @@ def dash_profile(th):
         w = _ss((23.0 - th) / 6.0)
         wl = _ss((th - 35.0) / 4.0)
         return DASH_MID * w + (DASH_LWING * (1 - wl) + DASH_LOW * wl) * (1 - w)
-    w = _ss((th + 27.0) / 10.0)
-    return DASH_MID * w + DASH_SIDE * (1 - w)
+    w = _ss((th + 20.0) / 4.0)
+    return DASH_MID * w + side_profile(th) * (1 - w)
+
+
+def side_profile(th):
+    """Rechte Brettfront: hoch bis zur Oberkante der schwarzen Blende (Foto), Oberseite fällt zur Scheibe ab."""
+    P = DASH_SIDE.copy()
+    zt = float(np.interp(th, RP_TH, RP_Z)) + 0.014
+    P[6, 1] = min(P[6, 1], zt - 0.075)
+    P[7, 1] = zt - 0.035
+    P[8, 1] = zt - 0.008
+    P[9, 1] = zt + 0.006
+    P[10, 1] = zt + 0.014
+    for k, f in ((11, 0.35), (12, 0.7)):
+        P[k, 1] = zt + 0.014 + (1.30 - zt - 0.014) * f
+    return P
 
 
 def dash_scale(th):
@@ -477,6 +498,8 @@ def dash_point(th, d, z, wall=0.11):
     s_, c_ = math.sin(t), math.cos(t)
     if abs(s_) > 1e-6:                              # an der Seitenwand entlang des Strahls kürzen statt y abzuschneiden
         d = min(d, (math.copysign(1.20, s_) - C_DRV[1]) / s_)
+    if s_ < 0:                                      # rechts: Seitenwand des Fahrerbretts bei y = Y_END
+        d = min(d, (Y_END - C_DRV[1]) / s_)
     def over(dd):
         return C_DRV[0] + dd * c_ - float(x_inner(C_DRV[1] + dd * s_, z, wall))
     if over(d) > 0:                                 # an der Frontwand ebenfalls entlang des Strahls kürzen (Bisektion)
@@ -507,17 +530,73 @@ def dash_frame(th, tilt=0.0, yaw=None):
     return np.column_stack([f * math.cos(tl) - u * math.sin(tl), l, u * math.cos(tl) + f * math.sin(tl)])
 
 
+def face_point(th, z, out=0.0):
+    """Punkt auf der Brettfront einschließlich der oberen Rundung (Profilpunkte 2 bis 9)."""
+    pr = dash_profile(th)[2:10]
+    d = float(np.interp(z, pr[:, 1], pr[:, 0])) * dash_scale(th) - out
+    t = math.radians(th)
+    return np.array([C_DRV[0] + d * math.cos(t), C_DRV[1] + d * math.sin(t), z])
+
+
+def face_patch(mb, mat, outline, out=0.003, dth=1.5, dz=0.02):
+    """Fläche auf der gewölbten Brettfront; outline in (Winkel in Grad, Höhe), fein unterteilt, um out vorgesetzt."""
+    sc = math.radians(1.0) * 0.73
+    g = Polygon([(t * sc, z) for t, z in outline]).buffer(0)
+    x0, y0, x1, y1 = g.bounds
+    for a in np.arange(x0, x1, dth * sc):
+        for b in np.arange(y0, y1, dz):
+            cell = g.intersection(box(a, b, a + dth * sc, b + dz))
+            if cell.is_empty:
+                continue
+            for p in B.as_polys(cell):
+                ring = np.asarray(shapely.geometry.polygon.orient(p, 1.0).exterior.coords)[:-1]
+                if len(ring) < 3 or p.area < 1e-9:
+                    continue
+                idx = np.asarray(earcut.triangulate_float64(ring, np.array([len(ring)], np.uint32))).reshape(-1, 3).tolist()
+                P = np.array([face_point(t / sc, z, out) for t, z in ring])
+                tow = np.column_stack([C_DRV[0] - P[:, 0], C_DRV[1] - P[:, 1], np.zeros(len(P))])
+                mb.add(P, idx, mat, flip_to=tow)
+
+
 def dash_pos(th, z, out=0.0):
     d = face_d(th, z) - out
     t = math.radians(th)
     return np.array([C_DRV[0] + d * math.cos(t), C_DRV[1] + d * math.sin(t), z])
 
 
+def _d_end(th):
+    """Abstand bis zur rechten Seitenwand des Fahrerbretts entlang des Strahls (unendlich links)."""
+    s_ = math.sin(math.radians(th))
+    return (Y_END - C_DRV[1]) / s_ if s_ < -1e-6 else 1e9
+
+
+def _cut_profile(th, prof):
+    """Profilpunkte jenseits der Seitenwand auf den Schnitt mit der Wand legen (unten wie oben)."""
+    dcl = _d_end(th) - 0.0005
+    P = np.array(prof, float)
+    inside = P[:, 0] <= dcl
+    if inside.all() or not inside.any():
+        return P
+    ks = np.where(inside)[0]
+    k0, k1 = ks[0], ks[-1]
+
+    def cross(a, b):
+        t = (dcl - P[a, 0]) / (P[b, 0] - P[a, 0])
+        return np.array([dcl, P[a, 1] + t * (P[b, 1] - P[a, 1])])
+    out = P.copy()
+    if k0 > 0:
+        out[:k0] = cross(k0, k0 - 1)
+    if k1 < len(P) - 1:
+        out[k1 + 1:] = cross(k1, k1 + 1)
+    return out
+
+
 def dash_sweep(mb, M):
     ths = np.arange(DASH_TH[0], DASH_TH[1] + 0.01, 2.0)
-    profs = np.array([dash_profile(t) for t in ths])
+    profs = np.array([_cut_profile(t, dash_profile(t)) for t in ths])
     nt, nr = profs.shape[:2]
     V = np.array([[dash_point(t, d, z) for d, z in profs[i]] for i, t in enumerate(ths)])
+    cut = np.array([[d > _d_end(t) - 0.001 for d, z in profs[i]] for i, t in enumerate(ths)])
     Pt = np.gradient(V, axis=0)
     left, right = [], []
     for k in range(nr - 1):
@@ -526,6 +605,16 @@ def dash_sweep(mb, M):
         for nn in (nl, nr_):
             nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-12)
         left.append(nl); right.append(nr_)
+    # an der rechten Seitenwand abgeschnittene Profile: zusammenfallende Punkte übernehmen die Normale des Nachbarstreifens
+    for k in range(nr - 1):
+        deg = np.linalg.norm(V[:, k + 1] - V[:, k], axis=1) < 1e-5
+        if k > 0:
+            left[k][deg], right[k][deg] = right[k - 1][deg], right[k - 1][deg]
+    for k in range(nr - 2, -1, -1):
+        deg = np.linalg.norm(V[:, k + 1] - V[:, k], axis=1) < 1e-5
+        if k < nr - 2:
+            bad = deg & (np.abs(np.sum(left[k] * left[k], axis=1) - 1) > 1e-3)
+            left[k][bad], right[k][bad] = left[k + 1][bad], left[k + 1][bad]
     for k in range(1, nr - 1):                   # Punkt k: oberes Ende von Streifen k-1, unteres von Streifen k
         a, b = right[k - 1], left[k]
         cosang = np.sum(a * b, axis=1, keepdims=True)
@@ -537,19 +626,28 @@ def dash_sweep(mb, M):
     for k in range(nr - 1):
         P = np.concatenate([V[:, k], V[:, k + 1]])
         N = np.concatenate([left[k], right[k]])
-        F = [(i, i + 1, nt + i + 1, nt + i) for i in range(nt - 1)]
-        thm = [(ths[i] + ths[i + 1]) / 2 for i in range(nt - 1)]
-        black = [f for i, f in enumerate(F) if 3 <= k <= 7 and -41 <= thm[i] <= -15]   # schwarzes Feld rechts
-        wing = [f for i, f in enumerate(F) if k >= 8 and thm[i] >= 24]                  # linker Flügel oben dunkelgrau
-        frame = [f for i, f in enumerate(F) if k <= 2 and thm[i] <= -10]                # grauer Rahmen um das Kniemodul
-        rest = [f for f in F if f not in black and f not in wing and f not in frame]
+        F = [(i, i + 1, nt + i + 1, nt + i) for i in range(nt - 1)
+             if np.linalg.norm(np.cross(P[nt + i + 1] - P[i], P[nt + i] - P[i + 1])) > 1e-7]
+        thm = {f: (ths[f[0]] + ths[f[0] + 1]) / 2 for f in F}
+        wing = [f for f in F if k >= 8 and thm[f] >= 24]                                # linker Flügel oben dunkelgrau
+        # rechts: grauer Rahmen um Kniemodul und schwarze Blende (die Blende selbst liegt als eigene Fläche davor)
+        frame = [f for f in F if (k <= 2 and thm[f] <= -10) or (3 <= k <= 7 and thm[f] <= -20)]
+        rest = [f for f in F if f not in wing and f not in frame]
         mb.add(P, rest, M[DASH_MATS[k]], normals=N, flip_to=N)
         if frame:
             mb.add(P, frame, M["armatur_grau"], normals=N, flip_to=N)
         if wing:
             mb.add(P, wing, M["armatur_mittel"], normals=N, flip_to=N)
-        if black:
-            mb.add(P, black, M["panel"], normals=N, flip_to=N)
+    # Seitenwand am rechten Brettende bis knapp unter die Oberseite (schließt das Brettinnere zur Türseite)
+    tops = []
+    for i in range(nt):
+        ks = [k for k in range(8, nr) if cut[i, k]]
+        if ks:
+            tops.append((float(V[i, ks[0], 0]), float(V[i, ks[0], 2]) - 0.004))
+    if len(tops) > 1:
+        tops.sort()
+        prof = [(tops[0][0], 0.36)] + tops + [(6.40, tops[-1][1]), (6.40, 0.36)]
+        prism_xz_inside(mb, M["armatur_grau"], prof, Y_END - 0.004, Y_END - 0.0005, n=4, wall=0.11)
     # Enddeckel (Profil plus Rückkante)
     for i, sgn in ((0, -1.0), (nt - 1, 1.0)):
         pr = list(profs[i]) + [(1.22, _PZ)]
@@ -606,11 +704,8 @@ def lathe_at(mb, mat, prof, c, n, segs=24):
 
 def dashboard(mb, M):
     dash_sweep(mb, M)
-    # Beifahrerseite: zum Fahrer hin mittelgrau (Rahmen des Kniemoduls), oben hellgrau
-    prism_xz_inside(mb, M["armatur_grau"], [(5.96, 1.02), (5.96, 0.40), (5.70, 0.40), (5.66, 0.62), (5.56, 0.82), (5.50, 1.02)],
-                    -1.15, 0.02, wall=0.11)
-    prism_xz_inside(mb, M["armatur"], [(5.96, 1.24), (5.96, 1.02), (5.50, 1.02), (5.52, 1.17), (5.60, 1.27), (5.80, 1.30), (5.93, 1.29)],
-                    -1.15, 0.02, wall=0.11)
+    face_patch(mb, M["panel"], RPANEL)
+    door_side_dash(mb, M)
     # Kombiinstrument in der Hutze (Rundinstrument links, TFT Mitte, kleines Instrument rechts)
     R = dash_frame(0, 12)
     c = dash_pos(0, 1.205, 0.006)
@@ -630,26 +725,33 @@ def dashboard(mb, M):
     ex = np.array([math.sin(yw), -math.cos(yw), 0.0])
     ey = np.cross(n, ex)
     Rt = np.column_stack([-n, -ex, ey])
-    c = np.array([5.516, 1.07, 1.315])
-    B.add_rounded_box(mb, M["armatur_dunkel"], (0.13, 0.34, 0.262), 0.035, c - n * 0.069 - ey * 0.013 + ex * 0.02, rot=Rt, seg=3)
-    B.add_rounded_box(mb, M["panel"], (0.02, 0.236, 0.124), 0.008, c - n * 0.008, rot=Rt, seg=2)
-    lip = np.asarray(box(-0.112, -0.056, 0.112, 0.056).buffer(0.012, quad_segs=4).exterior.coords)[:-1]
+    c = np.array([5.46, 1.023, 1.349])          # Mitte des Schalterfelds (Strahl durch die Feldmitte im Foto, vor der Brettfront)
+    B.add_rounded_box(mb, M["armatur_dunkel"], (0.13, 0.34, 0.25), 0.035, c - n * 0.069 - ey * 0.013 + ex * 0.005, rot=Rt, seg=3)
+    B.add_rounded_box(mb, M["panel"], (0.02, 0.248, 0.118), 0.008, c - n * 0.008, rot=Rt, seg=2)
+    lip = np.asarray(box(-0.12, -0.053, 0.12, 0.053).buffer(0.012, quad_segs=4).exterior.coords)[:-1]
     _closed_tube(mb, M["armatur_dunkel"], [c - n * 0.002 + ex * x + ey * y for x, y in lip], 0.006, 8)
-    rocker_bank(mb, M, c + n * 0.002, n, ex, 7, 2, 0.0315, 0.057, icons=[0, 1, 2, 13, 4, 11, 3, 5, 14, 12, 15, 6, 8, 7],
+    rocker_bank(mb, M, c + n * 0.002, n, ex, 7, 2, 0.033, 0.054, icons=[0, 1, 2, 13, 4, 11, 3, 5, 14, 12, 15, 6, 8, 7],
                 led=(0, 4, 8, 11))
-    c2 = c - ey * 0.085 - ex * 0.012
-    B.add_rounded_box(mb, M["panel"], (0.02, 0.205, 0.036), 0.006, c2 - n * 0.008, rot=Rt, seg=2)
-    rocker_bank(mb, M, c2 + n * 0.002, n, ex, 6, 1, 0.032, 0.030, icons=[9, 10, 2, 5, 3, 12], depth=0.007)
+    c2 = c - ey * 0.08 - ex * 0.03
+    B.add_rounded_box(mb, M["panel"], (0.02, 0.205, 0.036), 0.006, c2 - n * 0.002, rot=Rt, seg=2)
+    rocker_bank(mb, M, c2 + n * 0.008, n, ex, 6, 1, 0.032, 0.030, icons=[9, 10, 2, 5, 3, 12], depth=0.007)
     lathe_at(mb, M["panel"], [(0.0, 0.0), (0.014, 0.0), (0.014, 0.012), (0.0, 0.014)], c2 + ex * 0.127, n, 16)
-    # rechter Flügel: Düse, Feld mit Warnblinkschalter, untere Düse, Ablagefach
-    R = dash_frame(-27, 10)
-    vent(mb, M, dash_pos(-27, 1.215, 0.004), R, 0.115, 0.075, 4)
-    R = dash_frame(-30, 18)
-    c = dash_pos(-30, 1.01, 0.004)
-    n, ex = -R[:, 0], -R[:, 1]
-    B.add_rounded_box(mb, M["panel"], (0.02, 0.19, 0.052), 0.008, c + R[:, 0] * 0.006, rot=R, seg=2)
-    rocker_bank(mb, M, c + n * 0.004, n, ex, 4, 1, 0.043, 0.043, icons=[13, None, 2, 9])
-    hz = c + n * 0.004 + ex * (-0.5 * 0.043)
+    # schwarze Blende rechts (Lage aus dem Foto): Düse, Drehknopf, Sensor, schräge Leiste mit Warnblinkschalter
+    R = dash_frame(-24, 10)
+    vent(mb, M, dash_pos(-24, 1.232, 0.004), R, 0.11, 0.075, 4)
+    lathe_at(mb, M["armatur_dunkel"], [(0.0, 0.0), (0.017, 0.0), (0.017, 0.016), (0.012, 0.024), (0.0, 0.025)],
+             dash_pos(-23.1, 1.113, 0.003), -dash_frame(-23.1, 8)[:, 0], 20)
+    lathe_at(mb, M["armatur_dunkel"], [(0.0, 0.0), (0.011, 0.0), (0.011, 0.004), (0.0, 0.006)],
+             dash_pos(-19.9, 1.271, 0.003), -dash_frame(-19.9, 8)[:, 0], 16)
+    p0, p1 = dash_pos(-26.4, 1.087, 0.004), dash_pos(-40.1, 1.049, 0.004)
+    c = (p0 + p1) / 2
+    n = -dash_frame(-33.3, 10)[:, 0]
+    ex = p1 - p0
+    ex = ex - n * np.dot(ex, n); ex /= np.linalg.norm(ex)
+    R = np.column_stack([-n, -ex, np.cross(n, ex)])
+    B.add_rounded_box(mb, M["panel"], (0.022, 0.205, 0.052), 0.008, c + R[:, 0] * 0.004, rot=R, seg=2)
+    rocker_bank(mb, M, c + n * 0.007, n, ex, 4, 1, 0.044, 0.043, icons=[13, None, 2, 9])
+    hz = c + n * 0.007 + ex * (-0.5 * 0.044)
     B.add_rounded_box(mb, M["rot_knopf"], (0.0105, 0.0395, 0.0395), 0.0025, hz + n * 0.005, rot=R, seg=1)
     tri = [hz + n * 0.0106 + (ex * math.sin(a) + R[:, 2] * math.cos(a)) * 0.011 for a in (0, 2.094, 4.189)]
     _closed_tube(mb, M["silber"], tri, 0.0015, 4)
@@ -667,33 +769,108 @@ def dashboard(mb, M):
         B.add_rounded_box(mb, M["panel"], (0.03, 0.05, 0.024), 0.01, st + np.array([-0.075, sgn * 0.175, 0.022]), seg=2)
 
 
+# Kniemodul im Foto: Umriss, Gitter, Fach und Lamellen (Rückprojektion auf die Modulebene, Koordinaten ex/ey in m)
+KNEE_OUT = [(-0.300, 0.045), (-0.285, 0.086), (-0.244, 0.132), (-0.200, 0.168), (-0.166, 0.183), (-0.104, 0.176), (-0.026, 0.159),
+            (0.051, 0.138), (0.119, 0.113), (0.175, 0.090), (0.214, 0.063), (0.238, 0.030), (0.244, -0.016), (0.228, -0.088),
+            (0.211, -0.165), (0.204, -0.194), (0.180, -0.205), (0.109, -0.174), (-0.009, -0.118), (-0.117, -0.065),
+            (-0.213, -0.014), (-0.274, 0.015)]
+KNEE_GRILLE = [(-0.264, 0.087), (-0.156, 0.185), (-0.053, 0.128), (-0.128, -0.012)]
+KNEE_POCKET = [(-0.126, -0.039), (-0.045, 0.144), (0.212, 0.041), (0.235, -0.016), (0.197, -0.172), (0.176, -0.186)]
+KNEE_SLATS = [((-0.246, 0.094), (-0.135, 0.008)), ((-0.229, 0.114), (-0.120, 0.029)), ((-0.209, 0.135), (-0.103, 0.052)),
+              ((-0.196, 0.149), (-0.091, 0.071)), ((-0.179, 0.163), (-0.077, 0.090)), ((-0.162, 0.178), (-0.063, 0.114))]
+
+
+def door_side_dash(mb, M):
+    """Türseite (Foto): neben der Seitenwand des Fahrerbretts eine tiefe, helle Ablage mit dunkler Kante;
+    vorn steigt das Brett zur Frontscheibe an."""
+    Z_SH = 0.86
+    wall = [(float(x_inner(y, Z_SH, 0.11)), y) for y in np.linspace(-1.30, 0.10, 57)]
+    inside = Polygon([(4.0, 0.10), (4.0, -1.30)] + wall[::1])
+    plan = Polygon([(5.42, -0.005), (6.40, -0.005), (6.40, -1.22), (5.42, -1.22), (5.42, -0.80),
+                    (5.34, -0.60), (5.34, -0.20)]).intersection(inside)
+    plan = plan.buffer(-0.05, quad_segs=6).buffer(0.05, quad_segs=6)
+    B.extrude_2d(mb, M["armatur_grau"], plan, Z_SH - 0.016 - 0.36,
+                 lambda xy, h: np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), 0.36 + h)]))
+    B.extrude_2d(mb, M["armatur"], plan.buffer(-0.004), 0.016,
+                 lambda xy, h: np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), Z_SH - 0.016 + h)]))
+    # dunkle Kante an Hinter- und Innenkante (nicht an der Frontwand)
+    edge = B.densify_ring(np.asarray(plan.buffer(-0.006).exterior.coords), 0.02)
+    ok = np.array([p[0] < float(x_inner(p[1], Z_SH, 0.11)) - 0.03 for p in edge])
+    if ok.any() and not ok.all():
+        sh = int(np.argmin(ok))
+        edge, ok = np.roll(edge, -sh, axis=0), np.roll(ok, -sh)
+        run = []
+        for p, k in zip(list(edge) + [edge[0]], list(ok) + [False]):
+            if k:
+                run.append(p)
+            elif len(run) > 1:
+                B.tube(mb, M["armatur_dunkel"], np.column_stack([np.array(run), np.full(len(run), Z_SH - 0.002)]), 0.005, 8)
+                run = []
+            else:
+                run = []
+    # vorn: Anstieg zur Scheibe
+    prism_xz_inside(mb, M["armatur_grau"], [(5.74, Z_SH - 0.01), (6.40, Z_SH - 0.01), (6.40, 1.28), (5.96, 1.28),
+                                            (5.90, 1.265), (5.80, 0.97), (5.77, 0.895), (5.74, Z_SH)],
+                    -1.22, -0.005, wall=0.11)
+
+
 def knee_module(mb, M):
-    """Rechts unter dem Brett (Foto): schwarzes Modul quer vor dem Fahrer mit Lüftungsgitter links und
-    Ablagefach mit Querstegen; darunter graue Fußraumverkleidung bis zum Boden mit Schloss."""
+    """Rechts unter dem Brett (Foto): schräg liegendes schwarzes Modul vom Lenkstock zur Fußraumverkleidung,
+    oben Lüftungsgitter mit Lamellen, darunter langes Ablagefach mit Lippe und Stegen."""
     nf = np.array([-0.905, 0.426, 0.0])
     tl = math.radians(20)
     n = np.array([nf[0] * math.cos(tl), nf[1] * math.cos(tl), math.sin(tl)])
     ex = np.array([-0.426, -0.905, 0.0])
     ey = np.cross(n, ex)
     c = np.array([5.495, 0.225, 0.795])
-    out = box(-0.285, -0.15, 0.285, 0.15).buffer(-0.05).buffer(0.05, quad_segs=6)
-    dep = 0.22
-    B.extrude_2d(mb, M["panel"], out, dep, lambda xy, h: c + np.outer(xy[:, 0], ex) + np.outer(xy[:, 1], ey) + np.outer(h - dep, n))
-    # Lüftungsgitter (links oben): Mulde mit schrägen Lamellen
-    gc = c - ex * 0.17 + ey * 0.065 + n * 0.001
-    quad(mb, M["gurt"], gc, ex * 0.075, ey * 0.048, uv=False)
-    for k in range(7):
-        p = gc + ex * (k - 3) * 0.021
-        B.add_rounded_box(mb, M["armatur_dunkel"], (0.012, 0.005, 0.09), 0.0015, p + n * 0.004,
-                          rot=np.column_stack([-n, -ex, ey]) @ B.rot_x(0.35), seg=1)
-    # Ablagefach: dunkle Öffnung mit Lippe und zwei Querstegen
-    pc = c + ex * 0.065 - ey * 0.035
-    quad(mb, M["gurt"], pc + n * 0.001, ex * 0.19, ey * 0.085, uv=False)
-    lipr = np.asarray(box(-0.19, -0.085, 0.19, 0.085).buffer(0.008, quad_segs=3).exterior.coords)[:-1]
-    _closed_tube(mb, M["panel"], [pc + n * 0.004 + ex * x + ey * y for x, y in lipr], 0.007, 8)
-    for t in (-0.03, 0.03):
-        B.add_rounded_box(mb, M["panel"], (0.02, 0.37, 0.008), 0.003, pc + ey * t + n * 0.002,
-                          rot=np.column_stack([-n, -ex, ey]), seg=1)
+    dep = 0.20
+
+    def to3(xy, h=dep):
+        xy = np.atleast_2d(xy)
+        return c + np.outer(xy[:, 0], ex) + np.outer(xy[:, 1], ey) + np.outer(np.full(len(xy), h - dep), n)
+
+    def flat(poly, mat, h):
+        for p in B.as_polys(poly):
+            ring = np.asarray(shapely.geometry.polygon.orient(p, 1.0).exterior.coords)[:-1]
+            idx = np.asarray(earcut.triangulate_float64(ring, np.array([len(ring)], np.uint32))).reshape(-1, 3).tolist()
+            mb.add(to3(ring, h), idx, mat, flip_to=np.tile(n, (len(ring), 1)))
+
+    out = Polygon(KNEE_OUT).buffer(0.015, quad_segs=6).buffer(-0.03, quad_segs=6).buffer(0.015, quad_segs=6)
+    B.extrude_2d(mb, M["panel"], out, dep, lambda xy, h: to3(xy, h))
+    # Rand: graue Lippe entlang der Oberkante (Foto: heller Wulst zwischen Modul und Blende)
+    rim = np.asarray(out.buffer(-0.006).exterior.coords)[:-1]
+    rim = [p for p in rim if p[1] > 0.03 or p[0] > 0.17]
+    B.tube(mb, M["armatur_grau"], to3(np.array(rim), dep + 0.002), 0.008, 8)
+    # Lüftungsgitter
+    gr = Polygon(KNEE_GRILLE).buffer(-0.004)
+    flat(gr, M["gurt"], dep + 0.001)
+    lr = np.asarray(gr.buffer(0.006, quad_segs=3).exterior.coords)[:-1]
+    _closed_tube(mb, M["armatur_dunkel"], list(to3(lr, dep + 0.003)), 0.005, 6)
+    for a, b in KNEE_SLATS:
+        a, b = np.array(a), np.array(b)
+        d = b - a
+        L = float(np.linalg.norm(d)) - 0.012
+        u = (d[0] * ex + d[1] * ey) / np.linalg.norm(d)
+        Rr = np.column_stack([-n, np.cross(u, -n), u])
+        B.add_rounded_box(mb, M["armatur_dunkel"], (0.016, 0.0055, L), 0.0018, to3((a + b) / 2, dep - 0.002)[0], rot=Rr, seg=1)
+    # Ablagefach: dunkle Mulde, glänzende Lippe, zwei Längsstege
+    pk = Polygon(KNEE_POCKET).buffer(0.01, quad_segs=4).buffer(-0.02, quad_segs=4).buffer(0.01, quad_segs=4)
+    flat(pk, M["gurt"], dep + 0.001)
+    lr = np.asarray(pk.buffer(0.004, quad_segs=3).exterior.coords)[:-1]
+    _closed_tube(mb, M["panel"], list(to3(lr, dep + 0.004)), 0.0065, 8)
+    rr = pk.minimum_rotated_rectangle
+    q = np.asarray(rr.exterior.coords)[:4]
+    e1, e2 = q[1] - q[0], q[2] - q[1]
+    if np.linalg.norm(e1) < np.linalg.norm(e2):
+        q = np.roll(q, -1, axis=0); e1, e2 = e2, e1
+    ctr = q.mean(axis=0)
+    ul = e1 / np.linalg.norm(e1)
+    for t in (-0.22, 0.22):
+        mid = ctr + e2 * t
+        Lr = float(np.linalg.norm(e1)) * 0.82
+        u = (ul[0] * ex + ul[1] * ey)
+        Rr = np.column_stack([-n, np.cross(u, -n), u])
+        B.add_rounded_box(mb, M["panel"], (0.008, 0.005, Lr), 0.002, to3(mid, dep + 0.003)[0], rot=Rr, seg=1)
     # graue Fußraumverkleidung (Türseite) bis zum Boden, vorn an die Frontwand
     prism_xz_inside(mb, M["armatur_mittel"], [(5.28, 0.36), (6.40, 0.36), (6.40, 0.645), (5.40, 0.645), (5.37, 0.636),
                                              (5.30, 0.45)], -0.55, 0.17, wall=0.11)
@@ -706,6 +883,13 @@ def knee_module(mb, M):
 
 
 # ---------------------------------------------------------------- Konsole links
+TRAY_Z = 1.10
+BIN_YA, BIN_ZT = 1.02, 0.975          # langes Wandfach: Innenkante, Oberkante
+# Grundriss der Ablage (Rückprojektion des Fotorands auf 1,10 m): Wandseite gerade, zum Fahrer bauchig, hinten rund
+TRAY_PLAN = [(5.02, 0.925), (4.95, 0.935), (4.877, 0.942), (4.80, 0.968), (4.745, 1.025), (4.708, 1.095), (4.700, 1.15),
+             (4.715, 1.185), (4.75, 1.205), (5.02, 1.205)]
+
+
 def console(mb, M):
     """Konsole an der linken Seitenwand nach dem Cockpitfoto (Lage aus dem Kameraabgleich)."""
     y0, y1 = 0.92, 1.205
@@ -713,18 +897,27 @@ def console(mb, M):
     # Seitenprofil (Rückprojektion aus dem Foto): hinten Ablage mit Getränkehaltern, Stufe, geneigtes Schalterfeld,
     # vorn hohes Gehäuse (Licht/Klima zum Fahrer, Not-Aus oben)
     SZ0, SK = 1.125, 0.395                     # Schalterfeld: Höhe bei x = 5.055, Steigung
-    prof = [(4.64, PLATFORM_Z), (5.70, PLATFORM_Z), (5.70, 1.30), (5.345, 1.30), (5.318, 1.288), (5.245, 1.20),
-            (5.055, SZ0), (5.045, 1.062), (4.72, 1.062), (4.665, 1.04), (4.64, 1.0)]
+    # Gehäuse: oben nur bis hinter den Not-Aus auf 1,30 m, davor tiefer (Foto: untere Schalterreihe des Turms sichtbar)
+    prof = [(4.99, PLATFORM_Z), (5.70, PLATFORM_Z), (5.70, 1.19), (5.43, 1.19), (5.408, 1.205), (5.395, 1.27),
+            (5.38, 1.284), (5.345, 1.288), (5.318, 1.284), (5.245, 1.20),
+            (5.055, SZ0), (5.045, TRAY_Z), (4.99, TRAY_Z)]
     prism_xz(mb, M["konsole"], prof, y0, y1)
     # vorn bis zur Frontwand geschlossen
-    prism_xz_inside(mb, M["konsole"], [(5.60, 0.95), (6.40, 0.95), (6.40, 1.30), (5.60, 1.30)], y0, y1, wall=0.11)
-    # schwarze Ablage mit erhabenem Rand
-    tray = [(4.665, 1.062), (5.045, 1.064)]
-    edge = B.densify_ring(np.array(tray + [tray[-1]]), 0.02)
-    for yy in (y0 + 0.012, y1 - 0.012):
-        B.tube(mb, M["panel"], np.column_stack([edge[:, 0], np.full(len(edge), yy), edge[:, 1] + 0.008]), 0.012, 10)
-    B.add_rounded_box(mb, M["panel"], (0.03, y1 - y0, 0.03), 0.012, (4.668, ym, 1.068), seg=2)
-    B.add_rounded_box(mb, M["panel"], (0.39, y1 - y0 - 0.01, 0.010), 0.004, (4.86, ym, 1.064), seg=1)
+    prism_xz_inside(mb, M["konsole"], [(5.60, 0.95), (6.40, 0.95), (6.40, 1.19), (5.60, 1.19)], y0, y1, wall=0.11)
+    # hinterer Teil (Foto): Ablage auf 1,10 m, zum Fahrer hin rund ausgestellt, hinten stark gerundet
+    plan = Polygon(TRAY_PLAN).buffer(0.03, quad_segs=8).buffer(-0.03, quad_segs=8).intersection(box(4.0, y0 - 0.05, 5.02, y1))
+    # unter der Ablage läuft das Wandfach durch (Foto): Ablagekörper ab Fachrand, darunter nur die fahrerseitige Wand
+    B.extrude_2d(mb, M["konsole"], plan, TRAY_Z - BIN_ZT,
+                 lambda xy, h: np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), BIN_ZT + h)]))
+    low = plan.intersection(box(4.0, 0.0, 6.0, BIN_YA + 0.025))
+    B.extrude_2d(mb, M["konsole"], low, BIN_ZT - PLATFORM_Z,
+                 lambda xy, h: np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), PLATFORM_Z + h)]))
+    # schwarze Ablage mit erhabenem, rundum laufendem Rand
+    inner = plan.buffer(-0.012, quad_segs=8)
+    B.extrude_2d(mb, M["panel"], inner, 0.004,
+                 lambda xy, h: np.column_stack([xy[:, 0], xy[:, 1], np.full(len(xy), TRAY_Z + h)]))
+    rim = B.densify_ring(np.asarray(inner.exterior.coords), 0.015)
+    _closed_tube(mb, M["panel"], [np.array([x, y, TRAY_Z + 0.008]) for x, y in rim], 0.012, 10)
     # geneigtes Schalterfeld (schwarz), darauf drei gestufte Reihen Wippschalter, Gangtastenleiste am inneren Rand
     t = math.atan2(SK, 1.0)
     Rs = B.rot_y(-t)
@@ -771,28 +964,31 @@ def console(mb, M):
     B.add_rounded_box(mb, M["panel"], (0.012, 0.048, 0.013), 0.005, kc + n2 * 0.034, rot=orient_y(n2) @ B.rot_z(0.4), seg=1)
     quad(mb, M["klima"], c2 + n2 * 0.0065 + np.array([0, -0.035, 0]) + up2 * 0.006, np.array([0, -1.0, 0]) * 0.085, up2 * 0.036)
     # Not-Aus oben auf dem Gehäuse
-    eo = np.array([5.335, 1.15, 1.30])
-    lathe_at(mb, M["gelb"], [(0.0, 0.0), (0.03, 0.0), (0.03, 0.012), (0.02, 0.016), (0.0, 0.016)], eo, (0, 0, 1), 24)
-    lathe_at(mb, M["rot_knopf"], [(0.0, 0.016), (0.011, 0.016), (0.011, 0.03), (0.026, 0.032), (0.024, 0.044), (0.0, 0.048)], eo, (0, 0, 1), 24)
-    # Ablage: zwei Getränkehalter, Hebel mit Faltenbalg, Drehknopf, Türtastenfeld, Etikett, USB
-    for x in (4.75, 4.86):
+    eo = np.array([5.335, 1.17, 1.287])          # Foto: hoher gelber Schutzkragen, großer Pilzkopf
+    lathe_at(mb, M["gelb"], [(0.0, 0.0), (0.032, 0.0), (0.032, 0.006), (0.027, 0.028), (0.020, 0.032), (0.0, 0.032)], eo, (0, 0, 1), 24)
+    lathe_at(mb, M["rot_knopf"], [(0.0, 0.030), (0.012, 0.030), (0.012, 0.046), (0.029, 0.048), (0.028, 0.060), (0.018, 0.066), (0.0, 0.067)], eo, (0, 0, 1), 24)
+    # Ablage (Lage aus dem Foto): zwei Getränkehalter an der Wandseite, Hebel mit Faltenbalg und Drehknopf zum Fahrer,
+    # vorn Türtastenfeld, Etikett und USB
+    zt = TRAY_Z + 0.004
+    for x, y in ((4.767, 1.118), (4.870, 1.133)):
         P, F = B.lathe([(0.0, -0.075), (0.036, -0.075), (0.040, 0.0)], 24)
-        P = P @ B.rot_x(math.pi / 2).T + np.array([x, 1.125, 1.071])
-        mb.add(P, F, M["armatur_dunkel"], flip_to=-(P - np.array([x, 1.125, 1.03])))
-        _closed_tube(mb, M["panel"], [np.array([x, 1.125, 1.072]) + 0.043 * np.array([math.cos(a), math.sin(a), 0]) for a in np.linspace(0, 2 * math.pi, 32, endpoint=False)], 0.006, 8)
-    hb = np.array([4.905, 1.075, 1.07])
+        P = P @ B.rot_x(math.pi / 2).T + np.array([x, y, zt + 0.001])
+        mb.add(P, F, M["armatur_dunkel"], flip_to=-(P - np.array([x, y, zt - 0.04])))
+        _closed_tube(mb, M["panel"], [np.array([x, y, zt + 0.002]) + 0.043 * np.array([math.cos(a), math.sin(a), 0]) for a in np.linspace(0, 2 * math.pi, 32, endpoint=False)], 0.006, 8)
+    hb = np.array([4.89, 1.025, zt])
     lathe_at(mb, M["gurt"], [(0.042, 0.0), (0.036, 0.015), (0.027, 0.03), (0.018, 0.045), (0.012, 0.055)], hb, (0, 0, 1), 16)
     B.tube(mb, M["armatur_dunkel"], np.array([hb + (0, 0, 0.04), hb + (0.004, 0, 0.065), hb + (0.01, 0, 0.085)]), 0.010, 10)
     B.add_rounded_box(mb, M["lenkrad"], (0.045, 0.032, 0.055), 0.014, hb + (0.014, 0, 0.10), rot=B.rot_y(-0.3), seg=2)
-    lathe_at(mb, M["panel"], [(0.0, 0.0), (0.016, 0.0), (0.016, 0.012), (0.0, 0.014)], np.array([4.87, 0.965, 1.07]), (0, 0, 1), 16)
-    kp = np.array([5.005, 1.10, 1.075])
+    lathe_at(mb, M["panel"], [(0.0, 0.0), (0.016, 0.0), (0.016, 0.012), (0.009, 0.02), (0.009, 0.03), (0.0, 0.032)],
+             np.array([4.824, 1.063, zt]), (0, 0, 1), 16)
+    kp = np.array([5.002, 1.08, zt + 0.006])
     Rk = B.rot_y(-0.25)
     nk = Rk @ np.array([0, 0, 1.0])
     sk = Rk @ np.array([1.0, 0, 0])
     B.add_rounded_box(mb, M["panel"], (0.075, 0.075, 0.012), 0.008, kp, rot=Rk, seg=1)
     quad(mb, M["tuertasten"], kp + nk * 0.0065, np.array([0, -0.03, 0]), sk * 0.034)
-    quad(mb, M["etikett"], np.array([4.985, 1.17, 1.0705]), np.array([0, -0.018, 0]), np.array([0.026, 0, 0]))
-    B.add_rounded_box(mb, M["armatur_dunkel"], (0.03, 0.05, 0.012), 0.004, (5.02, 1.025, 1.074), rot=Rk, seg=1)
+    quad(mb, M["etikett"], np.array([4.972, 1.155, zt + 0.0015]), np.array([0, -0.018, 0]), np.array([0.026, 0, 0]))
+    B.add_rounded_box(mb, M["armatur_dunkel"], (0.03, 0.05, 0.012), 0.004, (5.022, 0.982, zt + 0.006), rot=Rk, seg=1)
 
 
 def side_trim(mb, M):
@@ -801,7 +997,7 @@ def side_trim(mb, M):
     wall = [(4.10, PLATFORM_Z), (5.62, PLATFORM_Z), (5.62, 1.20), (4.10, 1.20)]
     prism_xz(mb, M["konsole"], wall, yi - 0.012, yi)
     # offenes Ablagefach hinter der Konsole (Foto): Boden, Wände mit gerundeter Oberkante, Trennsteg
-    xa, xb, ya, yb, zt, zb = 4.10, 4.66, 1.02, 1.205, 0.975, 0.86
+    xa, xb, ya, yb, zt, zb = 4.10, 4.99, BIN_YA, 1.205, BIN_ZT, 0.86
     prism_xz(mb, M["konsole"], [(xa, PLATFORM_Z), (xb, PLATFORM_Z), (xb, zb), (xa, zb)], ya, yb)
     B.add_rounded_box(mb, M["armatur_mittel"], (xb - xa - 0.05, yb - ya - 0.05, 0.006), 0.003, ((xa + xb) / 2, (ya + yb) / 2, zb + 0.003), seg=1)
     for (x0, x1, y0_, y1_) in ((xa, xb, ya, ya + 0.025), (xa, xa + 0.025, ya, yb), (xb - 0.025, xb, ya, yb), (4.40, 4.42, ya, yb)):
@@ -1053,9 +1249,12 @@ def build(bus):
     ob = bus.obj(mb, "Fahrerplatz")
     # Fahrscheindrucker als eigene Objekte (Gehäuse und Bildschirm), damit das Spiel ihn bedienen kann
     mb_p, mb_s = B.MeshBuilder(), B.MeshBuilder()
-    # Kassentisch / Wechselgeldschale rechts vom Fahrer, darauf der Drucker
-    B.add_rounded_box(mb_p, M["armatur"], (0.40, 0.30, 0.05), 0.02, (5.08, 0.16, 1.06), seg=2)
+    # Kassentisch / Wechselgeldschale rechts vom Fahrer auf einer Säule vom Boden, darauf der Drucker
+    B.add_rounded_box(mb_p, M["konsole"], (0.34, 0.26, 0.04), 0.016, (5.08, 0.16, 1.065), seg=2)
     B.add_rounded_box(mb_p, M["armatur_dunkel"], (0.18, 0.20, 0.02), 0.008, (5.06, 0.16, 1.09), seg=1)
+    col = np.array([5.12, 0.13, 0.36])
+    B.tube(mb_p, M["armatur_dunkel"], np.array([col, col + (0, 0, 0.35), col + (0, 0, 0.685)]), 0.024, 16)
+    lathe_at(mb_p, M["armatur_dunkel"], [(0.0, 0.0), (0.06, 0.0), (0.06, 0.008), (0.03, 0.02), (0.0, 0.022)], col, (0, 0, 1), 20)
     printer(mb_p, M, base=np.array([5.20, 0.08, 1.09]), screen_mb=mb_s)
     bus.obj(mb_p, "Fahrscheindrucker")
     bus.obj(mb_s, "Fahrscheindrucker_Bildschirm")
