@@ -1150,10 +1150,14 @@ def steering_wheel(mb, M):
     # Abgleich mit dem Cockpitfoto (Umrissüberlagerung): Topf 2,6 cm tiefer und 5 % größer, der IVECO-Schriftzug
     # sitzt dann wie im Foto auf der Lenkachse
     HUB_DX, PAD_S = -0.026, 1.05
-    pad = Polygon([(0.095, 0.14), (0.095, -0.14), (-0.106, -0.09), (-0.106, 0.09)]).buffer(-0.033).buffer(0.033, quad_segs=8)
+    # Ecken weich wie auf dem Foto (Radius 4,5 cm statt 3,3 cm)
+    pad = Polygon([(0.095, 0.14), (0.095, -0.14), (-0.106, -0.09), (-0.106, 0.09)]).buffer(-0.045).buffer(0.045, quad_segs=10)
     pad = shapely.affinity.translate(shapely.affinity.scale(pad, PAD_S, PAD_S, origin=(0, 0)), HUB_DX, 0)
-    B.extrude_2d(mb, M["prallpolster"], pad, 0.040, to3d(0.0))
-    dome(mb, M["prallpolster"], pad, 0.040, 0.026, 0.06, WHEEL_C - R[:, 2] * DISH, R)
+    # Polster wie ein Kissen: Wand bis 3,4 cm, darüber eine gerundete Kante (1,4 cm) und eine flache Wölbung
+    # (Foto: keine Kante zwischen Wand und Deckfläche); Mitte wie bisher 6,6 cm über dem Topfboden
+    PAD_WALL, PAD_ROLL, PAD_CROWN, PAD_FALL = 0.034, 0.014, 0.018, 0.07
+    B.extrude_2d(mb, M["prallpolster"], pad, PAD_WALL, to3d(0.0))
+    dome(mb, M["prallpolster"], pad, PAD_WALL, PAD_CROWN, PAD_FALL, WHEEL_C - R[:, 2] * DISH, R, step=0.004, roll=PAD_ROLL)
     # seitliche Speichen zum Kranz: breite graue Fläche zwischen Topf, Tastenfeld und Kranz (Foto), unten bis an die
     # Durchgriffsöffnung über dem U-Bügel
     for sgn in (-1, 1):
@@ -1185,14 +1189,16 @@ def steering_wheel(mb, M):
     # Chromleiste um die untere Hälfte des Topfs (seitlich bis zu den Tastenfeldern): auf dem Foto nur eine schmale
     # Linie an der Oberkante der Topfwand, darunter ist die Wand dunkel
     band = pad.buffer(0.0032, quad_segs=8).difference(pad.buffer(-0.001, quad_segs=8)).intersection(box(-0.2, -0.2, KEY_C[0] + U_ARM_LO[-1][0] / 100, 0.2))
-    B.extrude_2d(mb, M["chrom_satin"], band, 0.012, to3d(0.031))
+    B.extrude_2d(mb, M["chrom_satin"], band, 0.011, to3d(PAD_WALL - 0.008))
     from crossway import iveco_letters
     letters, lw = iveco_letters()
     hl = 0.023
 
     def on_pad(xy, h):
-        loc = np.column_stack([0.015 + HUB_DX + xy[:, 1] * hl, -(xy[:, 0] - lw / 2) * hl, np.full(len(xy), 0.069 - DISH + h)])
-        return WHEEL_C + loc @ R.T
+        # Schriftzug liegt auf der Wölbung (Höhe je Punkt aus der Deckfläche)
+        lx, ly = 0.015 + HUB_DX + xy[:, 1] * hl, -(xy[:, 0] - lw / 2) * hl
+        lz = dome_z(pad, np.column_stack([lx, ly]), PAD_WALL, PAD_CROWN, PAD_FALL, PAD_ROLL) + 0.0004 - DISH + h
+        return WHEEL_C + np.column_stack([lx, ly, lz]) @ R.T
     B.extrude_2d(mb, M["silber"], letters, 0.0015, on_pad)
 
 
@@ -1252,15 +1258,22 @@ def keypad(mb, M, sgn, L, to3d):
                 (ic / ICON_N, 0.5, (ic + 1) / ICON_N, 1.0))
 
 
-def dome(mb, mat, poly, z0, h, fall, origin, R, step=0.008):
-    """Gewölbte Deckfläche über einer 2D-Form (lokal x, y): Höhe z0 am Rand bis z0 + h innen (Abstand fall)."""
+def dome_z(poly, xy, z0, h, fall, roll=0.0):
+    """Höhe der gewölbten Deckfläche an den Punkten xy: am Rand z0, mit roll ein Viertelkreis (gerundete Kante),
+    danach die Wölbung h über den Abstand fall."""
+    dist = shapely.distance(shapely.points(np.asarray(xy)), poly.exterior)
+    zz = z0 + h * (1 - (1 - np.clip((dist - roll) / fall, 0, 1)) ** 2)
+    if roll > 0:
+        zz = zz + roll * np.sqrt(1 - (1 - np.clip(dist / roll, 0, 1)) ** 2)
+    return zz
+
+
+def dome(mb, mat, poly, z0, h, fall, origin, R, step=0.008, roll=0.0):
+    """Gewölbte Deckfläche über einer 2D-Form (lokal x, y): Höhe z0 am Rand bis z0 + roll + h innen."""
     uv, tris = B.tessellate(poly, np.arange(-0.4, 0.4, step), np.arange(-0.4, 0.4, step))
     if len(uv) == 0:
         return
-    bd = poly.exterior
-    dist = np.array([bd.distance(Point(p)) for p in uv])
-    t = np.clip(dist / fall, 0, 1)
-    zz = z0 + h * (1 - (1 - t) ** 2)
+    zz = dome_z(poly, uv, z0, h, fall, roll)
     P = np.column_stack([uv, zz])
     # Normalen aus dem Höhenfeld (Mittel der Dreiecksnormalen)
     N = np.zeros_like(P)
