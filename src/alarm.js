@@ -338,12 +338,12 @@ function aiNach(vs,lead,onlyEn){if(!FW.nb)return null;const m=nowM(),pen={1:.006
   const en=enroute(vs).filter(v=>FW.nb.etaOf(v)-m<=lim);
   if(en.length){const w=vs.concat(en.map(v=>v.crewM.length?v:probeV(v))),d=Math.max(...en.map(v=>FW.nb.etaOf(v)))-m;if(A.t.o.some(o=>better(o,w,d)))return m+Math.max(.5,d)}
   if(onlyEn)return null;
-  let best=null;A.t.o.forEach(o=>FW.nb.free().forEach(u=>{const d=FW.nb.eta(u,A.dist);if(d>lim)return;if(better(o,vs.concat([probeV(u)]),d)&&(!best||d<best.d))best={u,d}}));
+  let best=null;A.t.o.forEach(o=>FW.nb.free().forEach(u=>{const d=FW.nb.eta(u,A.dist,A.addr);if(d>lim)return;if(better(o,vs.concat([probeV(u)]),d)&&(!best||d<best.d))best={u,d}}));
   return best?nachReq(best.u,lead):null}
 function nachHtml(vs){if(!FW.nb)return'';const m=nowM(),en=enroute(vs),fr=FW.nb.free();
   let h='<h3>Kräfte nachfordern</h3>';
   if(en.length)h+=en.map(v=>`<div class="st warn"><i>3</i>${esc(v.nbName)} nachgefordert · Eintreffen in etwa ${Math.max(1,Math.ceil(FW.nb.etaOf(v)-m))} Minuten</div>`).join('')+`<div class="btns"><button class="b" data-wait="1">Lage halten und warten (${waitFor(vs)} Minuten)</button></div>`;
-  h+=fr.length?fr.map(v=>{const e=enables(v,vs,true);return FW.row(esc(v.nbName)+' · Besatzung '+esc(v.t.crew)+(e.length?'<br><small class="pos">ermöglicht: '+esc(e.join(', '))+'</small>':''),`<button class="mini" data-nach="${FW.nb.U.indexOf(v)}">Nachfordern · etwa ${Math.round(FW.nb.eta(v,A.dist))} min</button>`)}).join(''):'<p class="note">Alle Fahrzeuge der Nachbarwehren sind im Einsatz.</p>';
+  h+=fr.length?fr.map(v=>{const e=enables(v,vs,true);return FW.row(esc(v.nbName)+' · Besatzung '+esc(v.t.crew)+(e.length?'<br><small class="pos">ermöglicht: '+esc(e.join(', '))+'</small>':''),`<button class="mini" data-nach="${FW.nb.U.indexOf(v)}">Nachfordern · etwa ${Math.round(FW.nb.eta(v,A.dist,A.addr))} min</button>`)}).join(''):'<p class="note">Alle Fahrzeuge der Nachbarwehren sind im Einsatz.</p>';
   if(A.pr===1)h+='<p class="note">Priorität 1: Solange Menschen in Gefahr sind, kostet jede Minute Wartezeit Erfolgsaussicht.</p>';
   return h}
 function probeBook(){const g=G(),vs=onScene();g.al.list.unshift({d:FW.day(A.t0),c:FW.clock(A.t0),sw:'Probealarm',n:'Alarmübung',addr:'Feuerwache '+g.name,msg:'Überprüfung der Ausrückzeit',veh:vs.map(v=>v.t.name+' ('+strength(v)+')'),crew:crewOf(vs).length+(A.player?1:0),aus:A.dep0!=null?A.dep0-A.t0:null,ok:true,txt:'Alarmübung beendet.',probe:true,rep:0,cost:0,fee:0});

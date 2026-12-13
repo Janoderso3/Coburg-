@@ -118,18 +118,20 @@ FW.on('load',(g,s)=>{homeAll();if(s.nb)g.nb={log:s.nb.log||[],next:s.nb.next||{}
   ((s.nb&&s.nb.away)||[]).forEach(a=>{const v=U[a.i];if(!v)return;v.job={k:'own',sw:a.sw,n:a.n,dir:a.dir||1,ret:a.ret,eta:nowM()};v.ph='away';v.home=false;v.fms=a.ret>nowM()?4:1;v.st.cars.visible=true})});
 
 /* ---------- Alarmierung und Fahrt ---------- */
-const travel=(v,dist)=>(dist+v.st.km)/52*60;
+// Fahrzeit (Minuten): im eigenen Ort kurz, sonst über die Hauptwache hinaus
+const travel=(v,dist,addr)=>(addr&&addr.includes(v.st.ort)?1.4:Math.max(.5,dist)+v.st.km)/52*60;
 function anonCrew(v){const n=QN[v.id]||3,q=[['MA','C','AGT'],['GF','TF','AGT'],['AGT','TF'],['AGT'],['AGT'],[]];
   return Array.from({length:n},(_,k)=>({id:'nb'+v.st.id+k,n:'Feuerwehr '+v.st.ort,q:q[k]||[],exp:60,eins:0,nb:true,paid:false}))}
 function alarmUnit(v,job){v.job=job;v.ph='turnout';job.dep=nowM()+rnd(v.st.aus[0],v.st.aus[1]);v.gate.target=1;v.st.cars.visible=true}
 function depart(v){const j=v.job;v.ph='out';v.home=false;v.fms=3;v.sig=true;v.horn=!!j.urg;v.run=true;v.crewM=anonCrew(v);v.shutT=0;
-  AP.setMove(v,'out',AP.outPath(v,j.dir));j.eta=j.dep+travel(v,j.dist);if(j.dur)j.ret=j.eta+j.dur}
+  AP.setMove(v,'out',AP.outPath(v,j.dir));j.eta=j.dep+travel(v,j.dist,j.addr);if(j.dur)j.ret=j.eta+j.dur}
 // Nach einem Zeitsprung (Arbeiten, Warten am Einsatzort) Fahrzeuge auf den Stand der Uhr bringen
-function catchUp(v){const j=v.job;if(!j)return;if(v.ph==='turnout'&&nowM()>=j.dep)depart(v);
-  if(v.ph==='out'&&nowM()>=j.eta-1){v.mv=null;v.ph='away';v.sig=false;v.horn=false;v.run=false;if(!v.st.u.some(x=>x.ph==='out'))v.gate.target=0}}
-const etaOf=v=>{const j=v.job;return j?(j.eta!=null?j.eta:j.dep+travel(v,j.dist)):null};
+function catchUp(v){const j=v.job;if(!j)return;if(v.ph==='turnout'&&nowM()>=j.dep){depart(v);if(FW.lsWatch)FW.lsWatch()}
+  if(v.ph==='out'&&nowM()>=j.eta-1){v.mv=null;v.ph='away';v.sig=false;v.horn=false;v.run=false;if(!v.st.u.some(x=>x.ph==='out'))v.gate.target=0}
+  if(v.ph==='away'&&v.fms!==4&&nowM()>=j.eta)v.fms=4}
+const etaOf=v=>{const j=v.job;return j?(j.eta!=null?j.eta:j.dep+travel(v,j.dist,j.addr)):null};
 function goBack(v){const j=v.job;if(!j)return;if(v.ph==='turnout'){v.job=null;v.ph='home';v.gate.target=0;stCars(v.st);return}
-  if(j.ret==null||j.ret>nowM()+travel(v,j.dist||1)*.9)j.ret=nowM()+travel(v,j.dist||1)*.9}
+  const tr=travel(v,j.dist||1,j.addr)*.9;if(j.ret==null||j.ret>nowM()+tr)j.ret=nowM()+tr}
 function park(v){v.mv=null;v.g.position.set(v.x,0,v.z);v.g.rotation.y=0;v.home=true;v.fms=2;v.ph='home';v.run=false;v.sig=false;v.horn=false;v.crewM=[];v.job=null;
   setTimeout(()=>{if(v.home)v.gate.target=0},6000);stCars(v.st)}
 function stCars(st){st.cars.visible=st.u.some(v=>v.ph!=='home')}
@@ -220,6 +222,6 @@ initG(G());
 FW.nb={ST,U,take,etaOf,crewFor:anonCrew,
   free:()=>U.filter(v=>v.ph==='home'),
   // Dauer bis zum Eintreffen (Minuten): mittlere Ausrückzeit und Fahrt
-  eta:(v,dist)=>(v.st.aus[0]+v.st.aus[1])/2+travel(v,dist),
+  eta:(v,dist,addr)=>(v.st.aus[0]+v.st.aus[1])/2+travel(v,dist,addr),
   request:(v,A)=>{alarmUnit(v,{k:'A',A,sw:A.t.sw,n:A.t.n,addr:A.addr,dist:A.dist,dir:A.dir,urg:!!A.t.urg,nach:true});return etaOf(v)}};
 })();
