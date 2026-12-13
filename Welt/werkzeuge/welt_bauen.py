@@ -155,6 +155,8 @@ FELDWEG = (0.58, 0.53, 0.43)
 GLEIS = (0.40, 0.37, 0.34)
 WASSER = (0.24, 0.36, 0.42)
 BETON = (0.66, 0.65, 0.62)
+GEHWEG = (0.53, 0.52, 0.50)
+BORD = (0.64, 0.63, 0.61)
 
 
 def runs(mask):
@@ -252,12 +254,17 @@ def piers(mesh, xy, z, ground, w, col, step=32.0):
         wall_quads(mesh, ring, zg, lambda p, zt=zt: zt, col)
 
 
-def dashes(mesh, xy, surf, lift, w, col, on=3.0, period=9.0):
-    """Unterbrochene Linie (Mittelmarkierung) als einzelne Rechtecke."""
+def dashes(mesh, xy, surf, lift, w, col, on=3.0, period=9.0, jtree=None, gap=0.0):
+    """Unterbrochene Linie (Mittelmarkierung) als einzelne Rechtecke; mit jtree nicht näher als gap an Kreuzungen."""
     s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))])
     if s[-1] < period:
         return
     a = np.arange(period / 2, s[-1] - on, period)
+    if jtree is not None:
+        c = np.column_stack([np.interp(a + on / 2, s, xy[:, 0]), np.interp(a + on / 2, s, xy[:, 1])])
+        a = a[~near_mask(c, jtree, None, gap + on / 2)]
+        if len(a) == 0:
+            return
     pa = np.column_stack([np.interp(a, s, xy[:, 0]), np.interp(a, s, xy[:, 1])])
     pb = np.column_stack([np.interp(a + on, s, xy[:, 0]), np.interp(a + on, s, xy[:, 1])])
     d = pb - pa
@@ -321,13 +328,81 @@ def profile(r, g, surf):
     return [(xy[p], zf[p]) for p in pieces if len(p) >= 2], bool(br)
 
 
-def build_roads(rows, surf, tiles, T):
-    graph_edges = []
+def speed_max(r):
+    """Höchstgeschwindigkeit (km/h), die den größten Teil des Abschnitts abdeckt, ohne zeitliche Regeln; sonst None."""
+    best = None
+    for sl in r.get("speed_limits") or []:
+        mx = sl.get("max_speed") or {}
+        if sl.get("when") or mx.get("value") is None:
+            continue
+        v = mx["value"] * (1.609 if mx.get("unit") == "mph" else 1.0)
+        a0, a1 = sl.get("between") or (0.0, 1.0)
+        if best is None or a1 - a0 > best[0]:
+            best = (a1 - a0, v)
+    return best[1] if best else None
+
+
+def junction_points(items):
+    """Knoten mit mindestens drei Straßenarmen (Kfz-Straßen) als Punkte."""
+    deg, pos = defaultdict(int), {}
+    for r, g, sub, cls in items:
+        if sub != "road" or cls not in CAR_CLASSES:
+            continue
+        cons = sorted((c["at"], c["connector_id"]) for c in (r.get("connectors") or []))
+        for (a0, c0), (a1, c1) in zip(cons, cons[1:]):
+            if c0 == c1:
+                continue
+            deg[c0] += 1
+            deg[c1] += 1
+            pos[c0] = g.interpolate(a0, normalized=True).coords[0][:2]
+            pos[c1] = g.interpolate(a1, normalized=True).coords[0][:2]
+    return [pos[c] for c, n in deg.items() if n >= 3]
+
+
+def near_mask(xy, tree, pts, d):
+    """True für Punkte von xy, die näher als d an einem der Punkte pts liegen."""
+    if tree is None or len(xy) == 0:
+        return np.zeros(len(xy), bool)
+    idx = tree.query_nearest([Point(p) for p in xy], max_distance=d, return_distance=False, all_matches=False)
+    m = np.zeros(len(xy), bool)
+    m[idx[0]] = True
+    return m
+
+
+def solid_line(mesh, xy, surf, lift, width, col, offset, jtree, jpts, gap, step=4.0):
+    """Durchgezogene Linie im Abstand offset (links positiv) neben der Mittellinie xy, an Kreuzungen unterbrochen."""
+    ln = LineString(xy)
+    off = ln.offset_curve(offset) if offset else ln
+    for part in getattr(off, "geoms", [off]):
+        if part.is_empty or part.length < 2:
+            continue
+        q = np.asarray(shapely.segmentize(part, step).coords)[:, :2]
+        keep = ~near_mask(q, jtree, jpts, gap)
+        for i0, i1 in runs(keep):
+            if i1 - i0 >= 2:
+                ribbon(mesh, q[i0:i1], None, width, col, surf, lift)
+
+
+INNER_KLASSEN = {"trunk", "primary", "secondary", "tertiary", "residential", "unclassified"}
+GEHWEG_BREITE = {"trunk": 2.5, "primary": 2.5, "secondary": 2.5, "tertiary": 2.2, "residential": 1.8, "unclassified": 1.8}
+
+
+def build_roads(rows, surf, tiles, T, bpts):
+    """Fahrbahnen, Gleise, Brücken und Markierungen; sammelt die Linien für Gehwege (WALK) und Schnittflächen (CUT).
+    Innerorts: Tempolimit bis 60 km/h, ohne Angabe mindestens drei Gebäude im Umkreis von 40 m.
+    Markierung: Leitlinie auf Straßen ab Kreisstraße (innerorts 3 m Strich / 6 m Lücke, außerorts 6 m / 12 m),
+    außerorts Randlinien; beide 12 m bzw. 15 m vor Kreuzungen unterbrochen."""
+    items = []
     for r in rows:
         g = to_local(wkb.loads(r["geometry"]))
         if g.geom_type != "LineString" or g.length < 0.5:
             continue
-        sub, cls = r.get("subtype"), r.get("class") or "unknown"
+        items.append((r, g, r.get("subtype"), r.get("class") or "unknown"))
+    jpts = junction_points(items)
+    jtree = shapely.STRtree([Point(p) for p in jpts]) if jpts else None
+    btree = shapely.STRtree([Point(p) for p in bpts]) if len(bpts) else None
+    graph_edges, walk, cut = [], [], []
+    for r, g, sub, cls in items:
         mid = g.interpolate(0.5, normalized=True)
         key = (int(math.floor(mid.x / T)), int(math.floor(mid.y / T)))
         if sub == "road":
@@ -341,6 +416,8 @@ def build_roads(rows, surf, tiles, T):
                     for i0, i1 in runs(~np.isnan(zf)):
                         deck(m, L_[i0:i1], R_[i0:i1], zl[i0:i1], zr[i0:i1], BETON, 1.6)
                         piers(m, xy[i0:i1], zf[i0:i1], surf(xy[i0:i1, 0], xy[i0:i1, 1]), 3.4, BETON)
+                    if np.all(np.isnan(zf)):
+                        cut.append((LineString(xy), 3.4))
                     for off in (-0.72, 0.72):
                         ln = LineString(xy).offset_curve(off)
                         if ln.is_empty or ln.geom_type != "LineString":
@@ -360,16 +437,31 @@ def build_roads(rows, surf, tiles, T):
             col = FELDWEG
         rank = ROAD_RANK.get(cls, 0)
         lift = 0.12 + 0.02 * rank
+        vmax = speed_max(r)
+        if vmax is not None:
+            inner = vmax <= 60
+        else:
+            inner = btree is not None and len(btree.query(mid.buffer(40.0))) >= 3
+        link = any("is_link" in (f.get("values") or []) for f in (r.get("road_flags") or []))
         for xy, zf in pieces:
             L_, R_, zl, zr = ribbon(m, xy, zf + 0.02 * rank, w, col, surf, lift)
             for i0, i1 in runs(~np.isnan(zf)):
                 deck(m, L_[i0:i1], R_[i0:i1], zl[i0:i1], zr[i0:i1], BETON, 1.1 if w > 3 else 0.5)
                 piers(m, xy[i0:i1], zf[i0:i1], surf(xy[i0:i1, 0], xy[i0:i1, 1]), w, BETON)
-            if np.all(np.isnan(zf)):
+            ground = np.all(np.isnan(zf))
+            if ground:
                 tiles[key]["roads"].append((xy, w))
-            if rank >= 3 and w >= 6.5 and np.all(np.isnan(zf)):
-                dashes(m, xy, surf, lift + 0.03, 0.12, (0.86, 0.86, 0.83))
-    return graph_edges
+                if cls in CAR_CLASSES or cls == "pedestrian":
+                    cut.append((LineString(xy), w))
+                if inner and cls in INNER_KLASSEN and not link:
+                    walk.append((LineString(xy), w, GEHWEG_BREITE[cls]))
+            if rank >= 3 and w >= 6.5 and ground and not link:
+                on, per = (3.0, 9.0) if inner else (6.0, 18.0)
+                dashes(m, xy, surf, lift + 0.03, 0.12, WEISS, on, per, jtree, 12.0)
+                if not inner:
+                    for sgn in (1, -1):
+                        solid_line(m, xy, surf, lift + 0.03, 0.15, WEISS, sgn * (w / 2 - 0.35), jtree, jpts, 15.0)
+    return graph_edges, walk, cut
 
 
 # ---------------------------------------------------------------- Gebäude
@@ -1238,34 +1330,39 @@ def _uf():
     return find, union, par
 
 
-def _stopline(mesh, ln, t, lo, hi, rank, surf):
-    """Haltlinie (0,5 m breit) quer zur Linie ln an der Stelle t, seitlich von lo bis hi (links positiv)."""
+def _frame(ln, t):
+    """Punkt, Fahrtrichtung und linke Normale der Linie ln an der Stelle t."""
     p = np.array(ln.interpolate(t).coords[0][:2])
     a = np.array(ln.interpolate(max(0.0, t - 1.0)).coords[0][:2])
     b = np.array(ln.interpolate(min(ln.length, t + 1.0)).coords[0][:2])
     d = b - a
     d /= max(np.hypot(*d), 1e-9)
-    n = np.array([-d[1], d[0]])
-    q = np.array([p - d * 0.25 + n * lo, p + d * 0.25 + n * lo, p + d * 0.25 + n * hi, p - d * 0.25 + n * hi])
+    return p, d, np.array([-d[1], d[0]])
+
+
+def _crossline(mesh, ln, t, lo, hi, rank, surf, depth=0.5, on=None, off=0.0):
+    """Querlinie zur Linie ln an der Stelle t, seitlich von lo bis hi (links positiv), depth breit in Fahrtrichtung;
+    mit on/off unterbrochen (Wartelinie 0,5/0,25, Furt 0,5/0,2). Liefert Punkt, Richtung und linke Normale."""
+    p, d, n = _frame(ln, t)
+    segs = [(lo, hi)] if on is None else [(x, min(x + on, hi)) for x in np.arange(lo, hi - 0.05, on + off)]
+    q = []
+    for u0, u1 in segs:
+        q += [p - d * depth / 2 + n * u0, p + d * depth / 2 + n * u0, p + d * depth / 2 + n * u1, p - d * depth / 2 + n * u1]
+    q = np.array(q)
     z = surf(q[:, 0], q[:, 1]) + 0.12 + 0.02 * rank + 0.035
-    mesh.add(gl(q[:, 0], q[:, 1], z), (0, 1, 0), WEISS, [0, 2, 1, 0, 3, 2] if lo < hi else [0, 1, 2, 0, 2, 3])
+    k = np.arange(len(segs)) * 4                    # Ecken gegen den Uhrzeigersinn (lokal) → Vorderseite oben
+    mesh.add(gl(q[:, 0], q[:, 1], z), (0, 1, 0), WEISS, np.column_stack([k, k + 1, k + 2, k, k + 2, k + 3]).ravel())
     return p, d, n
 
 
-def build_signals(edges, infra, surf, tiles, T):
-    """Ampelanlagen an den Overture-Ampelpunkten (OSM highway=traffic_signals); die Daten nennen nur den Standort.
-    - Kreuzungsampeln: ein Ampelpunkt gehört zum nächsten Knoten mit mindestens drei Straßenarmen, bis 15 m immer,
-      bis 35 m, wenn er an einem der Arme liegt. Knoten mit Ampeln, die über kurze Kanten (zusammen < 45 m)
-      verbunden sind, bilden eine Anlage (zweibahnige Straßen, versetzte Einmündungen).
-    - Jede Zufahrt, auf der Fahrzeuge zur Kreuzung fahren dürfen, bekommt eine Haltlinie über die rechte Fahrbahnhälfte
-      (Einbahnstraße: ganze Breite) und 2,5 m dahinter rechts einen Signalgeber. Haltlinie am Ampelpunkt, wenn einer auf der
-      Zufahrt liegt, sonst 3,5 m hinter dem Rand der Querstraße. Wirtschaftswege und Zufahrten (service) nur mit Ampelpunkt.
-    - Phasen: Zufahrten in Richtung der wichtigsten Straße bilden Gruppe 0, die übrigen Gruppe 1. Umlauf: Grün,
-      Gelb 3 s, Alles-Rot 2 s (davon die letzte Sekunde Rot-Gelb für die nächste Gruppe). Hauptstraße 32 s, Nebenstraße
-      18 s Grün, gleichrangige Straßen je 26 s. Versatz aus dem Ort (fest, aber je Anlage verschieden).
-    - Ampelpunkte abseits von Kreuzungen: Fußgängerampeln, Haltlinien in beiden Richtungen 3 m vor der Furt,
-      Fahrbahn 40 s Grün, dann 12 s für die Fußgänger.
-    → {"anlagen": [...], "koepfe": [...]}, Koordinaten lokal (Ost, Nord); Haltlinien in die Kacheln gebaut."""
+def _stopline(mesh, ln, t, lo, hi, rank, surf):
+    """Haltlinie (0,5 m breit) quer zur Linie ln an der Stelle t, seitlich von lo bis hi (links positiv)."""
+    return _crossline(mesh, ln, t, lo, hi, rank, surf)
+
+
+def car_graph(edges):
+    """Kfz-Straßennetz zwischen Verbindungspunkten: Kanten mit Geometrie, Klasse, Breite, Rang, Enden a/b,
+    erlaubten Richtungen (für Busse, sonst beide) und Brückenmerker; inc: Knoten → Kanten; pos: Knoten → Lage."""
     E, inc, pos = [], defaultdict(list), {}
     for r, g, cls in edges:
         if cls not in CAR_CLASSES:
@@ -1288,6 +1385,24 @@ def build_signals(edges, infra, surf, tiles, T):
             inc[c1].append(k)
             pos[c0] = part.coords[0][:2]
             pos[c1] = part.coords[-1][:2]
+    return E, inc, pos
+
+
+def build_signals(graph, infra, surf, tiles, T):
+    """Ampelanlagen an den Overture-Ampelpunkten (OSM highway=traffic_signals); die Daten nennen nur den Standort.
+    - Kreuzungsampeln: ein Ampelpunkt gehört zum nächsten Knoten mit mindestens drei Straßenarmen, bis 15 m immer,
+      bis 35 m, wenn er an einem der Arme liegt. Knoten mit Ampeln, die über kurze Kanten (zusammen < 45 m)
+      verbunden sind, bilden eine Anlage (zweibahnige Straßen, versetzte Einmündungen).
+    - Jede Zufahrt, auf der Fahrzeuge zur Kreuzung fahren dürfen, bekommt eine Haltlinie über die rechte Fahrbahnhälfte
+      (Einbahnstraße: ganze Breite) und 2,5 m dahinter rechts einen Signalgeber. Haltlinie am Ampelpunkt, wenn einer auf der
+      Zufahrt liegt, sonst 3,5 m hinter dem Rand der Querstraße. Wirtschaftswege und Zufahrten (service) nur mit Ampelpunkt.
+    - Phasen: Zufahrten in Richtung der wichtigsten Straße bilden Gruppe 0, die übrigen Gruppe 1. Umlauf: Grün,
+      Gelb 3 s, Alles-Rot 2 s (davon die letzte Sekunde Rot-Gelb für die nächste Gruppe). Hauptstraße 32 s, Nebenstraße
+      18 s Grün, gleichrangige Straßen je 26 s. Versatz aus dem Ort (fest, aber je Anlage verschieden).
+    - Ampelpunkte abseits von Kreuzungen: Fußgängerampeln, Haltlinien in beiden Richtungen 3 m vor der Furt,
+      Fahrbahn 40 s Grün, dann 12 s für die Fußgänger.
+    → {"anlagen": [...], "koepfe": [...]}, Koordinaten lokal (Ost, Nord); Haltlinien in die Kacheln gebaut."""
+    E, inc, pos = graph
     other = lambda e, c: e["b"] if e["a"] == c else e["a"]
     junc = [c for c, l in inc.items() if len(l) >= 3]
     jtree = shapely.STRtree([Point(pos[c]) for c in junc])
@@ -1340,6 +1455,9 @@ def build_signals(edges, infra, surf, tiles, T):
         p0 = ln.interpolate(t).coords[0][:2]
         key = (int(math.floor(p0[0] / T)), int(math.floor(p0[1] / T)))
         p, d, n = _stopline(tiles[key]["farbig"], ln, t, lo, hi, rank, surf)
+        if art == "k" and ln.length - t > 7.5:          # Fußgängerfurt zwischen Haltlinie und Kreuzung
+            for tf in (t + 1.6, t + 5.6):
+                _crossline(tiles[key]["farbig"], ln, tf, -w / 2, w / 2, rank, surf, 0.12, 0.5, 0.2)
         m = p + d * 2.5 - n * (w / 2 + 0.7)            # Signalgeber 2,5 m hinter der Haltlinie, damit er sichtbar bleibt
         koepfe.append({"a": ai, "g": gi, "x": round(float(m[0]), 2), "y": round(float(m[1]), 2),
                        "h": round(surf.at(m[0], m[1]) - H0 + 0.12 + 0.02 * rank, 2),
@@ -1412,6 +1530,11 @@ def build_signals(edges, infra, surf, tiles, T):
         anlagen.append({"art": "fussgaenger", "x": round(c.x, 1), "y": round(c.y, 1), "T": Tc, "off": offset(c.x, c.y, Tc),
                         "gruppen": gr, "punkte": len(idx)})
         two = e["fwd"] and e["bwd"]
+        p0 = e["g"].interpolate(tc).coords[0]
+        key = (int(math.floor(p0[0] / T)), int(math.floor(p0[1] / T)))
+        for tf in (tc - 2.0, tc + 2.0):
+            if 0.5 < tf < e["g"].length - 0.5:
+                _crossline(tiles[key]["farbig"], e["g"], tf, -e["w"] / 2, e["w"] / 2, e["rank"], surf, 0.12, 0.5, 0.2)
         if e["fwd"]:
             head(ai, 0, e["g"], tc - 3.0, two, e["w"], e["rank"], "f")
         if e["bwd"]:
@@ -1421,6 +1544,222 @@ def build_signals(edges, infra, surf, tiles, T):
     print(f"Ampeln: {len(sig)} Punkte, {nk} Kreuzungsanlagen, {len(anlagen) - nk} Fußgängerampeln, "
           f"{len(koepfe)} Signalgeber", flush=True)
     return {"anlagen": anlagen, "koepfe": koepfe}
+
+
+# ---------------------------------------------------------------- Gehwege, Laternen, Vorfahrtschilder
+GEHWEG_HOEHE = 0.34          # über dem Gelände: 0,12–0,18 m über der Fahrbahn (je nach Straßenrang)
+
+
+def _polys(g):
+    if g.is_empty:
+        return []
+    if g.geom_type == "Polygon":
+        return [g]
+    return [x for x in getattr(g, "geoms", []) if x.geom_type == "Polygon"]
+
+
+def build_sidewalks(walk, cut, bpolys, extra, surf, tiles, T, keys):
+    """Gehwege innerorts: Streifen neben der Fahrbahn (Breite nach Straßenklasse) abzüglich Fahrbahnen, Plätze, Gleise,
+    Gebäude, Gewässer und Betriebshof; Kanten als Bordstein bis unter das Gelände. Je Kachel zugeschnitten."""
+    if not walk:
+        return 0
+    wt = shapely.STRtree([l for l, _, _ in walk])
+    ct = shapely.STRtree([l for l, _ in cut])
+    bt = shapely.STRtree(bpolys) if bpolys else None
+    et = shapely.STRtree(extra) if extra else None
+    tris = 0
+    for key in sorted(keys):
+        x0, y0, x1, y1 = key[0] * T, key[1] * T, (key[0] + 1) * T, (key[1] + 1) * T
+        tb = box(x0, y0, x1, y1)
+        wi = wt.query(tb.buffer(6.0))
+        if not len(wi):
+            continue
+        S = shapely.union_all([walk[i][0].buffer(walk[i][1] / 2 + walk[i][2], quad_segs=3) for i in wi]).intersection(tb.buffer(1.0))
+        U = shapely.union_all([cut[i][0].buffer(cut[i][1] / 2, quad_segs=3) for i in ct.query(tb.buffer(14.0))])
+        S = S.difference(U)
+        if bt is not None:
+            bi = bt.query(tb.buffer(2.0))
+            if len(bi):
+                S = S.difference(shapely.union_all([bpolys[i] for i in bi]))
+        if et is not None:
+            ei = et.query(tb.buffer(2.0))
+            if len(ei):
+                S = S.difference(shapely.union_all([extra[i] for i in ei]))
+        S = S.buffer(-0.3, join_style="mitre").buffer(0.3, join_style="mitre")       # Splitter und Zwickel weg
+        S = shapely.segmentize(shapely.simplify(S.intersection(tb), 0.25), 8.0)
+        m = tiles[key]["farbig"]
+        for pg in _polys(S):
+            if pg.area < 4.0:
+                continue
+            pg = shapely.geometry.polygon.orient(pg, 1.0)
+            rings = [np.asarray(pg.exterior.coords)[:-1, :2]] + [np.asarray(r.coords)[:-1, :2] for r in pg.interiors]
+            verts = np.vstack(rings)
+            ends = np.cumsum([len(r) for r in rings]).astype(np.uint32)
+            try:
+                tri = earcut.triangulate_float64(verts, ends)
+            except Exception:
+                continue
+            if len(tri) == 0:
+                continue
+            zt = surf(verts[:, 0], verts[:, 1]) + GEHWEG_HOEHE
+            P = gl(verts[:, 0], verts[:, 1], zt)
+            a_, b_, c_ = P[tri[0]], P[tri[1]], P[tri[2]]
+            if np.cross(b_ - a_, c_ - a_)[1] < 0:
+                tri = tri.reshape(-1, 3)[:, ::-1].ravel()
+            m.add(P, (0, 1, 0), GEHWEG, tri)
+            tris += len(tri) // 3
+            # Bordsteine: senkrechte Flächen entlang aller Kanten außer den Kachelrändern
+            for ring in rings:
+                q0, q1 = ring, np.roll(ring, -1, axis=0)
+                on_edge = lambda q: (np.abs(q[:, 0] - x0) < 1e-3) | (np.abs(q[:, 0] - x1) < 1e-3) | \
+                    (np.abs(q[:, 1] - y0) < 1e-3) | (np.abs(q[:, 1] - y1) < 1e-3)
+                e = q1 - q0
+                L = np.hypot(e[:, 0], e[:, 1])
+                keep = (L > 0.05) & ~(on_edge(q0) & on_edge(q1))
+                q0, q1, e, L = q0[keep], q1[keep], e[keep], L[keep]
+                if not len(q0):
+                    continue
+                t0, t1 = surf(q0[:, 0], q0[:, 1]), surf(q1[:, 0], q1[:, 1])
+                Q = np.stack([gl(q0[:, 0], q0[:, 1], t0 - 0.1), gl(q1[:, 0], q1[:, 1], t1 - 0.1),
+                              gl(q1[:, 0], q1[:, 1], t1 + GEHWEG_HOEHE), gl(q0[:, 0], q0[:, 1], t0 + GEHWEG_HOEHE)], 1).reshape(-1, 3)
+                nrm = np.column_stack([e[:, 1] / L, np.zeros(len(L)), e[:, 0] / L])
+                k = np.arange(len(q0)) * 4
+                m.add(Q, np.repeat(nrm, 4, axis=0), BORD, np.column_stack([k, k + 1, k + 2, k, k + 2, k + 3]).ravel())
+                tris += 2 * len(q0)
+    return tris
+
+
+def _pole(mesh, x, y, z0, z1, r, col, sides=6):
+    a = np.linspace(0, 2 * math.pi, sides + 1)
+    for k in range(sides):
+        q = np.array([[x + r * math.cos(a[k]), y + r * math.sin(a[k]), z0], [x + r * math.cos(a[k + 1]), y + r * math.sin(a[k + 1]), z0],
+                      [x + r * math.cos(a[k + 1]), y + r * math.sin(a[k + 1]), z1], [x + r * math.cos(a[k]), y + r * math.sin(a[k]), z1]])
+        am = (a[k] + a[k + 1]) / 2
+        mesh.add(gl(q[:, 0], q[:, 1], q[:, 2]), (math.cos(am), 0, -math.sin(am)), col, [0, 1, 2, 0, 2, 3])
+
+
+def _fan(mesh, pts, col, nrm):
+    """Ebenes Vieleck (N×3 lokal), Vorderseite in Richtung nrm (lokal)."""
+    pts = np.asarray(pts, float)
+    q = gl(pts[:, 0], pts[:, 1], pts[:, 2])
+    n = np.array([nrm[0], nrm[2], -nrm[1]], float)
+    n /= np.linalg.norm(n)
+    k = np.arange(1, len(pts) - 1)
+    idx = np.column_stack([np.zeros_like(k), k, k + 1])
+    if np.dot(np.cross(q[1] - q[0], q[2] - q[0]), n) < 0:
+        idx = idx[:, ::-1]
+    mesh.add(q, n, col, idx.ravel())
+
+
+def _sign(mesh, x, y, z, f, art):
+    """Verkehrszeichen 205 (Vorfahrt gewähren, Dreieck auf der Spitze) oder 206 (Halt, Achteck) am Mast;
+    f: Blickrichtung des Schilds (lokal, zum ankommenden Verkehr)."""
+    _pole(mesh, x, y, z - 0.1, z + 2.55, 0.035, (0.62, 0.63, 0.64))
+    f = np.asarray(f, float) / np.hypot(*f)
+    n = np.array([-f[1], f[0]])
+    cz = z + 2.3
+    if art == "give_way":
+        shapes = [(0.90, (0.80, 0.10, 0.10), 0.03), (0.60, (0.95, 0.95, 0.93), 0.036)]
+        mk = lambda s, off: [(x + f[0] * off + n[0] * u, y + f[1] * off + n[1] * u, cz + v)
+                             for u, v in ((-s / 2, s * 0.2887), (0.0, -s * 0.5774), (s / 2, s * 0.2887))]
+    else:
+        shapes = [(0.40, (0.95, 0.95, 0.93), 0.03), (0.36, (0.80, 0.10, 0.10), 0.036)]
+        mk = lambda s, off: [(x + f[0] * off + n[0] * s * math.cos(a), y + f[1] * off + n[1] * s * math.cos(a), cz + s * math.sin(a))
+                             for a in np.arange(8) * math.pi / 4 + math.pi / 8]
+    for sz, col, off in shapes:
+        _fan(mesh, mk(sz, off), col, (f[0], f[1], 0))
+    _fan(mesh, mk(shapes[0][0], 0.025), (0.55, 0.56, 0.57), (-f[0], -f[1], 0))
+
+
+def _lamp(mesh, x, y, z, toward):
+    """Straßenlaterne: Mast 6,5 m, Ausleger 1,2 m zur Straße, flache Leuchte."""
+    col, glas = (0.30, 0.31, 0.32), (0.92, 0.92, 0.86)
+    _pole(mesh, x, y, z - 0.1, z + 6.6, 0.07, col)
+    d = np.asarray(toward, float) / max(np.hypot(*toward), 1e-9)
+    n = np.array([-d[1], d[0]])
+    P = lambda a, b: (x + d[0] * a + n[0] * b, y + d[1] * a + n[1] * b)
+    _box(mesh, P, -0.05, 1.25, -0.04, 0.04, z + 6.5, z + 6.6, col)
+    _box(mesh, P, 0.9, 1.55, -0.14, 0.14, z + 6.42, z + 6.56, col)
+    _quad(mesh, [(*P(0.95, -0.11), z + 6.415), (*P(1.5, -0.11), z + 6.415), (*P(1.5, 0.11), z + 6.415), (*P(0.95, 0.11), z + 6.415)],
+          glas, (0, 0, -1))
+
+
+def build_furniture(graph, infra, cut, surf, tiles, T):
+    """Straßenlaternen (OSM highway=street_lamp) und Vorfahrtregelung (give_way, stop): Laternen neben die Fahrbahn,
+    Ausleger zur Straße; an Vorfahrt-gewähren- und Halt-Stellen Wartelinie bzw. Haltlinie über die rechte Hälfte der
+    Zufahrt und das Schild rechts davor. Liefert Anzahlen."""
+    E, inc, pos = graph
+    other = lambda e, c: e["b"] if e["a"] == c else e["a"]
+    ct = shapely.STRtree([l for l, _ in cut])
+    etree = shapely.STRtree([e["g"] for e in E])
+    n_lamp = n_sign = 0
+    done = set()
+    for r in infra:
+        cls = r.get("class")
+        if cls not in ("street_lamp", "give_way", "stop"):
+            continue
+        p = to_local(wkb.loads(r["geometry"]))
+        if p.geom_type != "Point":
+            continue
+        key = (int(math.floor(p.x / T)), int(math.floor(p.y / T)))
+        m = tiles[key]["farbig"]
+        if cls == "street_lamp":
+            k = ct.query_nearest(p, max_distance=15.0, return_distance=False)
+            if not len(k):
+                _lamp(m, p.x, p.y, surf.at(p.x, p.y), (1.0, 0.0))
+                n_lamp += 1
+                continue
+            ln, w = cut[int(k[0])]
+            q = ln.interpolate(ln.project(p))
+            v = np.array([p.x - q.x, p.y - q.y])
+            dist = np.hypot(*v)
+            if dist < 0.05:
+                t0, t1 = ln.interpolate(max(0, ln.project(p) - 1)), ln.interpolate(min(ln.length, ln.project(p) + 1))
+                v = np.array([t0.y - t1.y, t1.x - t0.x])
+                dist = 0.0
+            v /= max(np.hypot(*v), 1e-9)
+            if dist < w / 2 + 0.5:
+                x, y = q.x + v[0] * (w / 2 + 0.7), q.y + v[1] * (w / 2 + 0.7)
+            else:
+                x, y = p.x, p.y
+            _lamp(m, x, y, surf.at(x, y), -v)
+            n_lamp += 1
+            continue
+        # Vorfahrt gewähren / Halt: Zufahrt zum nächsten Kreuzungsknoten
+        best = None
+        for k in etree.query(p.buffer(10.0)):
+            e = E[k]
+            tp = e["g"].project(p)
+            for c, along in ((e["a"], tp), (e["b"], e["g"].length - tp)):
+                if len(inc[c]) >= 3 and along <= 40 and (best is None or along < best[0]):
+                    best = (along, k, c)
+        if best is None:
+            continue
+        _, k, c = best
+        e = E[k]
+        if e["br"] or (k, c) in done or not (e["fwd"] if e["b"] == c else e["bwd"]):
+            continue
+        done.add((k, c))
+        ln = e["g"] if e["b"] == c else LineString(list(e["g"].coords)[::-1])
+        L = ln.length
+        wc = max([E[j]["w"] for j in inc[c] if j != k] or [6.0])
+        t = ln.project(p)
+        if L - t < 3.0:
+            t = L - (wc / 2 + 1.0)
+        t = min(max(t, L * 0.2, 0.5), L - 0.5)
+        w = e["w"]
+        lo, hi = (-w / 2, 0.0) if (e["fwd"] and e["bwd"]) else (-w / 2, w / 2)
+        p0 = ln.interpolate(t).coords[0]
+        key = (int(math.floor(p0[0] / T)), int(math.floor(p0[1] / T)))
+        m = tiles[key]["farbig"]
+        if cls == "give_way":
+            q, d, n = _crossline(m, ln, t, lo, hi, e["rank"], surf, 0.5, 0.5, 0.25)
+        else:
+            q, d, n = _crossline(m, ln, t, lo, hi, e["rank"], surf)
+        sx, sy = q - d * 0.6 - n * (w / 2 + 0.6)
+        _sign(m, sx, sy, surf.at(sx, sy), -d, cls)
+        n_sign += 1
+    return n_lamp, n_sign
 
 
 # ---------------------------------------------------------------- Hauptablauf
@@ -1439,12 +1778,19 @@ def main():
     tiles = defaultdict(lambda: {"farbig": Mesh(), "fassade": Mesh(), "wasser": Mesh(), "roads": []})
 
     surf = Surface(dem, a.raster)
-    edges = build_roads(rd("segment"), surf, tiles, T)
+    brows = rd("building")
+    bgeom = [to_local(wkb.loads(r["geometry"])) for r in brows]
+    bgeom = [g if g.is_valid else g.buffer(0) for g in bgeom]
+    bpts = np.array([g.centroid.coords[0][:2] for g in bgeom if not g.is_empty])
+    edges, walk, cut = build_roads(rd("segment"), surf, tiles, T, bpts)
     print("Straßen fertig", flush=True)
     infra = rd("infrastructure")
-    ampeln = build_signals(edges, infra, surf, tiles, T)
+    graph = car_graph(edges)
+    ampeln = build_signals(graph, infra, surf, tiles, T)
+    n_lamp, n_sign = build_furniture(graph, infra, cut, surf, tiles, T)
+    print(f"Laternen {n_lamp}, Vorfahrtschilder {n_sign}", flush=True)
     nb = 0
-    for r in rd("building"):
+    for r in brows:
         g = wkb.loads(r["geometry"])
         c = to_local(g.centroid)
         key = (int(math.floor(c.x / T)), int(math.floor(c.y / T)))
@@ -1550,6 +1896,9 @@ def main():
     x1, y1 = (11.16 - LON0) * KX, (50.36 - LAT0) * KY
     keys = {(i, j) for i in range(int(math.floor(x0 / T)), int(math.floor(x1 / T)) + 1)
             for j in range(int(math.floor(y0 / T)), int(math.floor(y1 / T)) + 1)}
+    extra = [g for g, _ in water_polys if g.area > 1] + [Polygon(depot["flaeche_xy"]).buffer(1.0)]
+    n = build_sidewalks(walk, cut, [g for g in bgeom if not g.is_empty], extra, surf, tiles, T, keys)
+    print("Gehwege:", n, "Dreiecke", flush=True)
     index = []
     for key in sorted(keys):
         t = tiles[key]

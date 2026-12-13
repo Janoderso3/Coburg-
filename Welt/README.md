@@ -7,9 +7,9 @@ Sie entsteht vollständig aus offenen Karten- und Höhendaten. Google Street Vie
 | Inhalt | Umfang |
 |---|---|
 | Gebiet | 10,90–11,16° Ost, 50,225–50,36° Nord (≈ 18,5 km × 15 km) |
-| Kacheln | 80 Stück zu 2 km × 2 km, zusammen 3,6 Mio. Dreiecke, 34 MB (komprimiert) |
+| Kacheln | 80 Stück zu 2 km × 2 km, zusammen 4,7 Mio. Dreiecke, 42 MB (komprimiert) |
 | Gebäude | 51 351 aus den Grundrissen; Satteldach bei Wohnhäusern, sonst Flachdach; Fassaden mit Fensterkoordinaten |
-| Straßen | Fahrbahnbänder nach Straßenklasse, Mittellinie auf größeren Straßen; Brücken mit Platte und Pfeilern; Tunnel ausgespart |
+| Straßen | Fahrbahnbänder nach Straßenklasse; innerorts Gehwege mit Bordstein, außerorts Randlinien; Leitlinien, Haltlinien, Fußgängerfurten, Wartelinien mit Schildern; 652 Laternen; Brücken mit Platte und Pfeilern; Tunnel ausgespart |
 | Bahn | Gleisbett mit Schienen, auch die Talbrücke am Froschgrundsee |
 | Gewässer | Seen mit fester Spiegelhöhe, Flüsse (Itz, Röden, Lauter) als Flächen bzw. Bänder |
 | Haltestellen | 640 mit Mast und H-Schild, quer zur Straße neben die Fahrbahn gestellt (575 aus den Kartendaten, 65 aus dem Fahrplan) |
@@ -53,6 +53,22 @@ Er hat eine Abstellhalle mit vier Toren, Werkstatt mit Büro, Tankstelle mit Dac
 - **Mitfahren:** Der Bus startet im Betriebshof (abschaltbar), fährt zur ersten Haltestelle und dann die Fahrt nach Uhrzeit. Ist er zu früh, wartet er mit offenen Türen bis zur Abfahrtszeit. Die Anzeige zeigt Uhrzeit, Pünktlichkeit, Tempo, nächsten Halt und dessen Ankunftszeit. Die Reisegeschwindigkeit je Abschnitt richtet sich nach der Fahrplanzeit (innerorts höchstens 50 km/h, sonst 80 km/h).
 - Beim Mitfahren hält der Bus an roten Ampeln vor der Haltlinie. Bei Gelb hält er nur, wenn es mit mäßigem Bremsen reicht.
 - Haben mehrere Halte hintereinander dieselbe Minute, verteilt der Betrachter die Zeiten für die Fahrt nach der Strecke.
+
+## Straßen und Markierungen
+
+- **Innerorts oder außerorts:** Das entscheidet das Tempolimit aus den Kartendaten (bis 60 km/h innerorts). Fehlt es, zählen die Gebäude: mindestens drei im Umkreis von 40 m heißt innerorts.
+- **Gehwege:** Innerorts gibt es Gehwege an Bundes-, Staats-, Kreis-, Gemeinde- und Wohnstraßen (2,5 m, 2,2 m bzw. 1,8 m breit).
+  - Abgezogen werden Fahrbahnen, Plätze, Gleise, Gebäude, Gewässer und der Betriebshof. An Kreuzungen ergeben sich so gerundete Ecken.
+  - Die Gehwege liegen 0,34 m über dem Gelände, also 0,12–0,18 m über der Fahrbahn. Die Kanten sind Bordsteine.
+  - Der Bus kann über den Bordstein fahren und spürt den Absatz; er hält ihn nicht auf.
+- **Leitlinie (Mittellinie):** auf Straßen ab Kreisstraße mit mindestens 6,5 m Fahrbahn.
+  - Innerorts 3 m Strich, 6 m Lücke; außerorts 6 m Strich, 12 m Lücke.
+  - 12 m vor Kreuzungen unterbrochen.
+- **Randlinien** außerorts auf denselben Straßen, 15 m um Kreuzungen unterbrochen.
+- **An Ampeln:** Haltlinie über die rechte Fahrbahnhälfte, dahinter eine Fußgängerfurt aus zwei unterbrochenen Linien (an Fußgängerampeln über die ganze Breite).
+- **Vorfahrt:** An den 180 Vorfahrt-gewähren-Stellen und 27 Halt-Stellen der Kartendaten liegen eine Wartelinie (unterbrochen) bzw. eine Haltlinie. Rechts davor steht Zeichen 205 bzw. 206. Zusammen sind es 178 Schilder; die übrigen Punkte liegen auf derselben Zufahrt oder an keiner Kreuzung.
+- **Laternen:** 652 Straßenlaternen an den Standorten der Kartendaten, 6,5 m hoch, mit Ausleger zur Straße.
+- **Oberfläche:** Im Betrachter bekommen Asphalt und Pflaster in der Nähe ein feines Korn.
 
 ## Ampeln
 
