@@ -8,28 +8,47 @@ Eine umfangreiche, realistische deutsche Feuerwehrsimulation: lebendige Feuerwac
 
 ## Aktueller Stand
 
-Phase 1 ist fertig. Spielbar sind:
+Phase 1 und Phase 2 sind fertig. Spielbar sind:
 
-- Hauptmenü, Spielstart (Neuer Dienst), Fortsetzen, Pause, Einstellungen, Steuerungshilfe, Entwicklungsstand
-- Speichersystem in `localStorage` (Schlüssel `fwsim_save_v1`, Einstellungen `fwsim_set_v1`), Autosave alle 120 s und beim Schließen der Seite
-- Begehbare Kleinstadt-Feuerwache: Fahrzeughalle (3 Stellplätze, Rolltore mit Taster), Aufenthaltsraum, Büro mit live gezeichnetem Alarmmonitor, Umkleide, Sanitärbereich, Flur, Schlauchturm
-- Fahrzeuge HLF 20, LF 10, MTF als prozedurale Modelle mit öffnenden Geräteräumen und Blaulicht-Test
-- Tag-Nacht-Wechsel, Umgebung (Straße, Häuser, Bäume, Laternen, Parkplatz)
-- Wachenbuch: Übersicht, Fahrzeuge, Haushalt (tägliche Kosten um Mitternacht), Räume
-- Steuerung: Tastatur und Maus (Pointer Lock mit Fallback „Maus gedrückt halten“) sowie Touch (Joystick, Wischen, Knöpfe)
+- Hauptmenü, Neuer Dienst, Fortsetzen, Pause, Einstellungen, Steuerungshilfe, Entwicklungsstand, Fahrzeugkatalog
+- Speichersystem in `localStorage` (Schlüssel `fwsim_save_v1`, Einstellungen `fwsim_set_v1`), Autosave alle 120 s und beim Schließen der Seite. Spielstandformat `v: 2`; Spielstände `v: 1` aus Phase 1 werden in `migrate()` (src/game.js) übernommen, nur die Position wird zurückgesetzt.
+- Feuerwache mit drei Gebäudeteilen:
+  - Fahrzeughalle x −6…18, z −14…6, Höhe 6,5 m, Rolltore bei z = 6 (Stellplätze `FW.BAYX = [−2, 6, 14]`)
+  - Sozialtrakt x −22…−6 mit Erdgeschoss (Aufenthaltsraum, Wachbüro, Verbindungsgang, Flur, Umkleide, Sanitär) und Obergeschoss auf y = 3,4 (Wachleitung, Schulungsraum, Ruheraum, Kleiderkammer), Treppe im Flur
+  - Technikflügel z −22…−14 (Atemschutzwerkstatt, Schlauchpflege, Werkstatt, Lager) und Schlauchturm (16 m)
+- Arbeitsstationen mit Zustand in `G.tech`, `G.dev`, `G.inv`, `G.train`: Prüfstand, Kompressor (füllt mit der Spielzeit), Schlauchwaschanlage mit Druckprüfung, Schlauchturm (Trocknung), Gerätewartung nach Prüffristen, Lager und Kleiderkammer mit Nachbestellung, Ausbildung, Ruheraum, Dienstplan mit offenen Aufgaben
+- Fahrzeuge als prozedurale Typmodelle nach Norm (ohne Herstellerlogos) in `src/vehicles.js`: HLF 20, LF 10, LF 20, TLF 3000, DLK 23, ELW 1, RW, MTF, GW-L, GW-A. Mit Geräteräumen (Rollläden, Beladung), öffnenden Türen, Fahrerhaus-Innenraum mit Atemschutzsitzen, Blaulicht mit Frontblitzern, Konturmarkierung, Kennzeichen und Funkrufname. DLK mit Abstützung, Drehen, Aufrichten und Ausfahren.
+- In der Halle stehen LF 10, HLF 20 und MTF; Einsteigen an der Fahrertür, Geräteräume und Fahrzeugdaten an den Fahrzeugen
+- Tag-Nacht-Wechsel mit Lichtpool (wenige echte Punktlichter wandern zu den nächsten Leuchten), Straßenlaternen nachts
+- Steuerung: Tastatur und Maus (Pointer Lock mit Fallback) sowie Touch
 
 ## Projektstruktur
 
 ```
-index.html     Markup aller Bildschirme (Menü, Dialoge, HUD, Touch)
-css/style.css  Gesamtes Styling
-src/main.js    Gesamte Spiellogik (Three.js r128 über CDN, globales THREE)
+index.html          Markup aller Bildschirme (Menü, Dialoge, HUD, Touch, Fahrzeugkatalog)
+css/style.css       Gesamtes Styling
+vendor/three.min.js Three.js r128 (lokal, MIT-Lizenz in vendor/three-LICENSE.txt), globales THREE
+src/core.js         Namensraum window.FW, Einstellungen, Renderer, Texturen, Materialien, Bauhilfen,
+                    Kollision mit Stockwerken (floorAt, collideXZ), Lichtpool, Geometrie-Zusammenführung
+src/world.js        Gelände, Straße, Vorplatz, Häuser, Bäume, Laternen, Parkplatz, Fahnen, Außenstrahler
+src/station.js      Feuerwache: Räume (FW.ROOMS), Wände, Türen, Treppe, Einrichtung, Arbeitsstationen
+src/vehicles.js     Fahrzeugbaukasten FW.VEH: TYPES (Daten), build(id), update(v), setDoor(v)
+src/game.js         Spielzustand, Fuhrpark, Arbeitsabläufe, Oberfläche, Wachenbuch, Katalog,
+                    Speichern und Migration, Eingabe, Spieler, Tag und Nacht, Hauptschleife
+assets/vehicles/    Ablage für lizenzierte Fahrzeugmodelle (GLB/glTF) ab Phase 3
+docs/REFERENZEN.md  Bild- und Datenquellen der Fahrzeugreferenzen
 ```
 
-`src/main.js` ist in Abschnitte gegliedert (Kommentare `/* ---------- … ---------- */`):
-Einstellungen, Renderer, Texturen, Materialien, Bauhilfen, Spielzustand, Gelände, Feuerwache, Einrichtung, Fahrzeuge, Umgebung, Alarmmonitor, UI-Steuerung, Speichern, Eingabe, Spieler, Welt-Update, Hauptschleife.
+Die Skripte werden in dieser Reihenfolge geladen: core, world, station, vehicles, game. Sie teilen sich `window.FW`; Funktionen aus game.js (zum Beispiel `FW.G`, `FW.toast`, `FW.openBook`) werden in station.js erst bei der Benutzung aufgerufen.
 
-Zum Debuggen gibt es `window.__fw` mit `P` (Spieler), `G()` (Spielzustand), `V` (Fahrzeuge), `doors`, `act()` und `state()`.
+Konventionen:
+
+- `bx(w,h,d,material,x,y,z,{col,walk,p,cs,uv})` baut Quader; `col:true` erzeugt eine Kollisionsbox, `walk:true` eine begehbare Oberseite (Stufen, Geschossdecke)
+- Interaktionen: `FW.acts.push({x,z,y,r,label(),run()})`; `y` ist die Ebene (0 oder 3,4)
+- Bewegliche Objekte bekommen `userData.dyn = true`, alles andere wird beim Start je Material zusammengeführt (`FW.mergeInto`)
+- Fahrzeug-Achsen: +z ist vorne, +x ist die Fahrerseite, y = 0 ist der Boden
+
+Zum Debuggen gibt es `window.__fw` mit `P` (Spieler), `G()` (Spielzustand), `V` (Fahrzeuge), `gates`, `act()`, `state()`, `openCat()`, `catShow(i)`, `save()`, `snap()`, `applySnap()`, `findAct()`.
 
 ## Starten
 
@@ -39,14 +58,14 @@ npm start
 
 Das startet einen statischen Server auf http://localhost:5173. Alternativ öffnest du `index.html` direkt im Browser.
 
-## Empfohlene erste Aufgabe
+## Empfohlene nächste Aufgabe (Phase 3)
 
-`src/main.js` in ES-Module aufteilen (`world/`, `vehicles/`, `ui/`, `systems/save.js`, `systems/input.js`, `player.js`) und Three.js über npm statt CDN einbinden (Vite). Dabei darf sich das Verhalten nicht ändern. Spielstände müssen weiter laden.
+Lizenzierte Fahrzeugmodelle (GLB/glTF aus `assets/vehicles/`) per GLTFLoader laden und den Typmodellen aus `src/vehicles.js` zuordnen; die prozeduralen Modelle bleiben als Rückfall, wenn keine Datei vorhanden ist. Danach Alarmautomatik für Tore und Stellplätze. Spielstände müssen weiter laden (Feld `v`).
 
 ## Entwicklungsplan
 
 1. Grundspiel, Spielmenü und erste Feuerwache – **fertig**
-2. Begehbare Wache: eigene Räume für Werkstatt, Schlauchpflege, Atemschutzwerkstatt, Lager; Obergeschoss
+2. Begehbare Wache: eigene Räume für Werkstatt, Schlauchpflege, Atemschutzwerkstatt, Lager; Obergeschoss – **fertig**
 3. Fahrzeuge, Stellplätze, Garagentore mit Alarmautomatik; lizenzierte Fahrzeugmodelle (GLB/glTF) per GLTFLoader statt der prozeduralen Modelle
 4. Feuerwehrpersonal mit Namen, Qualifikationen, KI-Bewegung in der Wache (Sitzen, Stehen, Interagieren)
 5. Alarmierung: Gong, Durchsage, Alarmmonitor, Personal läuft zu den Fahrzeugen, Tore öffnen, Ausrücken
