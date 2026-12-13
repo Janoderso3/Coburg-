@@ -306,7 +306,7 @@ function book(res,note){const g=G(),vs=onScene(),c=crewOf(vs),drive=A.dist/52*60
 function tickAway(){const vs=onScene();if(!vs.length)return;
   const own=vs.filter(v=>!v.nb),lead=own[0];
   if(!A.arr&&own.every(v=>v.away&&nowM()>=v.arrAt)){A.arr=Math.max(...own.map(v=>v.arrAt));own.forEach(v=>v.fms=4);
-    lage(lead,A.t.k==='probe'?'Übungsobjekt erreicht':A.t.lage.split('.')[0]);FW.drawAM();
+    lage(lead,A.t.k==='probe'?'Übungsobjekt erreicht':firstSentence(A.t.lage));FW.drawAM();
     if(A.t.k==='probe'){A.res={i:-1,ok:true,dur:5,rep:0,fee:0,txt:'Übung beendet.'};A.endAt=nowM()+5}
     else{const h=aiNach(vs,lead);if(h!=null){A.hold=h;setTimeout(()=>{if(A&&A.hold!=null)radio('Lage wird gehalten, wir warten auf die nachgeforderten Kräfte',lead)},5200)}else aiDecide(lead)}}
   if(A.hold!=null&&nowM()>=A.hold){const h=aiNach(vs,lead,true);if(h!=null&&h>A.hold&&h-A.arr<=25)A.hold=h;else{A.wait=nowM()-A.arr;A.hold=null;aiDecide(lead)}}
@@ -314,6 +314,8 @@ function tickAway(){const vs=onScene();if(!vs.length)return;
     if(A.t.k==='probe')probeBook();else{book(A.res);radio('Einsatzstelle '+(A.res.ok?'abgearbeitet':'übergeben')+', Rückfahrt zur Wache',lead)}
     const tr=A.dist/52*60;vs.filter(v=>!v.nb).forEach((v,k)=>{v.fms=1;v.retAt=nowM()+tr+k*.6});FW.emit('alarmBack',A);FW.drawAM()}}
 function aiDecide(lead){const vs=onScene(),i=aiPick(vs,A.arr-A.t0);A.res=resolve(i,false);A.endAt=nowM()+A.res.dur;setTimeout(()=>{if(A&&A.res)radio(A.t.o[i].t+' eingeleitet',lead)},3500)}
+// Erster Satz der Lage (Punkt nach Ziffern wie „1. Obergeschoss“ ist kein Satzende)
+const firstSentence=t=>{const m=t.match(/^(.*?[^\d\s])\.(\s|$)/);return m?m[1]:t};
 // Lagemeldung über Status 5 (Sprechwunsch) und Sprechaufforderung der Leitstelle
 function lage(v,t){if(FW.funkLage)FW.funkLage(v,t);else radio('Lage: '+t,v)}
 
@@ -363,7 +365,7 @@ function rideArrive(){A.ride='arrive';const v=A.player;
     if(A.dep0===null)A.dep0=nowM();
     v.mv=null;v.away=true;v.sig=false;v.horn=false;v.run=false;v.g.position.set(A.dir*FAR,0,A.dir>0?LANE_E:LANE_W);v.g.rotation.y=A.dir*Math.PI/2;
     const tr=A.dist/52*60;FW.work(Math.max(1,tr));A.arr=nowM();onScene().forEach(x=>{x.fms=4;x.away=true});FW.drawAM();
-    if(A.t.k!=='probe')lage(v,A.t.lage.split('.')[0]);
+    if(A.t.k!=='probe')lage(v,firstSentence(A.t.lage));
     decide()})}
 function decide(){A.ride='decide';const vs=onScene(),arr=A.arr-A.t0,c=crewOf(vs),agt=c.filter(m=>has(m,'AGT')).length;
   if(A.t.k==='probe'){probeBook();FW.dlg('Alarmübung beendet','<p>Die Fahrzeuge sind ausgerückt. Ausrückzeit '+mmss((A.dep0||nowM())-A.t0)+' Minuten.</p>',[{t:'Zurück zur Wache',p:true,fn:()=>retRide(5)}]);return}

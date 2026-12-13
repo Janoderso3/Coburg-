@@ -32,7 +32,7 @@ function funk(from,t,o={}){const g=G();if(!g||!g.ls)return;const f=from||{f:'Lei
   if(FW.bookCur&&FW.bookCur()==='ls')FW.renderBook()}
 FW.funk=funk;FW.funkV=(v,t,o)=>funk(sender(v),t,o);
 // Lagemeldung: Status 5, Sprechaufforderung der Leitstelle, dann die Meldung
-FW.funkLage=(v,t)=>{const s=sender(v);funk(s,'Status 5 · '+FW.FMS[5],{k:'fms'});setTimeout(()=>funk(null,s.f+', kommen'),1400);setTimeout(()=>funk(s,'Lagemeldung: '+t),3000)};
+FW.funkLage=(v,t)=>{watch();const s=sender(v);funk(s,'Status 5 · '+FW.FMS[5],{k:'fms'});setTimeout(()=>funk(null,s.f+', kommen'),1400);setTimeout(()=>funk(s,'Lagemeldung: '+t),3000)};
 // Mithören im Fahrzeug und in den Gebäuden (Funkmeldeempfänger, Funkplatz)
 function listening(){const P=FW.P;if(FW.state()!=='play'&&FW.state()!=='panel')return false;return P.seat>=0||!!FW.zoneAt(P.x,P.z,P.y)}
 function beep(){if(!S.snd||!FW.actx)return;const c=FW.actx();if(!c||c.state!=='running')return;const t0=c.currentTime+.02;
@@ -44,6 +44,7 @@ const spoken=e=>((e.k==='ls'?'Leitstelle. ':e.f+' für Leitstelle. ')+e.t).repla
   .replace(/THL/g,'T H L').replace(/BMA/g,'B M A').replace(/ABC/g,'A B C').replace(/\bDLK\b/g,'Drehleiter').replace(/\bRW\b/g,'Rüstwagen').replace(/\bELW\b/g,'E L W').replace(/ · /g,', ');
 function speak(e){if(!S.snd||!S.funk||!window.speechSynthesis)return;try{if(speechSynthesis.pending)return;const u=new SpeechSynthesisUtterance(spoken(e));u.lang='de-DE';u.rate=1.08;u.pitch=e.k==='ls'?.85:1.1;u.volume=.85;
   const vo=speechSynthesis.getVoices().filter(x=>/^de/i.test(x.lang));if(vo.length)u.voice=vo[e.k==='ls'?0:vo.length-1];speechSynthesis.speak(u)}catch(_){}}
+FW.on('settings',()=>{if(!S.funk&&window.speechSynthesis)try{speechSynthesis.cancel()}catch(_){}});
 // Funkzeilen im Spielbild
 const box=document.createElement('div');box.id='funk';$('#hud').append(box);
 function draw(){const now=performance.now();while(recent.length&&now-recent[0].at>15000)recent.shift();
