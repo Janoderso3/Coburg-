@@ -108,9 +108,9 @@ function nachCard(A){if(!A||A.t.k==='probe'||A.player||!FW.nb)return'';const m=n
   const en=AL.enroute(),fr=FW.nb.free();
   return`<h3>Kräfte nachfordern</h3><p class="note">Nachgeforderte Kräfte zählen, wenn sie eintreffen, bevor der Einsatzleiter entscheidet. Er hält die Lage und wartet auf anfahrende Kräfte, wenn sie eine deutlich bessere Maßnahme ermöglichen.</p>
   ${en.map(v=>st(3,esc(v.nbName)+' nachgefordert · Eintreffen in etwa '+Math.max(1,Math.ceil(FW.nb.etaOf(v)-m))+' min',true)).join('')}
-  ${fr.length?fr.map(v=>FW.row(esc(v.nbName)+' · Besatzung '+esc(v.t.crew),`<button class="mini" data-ls="nach:${FW.nb.U.indexOf(v)}">Nachfordern · etwa ${Math.round(FW.nb.eta(v,A.dist,A.addr))} min</button>`)).join(''):'<p class="note">Alle Fahrzeuge der Nachbarwehren sind im Einsatz.</p>'}`}
+  ${fr.length?fr.map(v=>`<div class="row nrow"><span>${esc(v.nbName)} · ${esc(v.t.crew)}</span><span><button class="mini" data-ls="nach:${FW.nb.U.indexOf(v)}">Nachfordern · ${Math.round(FW.nb.eta(v,A.dist,A.addr))} min</button></span></div>`).join(''):'<p class="note">Alle Fahrzeuge der Nachbarwehren sind im Einsatz.</p>'}`}
 function vehCard(){const g=G();return`<h3>Fahrzeuge der Feuerwache ${esc(g.name)}</h3>`+V.map(v=>{const btn=v.home&&!v.alarm?`<button class="mini" data-ls="${v.off?'on':'off'}:${v.bay}">${v.off?'Anmelden · Status 2':'Abmelden · Status 6'}</button>`:'';
-  return FW.row(`<span class="fmsb f${v.fms}">${v.fms}</span>${esc(v.t.name)} · ${esc(AL.callName(v))} · ${esc(FW.fmsTxt(v)||'')}`,btn)}).join('')+
+  return`<div class="row nrow"><span><span class="fmsb f${v.fms}">${v.fms}</span>${esc(v.t.name)} · ${esc(AL.callName(v))} · ${esc(FW.fmsTxt(v)||'')}</span><span>${btn}</span></div>`}).join('')+
   (FW.nb?'<h3>Fahrzeuge der Nachbarwehren</h3>'+FW.nb.U.map(v=>FW.row(`<span class="fmsb f${v.fms}">${v.fms}</span>${esc(v.nbName)} · ${esc(v.call)}`,esc(v.ph==='turnout'?'Alarmiert, Besatzung rückt an':FW.FMS[v.fms]||''))).join(''):'')}
 function render(){const g=G(),A=AL.get(),L=g.ls.log;
   const run=(A&&A.t.k!=='probe'?mainCard(A):'')+nbCards()+qCards();

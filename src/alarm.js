@@ -308,7 +308,7 @@ function tickAway(){const vs=onScene();if(!vs.length)return;
   if(!A.arr&&own.every(v=>v.away&&nowM()>=v.arrAt)){A.arr=Math.max(...own.map(v=>v.arrAt));own.forEach(v=>v.fms=4);
     lage(lead,A.t.k==='probe'?'Übungsobjekt erreicht':firstSentence(A.t.lage));FW.drawAM();
     if(A.t.k==='probe'){A.res={i:-1,ok:true,dur:5,rep:0,fee:0,txt:'Übung beendet.'};A.endAt=nowM()+5}
-    else{const h=aiNach(vs,lead);if(h!=null){A.hold=h;setTimeout(()=>{if(A&&A.hold!=null)radio('Lage wird gehalten, wir warten auf die nachgeforderten Kräfte',lead)},5200)}else aiDecide(lead)}}
+    else{const h=aiNach(vs,lead);if(h!=null){A.hold=h;setTimeout(()=>{if(A&&A.hold!=null)radio('Lage wird gehalten, wir warten auf die nachgeforderten Kräfte',lead)},7600)}else aiDecide(lead)}}
   if(A.hold!=null&&nowM()>=A.hold){const h=aiNach(vs,lead,true);if(h!=null&&h>A.hold&&h-A.arr<=25)A.hold=h;else{A.wait=nowM()-A.arr;A.hold=null;aiDecide(lead)}}
   if(A.arr&&A.endAt&&nowM()>=A.endAt&&!A.back){A.back=true;
     if(A.t.k==='probe')probeBook();else{book(A.res);radio('Einsatzstelle '+(A.res.ok?'abgearbeitet':'übergeben')+', Rückfahrt zur Wache',lead)}
@@ -325,9 +325,10 @@ const probeV=u=>({id:u.id,crewM:FW.nb.crewFor(u),need:null});
 function enables(u,vs,player){const w=vs.concat([probeV(u)]);return A.t.o.filter(o=>check(o,vs,player).length&&!check(o,w,player).length).map(o=>o.t)}
 function enroute(vs){return FW.nb?FW.nb.U.filter(v=>v.job&&v.job.A===A&&!vs.includes(v)):[]}
 function waitFor(vs){const m=nowM(),e=enroute(vs).map(v=>FW.nb.etaOf(v)-m);return e.length?Math.max(1,Math.ceil(Math.max(...e))):0}
-function nachReq(u,from){const eta=FW.nb.request(u,A);A.nach.push(u);const m=Math.max(1,Math.round(eta-nowM()));
-  radio('Nachforderung für '+A.t.sw+': '+u.t.name,from||'wache');
-  setTimeout(()=>{if(FW.funk)FW.funk(null,'Verstanden. '+u.nbName+' ist alarmiert, Eintreffen in etwa '+m+' Minuten')},1800);
+// delay (ms): Funkspruch erst nach der Lagemeldung absetzen
+function nachReq(u,from,delay){const eta=FW.nb.request(u,A);A.nach.push(u);const m=Math.max(1,Math.round(eta-nowM())),sw=A.t.sw,d=delay||0;
+  setTimeout(()=>radio('Nachforderung für '+sw+': '+u.t.name,from||'wache'),d);
+  setTimeout(()=>{if(FW.funk)FW.funk(null,'Verstanden. '+u.nbName+' ist alarmiert, Eintreffen in etwa '+m+' Minuten')},d+1800);
   FW.drawAM();return eta}
 const canNach=()=>!!(A&&FW.nb&&A.t.k!=='probe'&&!A.back&&(!A.arr||A.hold!=null||A.ride==='decide'));
 // KI-Einsatzleiter: wartet auf bereits nachgeforderte Kräfte oder fordert nach, wenn eine deutlich bessere Maßnahme nur so möglich ist
@@ -339,11 +340,13 @@ function aiNach(vs,lead,onlyEn){if(!FW.nb)return null;const m=nowM(),pen={1:.006
   if(en.length){const w=vs.concat(en.map(v=>v.crewM.length?v:probeV(v))),d=Math.max(...en.map(v=>FW.nb.etaOf(v)))-m;if(A.t.o.some(o=>better(o,w,d)))return m+Math.max(.5,d)}
   if(onlyEn)return null;
   let best=null;A.t.o.forEach(o=>FW.nb.free().forEach(u=>{const d=FW.nb.eta(u,A.dist,A.addr);if(d>lim)return;if(better(o,vs.concat([probeV(u)]),d)&&(!best||d<best.d))best={u,d}}));
-  return best?nachReq(best.u,lead):null}
+  return best?nachReq(best.u,lead,4200):null}
+// Hinweis bei einer nicht möglichen Maßnahme: welche freien Fahrzeuge der Nachbarwehren sie möglich machen
+function fixBy(o,vs){if(!FW.nb)return'';const u=FW.nb.free().filter(x=>!check(o,vs.concat([probeV(x)]),true).length);return u.length?`<div class="note pos">Möglich mit Nachforderung: ${esc(u.map(x=>x.nbName).join(', '))}</div>`:''}
 function nachHtml(vs){if(!FW.nb)return'';const m=nowM(),en=enroute(vs),fr=FW.nb.free();
   let h='<h3>Kräfte nachfordern</h3>';
   if(en.length)h+=en.map(v=>`<div class="st warn"><i>3</i>${esc(v.nbName)} nachgefordert · Eintreffen in etwa ${Math.max(1,Math.ceil(FW.nb.etaOf(v)-m))} Minuten</div>`).join('')+`<div class="btns"><button class="b" data-wait="1">Lage halten und warten (${waitFor(vs)} Minuten)</button></div>`;
-  h+=fr.length?fr.map(v=>{const e=enables(v,vs,true);return FW.row(esc(v.nbName)+' · Besatzung '+esc(v.t.crew)+(e.length?'<br><small class="pos">ermöglicht: '+esc(e.join(', '))+'</small>':''),`<button class="mini" data-nach="${FW.nb.U.indexOf(v)}">Nachfordern · etwa ${Math.round(FW.nb.eta(v,A.dist,A.addr))} min</button>`)}).join(''):'<p class="note">Alle Fahrzeuge der Nachbarwehren sind im Einsatz.</p>';
+  h+=fr.length?fr.map(v=>{const e=enables(v,vs,true);return`<div class="row nrow"><span>${esc(v.nbName)} · ${esc(v.t.crew)}${e.length?'<br><small class="pos">ermöglicht: '+esc(e.join(', '))+'</small>':''}</span><span><button class="mini" data-nach="${FW.nb.U.indexOf(v)}">Nachfordern · ${Math.round(FW.nb.eta(v,A.dist,A.addr))} min</button></span></div>`}).join(''):'<p class="note">Alle Fahrzeuge der Nachbarwehren sind im Einsatz.</p>';
   if(A.pr===1)h+='<p class="note">Priorität 1: Solange Menschen in Gefahr sind, kostet jede Minute Wartezeit Erfolgsaussicht.</p>';
   return h}
 function probeBook(){const g=G(),vs=onScene();g.al.list.unshift({d:FW.day(A.t0),c:FW.clock(A.t0),sw:'Probealarm',n:'Alarmübung',addr:'Feuerwache '+g.name,msg:'Überprüfung der Ausrückzeit',veh:vs.map(v=>v.t.name+' ('+strength(v)+')'),crew:crewOf(vs).length+(A.player?1:0),aus:A.dep0!=null?A.dep0-A.t0:null,ok:true,txt:'Alarmübung beendet.',probe:true,rep:0,cost:0,fee:0});
@@ -373,8 +376,8 @@ function decide(){A.ride='decide';const vs=onScene(),arr=A.arr-A.t0,c=crewOf(vs)
   box.innerHTML=`<div class="st warn"><i>4</i>Am Einsatzort · ${esc(A.addr)}</div><p><b>${esc(A.t.sw)} · ${esc(A.t.n)}.</b> ${esc(A.t.msg[A.mi])}. ${esc(A.t.lage)}</p>
   ${FW.row('Eintreffen',mmss(arr)+' Minuten nach Alarm'+(A.t.urg?(arr<=10?' · Hilfsfrist eingehalten':' · <span class="neg">Hilfsfrist überschritten</span>'):''))}
   ${FW.row('Kräfte vor Ort',vs.map(v=>(v.nbName||v.t.name)+' '+strength(v)).join(', '))}${FW.row('Atemschutzgeräteträger',agt)}${FW.row('Pressluftatmer auf den Fahrzeugen',paOn(vs))}${A.wait?FW.row('Gewartet auf Nachforderung',Math.round(A.wait)+' Minuten'):''}
-  ${nachHtml(vs)}<h3>Deine Entscheidung als Einheitsführer</h3>`+A.t.o.map((o,i)=>{const why=check(o,vs,true),p=chance(o,vs,true,arr);
-    return`<div class="vc"><h3>${esc(o.t)}</h3><div class="note">${esc(o.d)} · Dauer etwa ${o.dur} min</div>${why.length?`<div class="st warn"><i>!</i>Nicht möglich: ${esc(why.join(', '))}</div>`:`<div class="note">Erfolgsaussicht ${p>.9?'sehr gut':p>.75?'gut':p>.55?'mittel':'gering'}</div>`}<div class="btns"><button class="b${why.length?'':' p'}" data-opt="${i}"${why.length?' disabled':''}>Anordnen</button></div></div>`}).join('');
+  <h3>Deine Entscheidung als Einheitsführer</h3>`+A.t.o.map((o,i)=>{const why=check(o,vs,true),p=chance(o,vs,true,arr);
+    return`<div class="vc"><h3>${esc(o.t)}</h3><div class="note">${esc(o.d)} · Dauer etwa ${o.dur} min</div>${why.length?`<div class="st warn"><i>!</i>Nicht möglich: ${esc(why.join(', '))}</div>${fixBy(o,vs)}`:`<div class="note">Erfolgsaussicht ${p>.9?'sehr gut':p>.75?'gut':p>.55?'mittel':'gering'}</div>`}<div class="btns"><button class="b${why.length?'':' p'}" data-opt="${i}"${why.length?' disabled':''}>Anordnen</button></div></div>`}).join('')+nachHtml(vs);
   box.onclick=e=>{const n=e.target.closest('button[data-nach]');if(n){nachReq(FW.nb.U[+n.dataset.nach],A.player);decide();return}
     if(e.target.closest('button[data-wait]')){const w=waitFor(vs);FW.fade(()=>{FW.work(w);A.wait+=w;decide()});return}
     const b=e.target.closest('button[data-opt]');if(!b||b.disabled)return;const res=resolve(+b.dataset.opt,true);A.res=res;
