@@ -33,6 +33,7 @@ index.html          Markup aller Bildschirme (Menü, Dialoge, HUD, Touch, Fahrze
 css/style.css       Gesamtes Styling
 vendor/three.min.js Three.js r128 (lokal, MIT-Lizenz in vendor/three-LICENSE.txt), globales THREE
 vendor/three-addons.js  r128-Beispiele: EffectComposer, RenderPass, ShaderPass, UnrealBloomPass, Sky, RoundedBoxGeometry
+vendor/GLTFLoader.js  r128-GLTFLoader, wird nur geladen, wenn modelle.json Einträge hat
 src/core.js         Namensraum window.FW, Einstellungen, Renderer, Texturen, Materialien, Bauhilfen,
                     Kollision mit Stockwerken (floorAt, collideXZ), Lichtpool, Geometrie-Zusammenführung,
                     Ereignisse FW.on/FW.emit
@@ -40,16 +41,17 @@ src/gfx.js          Himmel, Umgebungslicht, Normal-Maps, HDR-Nachbearbeitung, FW
 src/world.js        Gelände, Straße, Vorplatz, Häuser, Bäume, Laternen, Parkplatz, Fahnen, Außenstrahler
 src/station.js      Feuerwache: Räume (FW.ROOMS), Wände, Türen, Treppe, Einrichtung, Arbeitsstationen
 src/vehicles.js     Fahrzeugbaukasten FW.VEH: TYPES (Daten), build(id), update(v), setDoor(v)
+src/models.js       Lader für lizenzierte GLB/glTF-Modelle (assets/vehicles/modelle.json), FW.MODELS
 src/people.js       Instanzierte Figuren FW.PPL: create(look), setOutfit, animate(p,mode,dt), flush()
 src/game.js         Spielzustand, Fuhrpark, Arbeitsabläufe (FW.ops), Oberfläche, Wachenbuch, Katalog,
                     Speichern und Migration, Eingabe, Spieler, Tag und Nacht, Hauptschleife step()
 src/crew.js         Mannschaft, Wegenetz, Gerätewarte, Übungsdienst, Lehrgänge, Schnittstelle FW.crew
 src/alarm.js        Einsatzarten, Alarmablauf, Fahrten, Ton, Alarmmonitor, Einsatzberichte, FW.alarm
-assets/vehicles/    Ablage für lizenzierte Fahrzeugmodelle (GLB/glTF) ab Phase 3
+assets/vehicles/    Lizenzierte Fahrzeugmodelle (GLB/glTF) mit modelle.json und README (Format, Knotennamen)
 docs/REFERENZEN.md  Bild- und Datenquellen der Fahrzeugreferenzen
 ```
 
-Die Skripte werden in dieser Reihenfolge geladen: three, three-addons, core, gfx, world, station, vehicles, people, game, crew, alarm. Sie teilen sich `window.FW`; Funktionen aus game.js (zum Beispiel `FW.G`, `FW.toast`, `FW.openBook`) werden in station.js erst bei der Benutzung aufgerufen.
+Die Skripte werden in dieser Reihenfolge geladen: three, three-addons, core, gfx, world, station, vehicles, models, people, game, crew, alarm. Sie teilen sich `window.FW`; Funktionen aus game.js (zum Beispiel `FW.G`, `FW.toast`, `FW.openBook`) werden in station.js erst bei der Benutzung aufgerufen.
 
 Konventionen:
 
@@ -79,7 +81,7 @@ Phase 6 vervollständigen (Leitstelle mit Funkverkehr, Prioritäten, Nachalarmie
 
 1. Grundspiel, Spielmenü und erste Feuerwache – **fertig**
 2. Begehbare Wache: eigene Räume für Werkstatt, Schlauchpflege, Atemschutzwerkstatt, Lager; Obergeschoss – **fertig**
-3. Fahrzeuge, Stellplätze, Garagentore mit Alarmautomatik; lizenzierte Fahrzeugmodelle (GLB/glTF) per GLTFLoader statt der prozeduralen Modelle – **teilweise** (Tore und Stellplätze mit Alarmautomatik fertig)
+3. Fahrzeuge, Stellplätze, Garagentore mit Alarmautomatik; lizenzierte Fahrzeugmodelle (GLB/glTF) per GLTFLoader statt der prozeduralen Modelle – **fertig** (Modelle über `assets/vehicles/modelle.json`)
 4. Feuerwehrpersonal mit Namen, Qualifikationen, KI-Bewegung in der Wache (Sitzen, Stehen, Interagieren) – **fertig**
 5. Alarmierung: Gong, Durchsage, Alarmmonitor, Personal läuft zu den Fahrzeugen, Tore öffnen, Ausrücken – **fertig**
 6. Leitstelle, Funk, Statusmeldungen (FMS), Einsatzstichwörter, Prioritäten – **teilweise** (FMS, Stichwörter, Alarmmonitor)

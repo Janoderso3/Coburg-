@@ -73,7 +73,7 @@ const V=FLEET.map((f,i)=>{const v=VEH.build(f.id,{call:f.call,plate:f.plate});v.
   acts.push({x:x+hw+.45,z:z+v.seat.z,r:1.3,veh:true,on,label:()=>(FW.boardLabel&&FW.boardLabel(v))||'Einsteigen · '+v.t.name,run:()=>{if(!(FW.board&&FW.board(v)))enterVeh(i)}});
   if(v.doors.length>1)acts.push({x:x-hw-.45,z:z+v.seat.z,r:1.3,veh:true,on,label:()=>(FW.boardLabel&&FW.boardLabel(v,true))||'Beifahrerseite einsteigen · '+v.t.name,run:()=>{if(!(FW.board&&FW.board(v,true)))enterVeh(i,true)}});
   if(v.need!==undefined)acts.push({x:x-hw-.5,z:z-v.L*.18,r:2.3,veh:true,on:()=>v.home&&!!v.need,label:()=>v.t.name+' · Fahrzeug nachrüsten (20 min)',run:()=>{ops.restock(v,true);work(20)}});
-  if(v.shutters.length)[-1,1].forEach(s=>acts.push({x:x+s*(hw+.5),z:z-v.L*.18,r:2.3,veh:true,on,label:()=>v.t.name+' · Geräteräume '+(v.shutT?'schließen':'öffnen'),run:()=>{v.shutT=v.shutT?0:1}}));
+  [-1,1].forEach(s=>acts.push({x:x+s*(hw+.5),z:z-v.L*.18,r:2.3,veh:true,on:()=>v.shutters.length>0&&on(),label:()=>v.t.name+' · Geräteräume '+(v.shutT?'schließen':'öffnen'),run:()=>{v.shutT=v.shutT?0:1}}));
   return v});
 FW.V=V;
 const BASE=420,TECHC=65;
@@ -344,7 +344,7 @@ function catShow(i){catI=(i+VEH.ORDER.length)%VEH.ORDER.length;if(catCur)CS.remo
   CO.dist=catCur.t.kind==='van'?8:catCur.t.kind==='dlk'?13:10.5;CO.ty=catCur.t.kind==='van'?1.2:1.5;catUI()}
 function catUI(){const v=catCur,t=v.t;
   $('#cName').textContent=t.name;$('#cFull').textContent=t.full+' · '+t.norm;$('#cIdx').textContent=(catI+1)+' / '+VEH.ORDER.length;
-  $('#cBody').innerHTML=`<p>${esc(t.desc)}</p>${row('Besatzung',t.crew)}${row('Löschwasser',t.water)}${row('Pumpe',t.pump)}${row('Antrieb',t.drive+' · '+t.power)}${row('Gesamtmasse',t.mass)}${row('Länge × Breite',t.L.toFixed(1).replace('.',',')+' m × '+t.W.toFixed(2).replace('.',',')+' m')}${row('Richtpreis',fmtE(t.price))}${row('Unterhalt',fmtE(t.upkeep)+' pro Tag')}<h3>Beladung</h3><ul>${t.load.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul><p class="note">Prozedurales Typmodell nach Norm, ohne Herstellerlogos. Lizenzierte Herstellermodelle folgen in Phase 3.</p>`;
+  $('#cBody').innerHTML=`<p>${esc(t.desc)}</p>${row('Besatzung',t.crew)}${row('Löschwasser',t.water)}${row('Pumpe',t.pump)}${row('Antrieb',t.drive+' · '+t.power)}${row('Gesamtmasse',t.mass)}${row('Länge × Breite',t.L.toFixed(1).replace('.',',')+' m × '+t.W.toFixed(2).replace('.',',')+' m')}${row('Richtpreis',fmtE(t.price))}${row('Unterhalt',fmtE(t.upkeep)+' pro Tag')}<h3>Beladung</h3><ul>${t.load.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul><p class="note">${v.model?'Lizenziertes Fahrzeugmodell'+(v.lic?': '+esc(v.lic):''):'Prozedurales Typmodell nach Norm, ohne Herstellerlogos. Lizenzierte Modelle werden als GLB-Datei in assets/vehicles/ eingetragen (modelle.json) und ersetzen dann dieses Modell.'}</p>`;
   const sb=$('#cShut');sb.hidden=!v.shutters.length;sb.textContent=v.shutT?'Geräteräume schließen':'Geräteräume öffnen';
   $('#cBlue').textContent=v.sig?'Blaulicht aus':'Blaulicht an';
   const db=$('#cDoor');db.hidden=!v.doors.length;db.textContent=v.doors.some(d=>d.t)?'Türen schließen':'Türen öffnen';
@@ -504,5 +504,5 @@ FW.applyQ();TXT.forEach(t=>t.userData.f());drawAM(G.min);FW.stationVis();
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{TXT.forEach(t=>t.userData.f());drawAM(G.min)});
 $('#boot').hidden=true;toMenu();
 requestAnimationFrame(loop);
-window.__fw={P,G:()=>G,V,gates:FW.gates,act,state:()=>state,openCat,catShow,cat:()=>catCur,save,applySnap,snap,findAct,FW,sim:(sec,dt=.05)=>{let t=performance.now()/1000;for(let k=0;k<sec/dt;k++){t+=dt;step(dt,t)}}};
+window.__fw={P,G:()=>G,V,gates:FW.gates,act,state:()=>state,openCat,catShow,cat:()=>catCur,catCO:CO,save,applySnap,snap,findAct,FW,sim:(sec,dt=.05)=>{let t=performance.now()/1000;for(let k=0;k<sec/dt;k++){t+=dt;step(dt,t)}}};
 })();
