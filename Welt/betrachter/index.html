@@ -385,19 +385,309 @@ function farbigShader(sh) {
     float fl = smoothstep(0.85, 0.97, vUp) * grey;
     float dn = texture2D(detailMap, vWPos.xz / 1.7).r * 0.6 + texture2D(detailMap, vWPos.xz / 9.0).r * 0.4;
     float fade = clamp(1.0 - length(vWPos - cameraPosition) / 450.0, 0.0, 1.0);
-    diffuseColor.rgb *= mix(1.0, 0.8 + 0.4 * dn, fl * fade);`);
+    diffuseColor.rgb *= mix(1.0, 0.8 + 0.4 * dn, fl * fade);
+    // Dachziegel: Reihen in gleicher Höhe (parallel zur Traufe), Farbe je Ziegel und großflächig verwittert
+    float sl = smoothstep(0.2, 0.3, vUp) * (1.0 - smoothstep(0.972, 0.982, vUp));
+    if (sl > 0.0) {
+      float dh = fwidth(vWPos.y);
+      float s = fract(vWPos.y / 0.21);
+      float ln = 1.0 - smoothstep(0.0, 0.25, s);
+      float tf = clamp(1.0 - dh * 14.0, 0.0, 1.0);
+      float tn = texture2D(detailMap, vWPos.xz / 0.8).r;
+      float big = texture2D(detailMap, vWPos.xz / 31.0).r;
+      diffuseColor.rgb *= mix(1.0, mix(1.0, (1.0 - 0.32 * ln) * (0.88 + 0.24 * tn), tf) * (0.86 + 0.28 * big), sl);
+    }`);
 }
-// Fenster als Muster aus den Fassadenkoordinaten (Meter): Geschosse 2,9 m, Achsen 3,2 m
+// Fassaden: Muster aus den Texturkoordinaten. u = Meter entlang der Wand (Fensterachsen je Wand zentriert,
+// Achse 200 = Haustür, 128 = Giebelmitte), v = Höhe über Gelände + 30; Alpha der Vertexfarbe = Kennung
+// (Stil 0–15 + 16 × fensterlos/Giebel + 64 × Variante) / 255 – Werte wie in welt_bauen.py
+const FASSADE_GLSL = `
+varying vec2 vFac;
+float fh12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float fbox(vec2 p, vec4 r, vec2 w) {
+  vec2 a = smoothstep(r.xy - w, r.xy + w, p) * (1.0 - smoothstep(r.zw - w, r.zw + w, p));
+  return a.x * a.y;
+}
+// Fenster mit Rahmen, Kreuz (1 Pfosten, 2 Pfosten + Kämpfer), Bank und Sturzschatten
+void fenster(inout vec3 c, inout float g, vec2 p, float cx, float ww, float y0, float y1, vec2 w, vec3 rahmen, float kreuz, float rnd, float rol) {
+  float fw = 0.07;
+  float outer = fbox(p, vec4(cx - ww - fw, y0 - fw, cx + ww + fw, y1 + fw), w);
+  float inner = fbox(p, vec4(cx - ww, y0, cx + ww, y1), w);
+  float yk = y0 + (y1 - y0) * 0.7;
+  float mul = kreuz > 0.5 ? fbox(p, vec4(cx - 0.035, y0, cx + 0.035, y1), w) : 0.0;
+  if (kreuz > 1.5) mul = max(mul, fbox(p, vec4(cx - ww, yk - 0.035, cx + ww, yk + 0.035), w));
+  float t = clamp((p.y - y0) / max(y1 - y0, 0.1), 0.0, 1.0);
+  vec3 gc = mix(vec3(0.028, 0.036, 0.05), vec3(0.10, 0.125, 0.16), t);
+  gc = mix(gc, vec3(0.32, 0.29, 0.24), step(0.7, rnd) * smoothstep(0.6, 0.66, t) * 0.8);          // Vorhang
+  gc *= mix(0.5, 1.0, smoothstep(0.0, 0.14, y1 - p.y)) * mix(0.75, 1.0, smoothstep(0.0, 0.08, p.x - cx + ww));
+  float rl = rol * step(rnd, 0.3) * step(y1 - (y1 - y0) * (0.25 + rnd), p.y);                    // Rollladen halb unten
+  vec3 rc = vec3(0.30, 0.30, 0.29) * (0.85 + 0.15 * step(0.5, fract(p.y / 0.06)));
+  float sill = fbox(p, vec4(cx - ww - 0.1, y0 - fw - 0.06, cx + ww + 0.1, y0 - fw + 0.01), w);
+  c = mix(c, rahmen, max(outer - inner, 0.0));
+  c = mix(c, mix(gc, rc, rl), inner * (1.0 - mul));
+  c = mix(c, rahmen, inner * mul);
+  c = mix(c, vec3(0.55, 0.54, 0.52), sill);
+  g = max(g, inner * (1.0 - mul) * (1.0 - rl));
+}
+float holz(vec2 p, vec4 r, vec2 w) { return fbox(p, r, w); }
+#define IS(k) (abs(st - k) < 0.5)
+void fassade(inout vec3 col, inout float glas, float kenn) {
+  float code = floor(kenn * 255.0 + 0.5);
+  float h = vFac.y - 30.0;
+  float st = mod(code, 16.0);
+  float flg = mod(floor(code / 16.0), 4.0);
+  float var = floor(code / 64.0);
+  // Achsbreite und Geschosshöhe je Stil (STIL_MASS)
+  float axc = IS(2.0) ? 0.0 : (IS(1.0) || IS(3.0) || IS(5.0) || IS(8.0) || IS(10.0) || IS(13.0)) ? 2.0 : (IS(6.0) || IS(9.0) || IS(11.0) || IS(14.0)) ? 3.0 : 1.0;
+  float fhc = (IS(0.0) || IS(2.0) || IS(4.0) || IS(12.0)) ? 0.0 : IS(7.0) ? 1.0 : (IS(1.0) || IS(3.0) || IS(5.0) || IS(10.0)) ? 2.0 : 3.0;
+  float ax = axc < 0.5 ? 2.7 : axc < 1.5 ? 3.2 : axc < 2.5 ? 3.7 : 4.5;
+  float fh = fhc < 0.5 ? 2.8 : fhc < 1.5 ? 3.1 : fhc < 2.5 ? 3.5 : 4.2;
+  float gf = (IS(1.0) || IS(3.0) || IS(13.0)) ? 4.0 : (IS(5.0) || IS(10.0)) ? fh + 0.5 : fh + 0.3;
+  float cu = vFac.x / ax;
+  float cg = floor(cu);
+  float ci = cg;
+  float bs = var + 4.0 * floor(fract(dot(col, vec3(97.13, 389.7, 1543.1))) * 61.0);
+  float px = (cu - cg) * ax;
+  vec2 dw = max(fwidth(vFac), vec2(0.002));
+  vec2 w = dw * 0.7;
+  float fade = clamp(max(dw.x, dw.y) * 4.0 - 0.3, 0.0, 1.0);
+  bool giebel = flg > 1.5;
+  bool blind = flg > 0.5 && flg < 1.5;
+  float fi, py, hf;
+  if (giebel) { fi = 9.0; hf = fh; py = mod(h, fh); }
+  else if (h < gf) { fi = 0.0; py = h; hf = gf; }
+  else { float q = (h - gf) / fh; fi = 1.0 + floor(q); py = (q - floor(q)) * fh; hf = fh; }
+  vec2 p = vec2(px, py);
+  float rnd = fh12(vec2(cg + bs * 13.0, fi + 3.0));
+  float rb = fh12(vec2(bs, 7.0));
+  float cx = ax * 0.5;
+  vec3 wall = col;
+  vec3 c = wall;
+  float g = 0.0;
+  vec3 weiss = vec3(0.80, 0.80, 0.78);
+  float cov = 0.18;
+  bool tuer = ci > 199.5 && ci < 200.5 && fi < 0.5 && !giebel;
+  bool dachfenster = giebel && ci > 127.5 && ci < 128.5 && h > 0.7 && h < 2.1;
+  // Mauerwerk und Oberflächen
+  if (IS(7.0)) {                                         // Klinker
+    float row = floor(h / 0.075);
+    float bx = vFac.x / 0.25 + 0.5 * mod(row, 2.0);
+    float jt = max(1.0 - smoothstep(0.0, 0.16, fract(h / 0.075)), 1.0 - smoothstep(0.0, 0.06, fract(bx)));
+    float k = (1.0 - fade) * clamp(1.0 - dw.y * 25.0, 0.0, 1.0);
+    c *= mix(1.0, (0.9 + 0.2 * fh12(vec2(floor(bx), row))) * mix(1.0, 1.35, jt), k);
+  }
+  if (IS(8.0) || IS(9.0) || IS(14.0)) {                  // Sandstein-Quader
+    float row = floor(h / 0.48);
+    float bx = vFac.x / 0.95 + 0.5 * mod(row, 2.0);
+    float jt = max(1.0 - smoothstep(0.0, 0.05, fract(h / 0.48)), 1.0 - smoothstep(0.0, 0.025, fract(bx)));
+    float k = (1.0 - fade) * clamp(1.0 - dw.y * 8.0, 0.0, 1.0);
+    c *= mix(1.0, (0.93 + 0.12 * fh12(vec2(floor(bx), row))) * mix(1.0, 0.8, jt), k);
+  }
+  if (IS(6.0)) {                                         // Trapezblech
+    c *= 1.0 + 0.09 * sin(vFac.x * 25.13) * (1.0 - fade) * clamp(1.0 - dw.x * 20.0, 0.0, 1.0);
+    cov = 0.08;
+  }
+  if (IS(11.0)) {                                        // Holzschalung
+    float b = 1.0 - smoothstep(0.0, 0.08, fract(vFac.x / 0.22));
+    c *= mix(1.0, 0.72, b * (1.0 - fade) * clamp(1.0 - dw.x * 15.0, 0.0, 1.0));
+    cov = 0.0;
+  }
+  vec3 rot = vec3(0.30, 0.075, 0.055);                    // roter Sandstein (Renaissance)
+  if (IS(1.0) || IS(3.0) || IS(13.0)) {                  // Altbau: Gesimse, gequadertes Erdgeschoss
+    if (fi > 0.5 && !giebel) {
+      c = mix(c, IS(13.0) ? rot : wall * 1.12, fbox(p, vec4(-1.0, 0.0, ax + 1.0, fi < 1.5 ? 0.32 : 0.2), w));
+      c *= mix(1.0, 0.82, fbox(p, vec4(-1.0, -0.05, ax + 1.0, 0.03), w));
+    }
+    if (fi < 0.5 && IS(13.0)) c = vec3(0.42, 0.41, 0.39) * (0.92 + 0.08 * fh12(vec2(floor(vFac.x / 0.9 + 0.5 * floor(h / 0.45)), floor(h / 0.45))));
+    if (fi < 0.5 && (IS(1.0) || IS(13.0))) c *= mix(1.0, 0.86, (1.0 - smoothstep(0.0, 0.08, fract(h / 0.42))) * (1.0 - fade));
+  }
+  if (IS(2.0) && (fi > 0.5 || giebel)) {                 // Fachwerk: Schwelle, Rähm, Ständer, Riegel, Streben
+    vec3 bal = rb < 0.45 ? vec3(0.10, 0.022, 0.012) : rb < 0.8 ? vec3(0.04, 0.022, 0.012) : vec3(0.02, 0.018, 0.016);
+    float t = 0.0;
+    t = max(t, holz(p, vec4(-1.0, -0.01, ax + 1.0, 0.18), w));
+    t = max(t, holz(p, vec4(-1.0, hf - 0.16, ax + 1.0, hf + 0.01), w));
+    t = max(t, holz(p, vec4(-0.01, 0.0, 0.11, hf), w));
+    t = max(t, holz(p, vec4(ax - 0.11, 0.0, ax + 0.01, hf), w));
+    bool fen = rnd < 0.68 && !blind && (!giebel || dachfenster || (ci > 127.5 && ci < 128.5));
+    if (fen) {
+      t = max(t, holz(p, vec4(cx - 0.6, 0.0, cx - 0.5, hf), w));
+      t = max(t, holz(p, vec4(cx + 0.5, 0.0, cx + 0.6, hf), w));
+      t = max(t, holz(p, vec4(0.0, 0.78, ax, 0.88), w));
+    } else {
+      float dd = rnd < 0.84 ? abs(px * (hf - 0.34) / ax - (py - 0.18)) : abs((ax - px) * (hf - 0.34) / ax - (py - 0.18));
+      t = max(t, 1.0 - smoothstep(0.06 - w.y, 0.06 + w.y, dd));
+      t = max(t, holz(p, vec4(0.0, hf * 0.48 - 0.05, ax, hf * 0.48 + 0.05), w));
+    }
+    c = mix(c, bal, t * (1.0 - fade * 0.6));
+    if (fen && (!giebel || dachfenster)) fenster(c, g, p, cx, 0.42, 0.98, 2.05, w, vec3(0.62, 0.6, 0.56), 1.0, rnd, 0.0);
+    cov = 0.32;
+  }
+  // Fenster und Türen je Stil
+  else if (!blind && !giebel) {
+    if (IS(0.0)) {                                       // Putzbau
+      float y0 = fi < 0.5 ? 1.25 : 0.9, y1 = fi < 0.5 ? 2.5 : 2.2;
+      if (tuer) {
+        vec3 dc = rb < 0.4 ? vec3(0.05, 0.03, 0.02) : rb < 0.7 ? vec3(0.6, 0.6, 0.58) : vec3(0.04, 0.045, 0.05);
+        c = mix(c, weiss, fbox(p, vec4(cx - 0.62, 0.0, cx + 0.62, 2.25), w));
+        c = mix(c, dc, fbox(p, vec4(cx - 0.55, 0.0, cx + 0.55, 2.18), w));
+        c = mix(c, vec3(0.05, 0.06, 0.08), fbox(p, vec4(cx - 0.2, 1.2, cx + 0.2, 1.9), w));
+      } else {
+        fenster(c, g, p, cx, 0.62, y0, y1, w, weiss, ax > 3.0 ? 1.0 : 0.0, rnd, step(rb, 0.6));
+        if (rb > 0.86) {                                 // Fensterläden
+          vec3 lc = rb > 0.93 ? vec3(0.06, 0.16, 0.09) : vec3(0.18, 0.08, 0.04);
+          c = mix(c, lc, fbox(p, vec4(cx - 1.3, y0 - 0.07, cx - 0.69, y1 + 0.07), w) + fbox(p, vec4(cx + 0.69, y0 - 0.07, cx + 1.3, y1 + 0.07), w));
+        }
+      }
+    }
+    else if (IS(1.0) || IS(3.0) || IS(8.0) || IS(13.0)) {  // Altbau, Laden, Sandstein, Renaissance: hohe Fenster mit Faschen
+      float y0 = fi < 0.5 ? 1.3 : 0.95, y1 = fi < 0.5 ? 3.1 : hf - 0.65;
+      bool laden = IS(3.0) && fi < 0.5;
+      if (laden) {
+        vec3 sc = rb < 0.25 ? vec3(0.02, 0.05, 0.03) : rb < 0.5 ? vec3(0.12, 0.015, 0.015) : rb < 0.75 ? vec3(0.015, 0.02, 0.06) : vec3(0.02, 0.02, 0.02);
+        c = mix(c, sc, fbox(p, vec4(-1.0, 3.2, ax + 1.0, 3.75), w));
+        c = mix(c, vec3(0.75, 0.72, 0.6), fbox(p, vec4(cx - 0.9, 3.38, cx + 0.9, 3.57), w) * step(0.5, fract(px * 2.3)) * step(0.4, rb));
+        if (rnd > 0.12 || tuer) {
+          float x0 = tuer ? cx - 0.75 : 0.28, x1 = tuer ? cx + 0.75 : ax - 0.28;
+          float yb = tuer ? 0.0 : 0.45;
+          c = mix(c, vec3(0.08, 0.08, 0.08), fbox(p, vec4(x0 - 0.06, yb - 0.06, x1 + 0.06, 3.06), w));
+          float ins = fbox(p, vec4(x0, yb, x1, 3.0), w);
+          float t = clamp((py - yb) / 2.6, 0.0, 1.0);
+          c = mix(c, mix(vec3(0.16, 0.15, 0.13), vec3(0.09, 0.11, 0.14), t), ins);
+          g = max(g, ins);
+        }
+      } else if (tuer) {
+        c = mix(c, wall * 1.15, fbox(p, vec4(cx - 0.9, 0.0, cx + 0.9, 3.35), w));
+        c = mix(c, vec3(0.06, 0.035, 0.02), fbox(p, vec4(cx - 0.68, 0.0, cx + 0.68, 2.6), w));
+        c = mix(c, vec3(0.05, 0.06, 0.08), fbox(p, vec4(cx - 0.68, 2.68, cx + 0.68, 3.2), w));
+      } else {
+        vec3 fa = IS(13.0) ? rot : wall * 1.13;
+        c = mix(c, fa, fbox(p, vec4(cx - 0.76, y0 - 0.2, cx + 0.76, y1 + 0.2), w));       // Faschen / Gewände
+        if (fi > 0.5 && fi < 1.5) c = mix(c, IS(13.0) ? rot : wall * 1.2, fbox(p, vec4(cx - 0.85, y1 + 0.24, cx + 0.85, y1 + 0.4), w));  // Verdachung
+        fenster(c, g, p, cx, 0.56, y0, y1, w, weiss, 2.0, rnd, 0.0);
+      }
+      cov = 0.2;
+    }
+    else if (IS(4.0)) {                                  // Wohnblock mit Balkonen
+      bool balk = fi > 0.5 && mod(ci, 3.0) > 0.5 && mod(ci, 3.0) < 1.5 && rb < 0.65;
+      if (tuer) {
+        c = mix(c, vec3(0.06, 0.07, 0.08), fbox(p, vec4(cx - 0.8, 0.0, cx + 0.8, 2.4), w));
+        g = max(g, fbox(p, vec4(cx - 0.7, 0.05, cx + 0.7, 2.3), w));
+        c = mix(c, vec3(0.6, 0.6, 0.6), fbox(p, vec4(cx - 1.1, 2.45, cx + 1.1, 2.6), w));
+      } else if (balk) {
+        fenster(c, g, p, cx - 0.35, 0.42, 0.08, 2.2, w, weiss, 0.0, rnd, 0.0);
+        fenster(c, g, p, cx + 0.55, 0.38, 0.9, 2.2, w, weiss, 0.0, rnd + 0.3, 0.0);
+        c *= mix(1.0, 0.7, fbox(p, vec4(0.15, hf - 0.3, ax - 0.15, hf + 0.1), w));
+        vec3 rc = rb < 0.3 ? vec3(0.75, 0.75, 0.73) : rb < 0.5 ? vec3(0.25, 0.27, 0.3) : vec3(0.5, 0.52, 0.54);
+        c = mix(c, rc, fbox(p, vec4(0.15, 0.0, ax - 0.15, 1.0), w));
+        c = mix(c, vec3(0.62, 0.62, 0.6), fbox(p, vec4(0.1, -0.05, ax - 0.1, 0.16), w));
+      } else fenster(c, g, p, cx, 0.68, fi < 0.5 ? 1.2 : 0.9, fi < 0.5 ? 2.5 : 2.25, w, weiss, 1.0, rnd, 1.0);
+      cov = 0.24;
+    }
+    else if (IS(5.0) || IS(10.0)) {                      // Büro: Fensterbänder / Glasfassade
+      bool glasf = IS(10.0);
+      float y0 = glasf ? 0.45 : (fi < 0.5 ? 1.0 : 0.95), y1 = glasf ? hf : hf - 0.9;
+      float band = fbox(p, vec4(-1.0, y0, ax + 1.0, y1), w);
+      float ms = glasf ? 1.5 : 1.25;
+      float t = clamp((py - y0) / max(y1 - y0, 0.1), 0.0, 1.0);
+      vec3 gc = glasf ? mix(vec3(0.04, 0.07, 0.08), vec3(0.12, 0.17, 0.2), t) : mix(vec3(0.03, 0.04, 0.05), vec3(0.1, 0.12, 0.15), t);
+      vec3 mc = glasf ? vec3(0.25, 0.27, 0.29) : vec3(0.35, 0.36, 0.37);
+      float fr = 1.0 - smoothstep(0.035 - w.x, 0.035 + w.x, min(fract(vFac.x / ms), 1.0 - fract(vFac.x / ms)) * ms);
+      c = mix(c, mix(gc, mc, fr), band);
+      g = max(g, band * (1.0 - fr));
+      if (glasf) c = mix(c, vec3(0.12, 0.13, 0.14), fbox(p, vec4(-1.0, 0.0, ax + 1.0, y0), w));
+      if (tuer) { c = mix(c, vec3(0.1, 0.12, 0.14), fbox(p, vec4(cx - 1.0, 0.0, cx + 1.0, 2.6), w)); }
+      cov = glasf ? 0.75 : 0.42;
+    }
+    else if (IS(6.0)) {                                  // Halle: Lichtband, Rolltore
+      float yl = hf - 1.5;
+      float band = fbox(p, vec4(-1.0, yl, ax + 1.0, yl + 0.9), w) * step(rb, 0.75);
+      float fr = 1.0 - smoothstep(0.03 - w.x, 0.03 + w.x, min(fract(vFac.x / 1.0), 1.0 - fract(vFac.x / 1.0)));
+      c = mix(c, mix(vec3(0.12, 0.14, 0.16), vec3(0.4, 0.4, 0.4), fr), band);
+      g = max(g, band * (1.0 - fr) * 0.6);
+      if (fi < 0.5 && rnd < 0.2) {
+        float d = fbox(p, vec4(0.4, 0.0, ax - 0.4, 3.6), w);
+        c = mix(c, vec3(0.3, 0.31, 0.32) * (0.9 + 0.1 * step(0.15, fract(py / 0.3))), d);
+      }
+      if (tuer) c = mix(c, vec3(0.2, 0.22, 0.25), fbox(p, vec4(cx - 0.5, 0.0, cx + 0.5, 2.2), w));
+    }
+    else if (IS(7.0)) {                                  // Klinker
+      if (tuer) c = mix(c, vec3(0.05, 0.04, 0.03), fbox(p, vec4(cx - 0.6, 0.0, cx + 0.6, 2.3), w));
+      else {
+        float y0 = fi < 0.5 ? 1.2 : 0.9, y1 = fi < 0.5 ? 2.4 : hf - 0.75;
+        c = mix(c, wall * 0.8, fbox(p, vec4(cx - 0.72, y1 + 0.07, cx + 0.72, y1 + 0.3), w));
+        fenster(c, g, p, cx, 0.6, y0, y1, w, weiss, 1.0, rnd, 0.0);
+      }
+    }
+    else if (IS(9.0)) {                                  // Kirche: Spitzbogenfenster, Portal
+      c *= mix(1.0, 0.85, 1.0 - smoothstep(0.2, 0.3, min(px, ax - px)));
+      if (tuer) {
+        float pr = fbox(p, vec4(cx - 1.0, 0.0, cx + 1.0, 3.2), w);
+        float bo = 1.0 - smoothstep(0.9, 1.0, length(vec2(abs(px - cx) + 0.6, (py - 3.2) * 1.0)) / 1.6);
+        c = mix(c, vec3(0.06, 0.035, 0.02), max(pr, bo * step(3.2, py) * step(py, 4.4)));
+      } else {
+        float yt = 9.2;
+        float hw = 0.72;
+        vec2 ph = vec2(px, h);
+        float r = fbox(ph, vec4(cx - hw, 3.0, cx + hw, yt), w);
+        float ar = length(vec2(abs(px - cx) + hw * 0.8, max(h - yt, 0.0))) / (hw * 1.8);
+        float arch = (1.0 - smoothstep(1.0 - w.x, 1.0 + w.x, ar)) * step(yt, h);
+        float win = max(r, arch);
+        float lead = max(1.0 - smoothstep(0.0, 0.05, fract(h / 0.45)), 1.0 - smoothstep(0.0, 0.04, abs(px - cx)));
+        float rh = fbox(ph, vec4(cx - hw - 0.15, 2.85, cx + hw + 0.15, yt), w);
+        float ra = length(vec2(abs(px - cx) + hw * 0.8, max(h - yt, 0.0))) / (hw * 1.8 + 0.2);
+        rh = max(rh, (1.0 - smoothstep(1.0 - w.x, 1.0 + w.x, ra)) * step(yt, h));
+        c = mix(c, wall * 1.1, rh * (1.0 - win));
+        c = mix(c, mix(vec3(0.03, 0.04, 0.07), vec3(0.09, 0.08, 0.12), fract(rnd * 7.0 + h * 0.11)) * mix(1.0, 0.4, lead * (1.0 - fade)), win);
+        g = max(g, win * 0.5);
+      }
+      cov = 0.1;
+    }
+    else if (IS(14.0)) {                                 // Turm: kleine Fenster jedes zweite Geschoss, Tordurchfahrt
+      if (tuer) {
+        float bw = 1.7, bh = 3.6;
+        float arc = length(vec2(px - cx, max(h - bh, 0.0))) / bw;
+        float o = max(fbox(vec2(px, h), vec4(cx - bw, -1.0, cx + bw, bh), w), (1.0 - smoothstep(1.0 - w.x, 1.0 + w.x, arc)) * step(bh, h));
+        float rim = max(fbox(vec2(px, h), vec4(cx - bw - 0.35, -1.0, cx + bw + 0.35, bh), w),
+                        (1.0 - smoothstep(1.0 - w.x, 1.0 + w.x, length(vec2(px - cx, max(h - bh, 0.0))) / (bw + 0.35))) * step(bh, h));
+        c = mix(c, wall * 1.15, rim * (1.0 - o));
+        c = mix(c, vec3(0.025, 0.022, 0.02), o);
+      } else if (fi > 0.5 && mod(fi, 2.0) < 0.5 && rnd < 0.75) {
+        c = mix(c, wall * 1.15, fbox(p, vec4(cx - 0.45, 0.9, cx + 0.45, 2.6), w));
+        fenster(c, g, p, cx, 0.3, 1.0, 2.5, w, vec3(0.5, 0.48, 0.44), 0.0, rnd, 0.0);
+      }
+      cov = 0.06;
+    }
+    else if (IS(11.0)) {                                 // Scheune: Tore
+      if (fi < 0.5 && (rnd < 0.25 || tuer)) {
+        c = mix(c, wall * 0.62, fbox(p, vec4(0.35, 0.0, ax - 0.35, 3.1), w));
+        c = mix(c, wall * 0.5, fbox(p, vec4(cx - 0.04, 0.0, cx + 0.04, 3.1), w));
+      }
+    }
+    else if (IS(12.0)) {                                 // Garage: Sektionaltor je Achse
+      if (fi < 0.5) {
+        vec3 tc = rb < 0.5 ? vec3(0.62, 0.62, 0.6) : rb < 0.8 ? vec3(0.2, 0.21, 0.22) : vec3(0.35, 0.22, 0.12);
+        float d = fbox(p, vec4(0.32, 0.0, ax - 0.32, 2.1), w);
+        c = mix(c, tc * (0.88 + 0.12 * step(0.1, fract(py / 0.5))), d);
+      }
+      cov = 0.0;
+    }
+  }
+  if (dachfenster && !IS(2.0)) fenster(c, g, p, cx, 0.45, 0.85, 1.95, w, weiss, 1.0, rnd, 0.0);
+  // Sockel und Bodenschatten
+  if (!giebel) {
+    c *= mix(1.0, 0.74, 1.0 - smoothstep(0.38 - w.y, 0.42 + w.y, h));
+    c *= mix(0.72, 1.0, smoothstep(-0.2, 1.4, h));
+  }
+  vec3 avg = mix(wall, vec3(0.06, 0.07, 0.09), cov) * (giebel ? 1.0 : mix(0.72, 1.0, smoothstep(-0.2, 1.4, h)));
+  col = mix(c, avg, fade);
+  glas = g * (1.0 - fade);
+}
+`;
 function facadeShader(sh) {
   sh.vertexShader = 'varying vec2 vFac;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFac = uv;');
-  sh.fragmentShader = 'varying vec2 vFac;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-    vec2 fq = vec2(fract(vFac.x / 3.2), fract((vFac.y - 1.0) / 2.9));
-    vec2 aw = fwidth(vFac / vec2(3.2, 2.9)) * 1.5;
-    float wx = smoothstep(0.22 - aw.x, 0.22 + aw.x, fq.x) * (1.0 - smoothstep(0.66 - aw.x, 0.66 + aw.x, fq.x));
-    float wy = smoothstep(0.28 - aw.y, 0.28 + aw.y, fq.y) * (1.0 - smoothstep(0.78 - aw.y, 0.78 + aw.y, fq.y));
-    float win = wx * wy * step(1.4, vFac.y) * (1.0 - clamp(max(aw.x, aw.y) * 2.0 - 0.3, 0.0, 1.0));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.19, 0.23), win * 0.88);`).replace('#include <roughnessmap_fragment>',
-    '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.18, win);');
+  sh.fragmentShader = FASSADE_GLSL + sh.fragmentShader
+    .replace('#include <color_fragment>', '#include <color_fragment>\n  float glas = 0.0;\n  fassade(diffuseColor.rgb, glas, vColor.a);\n  diffuseColor.a = 1.0;')
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.1, glas);');
 }
 function prepTile(root) {
   root.traverse(o => {
@@ -420,7 +710,7 @@ function prepTile(root) {
     else if (m.name === 'Wasser') { m.vertexColors = false; m.color.set(0x4f7384); m.roughness = 0.08; m.metalness = 0.1; m.envMapIntensity = 1.2; }
     else {
       m.envMapIntensity = 0.25; m.side = THREE.FrontSide;
-      if (m.vertexColors) { m.onBeforeCompile = farbigShader; m.customProgramCacheKey = () => 'farbig'; }
+      if (m.vertexColors) { m.extensions = {derivatives: true}; m.onBeforeCompile = farbigShader; m.customProgramCacheKey = () => 'farbig'; }
     }
   });
 }

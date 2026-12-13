@@ -7,8 +7,8 @@ Sie entsteht vollständig aus offenen Karten- und Höhendaten. Google Street Vie
 | Inhalt | Umfang |
 |---|---|
 | Gebiet | 10,90–11,16° Ost, 50,225–50,36° Nord (≈ 18,5 km × 15 km) |
-| Kacheln | 80 Stück zu 2 km × 2 km, zusammen 4,7 Mio. Dreiecke, 42 MB (komprimiert) |
-| Gebäude | 51 351 aus den Grundrissen; Satteldach bei Wohnhäusern, sonst Flachdach; Fassaden mit Fensterkoordinaten |
+| Kacheln | 80 Stück zu 2 km × 2 km, zusammen 6,8 Mio. Dreiecke, 62 MB (komprimiert) |
+| Gebäude | 51 351 aus den Grundrissen; Geschosse und Höhen aus den Kartendaten oder nach Lage geschätzt; Sattel-, Walm-, Zelt-, Krüppelwalm-, Mansard- und Pultdächer, Flachdächer mit Attika; 15 Fassadenarten; 12 Coburger Wahrzeichen nachgebaut |
 | Straßen | Fahrbahnbänder nach Straßenklasse; innerorts Gehwege mit Bordstein, außerorts Randlinien; Leitlinien, Haltlinien, Fußgängerfurten, Wartelinien mit Schildern; 652 Laternen; Brücken mit Platte und Pfeilern; Tunnel ausgespart |
 | Bahn | Gleisbett mit Schienen, auch die Talbrücke am Froschgrundsee |
 | Gewässer | Seen mit fester Spiegelhöhe, Flüsse (Itz, Röden, Lauter) als Flächen bzw. Bänder |
@@ -53,6 +53,27 @@ Er hat eine Abstellhalle mit vier Toren, Werkstatt mit Büro, Tankstelle mit Dac
 - **Mitfahren:** Der Bus startet im Betriebshof (abschaltbar), fährt zur ersten Haltestelle und dann die Fahrt nach Uhrzeit. Ist er zu früh, wartet er mit offenen Türen bis zur Abfahrtszeit. Die Anzeige zeigt Uhrzeit, Pünktlichkeit, Tempo, nächsten Halt und dessen Ankunftszeit. Die Reisegeschwindigkeit je Abschnitt richtet sich nach der Fahrplanzeit (innerorts höchstens 50 km/h, sonst 80 km/h).
 - Beim Mitfahren hält der Bus an roten Ampeln vor der Haltlinie. Bei Gelb hält er nur, wenn es mit mäßigem Bremsen reicht.
 - Haben mehrere Halte hintereinander dieselbe Minute, verteilt der Betrachter die Zeiten für die Fahrt nach der Strecke.
+
+## Gebäude
+
+- **Höhe:** Geschosszahl aus den Kartendaten, sonst die Höhe. Fehlt beides, wird geschätzt:
+  - In der Altstadt 2 bis 4 Geschosse.
+  - Sonst nach der Bebauungsdichte im Umkreis von gut 60 m und nach der Grundfläche.
+- **Dächer:** Die Dachflächen entstehen als gerades Skelett (CGAL) über dem echten Grundriss. Dadurch passen sie auch auf Winkel-, T- und U-Häuser.
+  - Dachform aus den Kartendaten, sonst nach Gebäudeart und Lage: Satteldach mit Giebeln an den schmalen Enden, Walm-, Zelt-, Krüppelwalm-, Mansard- und Pultdach.
+  - Altstadt steil (50–56°), Wohnhäuser 36–48°, Hallen flach.
+  - Ziegel in mehreren Rottönen, Schiefer bei Kirchen und alten Bauten.
+  - Dazu Dachüberstand mit Traufbrett, Gauben, Schornsteine. Flachdächer bekommen eine Attika.
+- **Fassaden:** Die Fenster zeichnet der Betrachter im Shader. So bleibt die Dreieckszahl klein.
+  - 15 Arten: Putz, Altbau mit Gesimsen, Fachwerk, Laden mit Schaufenstern, Wohnblock mit Balkonen, Büro, Halle, Klinker, Sandstein, Kirche, Glas, Scheune, Garage, Renaissance, Turm.
+  - Die Wahl hängt von Gebäudeart, Lage (Altstadt, Kern, Vorort, Dorf), Dichte und Größe ab.
+  - Wände an Nachbarhäusern (Brandwände) bleiben ohne Fenster, die Eingangstür liegt an der Straßenseite.
+- **Wahrzeichen:** Morizkirche mit den zwei ungleichen Westtürmen, Stadthaus und Rathaus am Markt mit Zwerchhäusern und Erkern, Schloss Ehrenburg, Landestheater, Spitaltor, Ketschentor, Judentor, Hexenturm, Blauer, Roter und Bulgarenturm.
+  - Sie sind nach Kartenumriss, Fotos und Beschreibungen nachgebaut; Turmhöhen und Einzelheiten sind angenähert.
+- **Kodierung im glTF** (Material `Fassade`):
+  - `TEXCOORD_0.x` = Meter entlang der Wand, Fensterachsen je Wand mittig. Die Achse 200 ist die Tür, 128 die Giebelmitte.
+  - `TEXCOORD_0.y` = Höhe über dem mittleren Boden + 30.
+  - `COLOR_0` hat vier Werte: Farbe und in Alpha (Art + 16 · Merkmal + 64 · Variante) / 255. Merkmal 1 = ohne Fenster, 2 = Dachgeschoss im Giebel.
 
 ## Straßen und Markierungen
 
@@ -124,10 +145,10 @@ Mit **Selbst fahren** steuert man den Bus selbst, entweder ab dem Betriebshof od
 - `werkzeuge/gelaende_laden.py`: lädt die Höhenkacheln (Terrarium-Kodierung) und speichert sie als ein Raster.
 - `werkzeuge/fahrplan_laden.py`: zieht die Linien 1452, 1403, 1475, 1481 und 1482 aus dem VGN-GTFS nach `fahrplan/fahrplan.json`.
 - `werkzeuge/welt_bauen.py`: baut die Kacheln (glTF-Binär) und `welt.json` mit Ursprung, Kacheln, Haltestellen, Fahrwegen, Fahrplan, Betriebshof mit Leerfahrten, Ampeln und Orten.
-- `werkzeuge/packen.sh`: komprimiert die Kacheln (meshopt, 16-Bit-Positionen) und wandelt sie für den Web-Betrachter um.
+- `werkzeuge/packen.sh`: komprimiert die Kacheln (meshopt, 16-Bit-Positionen und -Texturkoordinaten) und wandelt sie für den Web-Betrachter um. Ohne `-vt 16` würden die Fensterkoordinaten zu grob.
 - `kacheln/`: die fertigen, komprimierten Kacheln und `welt.json`. In Unity mit glTFast und meshopt-Dekompression laden.
 - `fahrplan/`: der Fahrplanauszug (`fahrplan.json`) mit Quelle und Lizenz.
-- `betrachter/index.html`: Web-Betrachter (three.js). Er bietet Linien- und Fahrtauswahl, eine Übersicht, das Mitfahren nach Fahrplan, schaltende Ampeln, das Selbstfahren mit Lenkrad, Pedalen und Automatik (hinter dem Bus oder vom Fahrerplatz aus), Halte mit Türöffnen und Bäume aus der Waldfläche.
+- `betrachter/index.html`: Web-Betrachter (three.js). Er bietet Linien- und Fahrtauswahl, eine Übersicht, das Mitfahren nach Fahrplan, schaltende Ampeln, Fassaden mit Fenstern, das Selbstfahren mit Lenkrad, Pedalen und Automatik (hinter dem Bus oder vom Fahrerplatz aus), Halte mit Türöffnen und Bäume aus der Waldfläche.
 
 ## Neu bauen
 
@@ -139,7 +160,7 @@ python werkzeuge/welt_bauen.py roh/ hoehe.npz ausgabe/
 werkzeuge/packen.sh ausgabe/
 ```
 
-Benötigt werden `numpy`, `shapely` (≥ 2), `pyarrow`, `Pillow` und `mapbox_earcut`. Ein Lauf dauert etwa 80 s.
+Benötigt werden `numpy`, `shapely` (≥ 2), `pyarrow`, `Pillow`, `mapbox_earcut` und für die Dächer `compas_cgal` (CGAL, LGPL-3.0; ohne es werden alle Dächer flach). Ein Lauf dauert etwa 3 Minuten.
 
 Für den Betrachter kommt noch der Bus dazu: `gltfpack -i ../Blender/Crossway/viewer/crossway.glb -o bus.glb -cc -kn -km`, dann `glb2json.py bus.glb betrachter/bus.gltf.json`.
 

@@ -92,15 +92,17 @@ class Surface:
 # ---------------------------------------------------------------- Netz (Positionen, Normalen, Farben)
 class Mesh:
     def __init__(self):
-        self.p, self.n, self.c, self.uv, self.i, self.nv = [], [], [], [], [], 0
+        self.p, self.n, self.c, self.uv, self.a, self.i, self.nv = [], [], [], [], [], [], 0
 
-    def add(self, p, n, c, idx, uv=None):
+    def add(self, p, n, c, idx, uv=None, alpha=None):
         p = np.asarray(p, np.float32)
         self.p.append(p)
         self.n.append(np.broadcast_to(np.asarray(n, np.float32), p.shape).copy())
         self.c.append(np.broadcast_to(np.asarray(c, np.float32), p.shape).copy())
         if uv is not None:
             self.uv.append(np.asarray(uv, np.float32))
+        if alpha is not None:
+            self.a.append(np.full(len(p), alpha, np.float32))
         self.i.append(np.asarray(idx, np.uint32) + self.nv)
         self.nv += len(p)
 
@@ -111,6 +113,8 @@ class Mesh:
         out = dict(p=np.concatenate(self.p), n=np.concatenate(self.n), c=np.concatenate(self.c), i=np.concatenate(self.i))
         if self.uv:
             out["uv"] = np.concatenate(self.uv)
+        if self.a:
+            out["a"] = np.concatenate(self.a)
         return out
 
 
@@ -465,13 +469,47 @@ def build_roads(rows, surf, tiles, T, bpts):
 
 
 # ---------------------------------------------------------------- Gebäude
-FASSADE = [(0.93, 0.91, 0.86), (0.95, 0.94, 0.90), (0.90, 0.86, 0.78), (0.88, 0.88, 0.86), (0.92, 0.88, 0.80),
-           (0.86, 0.84, 0.80), (0.94, 0.90, 0.84), (0.83, 0.80, 0.74)]
-ZIEGEL = [(0.56, 0.23, 0.15), (0.47, 0.20, 0.15), (0.60, 0.30, 0.20), (0.36, 0.31, 0.29), (0.52, 0.26, 0.18)]
+try:
+    from compas_cgal import _straight_skeleton_2 as SKELETT      # Dachflächen über das gerade Skelett (CGAL)
+except Exception:                                                # ohne die Bibliothek: nur Flachdächer
+    SKELETT = None
+
 SMALL = {"garage", "garages", "carport", "shed", "hut", "roof", "kiosk", "toilets", "service", "transformer_tower"}
-FLAT_CLS = {"commercial", "industrial", "retail", "warehouse", "office", "school", "university", "hospital", "supermarket",
-            "parking", "hangar", "manufacture", "factory", "train_station", "sports_hall", "public", "civic", "college"}
-GABLE_SHAPES = {"gabled", "hipped", "half-hipped", "half_hipped", "pyramidal", "gambrel", "mansard", "saltbox", "round", "skillion"}
+GARAGEN = {"garage", "garages", "carport"}
+SCHEUNEN = {"barn", "farm_auxiliary", "stable", "shed", "hut", "cowshed", "sty", "allotment_house", "cabin", "greenhouse"}
+HALLEN = {"industrial", "warehouse", "manufacture", "factory", "hangar", "storage_tank", "silo", "digester", "transformer_tower",
+          "parking"}
+KIRCHEN = {"church", "chapel", "cathedral"}
+GESCHAEFT = {"commercial", "retail", "office", "supermarket", "kiosk"}
+OEFFENTLICH = {"school", "university", "college", "kindergarten", "hospital", "public", "civic", "government", "sports_hall"}
+WOHNBLOCK = {"apartments", "residential", "dormitory"}
+DACHFORM = {"gabled": "sattel", "saltbox": "sattel", "round": "sattel", "hipped": "walm", "half-hipped": "kruppelwalm",
+            "half_hipped": "kruppelwalm", "pyramidal": "zelt", "skillion": "pult", "mansard": "mansard",
+            "gambrel": "gambrel", "flat": "flach", "dome": "walm", "onion": "zelt"}
+
+# Fassadenstile; die Nummern liest der Fassaden-Shader des Betrachters aus den Texturkoordinaten
+PUTZ, ALTBAU, FACHWERK, LADEN, BLOCK, BUERO, HALLE, KLINKER, SANDSTEIN, KIRCHE, GLAS, SCHEUNE, GARAGE, RENAISSANCE, TURM = range(15)
+ACHSE = (2.7, 3.2, 3.7, 4.5)          # Fensterachsen (m) je Klasse
+GESCHOSS = (2.8, 3.1, 3.5, 4.2)       # Geschosshöhen (m) je Klasse
+STIL_MASS = {PUTZ: (1, 0), ALTBAU: (2, 2), FACHWERK: (0, 0), LADEN: (2, 2), BLOCK: (1, 0), BUERO: (2, 2), HALLE: (3, 3),
+             KLINKER: (1, 1), SANDSTEIN: (2, 3), KIRCHE: (3, 3), GLAS: (2, 2), SCHEUNE: (3, 3), GARAGE: (1, 0),
+             RENAISSANCE: (2, 3), TURM: (3, 3)}
+OHNE_FENSTER, GIEBEL = 1, 2           # Kennungen je Wandstück (Brandwand, Giebeldreieck)
+TUER_ZELLE = 200                      # Achse mit der Haustür (Shader)
+
+# Farben (sRGB): Putz in Coburger Tönen, Altstadt kräftiger, Sandstein, Klinker, Hallen, Holz
+PUTZ_FARBEN = [(0.94, 0.92, 0.87), (0.96, 0.95, 0.91), (0.93, 0.88, 0.76), (0.90, 0.86, 0.80), (0.95, 0.90, 0.80),
+               (0.88, 0.88, 0.86), (0.93, 0.84, 0.72), (0.90, 0.91, 0.86), (0.86, 0.89, 0.88), (0.95, 0.88, 0.84)]
+ALT_FARBEN = [(0.93, 0.82, 0.58), (0.91, 0.73, 0.60), (0.82, 0.85, 0.74), (0.95, 0.92, 0.84), (0.88, 0.80, 0.70),
+              (0.80, 0.84, 0.88), (0.92, 0.77, 0.72), (0.95, 0.90, 0.72), (0.87, 0.69, 0.54), (0.96, 0.95, 0.92),
+              (0.84, 0.76, 0.62), (0.90, 0.86, 0.70)]
+SANDSTEIN_FARBE = [(0.84, 0.76, 0.60), (0.80, 0.72, 0.58), (0.86, 0.80, 0.66)]
+KLINKER_FARBEN = [(0.62, 0.33, 0.25), (0.55, 0.30, 0.24), (0.68, 0.42, 0.32)]
+HALLEN_FARBEN = [(0.74, 0.76, 0.78), (0.80, 0.80, 0.78), (0.66, 0.70, 0.74), (0.84, 0.82, 0.76), (0.70, 0.73, 0.70)]
+HOLZ_FARBEN = [(0.45, 0.33, 0.24), (0.52, 0.40, 0.30), (0.40, 0.30, 0.22)]
+ZIEGEL = [(0.58, 0.24, 0.15), (0.49, 0.21, 0.15), (0.62, 0.31, 0.20), (0.53, 0.27, 0.18), (0.45, 0.22, 0.16)]
+SCHIEFER = [(0.27, 0.27, 0.29), (0.33, 0.32, 0.32), (0.24, 0.25, 0.28)]
+FLACHDACH = [(0.46, 0.46, 0.45), (0.40, 0.40, 0.40), (0.52, 0.51, 0.49), (0.34, 0.34, 0.35)]
 # Die Kartendaten nennen Farben als Grundfarbnamen (rot, schwarz, grün …): auf übliche Baustofffarben abbilden
 DACH_FARBE = {"#FF0000": (0.60, 0.27, 0.18), "#000000": (0.22, 0.22, 0.24), "#8B4513": (0.45, 0.25, 0.17),
               "#778899": (0.40, 0.42, 0.45), "#FFFFFF": (0.78, 0.78, 0.76), "#008000": (0.36, 0.52, 0.43),
@@ -480,6 +518,8 @@ WAND_FARBE = {"#FFFFFF": (0.93, 0.92, 0.89), "#FFFF00": (0.93, 0.86, 0.60), "#77
               "#008000": (0.66, 0.74, 0.62), "#8B4513": (0.64, 0.47, 0.34), "#0000FF": (0.62, 0.70, 0.80),
               "#FFC0CB": (0.93, 0.81, 0.80), "#FFA500": (0.92, 0.74, 0.48), "#FF0000": (0.64, 0.32, 0.25),
               "#808080": (0.66, 0.66, 0.65)}
+TRAUFE = (0.36, 0.29, 0.23)           # Traufbrett
+UNTERSICHT = (0.58, 0.53, 0.47)       # Dachuntersicht
 
 
 def material_col(value, table, default):
@@ -492,8 +532,13 @@ def material_col(value, table, default):
     return tuple(0.5 * a + 0.5 * b for a, b in zip(c, default))      # unbekannte Farbe abmildern
 
 
+def hval(seed, k=0):
+    """gleichverteilte Pseudozufallszahl 0–1 je Gebäude und Merkmal"""
+    return int(hashlib.md5(f"{seed}/{k}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+
+
 def wall_quads(mesh, ring, zb, zt_fn, col, uv=False):
-    """Wandflächen entlang eines Rings; mit uv: Fassadenkoordinaten in Metern für die Fenster im Betrachter."""
+    """Wandflächen entlang eines Rings (Brückenpfeiler, Hallen); mit uv: Meter entlang der Wand und Höhe."""
     pts = np.asarray(ring)[:-1]
     n = len(pts)
     u0 = 0.0
@@ -514,7 +559,7 @@ def wall_quads(mesh, ring, zb, zt_fn, col, uv=False):
 
 
 def cap(mesh, poly, z_fn, col):
-    """Dachfläche (ebene Teilflächen) mit Earcut, Höhe je Punkt aus z_fn."""
+    """Ebene Fläche (Wasser, Flachdach) mit Earcut, Höhe je Punkt aus z_fn."""
     polys = poly.geoms if isinstance(poly, MultiPolygon) else [poly]
     for pg in polys:
         if pg.is_empty or pg.area < 0.2:
@@ -539,7 +584,595 @@ def cap(mesh, poly, z_fn, col):
         mesh.add(P, nrm, col, tri)
 
 
-def build_building(mesh, fassade, r, surf):
+QUAD = np.array([[0, 1, 2], [0, 2, 3]])
+TRI = np.array([[0, 1, 2]])
+
+
+def flaeche(mesh, P3, nrm, col, uv=None, alpha=None):
+    """Ebenes Vieleck (lokal: Ost, Nord, Höhe) mit gegebener Normale (lokal); Dreiecke zur Normale hin gewendet."""
+    P3 = np.asarray(P3, float)
+    n = len(P3)
+    if n == 3:
+        t = TRI
+    elif n == 4:
+        t = QUAD
+    else:
+        ax = abs(nrm[0]), abs(nrm[1]), abs(nrm[2])
+        k = ax.index(max(ax))
+        keep = [j for j in range(3) if j != k]
+        try:
+            tri = earcut.triangulate_float64(np.ascontiguousarray(P3[:, keep]), np.array([n], np.uint32))
+        except Exception:
+            return
+        if len(tri) == 0:
+            return
+        t = tri.reshape(-1, 3)
+    A, B, C = P3[t[:, 0]], P3[t[:, 1]], P3[t[:, 2]]
+    u, v = B - A, C - A
+    cr = ((u[:, 1] * v[:, 2] - u[:, 2] * v[:, 1]) * nrm[0] + (u[:, 2] * v[:, 0] - u[:, 0] * v[:, 2]) * nrm[1]
+          + (u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]) * nrm[2])
+    t = np.where((cr < 0)[:, None], t[:, ::-1], t)
+    mesh.add(gl(P3[:, 0], P3[:, 1], P3[:, 2]), (nrm[0], nrm[2], -nrm[1]), col, t.ravel(), uv, alpha)
+
+
+def _newell(P):
+    n = np.zeros(3)
+    for a in range(len(P)):
+        p, q = P[a], P[(a + 1) % len(P)]
+        n += ((p[1] - q[1]) * (p[2] + q[2]), (p[2] - q[2]) * (p[0] + q[0]), (p[0] - q[0]) * (p[1] + q[1]))
+    L = np.linalg.norm(n)
+    return n / L if L > 1e-9 else None
+
+
+class Umfeld:
+    """Was ein Gebäude über seine Umgebung wissen muss: Nachbarn (Brandwände), Bebauungsdichte, Altstadt."""
+
+    def __init__(self, bgeom):
+        self.geoms = bgeom
+        self.tree = shapely.STRtree(bgeom)
+        C, k = 25.0, 2                                   # 25-m-Raster, Fenster 5 × 5 Zellen (125 m)
+        ok = [g for g in bgeom if not g.is_empty]
+        pts = np.array([g.centroid.coords[0][:2] for g in ok])
+        area = np.array([g.area for g in ok])
+        self.x0, self.y0 = pts.min(0) - 3 * C
+        nx, ny = (np.ptp(pts, 0) / C).astype(int) + 7
+        grid = np.zeros((ny, nx))
+        ix = ((pts[:, 0] - self.x0) / C).astype(int)
+        iy = ((pts[:, 1] - self.y0) / C).astype(int)
+        np.add.at(grid, (iy, ix), area)
+        S = np.pad(grid, ((k + 1, k), (k + 1, k))).cumsum(0).cumsum(1)
+        w = 2 * k + 1
+        self.d = (S[w:, w:] - S[:-w, w:] - S[w:, :-w] + S[:-w, :-w]) / (w * C) ** 2
+        self.C = C
+
+    def dichte(self, x, y):
+        i = int(np.clip((y - self.y0) / self.C, 0, self.d.shape[0] - 1))
+        j = int(np.clip((x - self.x0) / self.C, 0, self.d.shape[1] - 1))
+        return float(self.d[i, j])
+
+    @staticmethod
+    def altstadt(x, y):
+        """Coburger Altstadt innerhalb des Rings (Juden-, Spital-, Ketschentor, Ehrenburg)"""
+        return ((x - 25) / 235) ** 2 + ((y + 55) / 290) ** 2 < 1
+
+    def brandwand(self, idx, ring):
+        """je Kante des Rings: liegt außen dicht ein anderes Gebäude an?"""
+        P = np.asarray(ring)[:-1]
+        Q = np.roll(P, -1, 0)
+        e = Q - P
+        L = np.maximum(np.hypot(e[:, 0], e[:, 1]), 1e-9)
+        nrm = np.column_stack([e[:, 1] / L, -e[:, 0] / L])
+        probe = []
+        for f in (0.25, 0.5, 0.75):
+            probe.append((P + e * f) + nrm * 0.6)
+        pts = shapely.points(np.vstack(probe))
+        hit = np.zeros(len(pts), bool)
+        q = self.tree.query(pts, predicate="within")
+        for a, b in zip(q[0], q[1]):
+            if b != idx:
+                hit[a] = True
+        hit = hit.reshape(3, -1)
+        return hit.sum(0) >= 2
+
+
+def stil_waehlen(cls, sub, area, fl, dens, alt, dist, q):
+    if cls in GARAGEN:
+        return GARAGE
+    if cls in SCHEUNEN or sub == "agricultural":
+        return SCHEUNE
+    if cls in KIRCHEN:
+        return KIRCHE
+    if cls in HALLEN or sub == "industrial":
+        return KLINKER if q < 0.15 else HALLE
+    if cls in ("train_station", "transportation"):
+        return SANDSTEIN if area > 300 else PUTZ
+    if alt:
+        if cls in GESCHAEFT or q < 0.32:
+            return LADEN
+        if q < 0.72:
+            return ALTBAU
+        if q < 0.82:
+            return FACHWERK
+        return PUTZ
+    if cls in GESCHAEFT or sub == "commercial":
+        if area > 1500:
+            return GLAS if q < 0.3 else BUERO
+        return BUERO if area > 500 else (LADEN if dens > 0.3 else PUTZ)
+    if cls in OEFFENTLICH or sub in ("education", "civic", "medical"):
+        return BUERO if q < 0.45 else (KLINKER if q < 0.55 else (SANDSTEIN if q < 0.7 and dist < 1500 else PUTZ))
+    if (cls in WOHNBLOCK and area > 250) or (fl or 0) >= 4:
+        return ALTBAU if dens > 0.33 and dist < 1800 else BLOCK
+    if dens > 0.30 and dist < 1600:
+        return ALTBAU if q < 0.55 else (LADEN if q < 0.65 else PUTZ)
+    if dens < 0.16 and q < 0.12:
+        return FACHWERK
+    if q < 0.04:
+        return KLINKER
+    return PUTZ
+
+
+def geschosse(r, cls, area, dens, alt, small, seed):
+    """(Geschosse, Gesamthöhe) aus den Daten oder aus Dichte, Lage und Nutzung geschätzt"""
+    nf, h = r.get("num_floors"), r.get("height")
+    if nf:
+        return max(1, int(nf)), None
+    if h and h > 0.5 and abs(h - round(h)) < 1e-6:
+        return None, float(h)                                     # gemessene Gesamthöhe (OSM)
+    if h and h > 0.5:                                             # geschätzte Höhe (Luftbild): liegt meist nahe der Traufe
+        return max(1, min(15, round((h - 0.6) / 2.75))), None
+    q = hval(seed, 3)
+    if small or cls in SCHEUNEN or cls in GARAGEN:
+        return 1, None
+    if cls in HALLEN:
+        return (2 if area > 1500 else 1), None
+    if alt:
+        return (2 if q < 0.12 else 3 if q < 0.62 else 4), None
+    if cls in KIRCHEN:
+        return 3, None
+    if dens > 0.38:
+        fl = 3 if q < 0.45 else 4 if q < 0.85 else 5
+    elif dens > 0.25:
+        fl = 2 if q < 0.45 else 3
+    elif area < 180:
+        fl = 1 if q < 0.35 else 2
+    elif area < 400:
+        fl = 2 if q < 0.6 else 3
+    else:
+        fl = 3 if q < 0.6 else 4
+    if cls in WOHNBLOCK:
+        fl = max(fl, 3 if area < 400 else 4 + (q > 0.6))
+    if cls in GESCHAEFT and area > 600:
+        fl = min(fl, 2)
+    return fl, None
+
+
+def dach_waehlen(cls, sub, area, alt, small, rshape, rect_fill, aspect, holes, q):
+    """(Dachform, Neigung in Grad, größte Dachhöhe)"""
+    form = DACHFORM.get(rshape)
+    if cls in KIRCHEN:
+        return form or "sattel", 56.0, 16.0
+    if form == "flach":
+        return "flach", 0.0, 0.0
+    if small and cls in GARAGEN:
+        return "flach", 0.0, 0.0
+    if form is None:
+        if small or cls in SCHEUNEN:
+            form = "sattel"
+        elif cls in HALLEN:
+            form = "sattel" if area < 2500 and q < 0.4 else "flach"
+        elif area > 3000 and not alt:
+            form = "flach"
+        elif cls in GESCHAEFT:
+            form = "flach" if area > 800 or q < 0.4 else "walm"
+        elif cls in OEFFENTLICH:
+            form = "flach" if area > 1200 or q < 0.3 else ("walm" if q < 0.7 else "sattel")
+        elif cls in WOHNBLOCK and area > 900:
+            form = "flach" if q < 0.6 else "walm"
+        elif alt:
+            form = "sattel" if q < 0.84 else ("walm" if q < 0.94 else "mansard")
+        else:
+            form = ("sattel" if q < 0.66 else "walm" if q < 0.86 else "kruppelwalm" if q < 0.95 else "mansard")
+            if form == "walm" and aspect < 1.2:
+                form = "zelt"
+    if holes and form in ("kruppelwalm", "mansard", "gambrel", "pult"):
+        form = "walm"
+    q2 = hval(str(q), 1)
+    if cls in HALLEN:
+        return form, 14.0, 3.5
+    if small or cls in SCHEUNEN:
+        return form, 32.0 + 10 * q2, 4.5
+    if alt:
+        return form, 50.0 + 6 * q2, 11.0
+    if form in ("walm", "zelt"):
+        return form, 28.0 + 8 * q2, 6.5
+    if cls in WOHNBLOCK and area > 300:
+        return form, 30.0 + 8 * q2, 6.5
+    return form, 36.0 + 12 * q2, 7.5
+
+
+def _skelett(P, H, ang, max_h, hole_ang=45.0):
+    """Dach aus dem geraden Skelett: Liste der Flächen (je n × 3, lokal relativ, z = 0 an der Traufe)."""
+    n = len(P)
+    V = np.ascontiguousarray(np.column_stack([P, np.zeros(n)]), np.float64)
+    HV = [np.ascontiguousarray(np.column_stack([h, np.zeros(len(h))]), np.float64) for h in H]
+    sp = [[float(ang[(i - 1) % n]) for i in range(n)]]            # Geschwindigkeit i gilt für die Kante (i-1, i)
+    for h in H:
+        sp.append([float(hole_ang)] * len(h))
+    v, f = SKELETT.extrude_straight_skeleton(V, HV, sp, True, float(max_h))
+    v = np.asarray(v)
+    return [v[list(face)] for face in f]
+
+
+def _giebelkanten(P, form):
+    """Kanten, die als senkrechte Giebel stehen bleiben: Flügelenden (beide Ecken konvex, kurz gegen die Nachbarn)"""
+    n = len(P)
+    e = np.roll(P, -1, 0) - P
+    L = np.hypot(e[:, 0], e[:, 1])
+    d = e / L[:, None]
+    dp = np.roll(d, 1, 0)
+    conv = dp[:, 0] * d[:, 1] - dp[:, 1] * d[:, 0] > 0.05                         # Ecke i (Ring gegen den Uhrzeigersinn)
+    g = np.zeros(n, bool)
+    if form == "pult":
+        return g
+    for i in sorted(range(n), key=lambda k: L[k]):
+        a, b = (i - 1) % n, (i + 1) % n
+        if not (conv[i] and conv[b]) or g[a] or g[b]:
+            continue
+        if abs(np.dot(d[a], d[i])) > 0.35 or abs(np.dot(d[b], d[i])) > 0.35:
+            continue
+        if L[i] <= 1.15 * min(L[a], L[b]) and L[i] < 24:
+            g[i] = True
+    if g.sum() == 0:                                              # quadratisch: zwei gegenüberliegende Seiten
+        i = int(np.argmax(L))
+        j = int(np.argmax([np.dot(d[k], d[i]) < -0.9 and L[k] for k in range(n)]))
+        if conv[i] and conv[(i + 1) % n]:
+            g[i] = True
+        if j != i and conv[j] and conv[(j + 1) % n]:
+            g[j] = True
+    return g
+
+
+def dach_flaechen(P, H, form, pitch, max_h):
+    """Dachflächen für die Form; Kanten-Rolle je Außenkante (True = Giebel)."""
+    n = len(P)
+    gk = _giebelkanten(P, form) if form in ("sattel", "kruppelwalm", "gambrel", "pult") else np.zeros(n, bool)
+    if form == "pult":                                            # Pultdach: die längste Kante ist die Traufe
+        e = np.roll(P, -1, 0) - P
+        L = np.hypot(e[:, 0], e[:, 1])
+        i = int(np.argmax(L))
+        ang = np.full(n, 90.0)
+        ang[i] = pitch
+        depth = max(1.0, float(np.max(np.abs((P - P[i]) @ np.array([-e[i, 1], e[i, 0]]) / L[i]))))
+        return _skelett(P, H, ang, min(max_h, depth * math.tan(math.radians(pitch)))), ang >= 89.9
+    if form in ("sattel", "walm", "zelt"):
+        return _skelett(P, H, np.where(gk, 90.0, pitch), max_h, pitch), gk
+    # zweistufig: Krüppelwalm, Mansard, Gambrel
+    if form == "kruppelwalm":
+        a1, a2 = np.where(gk, 90.0, pitch), np.where(gk, 62.0, pitch)
+        full = _skelett(P, H, a1, max_h, pitch)
+        h1 = 0.62 * max(f[:, 2].max() for f in full)
+    else:                                                         # Mansard (ringsum) oder Gambrel (mit Giebeln)
+        steil = 72.0
+        a1 = np.where(gk, 90.0, steil)
+        a2 = np.where(gk, 90.0, 26.0)
+        h1 = min(2.9, 0.6 * max_h)
+    lower = _skelett(P, H, a1, h1, pitch)
+    out, tops = [], []
+    for f in lower:
+        if np.all(np.abs(f[:, 2] - h1) < 1e-4) and len(f) >= 3:
+            tops.append(f)
+        else:
+            out.append(f)
+    d0 = np.roll(P, -1, 0) - P
+    d0 = d0 / np.hypot(d0[:, 0], d0[:, 1])[:, None]
+    for t in tops:
+        T2 = t[:, :2]
+        if _newell(t) is not None and _newell(t)[2] < 0:
+            T2 = T2[::-1]
+        m = len(T2)
+        e = np.roll(T2, -1, 0) - T2
+        Le = np.hypot(e[:, 0], e[:, 1])
+        if np.any(Le < 1e-6):
+            keep = Le >= 1e-6
+            T2 = T2[keep]
+            m = len(T2)
+            if m < 3:
+                continue
+            e = np.roll(T2, -1, 0) - T2
+            Le = np.hypot(e[:, 0], e[:, 1])
+        de = e / Le[:, None]
+        ang2 = np.empty(m)
+        for k in range(m):
+            j = int(np.argmax(d0 @ de[k]))
+            ang2[k] = a2[j]
+        try:
+            up = _skelett(T2, [], ang2, max(0.1, max_h - h1))
+        except Exception:
+            out.append(t)
+            continue
+        for f in up:
+            f = f.copy()
+            f[:, 2] += h1
+            if np.all(np.abs(f[:, 2] - h1) < 1e-4):              # Boden der zweiten Stufe
+                continue
+            out.append(f)
+    return out, gk
+
+
+def _fac_code(stil, flag, seed):
+    """Stilkennung im Alpha-Kanal der Vertexfarbe: Stil (0–15) + 16 × Kennung + 64 × Variante (0–3)"""
+    return (stil + 16 * flag + 64 * (seed % 4)) / 255.0
+
+
+def _fac_v(z, zref):
+    return np.clip(np.asarray(z, float) - zref, -30.0, 97.0) + 30.0
+
+
+def erdgeschoss(stil, fh):
+    """Höhe des Erdgeschosses über dem Gelände (wie im Shader)."""
+    if stil in (ALTBAU, LADEN, RENAISSANCE):
+        return 4.0
+    if stil in (BUERO, GLAS):
+        return fh + 0.5
+    return fh + 0.3
+
+
+def fassade_ring(mesh, ring, zb, ze, zm, col, stil, seed, party, door, K):
+    doors = set(door) if isinstance(door, (list, tuple, set)) else {door}
+    """Wände eines Rings mit Fassadenkoordinaten: u = Meter mit Fensterachsen je Wand zentriert, v = Höhe + Stil."""
+    pts = np.asarray(ring)[:-1]
+    n = len(pts)
+    ax = ACHSE[STIL_MASS[stil][0]]
+    info = []
+    for a in range(n):
+        p0, p1 = pts[a], pts[(a + 1) % n]
+        e = p1 - p0
+        L = float(np.hypot(*e))
+        if L < 0.05:
+            info.append(None)
+            continue
+        cells = int(round(L / ax)) if L >= 1.7 else 0
+        flag = OHNE_FENSTER if (cells == 0 or (party is not None and party[a])) else 0
+        if cells and a in doors:
+            Ke = TUER_ZELLE + 0.5 - cells / 2 if stil == TURM else TUER_ZELLE - cells // 2
+        else:
+            Ke = K
+            K = (K + max(cells, 1) + 1) % 190
+        scale = cells * ax / L if cells else 1.0
+        u0 = Ke * ax
+        nrm = np.array([e[1] / L, 0, e[0] / L])
+        P = np.vstack([gl([p0[0], p1[0]], [p0[1], p1[1]], [zb, zb]), gl([p1[0], p0[0]], [p1[1], p0[1]], [ze, ze])])
+        vb, vt = _fac_v([zb, ze], zm)
+        mesh.add(P, nrm, col, [0, 1, 2, 0, 2, 3], [[u0, vb], [u0 + L * scale, vb], [u0 + L * scale, vt], [u0, vt]],
+                 _fac_code(stil, flag, seed))
+        info.append((p0, e / L, L, party is not None and bool(party[a])))
+    return K, info
+
+
+def giebel_flaeche(mesh, F, ring_info, ze, col, stil, seed, roof_h):
+    """Senkrechte Dachfläche (Giebeldreieck) über einer Außenwand: Fassade mit Dachfenster in der Mitte."""
+    lo = F[np.argsort(F[:, 2])[:2]]
+    mid = lo[:, :2].mean(0)
+    best, bd = None, 1e9
+    for it in ring_info:
+        if it is None:
+            continue
+        p0, d, L, _ = it
+        s = float(np.dot(mid - p0, d))
+        dist = abs(float(d[0] * (mid[1] - p0[1]) - d[1] * (mid[0] - p0[0])))
+        if -0.5 <= s <= L + 0.5 and dist < bd:
+            best, bd = it, dist
+    if best is None:
+        return
+    p0, d, L, brand = best
+    ax = ACHSE[STIL_MASS[stil][0]]
+    s = (F[:, :2] - p0) @ d
+    flag = GIEBEL if roof_h >= 2.8 and L >= 4.0 and not brand else OHNE_FENSTER
+    u = 128 * ax + ax / 2 + (s - L / 2)
+    v = _fac_v(F[:, 2], ze)
+    nrm = np.array([d[1], -d[0], 0.0])
+    flaeche(mesh, F, nrm, col, np.column_stack([u, v]), _fac_code(stil, flag, seed))
+
+
+def _box3(mesh, c, d, hw, hd, z0, z1, col):
+    """aufrechter Quader (Schornstein) um c, Ausrichtung d"""
+    o = np.array([-d[1], d[0]])
+    P = [c + d * sx * hw + o * sy * hd for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    for a in range(4):
+        p0, p1 = P[a], P[(a + 1) % 4]
+        e = p1 - p0
+        L = np.hypot(*e)
+        mesh.add(np.vstack([gl([p0[0], p1[0]], [p0[1], p1[1]], [z0, z0]), gl([p1[0], p0[0]], [p1[1], p0[1]], [z1, z1])]),
+                 [e[1] / L, 0, e[0] / L], col, [0, 1, 2, 0, 2, 3])
+    Q = np.array(P)
+    mesh.add(gl(Q[:, 0], Q[:, 1], [z1] * 4), [0, 1, 0], tuple(0.6 * x for x in col), [0, 1, 2, 0, 2, 3])
+
+
+def ueberstand(mesh, P, faces, o, roof_c, off, party=None):
+    """Dachüberstand an Traufen (Fläche, Traufbrett, Untersicht) und Ortgängen (Fläche, Brett).
+    P, faces relativ (z = 0 an der Traufe), off verschiebt in die Welt."""
+    fl = lambda A, nrm, col: flaeche(mesh, np.asarray(A, float) + off, nrm, col)
+    n = len(P)
+    e = np.roll(P, -1, 0) - P
+    L = np.hypot(e[:, 0], e[:, 1])
+    d = e / L[:, None]
+    nout = np.column_stack([d[:, 1], -d[:, 0]])
+    nin = np.roll(nout, 1, 0)                                     # Normale der Kante vor dem Punkt
+    m = (nin + nout) / np.maximum(1 + np.sum(nin * nout, 1), 0.3)[:, None]
+    m *= np.minimum(1.0, 2.5 / np.maximum(np.hypot(m[:, 0], m[:, 1]), 1e-9))[:, None]
+    Q = P + o * m
+    key = {(round(P[i, 0], 3), round(P[i, 1], 3)): i for i in range(n)}
+    eave = {}
+    for f in faces:
+        nf = _newell(f)
+        if nf is None or nf[2] < 0.05 or nf[2] > 0.999:
+            continue
+        for a in range(len(f)):
+            p, q = f[a], f[(a + 1) % len(f)]
+            if abs(p[2]) < 1e-4 and abs(q[2]) < 1e-4:
+                i = key.get((round(p[0], 3), round(p[1], 3)))
+                j = key.get((round(q[0], 3), round(q[1], 3)))
+                if i is not None and j == (i + 1) % n:
+                    eave[i] = nf
+    for i, nf in eave.items():
+        j = (i + 1) % n
+        if L[i] < 0.8 or (party is not None and party[i]):
+            continue
+        tan = math.hypot(nf[0], nf[1]) / nf[2]
+        dz = o * tan
+        A = np.array([[*P[i], 0.0], [*P[j], 0.0], [*Q[j], -dz], [*Q[i], -dz]])
+        fl(A, nf, roof_c)
+        B = np.array([[*Q[i], -dz], [*Q[j], -dz], [*Q[j], -dz - 0.2], [*Q[i], -dz - 0.2]])
+        fl(B, [nout[i, 0], nout[i, 1], 0.0], TRAUFE)
+        if L[i] >= 4.0 and o > 0.3:
+            C = np.array([[*P[i], -dz - 0.2], [*Q[i], -dz - 0.2], [*Q[j], -dz - 0.2], [*P[j], -dz - 0.2]])
+            fl(C, [0, 0, -1.0], UNTERSICHT)
+    # Ortgang: obere Kanten der senkrechten Flächen nach außen versetzt
+    for f in faces:
+        nf = _newell(f)
+        if nf is None or abs(nf[2]) > 0.02:
+            continue
+        g = np.array([nf[0], nf[1]])
+        g = g / max(np.hypot(*g), 1e-9)
+        if party is not None:                                     # Giebel auf einer Brandwand: kein Ortgang
+            lo = [key.get((round(v[0], 3), round(v[1], 3))) for v in f if abs(v[2]) < 1e-4]
+            lo = [i for i in lo if i is not None]
+            if len(lo) >= 2:
+                i0 = lo[0] if (lo[0] + 1) % n == lo[1] else lo[1] if (lo[1] + 1) % n == lo[0] else None
+                if i0 is not None and party[i0]:
+                    continue
+        for a in range(len(f)):
+            p, q = f[a], f[(a + 1) % len(f)]
+            if p[2] < 1e-4 and q[2] < 1e-4:
+                continue
+            if abs(p[2] - q[2]) < 1e-3:
+                continue
+            sh = np.array([g[0] * o, g[1] * o, 0.0])
+            A = np.array([p, q, q + sh, p + sh])
+            nA = _newell(A)
+            if nA is None:
+                continue
+            if nA[2] < 0:
+                nA = -nA
+            fl(A, nA, roof_c)
+            B = np.array([p + sh, q + sh, q + sh - [0, 0, 0.2], p + sh - [0, 0, 0.2]])
+            fl(B, [g[0], g[1], 0.0], TRAUFE)
+            for r in (p, q):                                      # Ecke zwischen Traufe und Ortgang schließen
+                if abs(r[2]) < 1e-4:
+                    i = key.get((round(r[0], 3), round(r[1], 3)))
+                    if i is None:
+                        continue
+                    for k in (i, (i - 1) % n):
+                        if k in eave:
+                            tan = math.hypot(eave[k][0], eave[k][1]) / eave[k][2]
+                            Tq = np.array([[*P[i], 0.0], [*(P[i] + g * o), 0.0], [*Q[i], -o * tan]])
+                            nT = _newell(Tq)
+                            if nT is not None:
+                                fl(Tq, nT if nT[2] > 0 else -nT, roof_c)
+
+
+def gauben(mesh, faces, off, roof_c, wall_c, seed, prob, wd=1.7, hf=1.45, pk=0.8, z0=0.5, nmax=4, nur=None, fac=None):
+    """Giebelgauben auf steilen Dachflächen: Front mit Fenster, Wangen, kleines Satteldach (z relativ zur Traufe).
+    z0 = Höhe der Gaubenfront über der Traufe (0: Zwerchhaus in der Fassadenflucht); nur = Richtung der Traufe."""
+    n = 0
+    for fi, f in enumerate(faces):
+        nf = _newell(f)
+        if nf is None or not (0.25 < nf[2] < 0.82):
+            continue
+        eave = None
+        for a in range(len(f)):
+            p, q = f[a], f[(a + 1) % len(f)]
+            if abs(p[2]) < 1e-4 and abs(q[2]) < 1e-4 and math.hypot(*(q - p)[:2]) > wd + 1.2:
+                eave = (p, q)
+                break
+        if eave is None:
+            continue
+        p, q = eave
+        d = (q - p)[:2]
+        L = math.hypot(*d)
+        d = d / L
+        if nur is not None and np.dot(np.array([d[1], -d[0]]), nur) < 0.9:
+            continue
+        if nur is None and hval(seed, 20 + fi) > prob:
+            continue
+        nin = np.array([-d[1], d[0]])
+        if np.dot(f[:, :2].mean(0) - p[:2], nin) < 0:
+            nin = -nin
+        t = math.hypot(nf[0], nf[1]) / nf[2]
+        a0 = z0 / t
+        if f[:, 2].max() < z0 + hf + pk + 0.5:
+            continue
+        try:
+            area2 = shapely.Polygon(f[:, :2]).buffer(-0.2)
+        except Exception:
+            continue
+        cnt = max(1, min(nmax, int((L - 1.0) // (wd + 2.0))))
+        for k in range(cnt):
+            c0 = p[:2] + d * (L * (k + 1) / (cnt + 1))
+            C = c0 + nin * a0
+            back = (hf + pk) / t
+            rect = shapely.Polygon([C - d * wd / 2 + nin * 0.05, C + d * wd / 2 + nin * 0.05,
+                                    C + d * wd / 2 + nin * back, C - d * wd / 2 + nin * back])
+            if z0 > 0 and not area2.contains(rect):
+                continue
+            FL, FR = C - d * wd / 2, C + d * wd / 2
+            zt, zk = z0 + hf, z0 + hf + pk
+            BL, BR, CB = FL + nin * hf / t, FR + nin * hf / t, C + nin * back
+            P3 = lambda xy, z: [xy[0], xy[1], z]
+            fl_ = lambda A, nrm, col: flaeche(mesh, np.asarray(A, float) + off, nrm, col)
+            out = [-nin[0], -nin[1], 0.0]
+            if fac is not None:                                   # Zwerchhaus: Front mit den Fenstern des Hauses
+                fmesh, stil, sn, dz = fac
+                ax = ACHSE[STIL_MASS[stil][0]]
+                cells = max(1, int(round(wd / ax)))
+                sc = cells * ax / wd
+                A = np.array([P3(FL, z0), P3(FR, z0), P3(FR, zt), P3(FL, zt)], float)
+                uv = np.column_stack([(100 + np.array([0, wd, wd, 0]) * sc / ax) * ax, _fac_v(A[:, 2] + dz, 0.0)])
+                flaeche(fmesh, A + off, out, wall_c, uv, _fac_code(stil, 0, sn))
+                T = np.array([P3(FL, zt), P3(FR, zt), P3(C, zk)], float)
+                uv = np.column_stack([(100 + np.array([0, wd, wd / 2]) * sc / ax) * ax, _fac_v(T[:, 2] + dz, 0.0)])
+                flaeche(fmesh, T + off, out, wall_c, uv, _fac_code(stil, OHNE_FENSTER, sn))
+                n += 1
+                fl_([P3(FL, z0), P3(FL, zt), P3(BL, zt)], [-d[0], -d[1], 0.0], tuple(0.9 * x for x in roof_c))
+                fl_([P3(FR, z0), P3(BR, zt), P3(FR, zt)], [d[0], d[1], 0.0], tuple(0.9 * x for x in roof_c))
+                for A in ([P3(FL - d * 0.15 - nin * 0.15, zt - 0.15 * pk / (wd / 2)), P3(C - nin * 0.15, zk), P3(CB, zk), P3(BL, zt)],
+                          [P3(FR + d * 0.15 - nin * 0.15, zt - 0.15 * pk / (wd / 2)), P3(BR, zt), P3(CB, zk), P3(C - nin * 0.15, zk)]):
+                    nA = _newell(np.asarray(A, float))
+                    if nA is not None:
+                        fl_(A, nA if nA[2] > 0 else -nA, roof_c)
+                continue
+            fl_([P3(FL, z0), P3(FR, z0), P3(FR, zt), P3(C, zk), P3(FL, zt)], out, wall_c)
+            fl_([P3(FL, z0), P3(FL, zt), P3(BL, zt)], [-d[0], -d[1], 0.0], tuple(0.9 * x for x in roof_c))
+            fl_([P3(FR, z0), P3(BR, zt), P3(FR, zt)], [d[0], d[1], 0.0], tuple(0.9 * x for x in roof_c))
+            for A in ([P3(FL - d * 0.15 - nin * 0.15, zt - 0.15 * pk / (wd / 2)), P3(C - nin * 0.15, zk), P3(CB, zk), P3(BL, zt)],
+                      [P3(FR + d * 0.15 - nin * 0.15, zt - 0.15 * pk / (wd / 2)), P3(BR, zt), P3(CB, zk), P3(C - nin * 0.15, zk)]):
+                nA = _newell(np.asarray(A, float))
+                if nA is not None:
+                    fl_(A, nA if nA[2] > 0 else -nA, roof_c)
+            ww, wh = min(0.55, wd / 2 - 0.25), min(1.05, hf - 0.35)
+            W0 = C - nin * 0.02
+            fl_([P3(W0 - d * (ww + 0.07), z0 + 0.22), P3(W0 + d * (ww + 0.07), z0 + 0.22),
+                 P3(W0 + d * (ww + 0.07), z0 + 0.29 + wh), P3(W0 - d * (ww + 0.07), z0 + 0.29 + wh)], out, (0.86, 0.86, 0.84))
+            W1 = C - nin * 0.04
+            fl_([P3(W1 - d * ww, z0 + 0.29), P3(W1 + d * ww, z0 + 0.29), P3(W1 + d * ww, z0 + 0.22 + wh),
+                 P3(W1 - d * ww, z0 + 0.22 + wh)], out, (0.11, 0.13, 0.16))
+            n += 1
+    return n
+
+
+def build_building(mesh, fassade, r, surf, um, idx, ov=None):
+    """Ein Gebäude aus seinem Grundriss; ov überschreibt einzelne Merkmale (Wahrzeichen, Türme, Erker)."""
+    ov = ov or {}
+    if "geom" in ov:
+        g = shapely.geometry.polygon.orient(ov["geom"], 1.0)
+        return _build(mesh, fassade, r, surf, um, idx, g, ov)
+    nm = ((r.get("names") or {}).get("primary") or "")
+    if nm in WAHRZEICHEN:
+        g = to_local(wkb.loads(r["geometry"]))
+        if g.geom_type == "MultiPolygon":
+            g = max(g.geoms, key=lambda q: q.area)
+        if abs(g.centroid.x) < 2500 and abs(g.centroid.y) < 2500:
+            return WAHRZEICHEN[nm](mesh, fassade, r, surf, um, idx, shapely.geometry.polygon.orient(g.simplify(0.15), 1.0))
     g = to_local(wkb.loads(r["geometry"]))
     if g.geom_type == "MultiPolygon":
         g = max(g.geoms, key=lambda q: q.area)
@@ -548,82 +1181,307 @@ def build_building(mesh, fassade, r, surf):
     g = shapely.geometry.polygon.orient(g.simplify(0.25), 1.0)
     if not g.is_valid or g.is_empty or g.geom_type != "Polygon":
         return
+    return _build(mesh, fassade, r, surf, um, idx, g, ov)
+
+
+def _build(mesh, fassade, r, surf, um, idx, g, ov):
     ext = np.asarray(g.exterior.coords)[:, :2]
     zg = surf(ext[:, 0], ext[:, 1])
     zb, zm = zg.min() - 0.4, zg.mean()
-    cls = (r.get("class") or r.get("subtype") or "").lower()
+    if "zm" in ov:
+        zm = ov["zm"]
+        zb = min(zb, zm - 0.4)
+    cls = (r.get("class") or "").lower()
+    sub = (r.get("subtype") or "").lower()
     area = g.area
-    seed = r["id"]
-    floors, height, rshape = r.get("num_floors"), r.get("height"), (r.get("roof_shape") or "").lower()
+    seed = r["id"] + ov.get("teil", "")
+    sn = int(hashlib.md5(seed.encode()).hexdigest()[:6], 16)
+    c = g.centroid
+    dens, alt = um.dichte(c.x, c.y), um.altstadt(c.x, c.y)
+    dist = math.hypot(c.x, c.y)
+    small = area < 25 or cls in SMALL
+    q = hval(seed, 1)
     mrr = g.minimum_rotated_rectangle
     mc = np.asarray(mrr.exterior.coords)[:4]
-    e1, e2 = mc[1] - mc[0], mc[2] - mc[1]
-    L1, L2 = np.hypot(*e1), np.hypot(*e2)
-    u = (e1 / L1) if L1 >= L2 else (e2 / L2)
-    v = np.array([-u[1], u[0]])
-    half = min(L1, L2) / 2
+    L1, L2 = np.hypot(*(mc[1] - mc[0])), np.hypot(*(mc[2] - mc[1]))
+    aspect = max(L1, L2) / max(min(L1, L2), 0.1)
     rect_fill = area / max(mrr.area, 1e-6)
-    small = area < 25 or cls in SMALL
-    gable = (not small and area < 450 and cls not in FLAT_CLS and len(g.interiors) == 0 and rect_fill > 0.72
-             and half < 9.5 and (not rshape or rshape in GABLE_SHAPES))
-    if rshape == "flat":
-        gable = False
-    if cls in ("church", "chapel", "cathedral"):
-        gable = len(g.interiors) == 0 and rect_fill > 0.6
-    pitch = math.radians(45 if cls in ("church", "chapel", "cathedral") else 38)
-    roof_h = half * math.tan(pitch) if gable else 0.0
-    if height:
-        eave = max(2.2, float(height) - (min(roof_h, float(height) * 0.45) if gable else 0))
-        if gable:
-            roof_h = min(roof_h, float(height) - eave)
-    elif floors:
-        eave = float(floors) * 2.9 + 0.4
-    elif small:
-        eave = 2.5
-    elif cls in ("industrial", "warehouse", "manufacture", "factory", "hangar"):
-        eave = 8.0
-    elif cls in ("church", "chapel", "cathedral"):
-        eave = 11.0
-    elif cls in FLAT_CLS or area > 450:
-        eave = 10.0
+    fl, H = geschosse(r, cls, area, dens, alt, small, seed)
+    stil = stil_waehlen(cls, sub, area, fl, dens, alt, dist, hval(seed, 2))
+    form, pitch, cap_h = dach_waehlen(cls, sub, area, alt, small, (r.get("roof_shape") or "").lower(), rect_fill, aspect,
+                                      len(g.interiors) > 0, hval(seed, 4))
+    nm = ((r.get("names") or {}).get("primary") or "").lower()
+    turm = area < 150 and ((H or 0) > 15 or "turm" in nm or cls == "tower") and not ov
+    if "fl" in ov or "H" in ov:
+        fl, H = ov.get("fl"), ov.get("H")
+    stil = ov.get("stil", stil)
+    form, pitch, cap_h = ov.get("form", form), ov.get("pitch", pitch), ov.get("cap_h", cap_h)
+    if turm:
+        form, pitch, cap_h = "zelt", 68.0, 30.0
+        stil = TURM if stil in (PUTZ, ALTBAU, LADEN, BLOCK, SANDSTEIN) else stil
+    if SKELETT is None or len(ext) > 400:
+        form = "flach"
+    if form != "flach" and "dachgrund" in ov:                     # Dach über einem anderen Umriss (ohne Erker)
+        dg = shapely.geometry.polygon.orient(ov["dachgrund"], 1.0)
     else:
-        eave = 6.2
-    ze = zm + eave
-    wall_c = material_col(r.get("facade_color"), WAND_FARBE, (0.78, 0.79, 0.80) if cls in ("industrial", "warehouse", "manufacture") else pick(seed, FASSADE))
-    if small:
-        wall_c = (0.70, 0.69, 0.67)
-    no_win = {"garage", "garages", "roof", "carport", "greenhouse", "industrial", "warehouse", "manufacture", "factory",
-              "hangar", "barn", "farm_auxiliary", "silo", "storage_tank", "transformer_tower", "parking"}
-    walls, wuv = (mesh, False) if small or cls in no_win else (fassade, True)
-    if not gable:
-        roof_c = material_col(r.get("roof_color"), DACH_FARBE, (0.42, 0.42, 0.42) if not small else (0.38, 0.37, 0.36))
-        wall_quads(walls, g.exterior.coords, zb, lambda p: ze, wall_c, wuv)
-        for hole in g.interiors:
-            wall_quads(walls, list(hole.coords)[::-1] if shapely.LinearRing(hole).is_ccw else hole.coords, zb, lambda p: ze, wall_c, wuv)
+        dg = g
+    fh = GESCHOSS[STIL_MASS[stil][1]]
+    gf = erdgeschoss(stil, fh)
+    if stil == GARAGE:
+        eave_h = 2.7
+    elif stil == SCHEUNE and small:
+        eave_h = 2.6
+    else:
+        eave_h = gf + ((fl or 1) - 1) * fh + 0.3
+    # Dach (z relativ zur Traufe)
+    faces, gk, P = [], None, None
+    if form != "flach":
+        P = np.asarray(dg.exterior.coords)[:-1, :2] - [c.x, c.y]
+        Hs = [np.asarray(h.coords)[:-1, :2][::-1] - [c.x, c.y] if shapely.LinearRing(h).is_ccw else
+              np.asarray(h.coords)[:-1, :2] - [c.x, c.y] for h in dg.interiors]
+        try:
+            faces, gk = dach_flaechen(P, Hs, form, pitch, cap_h)
+        except Exception:
+            faces = []
+        faces = [f for f in faces if len(f) >= 3]
+        if not faces:
+            form = "flach"
+    roof_h = max((f[:, 2].max() for f in faces), default=0.0)
+    if H:                                                         # gemessene Gesamthöhe: Traufe darunter
+        if roof_h > 0.45 * H:
+            s = 0.45 * H / roof_h
+            faces = [f * [1, 1, s] for f in faces]
+            roof_h *= s
+        eave_h = max(2.5, H - roof_h)
+    if "traufe" in ov:
+        eave_h = ov["traufe"]
+    ze = zm + eave_h
+    # Farben
+    if r.get("facade_color"):
+        wall_c = material_col(r.get("facade_color"), WAND_FARBE, pick(seed, PUTZ_FARBEN))
+    elif stil in (SANDSTEIN, KIRCHE, TURM):
+        wall_c = pick(seed, SANDSTEIN_FARBE)
+    elif stil == KLINKER:
+        wall_c = pick(seed, KLINKER_FARBEN)
+    elif stil == HALLE:
+        wall_c = pick(seed, HALLEN_FARBEN)
+    elif stil == SCHEUNE:
+        wall_c = pick(seed, HOLZ_FARBEN)
+    elif stil == FACHWERK:
+        wall_c = (0.94, 0.92, 0.86)
+    elif stil in (ALTBAU, LADEN):
+        wall_c = pick(seed, ALT_FARBEN)
+    elif stil == GARAGE:
+        wall_c = (0.80, 0.79, 0.76)
+    else:
+        wall_c = pick(seed, PUTZ_FARBEN)
+    wall_c = ov.get("wand", wall_c)
+    if "dach" in ov:
+        roof_c = ov["dach"]
+    elif form == "flach":
+        roof_c = material_col(r.get("roof_color"), DACH_FARBE, pick(seed[::-1], FLACHDACH))
+    elif r.get("roof_color"):
+        roof_c = material_col(r.get("roof_color"), DACH_FARBE, pick(seed[::-1], ZIEGEL))
+    elif alt or stil in (FACHWERK, SCHEUNE):
+        roof_c = pick(seed[::-1], ZIEGEL)
+    elif stil in (KIRCHE, SANDSTEIN, BLOCK, BUERO):
+        roof_c = pick(seed[::-1], SCHIEFER) if hval(seed, 5) < 0.5 else pick(seed[::-1], ZIEGEL)
+    else:
+        roof_c = pick(seed[::-1], ZIEGEL) if hval(seed, 5) < 0.78 else pick(seed[::-1], SCHIEFER)
+    # Wände: Brandwände ohne Fenster, Haustür an der längsten freien Wand
+    party = um.brandwand(idx, g.exterior.coords) if idx is not None and not ov.get("frei") else None
+    e = np.diff(ext, axis=0)
+    Ls = np.hypot(e[:, 0], e[:, 1])
+    free = Ls * (1 - party) if party is not None else Ls
+    door = int(np.argmax(free)) if len(free) and free.max() > 2.5 else -1
+    if ov.get("tuer") is not None:
+        door = ov["tuer"]
+    top = ze + (0.7 if form == "flach" and stil not in (GARAGE, SCHEUNE) and not small else 0.0)
+    K, info = fassade_ring(fassade, g.exterior.coords, zb, top, zm, wall_c, stil, sn, party, door, sn % 50)
+    for hole in g.interiors:
+        ring = list(hole.coords)[::-1] if shapely.LinearRing(hole).is_ccw else list(hole.coords)
+        K, _ = fassade_ring(fassade, ring, zb, top, zm, wall_c, stil, sn, None, -1, K)
+    if form == "flach":
+        if top > ze:                                              # Attika: Innenseite der Brüstung
+            rings = [np.asarray(g.exterior.coords)[::-1]]
+            for h in g.interiors:
+                hc = np.asarray(h.coords)
+                rings.append(hc if shapely.LinearRing(h).is_ccw else hc[::-1])
+            for ring in rings:
+                wall_quads(mesh, ring, ze - 0.05, lambda p: top, tuple(0.8 * x for x in wall_c))
         cap(mesh, g, lambda p: ze, roof_c)
         return
-    c0 = np.asarray(mrr.centroid.coords[0])
-    k = math.tan(pitch)
-    hz = lambda p: ze + max(0.0, min(roof_h, k * (half - abs(float(np.dot(np.asarray(p[:2]) - c0, v))))))
-    # Ring an der Firstlinie teilen, damit die Giebelspitze in der Wand liegt
-    ring = np.asarray(g.exterior.coords)[:, :2]
-    pts = []
-    for a in range(len(ring) - 1):
-        p0, p1 = ring[a], ring[a + 1]
-        pts.append(p0)
-        d0, d1 = np.dot(p0 - c0, v), np.dot(p1 - c0, v)
-        if d0 * d1 < 0:
-            pts.append(p0 + (p1 - p0) * d0 / (d0 - d1))
-    pts.append(pts[0])
-    wall_quads(walls, pts, zb, hz, wall_c, wuv)
-    roof_c = material_col(r.get("roof_color"), DACH_FARBE, pick(seed[::-1], ZIEGEL))
-    big = 200.0
-    pa = Polygon([c0 + u * big, c0 - u * big, c0 - u * big + v * big, c0 + u * big + v * big])
-    pb = Polygon([c0 + u * big, c0 - u * big, c0 - u * big - v * big, c0 + u * big - v * big])
-    poly = Polygon(pts)
-    for half_poly in (poly.intersection(pa), poly.intersection(pb)):
-        if not half_poly.is_empty:
-            cap(mesh, half_poly, hz, roof_c)
+    # geneigtes Dach
+    off = np.array([c.x, c.y, ze])
+    glob = [f + off for f in faces]
+    for F, Fl in zip(glob, faces):
+        nf = _newell(Fl)
+        if nf is None:
+            continue
+        if abs(nf[2]) <= 0.02:
+            giebel_flaeche(fassade, F, info, ze, wall_c, stil, sn, roof_h)
+        elif nf[2] > 0:
+            flaeche(mesh, F, nf, roof_c)
+    o = 0.25 if alt else 0.3 if stil in (HALLE, KIRCHE, SANDSTEIN, KLINKER) else 0.45
+    if not small and stil != GARAGE and not turm and not ov.get("ohne_ueberstand"):
+        ueberstand(mesh, P, faces, o, roof_c, off, party if dg is g else None)
+    # Gauben: Altstadt und ältere Wohnhäuser
+    pg = 0.0 if turm else ov.get("gauben", 0.65 if alt else 0.45 if stil in (ALTBAU, FACHWERK, RENAISSANCE) else
+                0.22 if stil in (PUTZ, BLOCK, LADEN, KLINKER) and not small else 0.0)
+    if pg > 0 and pitch >= 33 and roof_h >= 3.3:
+        gauben(mesh, faces, off, roof_c, wall_c, seed, pg)
+    for zw in ov.get("zwerch", []):                               # Zwerchhäuser in der Fassadenflucht
+        gauben(mesh, faces, off, ov.get("zwerch_dach", roof_c), wall_c, seed, 1.0, nur=np.asarray(zw["richtung"]),
+               wd=zw.get("breite", 4.5), hf=zw.get("hoehe", 3.6), pk=zw.get("spitze", 2.6), z0=0.0, nmax=zw.get("anzahl", 3),
+               fac=(fassade, stil, sn, ze - zm))
+    # Schornstein auf Wohnhäusern
+    if stil in (PUTZ, ALTBAU, FACHWERK, LADEN, BLOCK, KLINKER) and not small and hval(seed, 6) < 0.7 and roof_h > 1.5:
+        cand = [(f, _newell(f)) for f in faces]
+        cand = [(f, n) for f, n in cand if n is not None and 0.2 < n[2] < 0.97]
+        if cand:
+            f, nf = max(cand, key=lambda t: shapely.Polygon(t[0][:, :2]).area if len(t[0]) >= 3 else 0)
+            ctr = f[:, :2].mean(0)
+            tp = f[np.argmax(f[:, 2]), :2]
+            p = ctr + (0.45 + 0.3 * hval(seed, 7)) * (tp - ctr)
+            zp = f[0, 2] - (nf[0] * (p[0] - f[0, 0]) + nf[1] * (p[1] - f[0, 1])) / nf[2]
+            dd = np.array([-nf[1], nf[0]])
+            dd = dd / max(np.hypot(*dd), 1e-9)
+            ch = pick(seed + "k", [(0.47, 0.27, 0.21), (0.75, 0.73, 0.70), (0.32, 0.31, 0.31)])
+            _box3(mesh, p + [c.x, c.y], dd, 0.3, 0.3, ze + zp - 0.5, ze + max(zp + 1.1, min(roof_h, zp + 2.5) + 0.5), ch)
+
+
+# ---------------------------------------------------------------- Coburger Wahrzeichen
+# Grundrisse aus den Kartendaten; Höhen, Dächer, Türme, Erker und Zwerchhäuser nach Fotos (Wikimedia Commons) und Augenmaß
+MARKT = np.array([5.0, 5.0])                                       # Mitte des Marktplatzes (lokal)
+SCHIEFER_DACH = (0.29, 0.30, 0.33)
+
+
+def _zm(surf, g):
+    ext = np.asarray(g.exterior.coords)[:, :2]
+    return float(surf(ext[:, 0], ext[:, 1]).mean())
+
+
+def _aussen_zu(g, ziel):
+    """Außennormale der Wand, die am besten zum Ziel zeigt"""
+    P = np.asarray(g.exterior.coords)[:, :2]
+    best, bn = -2, None
+    for a in range(len(P) - 1):
+        e = P[a + 1] - P[a]
+        L = math.hypot(*e)
+        if L < 6:
+            continue
+        nrm = np.array([e[1], -e[0]]) / L
+        m = (P[a] + P[a + 1]) / 2
+        dz = ziel - m
+        sc = float(np.dot(nrm, dz / max(math.hypot(*dz), 1e-9))) + L / 200
+        if sc > best:
+            best, bn = sc, nrm
+    return bn
+
+
+def _groesstes(g):
+    if g.geom_type == "MultiPolygon":
+        g = max(g.geoms, key=lambda q: q.area)
+    return shapely.geometry.polygon.orient(g, 1.0)
+
+
+def _lm_einfach(**kw):
+    def f(mesh, fassade, r, surf, um, idx, g):
+        ov = dict(kw)
+        ov["geom"] = g
+        build_building(mesh, fassade, r, surf, um, idx, ov)
+    return f
+
+
+def _lm_renaissance(wand, zwerch):
+    """Stadthaus und Rathaus am Markt: weißer bzw. ockerfarbener Putz mit roten Gewänden, steiles Schieferdach,
+    Zwerchhäuser zum Markt, runde Eckerker als eigene Türmchen"""
+    def f(mesh, fassade, r, surf, um, idx, g):
+        zm = _zm(surf, g)
+        haupt = _groesstes(g.buffer(-1.7, join_style=2).buffer(1.7, join_style=2)).simplify(0.2)
+        ri = _aussen_zu(haupt, MARKT)
+        zw = [dict(zwerch, richtung=ri)]
+        traufe = 13.0
+        build_building(mesh, fassade, r, surf, um, idx,
+                       dict(geom=haupt, stil=RENAISSANCE, wand=wand, dach=SCHIEFER_DACH, form="walm", pitch=58.0, cap_h=14.0,
+                            traufe=traufe, zm=zm, gauben=0.35, zwerch=zw, zwerch_dach=SCHIEFER_DACH, frei=False,
+                            tuer=-1 if ri is None else None))
+        rest = g.difference(haupt.buffer(0.05, join_style=2))
+        for k, piece in enumerate(getattr(rest, "geoms", [rest])):
+            if piece.geom_type != "Polygon" or piece.area < 2.0:
+                continue
+            ctr = np.asarray(piece.centroid.coords[0])
+            rad = max(1.4, math.sqrt(piece.area / math.pi) * 1.1)
+            erk = Polygon([ctr + rad * np.array([math.cos(a), math.sin(a)]) for a in np.linspace(0, 2 * math.pi, 9)[:-1]])
+            build_building(mesh, fassade, r, surf, um, idx,
+                           dict(geom=erk, teil=f"erker{k}", stil=RENAISSANCE, wand=wand, dach=SCHIEFER_DACH, form="zelt",
+                                pitch=63.0, cap_h=8.0, traufe=traufe + 1.2, zm=zm, gauben=0.0, frei=True, ohne_ueberstand=True))
+    return f
+
+
+def _lm_moriz(mesh, fassade, r, surf, um, idx, g):
+    """St. Moriz: Hallenkirche mit steilem Dach, zwei ungleiche Westtürme (Nordturm mit hohem Spitzhelm)"""
+    zm = _zm(surf, g)
+    build_building(mesh, fassade, r, surf, um, idx, dict(geom=g, stil=KIRCHE, form="sattel", pitch=58.0, cap_h=16.0,
+                                                         traufe=14.5, zm=zm, gauben=0.0, dach=SCHIEFER_DACH, frei=True))
+    mc = np.asarray(g.minimum_rotated_rectangle.exterior.coords)[:4]
+    e1, e2 = mc[1] - mc[0], mc[2] - mc[1]
+    if math.hypot(*e1) < math.hypot(*e2):
+        mc = np.roll(mc, -1, 0)
+        e1, e2 = e2, mc[2] - mc[1]
+    # Ecken 0-1 und 2-3 sind die Langseiten; Westende = kurze Seite mit kleinerem x
+    ends = [(mc[1], mc[2]), (mc[3], mc[0])]
+    west = min(ends, key=lambda t: (t[0][0] + t[1][0]) / 2)
+    a, b = west
+    uin = (mc[0] + mc[1] + mc[2] + mc[3]) / 4 - (a + b) / 2
+    uin /= math.hypot(*uin)
+    vab = (b - a) / math.hypot(*(b - a))
+    s = 8.6
+    for k, (ecke, vin) in enumerate([(a, vab), (b, -vab)]):
+        nord = ecke[1] >= (a[1] + b[1]) / 2
+        H, pitch = (64.0, 80.0) if nord else (40.0, 58.0)
+        sq = Polygon([ecke + uin * 0.4 + vin * 0.4, ecke + uin * s + vin * 0.4, ecke + uin * s + vin * s, ecke + uin * 0.4 + vin * s])
+        build_building(mesh, fassade, r, surf, um, idx,
+                       dict(geom=sq, teil=f"turm{k}", stil=TURM, wand=(0.80, 0.71, 0.56), form="zelt", pitch=pitch, cap_h=26.0 if nord else 8.0,
+                            H=H, zm=zm, gauben=0.0, dach=SCHIEFER_DACH, frei=True, ohne_ueberstand=True, tuer=-1))
+
+
+TORTURM = dict(stil=TURM, wand=(0.90, 0.86, 0.77), form="zelt", pitch=70.0, cap_h=14.0, gauben=0.0, frei=True)
+
+
+def _lm_tor(**kw):
+    """Torturm: Durchfahrt auf den beiden Seiten, die zur Straße zeigen (längste Achse des Durchgangs)"""
+    def f(mesh, fassade, r, surf, um, idx, g):
+        P = np.asarray(g.exterior.coords)[:, :2]
+        e = np.diff(P, axis=0)
+        L = np.hypot(e[:, 0], e[:, 1])
+        mrr = np.asarray(g.minimum_rotated_rectangle.exterior.coords)[:3]
+        ax_ = mrr[1] - mrr[0]
+        ax_ = ax_ / max(math.hypot(*ax_), 1e-9)
+        # Wände quer zur Straße: die zwei längsten, deren Richtung etwa quer zur kürzeren Rechteckseite liegt
+        par = [abs(float(np.dot(e[k] / max(L[k], 1e-9), ax_))) for k in range(len(e))]
+        cand = sorted(range(len(e)), key=lambda k: -L[k])
+        a = cand[0]
+        b = next((k for k in cand[1:] if float(np.dot(e[k], e[a])) < -0.8 * L[k] * L[a]), None)
+        ov = dict(kw, geom=g, tuer=[a] if b is None else [a, b])
+        build_building(mesh, fassade, r, surf, um, idx, ov)
+    return f
+WAHRZEICHEN = {
+    "Sankt Moriz": _lm_moriz,
+    "Stadthaus": _lm_renaissance((0.95, 0.94, 0.90), dict(anzahl=3, breite=5.2, hoehe=3.8, spitze=3.0)),
+    "Rathaus": _lm_renaissance((0.93, 0.84, 0.62), dict(anzahl=1, breite=8.0, hoehe=4.6, spitze=4.2)),
+    "Schloss Ehrenburg": _lm_einfach(stil=SANDSTEIN, wand=(0.91, 0.85, 0.71), dach=SCHIEFER_DACH, form="walm", pitch=45.0,
+                                     cap_h=9.0, fl=3, gauben=0.5, frei=True),
+    "Landestheater Coburg": _lm_einfach(stil=SANDSTEIN, wand=(0.93, 0.89, 0.78), dach=SCHIEFER_DACH, form="walm", pitch=30.0,
+                                        cap_h=6.0, fl=3, gauben=0.0),
+    "Spitaltor": _lm_tor(H=34.0, dach=SCHIEFER_DACH, **TORTURM),
+    "Ketschentor": _lm_tor(H=30.0, dach=ZIEGEL[0], **TORTURM),
+    "Judentor": _lm_tor(H=24.0, dach=ZIEGEL[1], **TORTURM),
+    "Hexenturm": _lm_einfach(H=18.0, dach=ZIEGEL[3], **TORTURM),
+    "Blauer Turm": _lm_einfach(H=40.0, dach=(0.30, 0.36, 0.47), **dict(TORTURM, pitch=66.0)),
+    "Roter Turm": _lm_einfach(H=40.0, dach=ZIEGEL[2], **dict(TORTURM, pitch=66.0)),
+    "Bulgarenturm": _lm_einfach(H=40.0, dach=SCHIEFER_DACH, **dict(TORTURM, pitch=66.0)),
+}
 
 
 # ---------------------------------------------------------------- Gelände und Textur
@@ -741,7 +1599,11 @@ def write_gltf(path, prims, tex_jpeg, embed):
         if mat in ("gelaende", "fassade"):
             attrs["TEXCOORD_0"] = add_acc(A["uv"], "VEC2", 5126, 34962)
         if mat != "gelaende":
-            attrs["COLOR_0"] = add_acc(srgb2lin(A["c"]).astype(np.float32), "VEC3", 5126, 34962)
+            col = srgb2lin(A["c"]).astype(np.float32)
+            if "a" in A:                                   # Fassaden: Alpha = Stilkennung / 255 (siehe Betrachter)
+                attrs["COLOR_0"] = add_acc(np.column_stack([col, A["a"]]).astype(np.float32), "VEC4", 5126, 34962)
+            else:
+                attrs["COLOR_0"] = add_acc(col, "VEC3", 5126, 34962)
         ind = add_acc(A["i"].astype(np.uint32), "SCALAR", 5125, 34963)
         meshes_p.append({"attributes": attrs, "indices": ind, "material": mats[mat]})
     img_view = add_view(np.frombuffer(tex_jpeg, np.uint8)) if tex_jpeg else None
@@ -758,7 +1620,8 @@ def write_gltf(path, prims, tex_jpeg, embed):
             {"name": "Farbig", "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 0.85}},
             {"name": "Wasser", "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 0.15}},
             {"name": "Fassade", "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 0.85},
-             "extras": {"uv": "Meter entlang der Wand / über dem Wandfuß, für Fenster"}},
+             "extras": {"uv": "u: Meter entlang der Wand (Fensterachsen zentriert, Achse 200 = Tür), v: Höhe über Gelände + 30",
+                        "farbe_alpha": "Stil + 16 × Kennung (1 fensterlos, 2 Giebel) + 64 × Variante, geteilt durch 255"}},
         ],
         "accessors": accs, "bufferViews": views,
         "buffers": [{"byteLength": len(blob)}],
@@ -1790,13 +2653,14 @@ def main():
     n_lamp, n_sign = build_furniture(graph, infra, cut, surf, tiles, T)
     print(f"Laternen {n_lamp}, Vorfahrtschilder {n_sign}", flush=True)
     nb = 0
-    for r in brows:
+    um = Umfeld([g if not g.is_empty else Point(0, 0).buffer(0.01) for g in bgeom])
+    for idx, r in enumerate(brows):
         g = wkb.loads(r["geometry"])
         c = to_local(g.centroid)
         key = (int(math.floor(c.x / T)), int(math.floor(c.y / T)))
-        build_building(tiles[key]["farbig"], tiles[key]["fassade"], r, surf)
+        build_building(tiles[key]["farbig"], tiles[key]["fassade"], r, surf, um, idx)
         nb += 1
-    print("Gebäude", nb, flush=True)
+    print("Gebäude", nb, "Dachskelett:", "CGAL" if SKELETT else "fehlt (Flachdächer)", flush=True)
     # Gewässer: Seen mit fester Spiegelhöhe, Flussflächen dem Gefälle folgend, Bäche als Bänder
     water_polys, water_lines, water_cut = [], [], []
     for r in rd("water"):
