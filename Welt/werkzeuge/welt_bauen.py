@@ -1216,6 +1216,213 @@ def build_lines(router, surf, fp, gst, depot):
     return routes, fahr_out, hof
 
 
+# ---------------------------------------------------------------- Ampeln
+AMPEL_KLASSEN = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street",
+                 "unknown"}
+GELB, ALLROT = 3, 2
+WEISS = (0.86, 0.86, 0.83)
+
+
+def _uf():
+    par = {}
+
+    def find(a):
+        par.setdefault(a, a)
+        while par[a] != a:
+            par[a] = par[par[a]]
+            a = par[a]
+        return a
+
+    def union(a, b):
+        par[find(a)] = find(b)
+    return find, union, par
+
+
+def _stopline(mesh, ln, t, lo, hi, rank, surf):
+    """Haltlinie (0,5 m breit) quer zur Linie ln an der Stelle t, seitlich von lo bis hi (links positiv)."""
+    p = np.array(ln.interpolate(t).coords[0][:2])
+    a = np.array(ln.interpolate(max(0.0, t - 1.0)).coords[0][:2])
+    b = np.array(ln.interpolate(min(ln.length, t + 1.0)).coords[0][:2])
+    d = b - a
+    d /= max(np.hypot(*d), 1e-9)
+    n = np.array([-d[1], d[0]])
+    q = np.array([p - d * 0.25 + n * lo, p + d * 0.25 + n * lo, p + d * 0.25 + n * hi, p - d * 0.25 + n * hi])
+    z = surf(q[:, 0], q[:, 1]) + 0.12 + 0.02 * rank + 0.035
+    mesh.add(gl(q[:, 0], q[:, 1], z), (0, 1, 0), WEISS, [0, 2, 1, 0, 3, 2] if lo < hi else [0, 1, 2, 0, 2, 3])
+    return p, d, n
+
+
+def build_signals(edges, infra, surf, tiles, T):
+    """Ampelanlagen an den Overture-Ampelpunkten (OSM highway=traffic_signals); die Daten nennen nur den Standort.
+    - Kreuzungsampeln: ein Ampelpunkt gehört zum nächsten Knoten mit mindestens drei Straßenarmen, bis 15 m immer,
+      bis 35 m, wenn er an einem der Arme liegt. Knoten mit Ampeln, die über kurze Kanten (zusammen < 45 m)
+      verbunden sind, bilden eine Anlage (zweibahnige Straßen, versetzte Einmündungen).
+    - Jede Zufahrt, auf der Fahrzeuge zur Kreuzung fahren dürfen, bekommt eine Haltlinie über die rechte Fahrbahnhälfte
+      (Einbahnstraße: ganze Breite) und 2,5 m dahinter rechts einen Signalgeber. Haltlinie am Ampelpunkt, wenn einer auf der
+      Zufahrt liegt, sonst 3,5 m hinter dem Rand der Querstraße. Wirtschaftswege und Zufahrten (service) nur mit Ampelpunkt.
+    - Phasen: Zufahrten in Richtung der wichtigsten Straße bilden Gruppe 0, die übrigen Gruppe 1. Umlauf: Grün,
+      Gelb 3 s, Alles-Rot 2 s (davon die letzte Sekunde Rot-Gelb für die nächste Gruppe). Hauptstraße 32 s, Nebenstraße
+      18 s Grün, gleichrangige Straßen je 26 s. Versatz aus dem Ort (fest, aber je Anlage verschieden).
+    - Ampelpunkte abseits von Kreuzungen: Fußgängerampeln, Haltlinien in beiden Richtungen 3 m vor der Furt,
+      Fahrbahn 40 s Grün, dann 12 s für die Fußgänger.
+    → {"anlagen": [...], "koepfe": [...]}, Koordinaten lokal (Ost, Nord); Haltlinien in die Kacheln gebaut."""
+    E, inc, pos = [], defaultdict(list), {}
+    for r, g, cls in edges:
+        if cls not in CAR_CLASSES:
+            continue
+        brs = ranges(r, "is_bridge", +1) + ranges(r, "is_tunnel", -1)
+        cons = sorted((c["at"], c["connector_id"]) for c in (r.get("connectors") or []))
+        for (a0, c0), (a1, c1) in zip(cons, cons[1:]):
+            if c0 == c1:
+                continue
+            part = substring(g, a0, a1, normalized=True)
+            if part.length < 0.5:
+                continue
+            fwd, bwd, _ = bus_access(r, cls, (a0 + a1) / 2)
+            if not (fwd or bwd):
+                fwd = bwd = True
+            k = len(E)
+            E.append({"g": part, "cls": cls, "w": ROAD_W.get(cls, 4.0), "rank": ROAD_RANK.get(cls, 0), "a": c0, "b": c1,
+                      "fwd": fwd, "bwd": bwd, "br": any(x0 < a1 and x1 > a0 for x0, x1 in brs)})
+            inc[c0].append(k)
+            inc[c1].append(k)
+            pos[c0] = part.coords[0][:2]
+            pos[c1] = part.coords[-1][:2]
+    other = lambda e, c: e["b"] if e["a"] == c else e["a"]
+    junc = [c for c, l in inc.items() if len(l) >= 3]
+    jtree = shapely.STRtree([Point(pos[c]) for c in junc])
+    etree = shapely.STRtree([e["g"] for e in E])
+    sig = []
+    for r in infra:
+        if r.get("class") == "traffic_signals":
+            p = to_local(wkb.loads(r["geometry"]))
+            if p.geom_type == "Point":
+                sig.append(Point(p.x, p.y))
+    owner = {}
+    for i, p in enumerate(sig):
+        cand = sorted((Point(pos[junc[k]]).distance(p), junc[k]) for k in jtree.query(p.buffer(35.0)))
+        for d, c in cand:
+            if d < 15 or any(E[k]["g"].distance(p) < 8 for k in inc[c]):
+                owner[i] = c
+                break
+    find, union, par = _uf()
+    sj = set(owner.values())
+    for c in sj:
+        find(c)
+        for k in inc[c]:
+            o, L1 = other(E[k], c), E[k]["g"].length
+            if L1 > 45:
+                continue
+            if o in sj:
+                union(c, o)
+            for k2 in inc[o]:
+                o2 = other(E[k2], o)
+                if k2 != k and o2 in sj and o2 != c and L1 + E[k2]["g"].length < 45:
+                    union(c, o)                    # Zwischenknoten gehört zur Anlage
+                    union(c, o2)
+    groups = defaultdict(set)
+    for c in list(par):
+        groups[find(c)].add(c)
+    anlagen, koepfe = [], []
+
+    def plan(rank0, rank1, ped=False):
+        g0, g1 = (40, 12) if ped else (32, 18) if rank0 > rank1 else (26, 26)
+        Tc = g0 + g1 + 2 * (GELB + ALLROT)
+        return Tc, [[0, g0], [g0 + GELB + ALLROT, g1]]
+
+    def offset(x, y, Tc):
+        return int(hashlib.md5(f"{x:.0f},{y:.0f}".encode()).hexdigest(), 16) % Tc
+
+    def head(ai, gi, ln, t, two_way, w, rank, art):
+        """Haltlinie bei t auf der Linie ln (Fahrtrichtung zum Linienende) und Signalgeber rechts."""
+        t = min(max(t, 0.5), ln.length - 0.5)
+        lo, hi = (-w / 2, 0.0) if two_way else (-w / 2, w / 2)
+        p0 = ln.interpolate(t).coords[0][:2]
+        key = (int(math.floor(p0[0] / T)), int(math.floor(p0[1] / T)))
+        p, d, n = _stopline(tiles[key]["farbig"], ln, t, lo, hi, rank, surf)
+        m = p + d * 2.5 - n * (w / 2 + 0.7)            # Signalgeber 2,5 m hinter der Haltlinie, damit er sichtbar bleibt
+        koepfe.append({"a": ai, "g": gi, "x": round(float(m[0]), 2), "y": round(float(m[1]), 2),
+                       "h": round(surf.at(m[0], m[1]) - H0 + 0.12 + 0.02 * rank, 2),
+                       "r": round(math.atan2(d[1], d[0]), 4),
+                       "lx": round(float(p[0] + n[0] * (lo + hi) / 2), 2), "ly": round(float(p[1] + n[1] * (lo + hi) / 2), 2),
+                       "lb": round((hi - lo) / 2, 2), "art": art})
+
+    for root, N in groups.items():
+        mine = [i for i, c in owner.items() if c in N]
+        apps = []
+        for c in N:
+            cross = max((E[k]["w"] for k in inc[c]), default=6.0)
+            for k in inc[c]:
+                e = E[k]
+                o = other(e, c)
+                if o in N or e["br"]:
+                    continue
+                into = e["fwd"] if e["b"] == c else e["bwd"]
+                if not into:
+                    continue
+                ln = e["g"] if e["b"] == c else LineString(list(e["g"].coords)[::-1])
+                L = ln.length
+                ts = [ln.project(sig[i]) for i in mine if ln.distance(sig[i]) < 8]
+                ts = [t for t in ts if L - 45 <= t <= L - 2]
+                if not ts and e["cls"] not in AMPEL_KLASSEN:
+                    continue
+                wc = max([E[j]["w"] for j in inc[c] if j != k] or [cross])
+                t = max(ts) - 0.5 if ts else L - (wc / 2 + 3.5)
+                t = max(t, L * 0.2)
+                a = ln.interpolate(max(0, t - 6)).coords[0]
+                b = ln.interpolate(t).coords[0]
+                apps.append({"ln": ln, "t": t, "e": e, "ang": math.atan2(b[1] - a[1], b[0] - a[0])})
+        if not apps:
+            continue
+        main = max(apps, key=lambda a: (a["e"]["rank"], a["e"]["w"]))
+        for a in apps:
+            dif = abs(((a["ang"] - main["ang"]) + math.pi / 2) % math.pi - math.pi / 2)
+            a["grp"] = 0 if dif < math.radians(40) else 1
+        r0 = max(a["e"]["rank"] for a in apps if a["grp"] == 0)
+        r1 = max([a["e"]["rank"] for a in apps if a["grp"] == 1] or [0])
+        Tc, gr = plan(r0, r1)
+        cx = float(np.mean([pos[c][0] for c in N]))
+        cy = float(np.mean([pos[c][1] for c in N]))
+        ai = len(anlagen)
+        anlagen.append({"art": "kreuzung", "x": round(cx, 1), "y": round(cy, 1), "T": Tc, "off": offset(cx, cy, Tc),
+                        "gruppen": gr, "punkte": len(mine)})
+        for a in apps:
+            e = a["e"]
+            head(ai, a["grp"], a["ln"], a["t"], e["fwd"] and e["bwd"], e["w"], e["rank"], "k")
+    # Fußgängerampeln
+    rest = [i for i in range(len(sig)) if i not in owner]
+    find2, union2, _ = _uf()
+    for i in rest:
+        find2(i)
+        for j in rest:
+            if j < i and sig[i].distance(sig[j]) < 30:
+                union2(i, j)
+    cl = defaultdict(list)
+    for i in rest:
+        cl[find2(i)].append(i)
+    for idx in cl.values():
+        c = Point(np.mean([sig[i].x for i in idx]), np.mean([sig[i].y for i in idx]))
+        k = int(etree.nearest(c))
+        e = E[k]
+        if e["g"].distance(c) > 15 or e["br"]:
+            continue
+        tc = e["g"].project(c)
+        Tc, gr = plan(1, 0, ped=True)
+        ai = len(anlagen)
+        anlagen.append({"art": "fussgaenger", "x": round(c.x, 1), "y": round(c.y, 1), "T": Tc, "off": offset(c.x, c.y, Tc),
+                        "gruppen": gr, "punkte": len(idx)})
+        two = e["fwd"] and e["bwd"]
+        if e["fwd"]:
+            head(ai, 0, e["g"], tc - 3.0, two, e["w"], e["rank"], "f")
+        if e["bwd"]:
+            rv = LineString(list(e["g"].coords)[::-1])
+            head(ai, 0, rv, rv.length - tc - 3.0, two, e["w"], e["rank"], "f")
+    nk = sum(1 for a in anlagen if a["art"] == "kreuzung")
+    print(f"Ampeln: {len(sig)} Punkte, {nk} Kreuzungsanlagen, {len(anlagen) - nk} Fußgängerampeln, "
+          f"{len(koepfe)} Signalgeber", flush=True)
+    return {"anlagen": anlagen, "koepfe": koepfe}
+
+
 # ---------------------------------------------------------------- Hauptablauf
 def main():
     ap = argparse.ArgumentParser()
@@ -1234,6 +1441,8 @@ def main():
     surf = Surface(dem, a.raster)
     edges = build_roads(rd("segment"), surf, tiles, T)
     print("Straßen fertig", flush=True)
+    infra = rd("infrastructure")
+    ampeln = build_signals(edges, infra, surf, tiles, T)
     nb = 0
     for r in rd("building"):
         g = wkb.loads(r["geometry"])
@@ -1281,7 +1490,7 @@ def main():
     gst = gtfs_stops_local(fp)
     stops = []
     seen = set()
-    for r in rd("infrastructure"):
+    for r in infra:
         if r.get("class") not in ("bus_stop", "bus_station"):
             continue
         g = to_local(wkb.loads(r["geometry"]).centroid)
@@ -1373,6 +1582,7 @@ def main():
         "linien": routes,
         "fahrplan": {"quelle": fp["quelle"], "stand": fp["stand"], "verkehrstage": fp["verkehrstage"], "linien": fahrplan},
         "betriebshof": hof,
+        "ampeln": ampeln,
         "orte": [],
         "quellen": "Kartendaten © OpenStreetMap-Mitwirkende (ODbL) über Overture Maps (Release 2026-11-18.0); "
                    "Gelände: Mapzen/Tilezen Terrain Tiles auf AWS (SRTM, EU-DEM u. a.); "

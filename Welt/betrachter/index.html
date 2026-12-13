@@ -79,6 +79,15 @@ button:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
 #gclk{flex:none;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:17px;line-height:1.2}
 #sdly{display:block;font-size:14px;color:#1b7a3e}
 #sdly.late{color:var(--acc)}
+#sred{display:block;font-size:13px;color:#d8262e}
+#gamp{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px}
+#gamp[hidden]{display:none}
+#gamp b{display:flex;flex-direction:column;gap:3px;background:#16191c;padding:4px;border-radius:7px;border:1px solid #f4f4f0}
+#gamp i{width:11px;height:11px;border-radius:50%;background:#383d42}
+#gamp.r i:nth-child(1),#gamp.ry i:nth-child(1){background:#ff3b2f;box-shadow:0 0 7px #ff3b2f}
+#gamp.ry i:nth-child(2),#gamp.y i:nth-child(2){background:#ffbf1f;box-shadow:0 0 7px #ffbf1f}
+#gamp.g i:nth-child(3){background:#2fd26b;box-shadow:0 0 7px #2fd26b}
+#gampd{font-size:12px;font-weight:600;color:var(--sub);font-variant-numeric:tabular-nums}
 #toast{position:absolute;left:50%;top:92px;transform:translateX(-50%);background:#10161cee;color:#fff;font-weight:600;font-size:17px;padding:10px 16px;border-radius:12px;max-width:min(560px,calc(100% - 24px));text-align:center}
 #toast[hidden]{display:none}
 #kombi{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;background:#15191df0;border:1px solid #2e353d;border-radius:18px;padding:8px 10px;box-shadow:0 6px 24px #0005;color:#e8ecef}
@@ -211,7 +220,8 @@ body.self #attr .lg{display:none}
     <span id="gline">–</span>
     <svg id="garrow" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0 9V-7M-6-1L0-7L6-1"/></svg>
     <div id="gmid"><b id="gtxt">–</b><span id="gstop"></span></div>
-    <div id="gclk"><span id="sclk">–</span><span id="sdly"></span></div>
+    <div id="gamp" hidden aria-label="Nächste Ampel"><b><i></i><i></i><i></i></b><span id="gampd"></span></div>
+    <div id="gclk"><span id="sclk">–</span><span id="sdly"></span><span id="sred"></span></div>
   </div>
   <div id="toast" role="status" hidden></div>
   <div id="kombi" aria-label="Tacho und Drehzahlmesser">
@@ -838,13 +848,14 @@ function makeRun() {
     const t = b.an - a.ab;
     a.vmax = Math.min(d < 800 ? 50 / 3.6 : 80 / 3.6, Math.max(30 / 3.6, d / Math.max(20, t - 25) * 1.15));
   }
-  return {...path, vlim: curveLimits(path.p), halts, yard: leer ? 70 : 0};
+  return {...path, vlim: curveLimits(path.p), halts, yard: leer ? 70 : 0, amp: ampOnPath(path), ampI: 0};
 }
 function startRun(k) {
   run = makeRun();
   k = Math.max(0, Math.min(k, run.halts.length - 1));
   const h = run.halts[k];
-  Object.assign(D, {s: h.s, v: 0, cur: k, next: k + 1, atStop: true, done: false, delay: null});
+  Object.assign(D, {s: h.s, v: 0, cur: k, next: k + 1, atStop: true, done: false, delay: null, ampWait: false});
+  run.ampI = 0;
   if (h.depot) {                      // Ausfahrt so, dass der Bus kurz vor der ersten Abfahrt am Startpunkt ist
     const h1 = run.halts[1];
     D.clock = h1.ab - Math.ceil((h1.s / 8 + 120) / 60) * 60;
@@ -903,6 +914,18 @@ function stepDrive(dt) {
     }
     let vt = Math.min(H[D.cur].vmax, vStop, vCurve);
     if (D.s < run.yard) vt = Math.min(vt, 4);        // im Hof Schritttempo
+    // Ampel: bei Rot und Rot-Gelb vor der Haltlinie halten, bei Gelb nur, wenn es mit mäßigem Bremsen reicht
+    const A = nextAmpDrive();
+    D.ampWait = false;
+    if (A && A.s - D.s < 250) {
+      const st = ampState(W.ampeln.koepfe[A.k], D.clock), dA = A.s - 2.0 - BODY.front - D.s;
+      if (st === GRUEN) A.go = false;
+      else if (st === GELB && !A.go && D.v * D.v / (2 * 2.0) > dA + 1) A.go = true;
+      if (st !== GRUEN && !A.go) {
+        vt = Math.min(vt, Math.sqrt(2 * 1.4 * Math.max(0, dA)));
+        D.ampWait = dA < 25;
+      }
+    }
     D.v = D.v < vt ? Math.min(vt, D.v + 1.1 * dt) : Math.max(vt, D.v - 2.2 * dt);
     D.s += D.v * dt;
     if (dNext < 1.0 && D.v < 0.6) {
@@ -913,6 +936,11 @@ function stepDrive(dt) {
   }
   for (const w of wheels) w.rotation.z -= D.v * dt / R_W;
   placeBus(false);
+}
+function nextAmpDrive() {
+  if (!run.amp) return null;
+  while (run.ampI < run.amp.length && run.amp[run.ampI].s < D.s + BODY.front - 0.5) run.ampI++;
+  return run.amp[run.ampI] || null;
 }
 const dist = m => m > 950 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m / 10) * 10 + ' m';
 let nowK = -2;
@@ -933,7 +961,7 @@ function hud() {
     $('#nxd').textContent = h.depot ? `Ausfahrt zur ersten Haltestelle · ${dist(H[1].s)}` : `Abfahrt ${hhmm(h.ab)}${D.clock < h.ab - 2 ? ' · wartet' : ''}`;
   } else {
     $('#nxl').textContent = 'Nächster Halt'; $('#nxn').textContent = h.name;
-    $('#nxd').textContent = `in ${dist(Math.max(0, h.s - D.s))} · an ${hhmm(h.an)}`;
+    $('#nxd').textContent = `in ${dist(Math.max(0, h.s - D.s))} · an ${hhmm(h.an)}${D.ampWait ? ' · Ampel' : ''}`;
   }
   if (h.k !== nowK) {
     nowK = h.k;
@@ -1018,6 +1046,122 @@ addEventListener('pointermove', e => {
   look.pitch = Math.max(-0.7, Math.min(0.5, look.pitch - (e.clientY - drag.y) * 0.004));
   drag = {x: e.clientX, y: e.clientY};
 });
+
+// ---------------------------------------------------------------- Ampeln
+// Signalgeber an den echten Ampelstandorten (Overture/OSM). Umlauf, Grünzeiten und Versatz je Anlage stehen in
+// welt.json; sie sind geschätzt, denn die Kartendaten nennen nur den Standort. Geschaltet wird nach der Uhr der Fahrt,
+// in der Übersicht nach der echten Uhrzeit.
+const ROT = 0, ROTGELB = 1, GELB = 2, GRUEN = 3;
+let AMP = null, ampT = 0;
+function ampState(k, t) {
+  const a = W.ampeln.anlagen[k.a], [g0, gl] = a.gruppen[k.g], T = a.T;
+  const u = (((t + a.off - g0) % T) + T) % T;
+  return u < gl ? GRUEN : u < gl + 3 ? GELB : u >= T - 1 ? ROTGELB : ROT;
+}
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+function buildAmpeln() {
+  const K = W.ampeln?.koepfe;
+  if (!K || !K.length) return;
+  const n = K.length, up = new THREE.Vector3(0, 1, 0);
+  const mk = (geo, mat, count) => { const m = new THREE.InstancedMesh(geo, mat, count); m.matrixAutoUpdate = false; scene.add(m); return m; };
+  const grey = new THREE.MeshLambertMaterial({color: 0x8d9195});
+  const dark = new THREE.MeshLambertMaterial({color: 0x23272b});
+  // Kontrastblende: schwarz mit weißem Rand, wie an deutschen Ampeln üblich
+  const plateMat = new THREE.MeshLambertMaterial({map: canvasTex(64, 128, (g, w, h) => {
+    g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, w, h); g.fillStyle = '#0c0d0e'; g.fillRect(5, 5, w - 10, h - 10); })});
+  const haloMat = new THREE.MeshBasicMaterial({map: canvasTex(64, 64, (g, w, h) => {
+    const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, '#fff'); r.addColorStop(0.25, '#ffffffa0'); r.addColorStop(1, '#fff0');
+    g.fillStyle = r; g.fillRect(0, 0, w, h); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false});
+  const A = {
+    mast: mk(new THREE.CylinderGeometry(0.055, 0.07, 3.55, 10).translate(0, 1.775, 0), grey, n),
+    box: mk(new THREE.BoxGeometry(0.32, 0.9, 0.24), dark, n),
+    plate: mk(new THREE.PlaneGeometry(0.58, 1.16), plateMat, n),
+    visor: mk(new THREE.BoxGeometry(0.25, 0.018, 0.16), dark, 3 * n),
+    lamp: mk(new THREE.CircleGeometry(0.1, 20), new THREE.MeshBasicMaterial({toneMapped: false}), 3 * n),
+    halo: mk(new THREE.PlaneGeometry(1, 1), haloMat, 3 * n),
+    st: new Int8Array(n).fill(-1), pos: [], q: [],
+  };
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+  K.forEach((k, i) => {
+    const f = new THREE.Vector3(-Math.cos(k.r), 0, Math.sin(k.r));       // zum ankommenden Verkehr
+    q.setFromAxisAngle(up, Math.atan2(f.x, f.z));
+    const base = new THREE.Vector3(k.x, k.h, -k.y);
+    A.mast.setMatrixAt(i, M.compose(base, q, one));
+    const c = base.clone().addScaledVector(f, 0.17).addScaledVector(up, 2.78);
+    A.box.setMatrixAt(i, M.compose(c, q, one));
+    A.plate.setMatrixAt(i, M.compose(p.copy(c).addScaledVector(f, -0.125), q, one));
+    for (let j = 0; j < 3; j++) {
+      const l = c.clone().addScaledVector(up, 0.28 * (1 - j)).addScaledVector(f, 0.122);
+      A.lamp.setMatrixAt(3 * i + j, M.compose(l, q, one));
+      A.visor.setMatrixAt(3 * i + j, M.compose(p.copy(l).addScaledVector(up, 0.115).addScaledVector(f, 0.07), q, one));
+      A.pos.push(l.clone().addScaledVector(f, 0.03));
+    }
+    A.q.push(q.clone());
+  });
+  for (const m of [A.mast, A.box, A.plate, A.visor, A.lamp, A.halo]) { m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; }
+  const black = new THREE.Color(0, 0, 0);
+  for (let i = 0; i < 3 * n; i++) { A.lamp.setColorAt(i, black); A.halo.setColorAt(i, black); }
+  AMP = A;
+}
+// Farben linear (die Ausgabe rechnet nach sRGB um): aus = dunkle Streuscheibe, an = kräftig, ohne Tonwertabbildung
+const LAMP_AUS = [new THREE.Color(0.022, 0.003, 0.002), new THREE.Color(0.022, 0.014, 0.002), new THREE.Color(0.002, 0.016, 0.009)];
+const LAMP_AN = [new THREE.Color(1, 0.02, 0.005), new THREE.Color(1, 0.42, 0.0), new THREE.Color(0.02, 1, 0.38)];
+const HALO_AN = [new THREE.Color(0.65, 0.012, 0), new THREE.Color(0.6, 0.22, 0), new THREE.Color(0.0, 0.5, 0.2)];
+const HALO_AUS = new THREE.Color(0, 0, 0);
+const LIT = [[1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1]];               // Rot, Rot-Gelb, Gelb, Grün
+function ampTime() {
+  if (mode !== 'overview' && run) return selfDrive ? SD.clock : D.clock;
+  const d = new Date();
+  return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000;
+}
+function updateAmpeln(dt) {
+  if (!AMP || (ampT -= dt) > 0) return;
+  ampT = 0.1;
+  const K = W.ampeln.koepfe, t = ampTime(), cam = camera.position, M = new THREE.Matrix4(), sc = new THREE.Vector3();
+  let dirty = false;
+  for (let i = 0; i < K.length; i++) {
+    const st = ampState(K[i], t);
+    if (st !== AMP.st[i]) {
+      AMP.st[i] = st; dirty = true;
+      for (let j = 0; j < 3; j++) {
+        AMP.lamp.setColorAt(3 * i + j, LIT[st][j] ? LAMP_AN[j] : LAMP_AUS[j]);
+        AMP.halo.setColorAt(3 * i + j, LIT[st][j] ? HALO_AN[j] : HALO_AUS);
+      }
+    }
+    for (let j = 0; j < 3; j++) {                 // Lichthof: aus der Ferne größer, damit die Farbe erkennbar bleibt
+      const P = AMP.pos[3 * i + j], s = LIT[AMP.st[i]][j] ? clamp(P.distanceTo(cam) / 45, 0.75, 4) : 0;
+      AMP.halo.setMatrixAt(3 * i + j, M.compose(P, AMP.q[i], sc.set(s, s, s)));
+    }
+  }
+  if (dirty) { AMP.lamp.instanceColor.needsUpdate = true; AMP.halo.instanceColor.needsUpdate = true; }
+  AMP.halo.instanceMatrix.needsUpdate = true;
+}
+// Ampeln auf einem Fahrweg: je Durchfahrt die Stelle s der Haltlinie (Fahrtrichtung passt, Linie quer über dem Weg)
+function ampOnPath(path) {
+  const out = [], K = W.ampeln?.koepfe || [], {p, cum} = path;
+  K.forEach((k, i) => {
+    const X = k.lx, Z = -k.ly, cr = Math.cos(k.r), sr = Math.sin(k.r), R = Math.max(5, k.lb + 3.5), cand = [];
+    for (let j = 0; j + 1 < p.length; j++) {
+      const a = p[j], b = p[j + 1];
+      if (Math.min(a.x, b.x) > X + R || Math.max(a.x, b.x) < X - R || Math.min(a.z, b.z) > Z + R || Math.max(a.z, b.z) < Z - R) continue;
+      const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+      if (L < 1e-3 || (dx * cr - dz * sr) / L < 0.8) continue;
+      const f = clamp(((X - a.x) * dx + (Z - a.z) * dz) / (L * L), 0, 1);
+      const d = Math.hypot(a.x + dx * f - X, a.z + dz * f - Z);
+      if (d < R) cand.push({s: cum[j] + f * L, d});
+    }
+    let grp = [];
+    const flush = () => { if (grp.length) { const m = grp.reduce((u, v) => v.d < u.d ? v : u); out.push({s: m.s, k: i, go: false}); grp = []; } };
+    for (const c of cand) { if (grp.length && c.s - grp[grp.length - 1].s > 40) flush(); grp.push(c); }
+    flush();
+  });
+  return out.sort((u, v) => u.s - v.s);
+}
 
 // ---------------------------------------------------------------- Selbst fahren: Boden- und Wandraster aus den geladenen Kacheln
 // Je Kachel ein 8-m-Raster mit den befahrbaren Dreiecken (Gelände, Straßen, Brücken, Hof) und den Wänden (Fassaden, Hallen, Zaun).
@@ -1177,7 +1321,7 @@ const DMAX = 0.62, WMAX = 4.71, LENK = WMAX / DMAX;   // Radeinschlag, Drehberei
 let selfDrive = false;
 const S = {x: 0, y: 0, psi: 0, v: 0, delta: 0, ne: NIDLE, nVis: NIDLE, gear: 1, sel: 'N', lock: false, shiftT: 0, cool: 0,
   th: 0, br: 0, ret: 0, halt: true, doors: false, hR: 0, hF: 0, pitch: 0, roll: 0, vis: null, s: 0, off: 0, ready: false};
-const SD = {next: 0, served: -1, clock: 0, delay: null, hits: 0, msg: ''};
+const SD = {next: 0, served: -1, clock: 0, delay: null, hits: 0, red: 0, msg: ''};
 const keys = {};
 const ped = {gas: 0, brk: 0, kg: 0, kb: 0};
 let wAng = 0, wGrab = null;
@@ -1384,7 +1528,7 @@ function startSelf(takeover) {
     Object.assign(SD, {next: dep ? 1 : 0, served: dep ? -1 : 0, delay: null});
     doorTarget = dep ? 0 : 1;
   }
-  SD.hits = 0; S.ready = false; S.vis = null; S.hR = S.hF = at(run, S.s).pt.y + 0.22;
+  SD.hits = SD.red = 0; S.amp = null; ampPrev.clear(); S.ready = false; S.vis = null; S.hR = S.hF = at(run, S.s).pt.y + 0.22;
   wAng = 0; ped.gas = ped.brk = 0;
   buildGuide();
   setMode(view === 'cab' ? 'drive-cab' : 'drive');
@@ -1457,7 +1601,31 @@ function stepSelf(dt) {
   if (tr.d > 35) { const t2 = trackRoute(true); if (t2.d < tr.d) tr = t2; }
   S.s = tr.s; S.off = tr.d;
   stops();
+  S.amp = ampSelf();
   updateGuide();
+}
+// Nächste Ampel vor dem Bus (Fahrtrichtung passt, Front vor der Haltlinie) und Rotlicht: Front überquert die Haltlinie
+// bei Rot oder Rot-Gelb
+const ampPrev = new Map();
+function ampSelf() {
+  if (!AMP) return null;
+  const K = W.ampeln.koepfe, c = Math.cos(S.psi), s = Math.sin(S.psi);
+  const fx = S.x + c * BODY.front, fy = S.y + s * BODY.front;
+  let best = null;
+  for (let i = 0; i < K.length; i++) {
+    const k = K[i], dx = k.lx - fx, dy = k.ly - fy;
+    if (Math.abs(dx) > 150 || Math.abs(dy) > 150) { ampPrev.delete(i); continue; }
+    const cr = Math.cos(k.r), sr = Math.sin(k.r), dl = dx * cr + dy * sr, lat = -dx * sr + dy * cr;
+    if (c * cr + s * sr < 0.8 || Math.abs(lat) > k.lb + 2.5) { ampPrev.delete(i); continue; }
+    const p = ampPrev.get(i);
+    if (p != null && p > 0 && dl <= 0 && S.v > 0.5 && Math.abs(lat) < k.lb + 1.5) {
+      const st = ampState(k, SD.clock);
+      if (st === ROT || st === ROTGELB) { SD.red++; toast('Rotlicht überfahren!', 3); }
+    }
+    ampPrev.set(i, dl);
+    if (dl > -0.5 && dl < 120 && (!best || dl < best.dl)) best = {k, dl};
+  }
+  return best;
 }
 // Halte bedienen: im Stand mit offenen Türen höchstens 20 m vom Haltepunkt
 function stops() {
@@ -1597,6 +1765,13 @@ function hudSelf(dt) {
   const dl = SD.delay;
   $('#sdly').textContent = dlyText(dl);
   $('#sdly').className = dl != null && dl >= 60 ? 'late' : '';
+  $('#sred').textContent = SD.red ? `${SD.red}× Rot` : '';
+  const A = S.amp;
+  $('#gamp').hidden = !A;
+  if (A) {
+    $('#gamp').className = ['r', 'ry', 'y', 'g'][ampState(A.k, SD.clock)];
+    $('#gampd').textContent = Math.max(0, Math.round(A.dl)) + ' m';
+  }
   const H = run.halts, h = H[Math.min(SD.next, H.length - 1)];
   const L = run.L;
   $('#gline').textContent = L.nr;
@@ -1627,6 +1802,7 @@ const ease = k => k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2;
 fetch('welt.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(w => {
   W = w; FP = W.fahrplan;
   for (const L of W.linien) routes.push(buildRoute(L));
+  try { buildAmpeln(); } catch (e) { console.warn('Ampeln', e); }
   day = firstDay();
   renderDay();
   selectLine(0, false);
@@ -1687,6 +1863,7 @@ renderer.setAnimationLoop(now => {
     doorPos += Math.sign(doorTarget - doorPos) * Math.min(Math.abs(doorTarget - doorPos), dt / 1.4);
     for (const d of doors) d.pivot.rotation.y = d.s * 1.45 * ease(doorPos);
   }
+  if (W) updateAmpeln(dt);
   tileTimer -= dt;
   if (W && tileTimer <= 0) {
     tileTimer = 0.25;

@@ -15,6 +15,7 @@ Sie entsteht vollständig aus offenen Karten- und Höhendaten. Google Street Vie
 | Haltestellen | 640 mit Mast und H-Schild, quer zur Straße neben die Fahrbahn gestellt (575 aus den Kartendaten, 65 aus dem Fahrplan) |
 | Linien | 1452, 1403, 1475, 1481, 1482 mit 46 Fahrwegen und 196 Fahrten nach VGN-Fahrplan |
 | Betriebshof | beim Bahnhof Rödental, Halle, Werkstatt, Tankstelle, 9 Stellplätze |
+| Ampeln | 85 Anlagen (78 Kreuzungen, 7 Fußgängerampeln) mit 273 Signalgebern und Haltlinien an den 211 echten Ampelstandorten |
 | Gelände | Höhenraster aus Terrain Tiles (Zoom 14), Dreiecksnetz 20 m, Bodentextur ≈ 2 m/px aus Landnutzung und Landbedeckung |
 
 ## Echte Linien und Fahrpläne
@@ -50,7 +51,25 @@ Er hat eine Abstellhalle mit vier Toren, Werkstatt mit Büro, Tankstelle mit Dac
 - Linie wählen (1452, 1403, 1475, 1481, 1482), dann den Tag (Mo–Fr, Sa, So oder ein Datum). Die Abfahrtsliste zeigt alle Fahrten, die an diesem Tag verkehren, mit Ausnahmetagen und Ferien aus dem Fahrplan.
 - Eine Fahrt wählen: Haltestellenliste mit Soll-Zeiten, der Fahrweg wird auf der Karte hervorgehoben.
 - **Mitfahren:** Der Bus startet im Betriebshof (abschaltbar), fährt zur ersten Haltestelle und dann die Fahrt nach Uhrzeit. Ist er zu früh, wartet er mit offenen Türen bis zur Abfahrtszeit. Die Anzeige zeigt Uhrzeit, Pünktlichkeit, Tempo, nächsten Halt und dessen Ankunftszeit. Die Reisegeschwindigkeit je Abschnitt richtet sich nach der Fahrplanzeit (innerorts höchstens 50 km/h, sonst 80 km/h).
+- Beim Mitfahren hält der Bus an roten Ampeln vor der Haltlinie. Bei Gelb hält er nur, wenn es mit mäßigem Bremsen reicht.
 - Haben mehrere Halte hintereinander dieselbe Minute, verteilt der Betrachter die Zeiten für die Fahrt nach der Strecke.
+
+## Ampeln
+
+- **Standorte:** Die Ampeln stehen an den 211 Ampelpunkten der Kartendaten (OSM `highway=traffic_signals`).
+  - Ein Punkt bis 15 m um eine Kreuzung gehört zu dieser Anlage. Bis 35 m gilt das nur, wenn er an einem ihrer Arme liegt.
+  - Nahe Kreuzungsknoten mit Ampeln sind eine Anlage, z. B. bei zweibahnigen Straßen.
+  - Punkte abseits von Kreuzungen sind Fußgängerampeln.
+- **Zufahrten:** Jede Zufahrt, auf der man zur Kreuzung fahren darf, bekommt eine weiße Haltlinie über die rechte Fahrbahnhälfte (bei Einbahnstraßen über die ganze Breite). 2,5 m dahinter steht rechts ein Signalgeber: Mast, Gehäuse mit Kontrastblende, drei Lampen mit Schuten und Lichthof.
+  - Die Haltlinie liegt am Ampelpunkt, wenn einer auf der Zufahrt liegt, sonst 3,5 m hinter dem Rand der Querstraße.
+  - Grundstückszufahrten (service) bekommen nur dann eine Ampel, wenn dort ein Ampelpunkt liegt.
+- **Schaltung:** Rot, Rot-Gelb (1 s), Grün, Gelb (3 s), Alles-Rot (2 s).
+  - Zufahrten in Richtung der wichtigsten Straße schalten zusammen, die Querrichtung gegenläufig.
+  - Grünzeiten: Hauptstraße 32 s und Nebenstraße 18 s, bei gleichrangigen Straßen je 26 s.
+  - Fußgängerampeln: 40 s Grün für die Fahrbahn, dann 12 s Rot.
+  - Jede Anlage hat einen festen eigenen Versatz.
+  - Die Kartendaten nennen nur den Standort; Umlauf und Zeiten sind geschätzt.
+- **Uhr:** Geschaltet wird nach der Uhr der Fahrt (Mitfahren und Selbst fahren), in der Übersicht nach der echten Uhrzeit.
 
 ## Selbst fahren
 
@@ -79,6 +98,8 @@ Mit **Selbst fahren** steuert man den Bus selbst, entweder ab dem Betriebshof od
   - Oben rechts stehen Linie, Abbiegehinweis, nächster Halt mit Entfernung und Soll-Ankunft, Uhrzeit und Pünktlichkeit.
   - Ein Halt gilt als bedient, wenn der Bus höchstens 20 m davor oder dahinter steht und die Türen öffnet. Wer vorbeifährt, bekommt »Halt ausgelassen«.
   - »Linienweg« blendet die Führungslinie auf der Straße ein und aus.
+  - Neben dem Abbiegehinweis zeigt eine kleine Ampel die nächste Ampel in Fahrtrichtung mit Entfernung zur Haltlinie.
+  - Fährt die Front bei Rot oder Rot-Gelb über die Haltlinie, meldet der Betrachter »Rotlicht überfahren!« und zählt mit.
 - **Kombiinstrument:** Tacho bis 100 km/h, Drehzahlmesser bis 3000/min mit rotem Bereich ab 2500/min, Fahrstufe mit Gang, Leuchten für Haltestellenbremse, Tür, Retarder und Begrenzer.
 
 ## Ordner
@@ -86,11 +107,11 @@ Mit **Selbst fahren** steuert man den Bus selbst, entweder ab dem Betriebshof od
 - `werkzeuge/overture_laden.py`: lädt Straßen, Gebäude, Haltestellen, Gewässer, Landnutzung und Orte aus Overture Maps. Es werden nur die Zeilengruppen im Rechteck per HTTP-Range gelesen.
 - `werkzeuge/gelaende_laden.py`: lädt die Höhenkacheln (Terrarium-Kodierung) und speichert sie als ein Raster.
 - `werkzeuge/fahrplan_laden.py`: zieht die Linien 1452, 1403, 1475, 1481 und 1482 aus dem VGN-GTFS nach `fahrplan/fahrplan.json`.
-- `werkzeuge/welt_bauen.py`: baut die Kacheln (glTF-Binär) und `welt.json` mit Ursprung, Kacheln, Haltestellen, Fahrwegen, Fahrplan, Betriebshof mit Leerfahrten und Orten.
+- `werkzeuge/welt_bauen.py`: baut die Kacheln (glTF-Binär) und `welt.json` mit Ursprung, Kacheln, Haltestellen, Fahrwegen, Fahrplan, Betriebshof mit Leerfahrten, Ampeln und Orten.
 - `werkzeuge/packen.sh`: komprimiert die Kacheln (meshopt, 16-Bit-Positionen) und wandelt sie für den Web-Betrachter um.
 - `kacheln/`: die fertigen, komprimierten Kacheln und `welt.json`. In Unity mit glTFast und meshopt-Dekompression laden.
 - `fahrplan/`: der Fahrplanauszug (`fahrplan.json`) mit Quelle und Lizenz.
-- `betrachter/index.html`: Web-Betrachter (three.js). Er bietet Linien- und Fahrtauswahl, eine Übersicht, das Mitfahren nach Fahrplan, das Selbstfahren mit Lenkrad, Pedalen und Automatik (hinter dem Bus oder vom Fahrerplatz aus), Halte mit Türöffnen und Bäume aus der Waldfläche.
+- `betrachter/index.html`: Web-Betrachter (three.js). Er bietet Linien- und Fahrtauswahl, eine Übersicht, das Mitfahren nach Fahrplan, schaltende Ampeln, das Selbstfahren mit Lenkrad, Pedalen und Automatik (hinter dem Bus oder vom Fahrerplatz aus), Halte mit Türöffnen und Bäume aus der Waldfläche.
 
 ## Neu bauen
 
@@ -110,6 +131,7 @@ Für den Betrachter kommt noch der Bus dazu: `gltfpack -i ../Blender/Crossway/vi
 
 - glTF: x = Osten, y = oben, z = Süden, in Metern.
 - Ursprung: Coburg, Marktplatz (10,9646° O, 50,2582° N); 280 m ü. NN entspricht y = 0.
+- `ampeln` in `welt.json`: `anlagen` mit Umlauf `T`, Versatz `off` und `gruppen` (Grünbeginn und -dauer in Sekunden). `koepfe` mit Anlage `a`, Gruppe `g`, Mast `x`/`y`, Höhe `h`, Fahrtrichtung `r` (Bogenmaß gegen Osten), Haltlinienmitte `lx`/`ly` und halber Breite `lb`. Diese Angaben sind lokal: x = Osten, y = Norden; im glTF entspricht das (x, h, −y).
 - Kachel `kachel_i_j` deckt Ost i·2000 … (i+1)·2000 und Nord j·2000 … (j+1)·2000 ab.
 
 ## Quellen und Lizenzen
