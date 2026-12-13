@@ -430,7 +430,7 @@ function updP(dt){
   const n=Math.max(1,Math.ceil(sp*dt/.12));
   for(let k=0;k<n;k++){P.x+=(fx*mz+rx*mx)*sp*dt/n;P.z+=(fz*mz+rz*mx)*sp*dt/n;FW.collideXZ(P,.32);const f=FW.floorAt(P.x,P.z,P.y);if(f>P.y)P.y=f}
   if(FW.pushP)FW.pushP(P);
-  P.x=clamp(P.x,-140,140);P.z=clamp(P.z,-90,90);
+  P.x=clamp(P.x,-230,230);P.z=clamp(P.z,-90,90);
   const f=FW.floorAt(P.x,P.z,P.y);
   if(P.y>f+.001){P.vy-=9.81*dt;P.y=Math.max(f,P.y+P.vy*dt);if(P.y===f)P.vy=0}else P.vy=0;
   const mv=Math.min(1,l);P.bob+=dt*sp*2.4*mv;

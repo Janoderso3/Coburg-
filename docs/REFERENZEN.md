@@ -20,3 +20,12 @@ Der Projektinhaber hat angegeben, die Lizenz für die Fahrzeugbilder zu besitzen
 | Löschfahrzeuge im Landkreis Coburg (Ausstattung, Sitzplätze, Tank) | https://www.infranken.de/lk/coburg/was-steht-denn-da-in-den-geraetehaeusern-art-5321797 |
 
 Maße, Besatzung, Wassermengen und Beladung der übrigen Typen folgen den jeweiligen Normen und sind als typische Werte angegeben.
+
+## Wachen
+
+Die Nachbarwachen Mühlhausen und Oberlinden sind erfundene Orte. Ihr Aufbau folgt der in Bayern üblichen Gliederung einer Gemeindefeuerwehr: eine Stützpunktfeuerwehr mit Sonderfahrzeugen (Drehleiter, Rüstwagen, Einsatzleitwagen), die von der Leitstelle nach der Alarm- und Ausrückeordnung mitalarmiert wird, und Ortsteilfeuerwehren mit einem Löschfahrzeug für den eigenen Ort.
+
+| Angabe | Quelle |
+|---|---|
+| Gliederung der Freiwilligen Feuerwehr einer Stadt mit Ortsteilwehren | https://www.coburg.de/vv/leistungen/dienstleistungen/Freiwillige-Feuerwehr-Feuerwehrdienst.php |
+| Mittleres Löschfahrzeug (MLF), Staffelbesatzung, 1.000 l Löschwasser | DIN 14530-25 |

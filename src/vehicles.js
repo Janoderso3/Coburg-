@@ -24,6 +24,11 @@ const TYPES={
     roof:['schieb','steck','saug','box'],fill:{l:['gen','pa','hose','arm'],r:['water','hose','hose','misc']},
     load:['Dreiteilige Schiebleiter, vierteilige Steckleiter','4 Pressluftatmer','Stromerzeuger mit Flutlichtstrahlern','Schaummittel 120 l mit Zumischer','Erweiterte Schlauchbeladung'],
     desc:'Großes Löschfahrzeug mit umfangreicher Schlauch- und Löschbeladung, ohne hydraulischen Rettungssatz.'},
+  mlf:{name:'MLF',full:'Mittleres Löschfahrzeug',norm:'DIN 14530-25',kind:'truck',cab:'staffel',L:7.2,W:2.4,wb:3.8,fo:1.25,bodyH:2.95,awd:false,
+    crew:'1/5 (Staffel)',water:'1.000 l',pump:'FPN 10-1000 (Heckpumpe)',mass:'10 t',power:'220 PS',drive:'4x2',price:265000,upkeep:48,callNo:'44/1',
+    roof:['steck','saug'],fill:{l:['pa','hose','arm'],r:['gen','hose','misc']},
+    load:['2 Pressluftatmer in der Mannschaftskabine','Vierteilige Steckleiter','Feuerlöschkreiselpumpe FPN 10-1000 im Heck','Stromerzeuger mit Flutlicht','Schnellangriff 30 m'],
+    desc:'Löschfahrzeug mit Staffelbesatzung für Ortsteile und kleinere Gemeinden, zwischen TSF-W und LF 10.'},
   tlf3000:{name:'TLF 3000',full:'Tanklöschfahrzeug 3000',norm:'DIN 14530-22',kind:'truck',cab:'staffel',L:7.6,W:2.5,wb:3.9,fo:1.35,bodyH:3.15,awd:true,
     crew:'1/2 (Trupp), Kabine 1/5',water:'3.000 l',pump:'FPN 10-2000 (Heckpumpe)',mass:'14,5 t',power:'290 PS',drive:'4x4',price:430000,upkeep:72,callNo:'21/1',
     roof:['monitor','saug'],fill:{l:['hose','arm'],r:['pa','misc']},
@@ -58,7 +63,7 @@ const TYPES={
     load:['20 Pressluftatmer','60 Reserve-Atemluftflaschen','Atemschutzüberwachung','Chemikalienschutzanzüge','Mobile Atemluftflaschen-Füllanlage'],
     desc:'Versorgt größere Einsatzstellen mit Atemschutzgeräten und Reserveflaschen.'},
 };
-const ORDER=['hlf20','lf10','lf20','tlf3000','dlk23','elw1','rw','mtf','gwl','gwa'];
+const ORDER=['hlf20','lf10','lf20','mlf','tlf3000','dlk23','elw1','rw','mtf','gwl','gwa'];
 
 /* ---------- Texturen ---------- */
 const VT={
@@ -75,6 +80,9 @@ function crestDraw(g,x,y,s){g.save();g.translate(x,y);g.scale(s,s);g.beginPath()
 const town=()=>(FW.G?FW.G().name:'Lindenbach');
 VT.crest=ctex(512,224,(g,w,h)=>{crestDraw(g,14,24,1.35);g.fillStyle='#fff';g.textAlign='left';g.textBaseline='middle';g.font='700 64px '+FC;g.fillText('FEUERWEHR',172,80);let fs=52;const n=town().toUpperCase();g.font='600 '+fs+'px '+FC;while(fs>20&&g.measureText(n).width>w-180){fs-=2;g.font='600 '+fs+'px '+FC}g.fillText(n,172,150)},false,true);
 VT.crestOnly=ctex(128,160,(g)=>crestDraw(g,10,10,1.08),false,true);
+// Türwappen mit Ortsname (Ortsteilwehren), je Name einmal erzeugt
+const crestM={};
+function crestFor(ort){if(!ort)return VM.crest;if(!crestM[ort]){const t=ctex(512,224,(g,w,h)=>{crestDraw(g,14,24,1.35);g.fillStyle='#fff';g.textAlign='left';g.textBaseline='middle';g.font='700 64px '+FC;g.fillText('FEUERWEHR',172,80);let fs=52;const n=ort.toUpperCase();g.font='600 '+fs+'px '+FC;while(fs>20&&g.measureText(n).width>w-180){fs-=2;g.font='600 '+fs+'px '+FC}g.fillText(n,172,150)},false,true);crestM[ort]=regMat(new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:.35}))}return crestM[ort]}
 const fwTex=txt('FEUERWEHR',512,96,84,'#ffffff');
 
 /* ---------- Materialien ---------- */
@@ -237,8 +245,8 @@ function cabTruck(g,t,v,P){
     // Haltegriff am Einstieg
     B(g,VM.black,.035,.6,.035,sx*(hw+.01),ybelt-.32,zf-.08);
     // Türen
-    v.doors.push(door(g,sx,zd1a,zd1b,1.16+lift,P,true));
-    if(crew)v.doors.push(door(g,sx,zd2a,zd2b,yc0-.04,P,false));
+    v.doors.push(door(g,sx,zd1a,zd1b,1.16+lift,P,true,v.crest));
+    if(crew)v.doors.push(door(g,sx,zd2a,zd2b,yc0-.04,P,false,v.crest));
   });
   B(g,VM.black,.25,.04,.04,-hw+.15,yr+.0,zf-.15);B(g,VM.black,.04,.25,.16,-hw+.1,yr-.12,zf-.08);
   // Dach: Kennleuchten, Lautsprecher, Antenne
@@ -262,13 +270,13 @@ function cabTruck(g,t,v,P){
   B(g,v.inLight,.5,.02,.1,0,yr-.16,zf-.9);if(crew)B(g,v.inLight,.8,.02,.1,0,yr-.16,zr+.7);
   if(crew){[-1,1].forEach(sx=>{const b=B(g,VM.orange,.03,.03,zd2a-zr-.3,sx*(hw-.25),yr-.25,(zd2a+zr)/2);B(g,VM.orange,.03,.55,.03,sx*(hw-.1),ybelt+.3,zd2a-.05)})}
 }
-function door(g,sx,za,zb,yb,P,front){
+function door(g,sx,za,zb,yb,P,front,crest){
   const {hw,ybelt,ywt}=P,dl=za-zb,pv=new THREE.Group();pv.position.set(sx*hw,0,za);pv.userData.dyn=true;g.add(pv);
   B(pv,VM.red,.05,ybelt-yb,dl,-sx*.025,(ybelt+yb)/2,-dl/2);B(pv,VM.inGrey,.03,ybelt-yb-.04,dl-.06,-sx*.065,(ybelt+yb)/2,-dl/2);
   B(pv,VM.red,.05,.07,dl,-sx*.025,ywt-.035,-dl/2);B(pv,VM.red,.05,ywt-ybelt,.07,-sx*.025,(ywt+ybelt)/2,-.035);B(pv,VM.red,.05,ywt-ybelt,.06,-sx*.025,(ywt+ybelt)/2,-dl+.03);
   D(pv,VM.glass,dl-.13,ywt-ybelt-.07,-sx*.02,(ywt+ybelt)/2-.01,-dl/2-.005,ryS(sx));
   B(pv,VM.black,.03,.045,.2,sx*.006,ybelt-.13,-dl+.22);
-  if(front)D(pv,VM.crest,.7,.306,sx*.003,yb+(ybelt-yb)*.52,-dl/2,ryS(sx));
+  if(front)D(pv,crest||VM.crest,.7,.306,sx*.003,yb+(ybelt-yb)*.52,-dl/2,ryS(sx));
   else D(pv,VM.fw,.82,.15,sx*.003,ybelt-.3,-dl/2,ryS(sx));
   dashZ(pv,0,yb+.06,-.04,-dl+.04,sx,.2,.06,.04);
   return{pv,sx,o:0,t:0,front};
@@ -457,7 +465,7 @@ function buildVan(g,t,v){
     rw.forEach(([a,b])=>D(g,t.vroof==='mid'?VM.glass:VM.glassDark,a-b,yR-yB-.28,sx*(hw-.015),(yR-.2+yB+.08)/2,(a+b)/2,ryS(sx)));
   };
   [-1,1].forEach(sx=>{side(sx);const xs=sx*hw;
-    D(g,VM.fw,1.3,.22,xs+sx*.004,yB-.25,zR+1.5,ryS(sx));D(g,VM.crest,.62,.27,xs+sx*.004,yB-.28,zWs-.42,ryS(sx));
+    D(g,VM.fw,1.3,.22,xs+sx*.004,yB-.25,zR+1.5,ryS(sx));D(g,v.crest,.62,.27,xs+sx*.004,yB-.28,zWs-.42,ryS(sx));
     dashZ(g,xs,yS+.12,zR+.15,zA2-.5,sx,.28,.08,.04);dashZ(g,xs,yR-.08,zR+.15,zWt-.1,sx,.32,.1,.04);
     B(g,VM.black,.02,yR-yS-.25,.02,xs+sx*.003,(yR+yS)/2-.05,zB);if(sx<0)B(g,VM.black,.02,yR-yS-.25,.02,xs+sx*.003,(yR+yS)/2-.05,zB-1.3);
     B(g,VM.black,.2,.035,.035,xs+sx*.1,yB+.1,zWs-.1);RB(g,VM.black,.2,.32,.1,xs+sx*.22,yB+.26,zWs-.12,.035);D(g,VM.chrome,.17,.27,xs+sx*.22,yB+.26,zWs-.171,Math.PI);
@@ -516,7 +524,8 @@ function build(id,o={}){
   const blue=[0,1].map(()=>M('#1238d0',{emissive:'#2a5cff',emissiveIntensity:.05,roughness:.15}));
   const v={id,t,g,blue,head:M('#f4f7fa',{emissive:'#fff6dd',emissiveIntensity:.15,roughness:.1,metalness:.3}),tail:M('#5a0000',{emissive:'#ff1a0a',emissiveIntensity:.3,roughness:.3}),
     led:M('#ffffff',{emissive:'#f2f6ff',emissiveIntensity:0}),inLight:M('#f4f4f0',{emissive:'#fff4e0',emissiveIntensity:.1}),
-    call:new THREE.MeshStandardMaterial({map:txt(()=>'Florian '+town()+' '+(o.call||t.callNo),512,64,44,'#ffffff'),transparent:true,roughness:.35}),
+    call:new THREE.MeshStandardMaterial({map:txt(()=>'Florian '+(o.ort||town())+' '+(o.call||t.callNo),512,64,44,'#ffffff'),transparent:true,roughness:.35}),
+    crest:crestFor(o.ort),
     plate:regMat(new THREE.MeshStandardMaterial({map:plateTex(o.plate||String(100+ORDER.indexOf(id)*11)),roughness:.4})),
     shutT:0,shutO:0,flash:0,doors:[],shutters:[],sig:false};
   regMat(v.call);

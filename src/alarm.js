@@ -29,14 +29,15 @@ let sirT=0,sirHi=false,bpT=0;
 function sound(dt){if(!AU.c||AU.c.state!=='running')return;const c=AU.c,cp=FW.cam.position,now=c.currentTime;
   if(!S.snd){AU.sirG.gain.setTargetAtTime(0,now,.05);AU.engG.gain.setTargetAtTime(0,now,.05);AU.bpG.gain.setTargetAtTime(0,now,.02);return}
   let sg=0,eg=0,bg=0;const P=FW.P;
-  V.forEach(v=>{if(!v.g.visible)return;const inV=P.seat===v.bay;const d=inV?6:Math.hypot(v.g.position.x-cp.x,v.g.position.z-cp.z);
+  const all=FW.nbVeh?V.concat(FW.nbVeh()):V;
+  all.forEach(v=>{if(!v.g.visible)return;const inV=!v.nb&&P.seat===v.bay;const d=inV?6:Math.hypot(v.g.position.x-cp.x,v.g.position.z-cp.z);
     if(v.horn)sg=Math.max(sg,inV?.1:.35*Math.max(0,1-d/260)**2);
     if(v.run)eg=Math.max(eg,(inV?.1:.22)*Math.max(0,1-d/90)*(.6+Math.min(1,(v.mv?v.mv.sp:0)/12)*.4));
     if(v.mv&&v.mv.kind==='rev'&&v.mv.sp>.05)bg=Math.max(bg,.08*Math.max(0,1-d/45))});
   sirT-=dt;if(sirT<=0){sirT=.62;sirHi=!sirHi;AU.sir.frequency.setTargetAtTime(sirHi?587:440,now,.012)}
   bpT=(bpT+dt)%1;
   AU.sirG.gain.setTargetAtTime(sg,now,.08);AU.engG.gain.setTargetAtTime(eg,now,.2);AU.bpG.gain.setTargetAtTime(bpT<.5?bg:0,now,.01);
-  const mv=V.find(v=>v.mv&&v.run);if(mv)AU.eng.frequency.setTargetAtTime(36+Math.min(1,mv.mv.sp/14)*30,now,.3)}
+  const mv=all.find(v=>v.mv&&v.run);if(mv)AU.eng.frequency.setTargetAtTime(36+Math.min(1,mv.mv.sp/14)*30,now,.3)}
 
 /* ---------- Einsatzarten ---------- */
 // rq: agt (Atemschutzgeräteträger), pa (Pressluftatmer auf den Fahrzeugen), n (Kräfte), tf (Trupp- oder Gruppenführer),
@@ -53,6 +54,7 @@ const IT=[
   msg:['Rauch aus dem Fenster im 1. Obergeschoss, Bewohnerin noch in der Wohnung','Küchenbrand im Mehrfamilienhaus, eine Person wird vermisst'],
   lage:'Dichter Rauch aus einem Fenster im 1. Obergeschoss. Nachbarn berichten von einer Person in der Wohnung. Die Drehleiter der Nachbarwehr ist alarmiert.',
   o:[{t:'Innenangriff mit Menschenrettung',d:'Angriffstrupp unter Atemschutz mit C-Rohr sucht die Person, Sicherheitstrupp steht bereit (FwDV 7).',rq:{agt:4,pa:4,tf:1},p:.88,dur:95,use:{pa:4,hose:6,decke:1},ok:'Die Person wird nach vier Minuten gefunden, gerettet und an den Rettungsdienst übergeben. Brand in der Küche gelöscht.',bad:'Die Person wird gerettet, hat aber eine schwere Rauchgasvergiftung. Die Wohnung brennt aus.'},
+     {t:'Menschenrettung über die Drehleiter',d:'Die Drehleiter der Nachbarwehr rettet die Person über den Korb, der Angriffstrupp löscht von innen.',rq:{veh:'dlk23',agt:2,pa:2},p:.94,dur:90,use:{pa:2,hose:4,decke:1},ok:'Die Person wird über den Korb der Drehleiter gerettet und dem Rettungsdienst übergeben. Brand gelöscht.',bad:'Die Rettung über die Drehleiter gelingt, die Person hat aber bereits Rauchgas eingeatmet.'},
      {t:'Rettung über tragbare Leiter, Außenangriff',d:'Die Person wird über die Steckleiter aus dem Fenster gerettet, Brandbekämpfung von außen.',rq:{agt:2,pa:2,dev:'ltr'},p:.72,dur:105,use:{pa:2,hose:4,decke:1},ok:'Rettung über die Steckleiter gelingt. Der Brand wird von außen niedergeschlagen.',bad:'Die Rettung über die Leiter dauert zu lange, die Person wird mit Verletzungen in die Klinik gebracht.'},
      {t:'Riegelstellung, auf Drehleiter warten',d:'Ausbreitung verhindern und die Drehleiter der Nachbarwehr abwarten.',rq:{n:3},p:.35,dur:120,use:{hose:4},ok:'Die Drehleiter trifft schnell ein, die Person wird gerettet.',bad:'Bis zum Eintreffen der Drehleiter vergehen wertvolle Minuten. Die Person wird schwer verletzt gerettet.',rep:-1}]},
  {k:'bma',sw:'B BMA',n:'Brandmeldeanlage',w:12,pref:['hlf20','lf10'],nv:2,urg:1,pl:'bma',tr:'as',fire:.22,
@@ -82,8 +84,8 @@ const IT=[
  {k:'vu',sw:'THL 3',n:'Verkehrsunfall, Person eingeklemmt',w:5,pref:['hlf20','lf10'],nv:2,urg:1,pl:'str',tr:'th',
   msg:['Pkw gegen Baum, der Fahrer ist eingeklemmt','Zusammenstoß zweier Pkw, eine Person eingeklemmt'],
   lage:'Ein Pkw ist frontal gegen einen Baum geprallt. Der Fahrer ist ansprechbar, aber im Fußraum eingeklemmt. Notarzt ist vor Ort.',
-  o:[{t:'Große Seitenöffnung mit Rettungssatz',d:'Fahrzeug stabilisieren, Glas managen, B-Säule und Türen mit Schere und Spreizer entfernen.',rq:{veh:'hlf20',dev:'hrs',n:6},p:.9,dur:80,use:{hand:1,decke:1,pa:2},dev:['hrs'],ok:'Der Fahrer ist nach 25 Minuten patientengerecht befreit und an den Notarzt übergeben.',bad:'Die Befreiung zieht sich, der Notarzt drängt zur Eile.'},
-     {t:'Dach abnehmen, patientengerechte Rettung',d:'Mehr Platz für die Rettung mit Spineboard, dauert länger.',rq:{veh:'hlf20',dev:'hrs',n:6},p:.95,dur:100,use:{hand:1,decke:1,pa:2},dev:['hrs'],ok:'Der Patient wird schonend über das Heck auf dem Spineboard gerettet.',bad:'Das Dach ist verstärkt, die Rettung dauert sehr lange.'},
+  o:[{t:'Große Seitenöffnung mit Rettungssatz',d:'Fahrzeug stabilisieren, Glas managen, B-Säule und Türen mit Schere und Spreizer entfernen.',rq:{veh:['hlf20','rw'],dev:'hrs',n:6},p:.9,dur:80,use:{hand:1,decke:1,pa:2},dev:['hrs'],ok:'Der Fahrer ist nach 25 Minuten patientengerecht befreit und an den Notarzt übergeben.',bad:'Die Befreiung zieht sich, der Notarzt drängt zur Eile.'},
+     {t:'Dach abnehmen, patientengerechte Rettung',d:'Mehr Platz für die Rettung mit Spineboard, dauert länger.',rq:{veh:['hlf20','rw'],dev:'hrs',n:6},p:.95,dur:100,use:{hand:1,decke:1,pa:2},dev:['hrs'],ok:'Der Patient wird schonend über das Heck auf dem Spineboard gerettet.',bad:'Das Dach ist verstärkt, die Rettung dauert sehr lange.'},
      {t:'Sofortrettung ohne Gerät',d:'Nur wenn Lebensgefahr besteht: Patient mit Rettungsgriff herausziehen.',rq:{n:2},p:.5,dur:35,use:{hand:1,decke:1},ok:'Der Patient lässt sich befreien, ohne weitere Verletzungen.',bad:'Bei der Sofortrettung wird die Wirbelsäule des Patienten zusätzlich belastet.',rep:-2}],fee:640,feeNote:'Kostenersatz Hilfeleistung Verkehrsunfall'},
  {k:'wasser',sw:'THL 1',n:'Wasser im Keller',w:10,pref:['lf10','hlf20'],nv:1,urg:0,pl:'ort',
   msg:['Wasserrohrbruch, der Keller steht 20 Zentimeter unter Wasser','Nach Starkregen läuft Wasser in den Keller'],
@@ -105,7 +107,7 @@ const IT=[
      {t:'Abwarten',d:'Viele Tiere befreien sich selbst, die Feuerwehr bleibt kurz vor Ort.',rq:{},p:.5,dur:20,use:{},ok:'Das Tier klettert von selbst herunter.',bad:'Der Anrufer ist verärgert, dass nicht geholfen wurde.',rep:-1}]},
 ];
 const PROBE={k:'probe',sw:'Probealarm',n:'Alarmübung',pref:['hlf20','lf10'],nv:2,urg:0,pl:'ort',msg:['Alarmübung zur Überprüfung der Ausrückzeit'],lage:'Übungsalarm.',o:[]};
-const PAC={hlf20:4,lf10:4,lf20:4,tlf3000:2,rw:2,gwa:0,mtf:0,elw1:0,dlk23:0,gwl:0};
+const PAC={hlf20:4,lf10:4,lf20:4,mlf:2,tlf3000:2,rw:2,gwa:0,mtf:0,elw1:0,dlk23:0,gwl:0};
 const capOf=v=>{const m=[...v.t.crew.matchAll(/(\d)\/(\d)/g)].pop();return m?+m[1]+ +m[2]:3};
 
 /* ---------- Einsatzorte ---------- */
@@ -146,7 +148,7 @@ function startAlarm(t){if(A)return;const g=G();
   const veh=[];t.pref.forEach(id=>{const v=V.find(x=>x.id===id&&x.home&&!veh.includes(x));if(v&&veh.length<t.nv)veh.push(v)});
   if(t.k!=='probe')V.forEach(v=>{if(veh.length<t.nv&&v.home&&!veh.includes(v)&&PAC[v.id]>0)veh.push(v)});
   const mi=(Math.random()*t.msg.length)|0,pl=place(t);
-  if(!veh.length){g.al.list.unshift({d:FW.day(),c:FW.clock(),sw:t.sw,n:t.n,addr:pl.addr,msg:t.msg[mi],veh:[],crew:0,ok:false,txt:'Kein Fahrzeug einsatzbereit. Die Leitstelle hat die Nachbarwehr alarmiert.',rep:-4});g.al.rep=clamp(g.al.rep-4,0,100);FW.toast('Alarm '+t.sw+', aber kein Fahrzeug einsatzbereit: Die Nachbarwehr übernimmt');scheduleNext();return}
+  if(!veh.length){g.al.list.unshift({d:FW.day(),c:FW.clock(),sw:t.sw,n:t.n,addr:pl.addr,msg:t.msg[mi],veh:[],crew:0,ok:false,txt:'Kein Fahrzeug einsatzbereit. Die Leitstelle hat die Nachbarwehr alarmiert.',rep:-4});g.al.rep=clamp(g.al.rep-4,0,100);FW.toast('Alarm '+t.sw+', aber kein Fahrzeug einsatzbereit: Die Nachbarwehr übernimmt');FW.emit('nbTakeover',t,pl);scheduleNext();return}
   A={t,mi,addr:pl.addr,dist:pl.dist,dir:Math.random()<.5?-1:1,t0:nowM(),veh,pend:[],log:[],dep0:null,player:null,ride:null,lastDep:-99,real:0,n0:0};
   veh.forEach(v=>{v.alarm=true;v.crewM=[];v.coming=0;v.ma=false;v.lead=false;v.cap=capOf(v);v.gone=false;v.shutT=0;FW.gates[v.bay].target=1});
   FW.tsOverride=1/10;
@@ -158,6 +160,7 @@ function startAlarm(t){if(A)return;const g=G();
   rs.forEach(r=>{if(r.a)send(r.a);else A.pend.push({r,at:A.t0+r.eta*(t.k==='probe'?.8:1)})});
   // Spieler sitzt schon im Fahrzeug
   const P=FW.P;if(P.seat>=0){const v=V[P.seat];if(veh.includes(v)&&g.gear){P.pass=true;A.player=v}}
+  if(t.k!=='probe')FW.emit('alarm',A);
   FW.drawAM();hud();
   FW.toast((t.k==='probe'?'Probealarm':'Alarm '+t.sw+' · '+t.n)+' · '+pl.addr);
   setTimeout(()=>{if(A&&!A.player)FW.toast(FW.G().gear?'Zum Fahrzeug gehen und an der Tür aufsitzen, um als Einheitsführer mitzufahren':'Zum Mitfahren: Einsatzkleidung an der Ostwand der Halle anlegen, dann am Fahrzeug aufsitzen')},3200);
@@ -191,7 +194,7 @@ function revPath(v,d){const x=v.x,z=v.z;return d>0?curve([[x-9,LANE_W],[x-5,21.1
 function setMove(v,kind,c){v.mv={kind,c,len:c.getLength(),s:0,sp:kind==='in'?13:0,done:false}}
 function drive(v,dt){const m=v.mv;if(!m||m.done)return;if(m.wait>0){m.wait-=dt;return}const rem=m.len-m.s,gp=v.g.position;let vt;
   if(m.kind==='out')vt=m.s<38?(gp.z<7?3.2:5):15;else if(m.kind==='in')vt=Math.min(14,Math.sqrt(2*2.2*rem)+.25);else vt=Math.min(1.9,Math.sqrt(2*.8*rem)+.06);
-  const gate=FW.gates[v.bay];
+  const gate=v.gate||FW.gates[v.bay];
   if(m.kind==='out'&&gp.z<6.8&&gate.open<.97){gate.target=1;vt=0}
   if(m.kind==='rev'&&gp.z>5&&gp.z<12.5&&gate.open<.97){gate.target=1;vt=0}
   m.sp+=clamp(vt-m.sp,-3.2*dt,(m.kind==='rev'?.9:2.3)*dt);if(vt===0&&m.sp<.05)m.sp=0;
@@ -221,7 +224,7 @@ function tickTurnout(dt){const el=nowM()-A.t0;
     else if(el>=16&&!v.mv){v.gone=true;v.alarm=false;v.fail=true;FW.gates[v.bay].target=0;CR.unload(v,v.crewM);v.crewM=[];radio(callName(v)+' konnte ohne Maschinist nicht ausrücken')}});
   if(A.veh.every(v=>v.gone)){A.pend=[];if(!A.veh.some(v=>v.gone&&!v.fail)){fail();return}A.phase='away';CR.standbyEnd()}}
 function fail(){const g=G();const r={d:FW.day(),c:FW.clock(A.t0),sw:A.t.sw,n:A.t.n,addr:A.addr,msg:A.t.msg[A.mi],veh:[],crew:0,ok:false,txt:'Die Wache konnte nicht ausrücken. Die Leitstelle hat die Nachbarwehr alarmiert.',rep:-6,aus:null};
-  if(A.t.k!=='probe'){g.al.list.unshift(r);g.al.rep=clamp(g.al.rep-6,0,100)}A.veh.forEach(v=>{v.alarm=false;FW.gates[v.bay].target=0});CR.standbyEnd();FW.toast('Nicht ausgerückt: Die Nachbarwehr übernimmt den Einsatz');end()}
+  if(A.t.k!=='probe'){g.al.list.unshift(r);g.al.rep=clamp(g.al.rep-6,0,100);FW.emit('nbTakeover',A.t,{addr:A.addr,dist:A.dist})}A.veh.forEach(v=>{v.alarm=false;FW.gates[v.bay].target=0});CR.standbyEnd();FW.toast('Nicht ausgerückt: Die Nachbarwehr übernimmt den Einsatz');end()}
 // Fahrzeuge unterwegs (Hin- und Rückfahrt)
 // Solange Fahrzeuge sichtbar auf dem Gelände fahren, läuft die Spielzeit langsam (Fahrt in Echtzeitnähe)
 function tickVeh(dt){const P=FW.P,L=A.veh.slice();
@@ -246,7 +249,7 @@ function park(v){v.mv=null;v.g.position.set(v.x,0,v.z);v.g.rotation.y=0;v.home=t
   if(A&&A.veh.every(x=>x.home||x.fail))end()}
 
 /* ---------- Einsatz: Lage, Entscheidung, Ergebnis ---------- */
-function onScene(){return A.veh.filter(v=>v.gone&&!v.fail)}
+function onScene(){const own=A.veh.filter(v=>v.gone&&!v.fail);return FW.nbOnScene?own.concat(FW.nbOnScene(nowM())):own}
 function crewOf(vs){return vs.flatMap(v=>v.crewM)}
 function paOn(vs){return vs.reduce((a,v)=>a+Math.max(0,(PAC[v.id]||0)-((v.need&&v.need.pa)||0)),0)}
 function loadOk(vs,k,n){return vs.some(v=>!(v.need&&v.need[k]>0))&&(G().inv[k]>=0)}
@@ -256,7 +259,7 @@ function check(o,vs,player){const c=crewOf(vs),r=o.rq,why=[];
   if(r.pa&&paOn(vs)<r.pa)why.push('nur '+paOn(vs)+' Pressluftatmer auf den Fahrzeugen');
   if(r.n&&n<r.n)why.push('zu wenige Einsatzkräfte');
   if(r.tf&&!player&&!c.some(m=>has(m,'TF')||has(m,'GF')))why.push('kein Truppführer');
-  if(r.veh&&!vs.some(v=>v.id===r.veh))why.push(VEH.TYPES[r.veh].name+' nicht vor Ort');
+  if(r.veh){const rv=[].concat(r.veh);if(!vs.some(v=>rv.includes(v.id)))why.push(rv.map(id=>VEH.TYPES[id].name).join(' oder ')+' nicht vor Ort')}
   if(r.dev){const D=FW.DEV.find(d=>d[0]===r.dev);if(G().dev[r.dev]<=FW.day())why.push(D[1]+': Prüffrist abgelaufen')}
   if(r.load)Object.keys(r.load).forEach(k=>{if(!loadOk(vs,k,r.load[k]))why.push('kein '+({bind:'Ölbindemittel',sand:'Sandsäcke',decke:'Decken',leit:'Leitkegel'}[k]||k)+' auf den Fahrzeugen')});
   return why}
@@ -274,9 +277,9 @@ function resolve(i,player){const g=G(),vs=onScene(),o=A.t.o[i],arr=A.arr-A.t0,fi
   const ok=A.t.fire&&!fire?true:Math.random()<p;const txt=ok?(fire&&o.okf?o.okf:o.ok):o.bad;
   let rep=ok?2:-4;if(o.rep)rep+=o.rep;if(A.t.urg&&arr<=10)rep+=1;if(A.t.urg&&arr>10)rep-=1;
   // Verbrauch: Fahrzeuge brauchen danach Nachschub; benutzte Schläuche und Atemschutz gehen in die Pflege
-  const use=Object.assign({},o.use);const t=g.tech;
-  if(use.pa){let k=use.pa;vs.forEach(v=>{const cap=PAC[v.id]||0;if(!cap||k<=0)return;const u=Math.min(k,cap-((v.need&&v.need.pa)||0));if(u<=0)return;k-=u;v.need=v.need||{};v.need.pa=(v.need.pa||0)+u;t.pa.chk+=u;t.fl.empty+=u})}
-  const v0=vs.find(v=>PAC[v.id]>0)||vs[0];
+  const use=Object.assign({},o.use);const t=g.tech,own=vs.filter(v=>!v.nb);
+  if(use.pa){let k=use.pa;own.forEach(v=>{const cap=PAC[v.id]||0;if(!cap||k<=0)return;const u=Math.min(k,cap-((v.need&&v.need.pa)||0));if(u<=0)return;k-=u;v.need=v.need||{};v.need.pa=(v.need.pa||0)+u;t.pa.chk+=u;t.fl.empty+=u})}
+  const v0=own.find(v=>PAC[v.id]>0)||own[0]||vs[0];
   ['hose','bind','sand','decke','hand','schaum','leit'].forEach(k=>{if(use[k]){v0.need=v0.need||{};v0.need[k]=(v0.need[k]||0)+use[k];if(k==='hose')t.hose.dirty+=use[k]}});
   (o.dev||[]).forEach(id=>{g.dev[id]=Math.min(g.dev[id],FW.day())});
   const fee=!ok?0:A.t.fire?(fire?0:A.t.fee):(o.fee!=null?o.fee:A.t.fee||0);
@@ -284,24 +287,25 @@ function resolve(i,player){const g=G(),vs=onScene(),o=A.t.o[i],arr=A.arr-A.t0,fi
   return{i,ok,txt,rep,fee,dur,fire,why}}
 function book(res,note){const g=G(),vs=onScene(),c=crewOf(vs),drive=A.dist/52*60;
   const total=(A.arr-A.t0)+res.dur+drive,wd=((FW.day()-1)%7)<5,h=Math.floor(((A.t0%1440)+1440)%1440/60);
-  const vols=c.filter(m=>!m.paid).length,lohn=wd&&h>=7&&h<17?Math.round(vols*total/60*26):0,fuel=Math.round(vs.length*A.dist*2*1.4);
+  const vols=c.filter(m=>!m.paid&&!m.nb).length,lohn=wd&&h>=7&&h<17?Math.round(vols*total/60*26):0,fuel=Math.round(vs.filter(v=>!v.nb).length*A.dist*2*1.4);
   if(lohn)FW.spend(lohn,'Verdienstausfall '+vols+' Ehrenamtliche · '+A.t.sw);if(fuel)FW.spend(fuel,'Kraftstoff Einsatz '+A.t.sw);
   if(res.fee)FW.earn(res.fee,(A.t.feeNote&&!A.t.o[res.i].fee?A.t.feeNote:'Kostenersatz')+' · '+A.t.n);
   g.al.rep=clamp(g.al.rep+res.rep,0,100);g.stats.eins++;
-  c.forEach(m=>{m.eins++;m.exp+=2});
-  g.al.list.unshift({d:FW.day(A.t0),c:FW.clock(A.t0),sw:A.t.sw,n:A.t.n,addr:A.addr,msg:A.t.msg[A.mi],veh:vs.map(v=>v.t.name+' ('+strength(v)+')'),crew:c.length+(A.player?1:0),
+  c.forEach(m=>{if(!m.nb){m.eins++;m.exp+=2}});
+  g.al.list.unshift({d:FW.day(A.t0),c:FW.clock(A.t0),sw:A.t.sw,n:A.t.n,addr:A.addr,msg:A.t.msg[A.mi],veh:vs.map(v=>(v.nbName||v.t.name)+' ('+strength(v)+')'),crew:c.filter(m=>!m.nb).length+(A.player?1:0),
     aus:A.dep0!=null?A.dep0-A.t0:null,arr:A.arr-A.t0,opt:A.t.o[res.i].t,ok:res.ok,txt:res.txt+(note||''),dur:res.dur,cost:lohn+fuel,fee:res.fee,rep:res.rep,me:!!A.player});
   g.al.list=g.al.list.slice(0,60)}
 
 /* ---------- Ohne Spieler: Leitstelle und Funk ---------- */
 function tickAway(){const vs=onScene();if(!vs.length)return;
-  if(!A.arr&&vs.every(v=>v.away&&nowM()>=v.arrAt)){A.arr=Math.max(...vs.map(v=>v.arrAt));vs.forEach(v=>v.fms=4);
+  const own=vs.filter(v=>!v.nb);
+  if(!A.arr&&own.every(v=>v.away&&nowM()>=v.arrAt)){A.arr=Math.max(...own.map(v=>v.arrAt));own.forEach(v=>v.fms=4);
     radio(callName(vs[0])+': Status 4 · Lage: '+A.t.lage.split('.')[0]);FW.drawAM();
     if(A.t.k==='probe'){A.res={i:-1,ok:true,dur:5,rep:0,fee:0,txt:'Übung beendet.'};A.endAt=nowM()+5}
     else{const i=aiPick(vs,A.arr-A.t0);A.res=resolve(i,false);A.endAt=nowM()+A.res.dur;setTimeout(()=>{if(A&&A.res)radio(A.t.o[i].t+' eingeleitet')},3500)}}
   if(A.arr&&A.endAt&&nowM()>=A.endAt&&!A.back){A.back=true;
     if(A.t.k==='probe')probeBook();else{book(A.res);radio(callName(vs[0])+': Einsatzstelle '+(A.res.ok?'abgearbeitet':'übergeben')+', Status 1, Rückfahrt zur Wache')}
-    const tr=A.dist/52*60;vs.forEach((v,k)=>{v.fms=1;v.retAt=nowM()+tr+k*.6});FW.drawAM()}}
+    const tr=A.dist/52*60;vs.filter(v=>!v.nb).forEach((v,k)=>{v.fms=1;v.retAt=nowM()+tr+k*.6});FW.emit('alarmBack',A);FW.drawAM()}}
 function probeBook(){const g=G(),vs=onScene();g.al.list.unshift({d:FW.day(A.t0),c:FW.clock(A.t0),sw:'Probealarm',n:'Alarmübung',addr:'Feuerwache '+g.name,msg:'Überprüfung der Ausrückzeit',veh:vs.map(v=>v.t.name+' ('+strength(v)+')'),crew:crewOf(vs).length+(A.player?1:0),aus:A.dep0!=null?A.dep0-A.t0:null,ok:true,txt:'Alarmübung beendet.',probe:true,rep:0,cost:0,fee:0});
   crewOf(vs).forEach(m=>m.exp++)}
 
@@ -327,7 +331,7 @@ function decide(){A.ride='decide';const vs=onScene(),arr=A.arr-A.t0,c=crewOf(vs)
   const box=document.createElement('div');
   box.innerHTML=`<div class="st warn"><i>4</i>Am Einsatzort · ${esc(A.addr)}</div><p><b>${esc(A.t.sw)} · ${esc(A.t.n)}.</b> ${esc(A.t.msg[A.mi])}. ${esc(A.t.lage)}</p>
   ${FW.row('Eintreffen',mmss(arr)+' Minuten nach Alarm'+(A.t.urg?(arr<=10?' · Hilfsfrist eingehalten':' · <span class="neg">Hilfsfrist überschritten</span>'):''))}
-  ${FW.row('Kräfte vor Ort',vs.map(v=>v.t.name+' '+strength(v)).join(', '))}${FW.row('Atemschutzgeräteträger',agt)}${FW.row('Pressluftatmer auf den Fahrzeugen',paOn(vs))}
+  ${FW.row('Kräfte vor Ort',vs.map(v=>(v.nbName||v.t.name)+' '+strength(v)).join(', '))}${FW.row('Atemschutzgeräteträger',agt)}${FW.row('Pressluftatmer auf den Fahrzeugen',paOn(vs))}
   <h3>Deine Entscheidung als Einheitsführer</h3>`+A.t.o.map((o,i)=>{const why=check(o,vs,true),p=chance(o,vs,true,arr);
     return`<div class="vc"><h3>${esc(o.t)}</h3><div class="note">${esc(o.d)} · Dauer etwa ${o.dur} min</div>${why.length?`<div class="st warn"><i>!</i>Nicht möglich: ${esc(why.join(', '))}</div>`:`<div class="note">Erfolgsaussicht ${p>.9?'sehr gut':p>.75?'gut':p>.55?'mittel':'gering'}</div>`}<div class="btns"><button class="b${why.length?'':' p'}" data-opt="${i}"${why.length?' disabled':''}>Anordnen</button></div></div>`}).join('');
   box.onclick=e=>{const b=e.target.closest('button[data-opt]');if(!b||b.disabled)return;const res=resolve(+b.dataset.opt,true);A.res=res;
@@ -337,7 +341,7 @@ function result(res){A.ride='result';const o=A.t.o[res.i];
   FW.dlg(res.ok?'Einsatz erfolgreich':'Einsatz mit Problemen',`<div class="st ${res.ok?'':'warn'}"><i>${res.ok?'✓':'!'}</i>${esc(o.t)}</div><p>${esc(res.txt)}</p>${FW.row('Einsatzdauer vor Ort',res.dur+' Minuten')}${res.fee?FW.row('Kostenersatz',fmtE(res.fee)):''}${FW.row('Ansehen in der Gemeinde',(res.rep>0?'+':'')+res.rep)}<p class="note">Benutztes Material wird nach der Rückkehr aus den Beständen der Wache nachgerüstet. Verbrauchte Atemschutzgeräte und Schläuche kommen in die Werkstätten.</p>`,
     [{t:'Einsatzstelle übergeben, Rückfahrt',p:true,fn:()=>retRide(0)}])}
 function retRide(extra){A.ride='return';FW.fade(()=>{FW.work(extra+Math.max(1,A.dist/52*60*.6));
-  const vs=onScene();vs.forEach((v,k)=>{v.fms=1;v.retAt=nowM()+(v===A.player?0:.4+k*.5)});A.back=true;FW.drawAM()})}
+  const vs=onScene().filter(v=>!v.nb);vs.forEach((v,k)=>{v.fms=1;v.retAt=nowM()+(v===A.player?0:.4+k*.5)});A.back=true;FW.emit('alarmBack',A);FW.drawAM()})}
 FW.on('tick',()=>{if(A&&A.ride==='decide'&&FW.state()==='play')decide();else if(A&&A.ride==='result'&&FW.state()==='play')result(A.res)});
 
 /* ---------- Gespeicherter laufender Einsatz ---------- */
@@ -349,7 +353,7 @@ function concludeSaved(pd){const t=IT.find(x=>x.k===pd.k);if(!t)return;const g=G
   vs.forEach(x=>{x.v.crewM=[];x.v.gone=false;x.v.alarm=false;if(x.v.need)FW.ops.restock(x.v)});A=null;FW.drawAM();FW.toast('Der laufende Einsatz wurde abgeschlossen und im Einsatzbericht eingetragen')}
 
 /* ---------- Abschluss ---------- */
-function end(){if(!A)return;const g=G();if(g.al.next<nowM()+45)g.al.next=nowM()+45+Math.random()*90;A.veh.forEach(v=>{v.alarm=false;v.gone=false;v.fail=false;v.crewM=[];v.mv=null;v.retAt=null;v.away=false;v.lock=null;v.horn=false;v.sig=false;v.run=false});
+function end(){if(!A)return;const g=G();FW.emit('alarmEnd',A);if(g.al.next<nowM()+45)g.al.next=nowM()+45+Math.random()*90;A.veh.forEach(v=>{v.alarm=false;v.gone=false;v.fail=false;v.crewM=[];v.mv=null;v.retAt=null;v.away=false;v.lock=null;v.horn=false;v.sig=false;v.run=false});
   FW.tsOverride=null;A=null;CR.standbyEnd();$('#aBar').hidden=true;FW.drawAM();FW.hudUpd();FW.renderBook()}
 function abort(){if(!A)return;const P=FW.P;if(P.seat>=0)FW.leaveSeat(true,true);
   A.veh.forEach(v=>{v.mv=null;v.home=true;v.fms=2;v.g.visible=true;v.g.position.set(v.x,0,v.z);v.g.rotation.y=0;FW.gates[v.bay].target=0});end()}
@@ -357,7 +361,7 @@ function abort(){if(!A)return;const P=FW.P;if(P.seat>=0)FW.leaveSeat(true,true);
 /* ---------- Anzeige: Alarmleiste und Alarmmonitor ---------- */
 function hud(){const b=$('#aBar');if(!A){b.hidden=true;return}b.hidden=false;const el=nowM()-A.t0;
   const st=A.veh.map(v=>v.t.name+' '+(v.fail?'nicht ausgerückt':v.home&&!v.gone?(v.crewM.length+(A.player===v?1:0))+'/'+v.cap+' besetzt':'Status '+v.fms)).join(' · ');
-  b.innerHTML=`<b>${A.t.k==='probe'?'PROBEALARM':'ALARM '+esc(A.t.sw)}</b> ${esc(A.t.n)} · ${esc(A.addr)}<br><span>${mmss(el)} seit Alarm · ${st}</span>`}
+  b.innerHTML=`<b>${A.t.k==='probe'?'PROBEALARM':'ALARM '+esc(A.t.sw)}</b> ${esc(A.t.n)} · ${esc(A.addr)}<br><span>${mmss(el)} seit Alarm · ${st}${FW.nbHud?FW.nbHud():''}</span>`}
 let amT=0;setInterval(()=>{if(A&&(FW.state()==='play'||FW.state()==='panel')){hud();if(++amT%5===0)FW.drawAM()}},400);
 // Kartenausschnitt: schematische Straßen, Wache, Einsatzort und Anfahrtsweg
 function miniMap(g,x,y,w,h){g.fillStyle='#e8e4da';g.fillRect(x,y,w,h);let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;
@@ -375,7 +379,7 @@ FW.alarmAM=(g,m)=>{if(!A)return false;const FC=FW.FC,FB=FW.FB,el=m-A.t0;
   g.fillStyle='#ffcf3a';g.font='700 58px '+FC;g.fillText(A.t.sw,28,156);const w0=g.measureText(A.t.sw).width;g.fillStyle='#fff';g.font='600 40px '+FC;let n=A.t.n;while(g.measureText(n).width>540-w0&&n.length>8)n=n.slice(0,-2);g.fillText(n,48+w0,154);
   g.font='600 30px '+FB;let ad=A.addr;while(g.measureText(ad).width>560&&ad.length>8)ad=ad.slice(0,-2);g.fillText(ad,28,204);
   g.fillStyle='#c9d1d9';g.font='24px '+FB;const words=A.t.msg[A.mi].split(' ');let line='',y=244;words.forEach(wd=>{if(g.measureText(line+wd).width>560){g.fillText(line,28,y);y+=30;line=''}line+=wd+' '});g.fillText(line,28,y);
-  g.fillStyle='#8a939e';g.font='24px '+FB;g.fillText('Alarm '+FW.clock(A.t0)+' Uhr · seit '+mmss(el)+' min',28,y+40);
+  g.fillStyle='#8a939e';g.font='24px '+FB;g.fillText('Alarm '+FW.clock(A.t0)+' Uhr · seit '+mmss(el)+' min',28,y+40);if(FW.nbAM&&y+72<312)FW.nbAM(g,28,y+70);
   miniMap(g,620,104,376,196);
   V.forEach((v,i)=>{const yy=318+i*82,on=A.veh.includes(v);g.fillStyle='#1b2027';g.fillRect(28,yy,968,70);g.fillStyle=({1:'#2e9e4f',2:'#2e9e4f',3:'#d08a12',4:'#c4361b'})[v.fms]||'#6b7480';g.fillRect(28,yy,70,70);
     g.fillStyle='#fff';g.font='700 46px '+FC;g.textAlign='center';g.fillText(String(v.fms),63,yy+51);g.textAlign='left';g.font='600 32px '+FB;g.fillText(v.t.name+'  ·  '+v.f.call,118,yy+46);
@@ -402,6 +406,7 @@ FW.on('tick',dt=>{const g=G();
   // Förderverein: Spende jeden Sonntag nach dem Ansehen
   const d=FW.day();if(d>g.al.don){g.al.don=d;if(((d-1)%7)===6&&g.al.rep>55){const a=(g.al.rep-50)*40;FW.earn(a,'Spende Förderverein (Ansehen '+g.al.rep+')');FW.toast('Der Förderverein spendet '+fmtE(a))}}});
 FW.on('frame',dt=>{sound(dt);if(A&&A.ride==='return'&&A.player&&A.player.home&&FW.P.seat<0)A.player=null});
+FW.alarmPaths={outPath,inPath,revPath,setMove,drive,LANE_E,LANE_W,FAR};
 FW.alarm={start:k=>startAlarm(k==='probe'?PROBE:IT.find(t=>t.k===k)||IT[0]),get:()=>A,IT,end,abort};
 window.__fw.alarm=FW.alarm;
 })();

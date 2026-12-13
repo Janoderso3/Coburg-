@@ -5,6 +5,9 @@
 (function(){
 const FW=window.FW,{bx,pl,fl,col,cyl,cylG,MAT,M,T,txt,world,lin,scene,houseMat}=FW;
 
+// Standorte der Nachbarwachen (Mitte der Fahrzeughalle in x, Torebene z = 6), gebaut in wachen.js
+FW.SITES={mh:-170,ol:150};
+const nearSite=(x,z,m=0)=>Object.values(FW.SITES).some(sx=>Math.abs(x-sx)<30+m&&z>-34&&z<19+m);
 /* ---------- Gelände und Straße ---------- */
 fl(500,500,MAT.grass,0,0,0,[125,125]);
 fl(500,7.5,MAT.asph,0,.02,24.25,[125,2]);
@@ -20,7 +23,9 @@ for(let i=0;i<6;i++){fl(.12,5,MAT.line,-39.5+i*2.8,.035,10);fl(.12,5,MAT.line,-3
 fl(6,13,MAT.conc,-25,.03,-4,[1.5,3]);
 // Bordstein entlang der Straße mit abgesenkter Ausfahrt
 const curb=M('#b9b6ae',{roughness:.85});
-[[-250,-40],[-24,-16],[-12,-6],[24,250]].forEach(([a,b])=>bx(b-a,.12,.18,curb,(a+b)/2,.06,19,{cs:false}));
+(()=>{let segs=[[-250,-40],[-24,-16],[-12,-6],[24,250]];
+  Object.values(FW.SITES).forEach(sx=>{const g0=sx-18,g1=sx+18;segs=segs.flatMap(([a,b])=>b<=g0||a>=g1?[[a,b]]:[[a,g0],[g1,b]].filter(([p,q])=>q-p>.5))});
+  segs.forEach(([a,b])=>bx(b-a,.12,.18,curb,(a+b)/2,.06,19,{cs:false}))})();
 bx(500,.12,.18,curb,0,.06,29.5,{cs:false});
 // Fahrbahnmarkierung „Feuerwehrzufahrt“ und Sperrfläche vor der Ausfahrt
 for(let x=-5;x<=23;x+=1.4){const m=fl(.35,6.6,MAT.line,x,.032,24.25);m.rotation.y=.6}
@@ -47,9 +52,9 @@ for(let x=-60;x<=60;x+=24){const w=9+rnd()*2;house(x,-42,w,10,5.8,HC[(rnd()*6)|0
 /* ---------- Bäume ---------- */
 const tr=[];
 // Freihalten: Straße, Wache mit Technikflügel und Schlauchturm, Hof
-const avoid=(x,z)=>(z>16&&z<32)||(x>-46&&x<28&&z>-30&&z<22);
+const avoid=(x,z)=>(z>16&&z<32)||(x>-46&&x<28&&z>-30&&z<22)||nearSite(x,z,4);
 for(let x=-120;x<=120;x+=7){[-24,-30,33,50,-55].forEach(z=>{const xx=x+rnd()*4,zz=z+rnd()*4;if(!avoid(xx,zz)&&!(z===33&&Math.abs(((xx+92)%20+20)%20-10)<6)&&!(z===-30&&Math.abs(xx%24)<7)&&rnd()<.75)tr.push([xx,zz,.8+rnd()*.6])})}
-for(let i=0;i<70;i++){const a=rnd()*Math.PI*2,r=130+rnd()*110;tr.push([Math.cos(a)*r,Math.sin(a)*r,1+rnd()*.8])}
+for(let i=0;i<70;i++){const a=rnd()*Math.PI*2,r=130+rnd()*110,x=Math.cos(a)*r,z=Math.sin(a)*r,s=1+rnd()*.8;if(!avoid(x,z))tr.push([x,z,s])}
 const trunkI=new THREE.InstancedMesh(cylG,M('#5b4331'),tr.length),crownI=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),M('#3f6a2b',{roughness:.95}),tr.length);
 const dm=new THREE.Object3D();
 tr.forEach(([x,z,s],i)=>{dm.position.set(x,1.4*s,z);dm.scale.set(.18*s,2.8*s,.18*s);dm.rotation.set(0,0,0);dm.updateMatrix();trunkI.setMatrixAt(i,dm.matrix);

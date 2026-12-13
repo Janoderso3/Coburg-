@@ -8,7 +8,7 @@ Eine umfangreiche, realistische deutsche Feuerwehrsimulation: lebendige Feuerwac
 
 ## Aktueller Stand
 
-Phase 1 bis 5 sind fertig, Phase 6 teilweise. Spielbar sind:
+Phase 1 bis 5 sind fertig, Phase 6 und 9 teilweise. Spielbar sind:
 
 - Hauptmenü, Neuer Dienst, Fortsetzen, Pause, Einstellungen, Steuerungshilfe, Entwicklungsstand, Fahrzeugkatalog
 - Speichersystem in `localStorage` (Schlüssel `fwsim_save_v1`, Einstellungen `fwsim_set_v1`), Autosave alle 120 s und beim Schließen der Seite. Spielstandformat `v: 3` (`SAVE_V` in src/game.js); ältere Spielstände werden in `migrate()` übernommen. Module hängen eigene Felder über die Ereignisse `snap` und `load` an (z. B. `s.crew`, `s.al`).
@@ -17,14 +17,15 @@ Phase 1 bis 5 sind fertig, Phase 6 teilweise. Spielbar sind:
   - Sozialtrakt x −22…−6 mit Erdgeschoss (Aufenthaltsraum, Wachbüro, Verbindungsgang, Flur, Umkleide, Sanitär) und Obergeschoss auf y = 3,4 (Wachleitung, Schulungsraum, Ruheraum, Kleiderkammer), Treppe im Flur
   - Technikflügel z −22…−14 (Atemschutzwerkstatt, Schlauchpflege, Werkstatt, Lager) und Schlauchturm (16 m)
 - Arbeitsstationen mit Zustand in `G.tech`, `G.dev`, `G.inv`, `G.train`: Prüfstand, Kompressor (füllt mit der Spielzeit), Schlauchwaschanlage mit Druckprüfung, Schlauchturm (Trocknung), Gerätewartung nach Prüffristen, Lager und Kleiderkammer mit Nachbestellung, Ausbildung, Ruheraum, Dienstplan mit offenen Aufgaben
-- Fahrzeuge als prozedurale Typmodelle nach Norm (ohne Herstellerlogos) in `src/vehicles.js`: HLF 20, LF 10, LF 20, TLF 3000, DLK 23, ELW 1, RW, MTF, GW-L, GW-A. Mit Geräteräumen (Rollläden, Beladung), öffnenden Türen, Fahrerhaus-Innenraum mit Atemschutzsitzen, Blaulicht mit Frontblitzern, Konturmarkierung, Kennzeichen und Funkrufname. DLK mit Abstützung, Drehen, Aufrichten und Ausfahren.
+- Fahrzeuge als prozedurale Typmodelle nach Norm (ohne Herstellerlogos) in `src/vehicles.js`: HLF 20, LF 10, LF 20, MLF, TLF 3000, DLK 23, ELW 1, RW, MTF, GW-L, GW-A. Fahrerhausfront nach Referenzfotos (`cabFront`, `mirror`, `chassis`), Türwappen je Ort (`build(id,{ort,call,plate})`). Mit Geräteräumen (Rollläden, Beladung), öffnenden Türen, Fahrerhaus-Innenraum mit Atemschutzsitzen, Blaulicht mit Frontblitzern, Konturmarkierung, Kennzeichen und Funkrufname. DLK mit Abstützung, Drehen, Aufrichten und Ausfahren.
 - In der Halle stehen LF 10, HLF 20 und MTF; Einsteigen an der Fahrertür, Geräteräume und Fahrzeugdaten an den Fahrzeugen
 - Tag-Nacht-Wechsel mit Lichtpool (wenige echte Punktlichter wandern zu den nächsten Leuchten), Straßenlaternen nachts
 - Steuerung: Tastatur und Maus (Pointer Lock mit Fallback) sowie Touch
 - Grafik (`src/gfx.js`): Sky-Shader mit Nachtabdunklung, Sterne, Wolken, Umgebungs-Cubemap (PMREM), Normal-Maps aus Canvas-Texturen, HDR-Composer (WebGL2 mit `EXT_color_buffer_float`) mit Bloom und ACES im Abschlusspass; ohne Nachbearbeitung ACES direkt in den Materialien
 - Figuren (`src/people.js`): instanzierte, gelenkige Menschen (max. 40) in Dienst- oder Einsatzkleidung, Animationen walk, run, sit, work, idle
 - Personal (`src/crew.js`): Mannschaft in `G.crew` (Namen, Dienstgrad, Qualifikationen, Verfügbarkeit, Lehrgänge), Wegenetz mit Dijkstra, Gerätewarte mit Aufgabenwahl, Übungsdienst mittwochs 18:30, Abschnitt „Personal“ im Wachenbuch
-- Alarmierung (`src/alarm.js`): Zufallsalarme je Spielminute, Einsatzarten `IT`, Alarmmonitor, Gong und Sprachdurchsage (WebAudio, speechSynthesis), Ausrücken, Fahrt über Splines, FMS-Status, KI-Entscheidung oder Spielerentscheidung beim Mitfahren, Rückkehr, Nachrüsten, Abrechnung und Einsatzbericht (`G.al`)
+- Alarmierung (`src/alarm.js`): Zufallsalarme je Spielminute, Einsatzarten `IT`, Alarmmonitor, Gong und Sprachdurchsage (WebAudio, speechSynthesis), Ausrücken, Fahrt über Splines, FMS-Status, KI-Entscheidung oder Spielerentscheidung beim Mitfahren, Rückkehr, Nachrüsten, Abrechnung und Einsatzbericht (`G.al`). Fahrwege und Fahrlogik stehen anderen Modulen über `FW.alarmPaths` zur Verfügung.
+- Nachbarwachen (`src/wachen.js`): Stützpunktfeuerwehr Mühlhausen bei x = −170 und Ortsteilfeuerwehr Oberlinden bei x = 150 (`FW.SITES` in world.js, dort bleiben Bordstein und Bäume frei). Begehbare Hallen mit Rolltoren, Funktisch mit Statusanzeige, Fahrzeuge mit eigenem Zustand (`v.nb`, `v.ph` home/turnout/out/away/in/rev). Mitalarmierung nach `AAO`, Übernahme (`nbTakeover`), eigene Einsätze, Zustand in `G.nb` (Einsatzliste, nächster Einsatz, Fahrzeuge unterwegs), Abschnitt „Wachen“ im Wachenbuch mit Fahrt zur Wache
 
 ## Projektstruktur
 
@@ -47,11 +48,12 @@ src/game.js         Spielzustand, Fuhrpark, Arbeitsabläufe (FW.ops), Oberfläch
                     Speichern und Migration, Eingabe, Spieler, Tag und Nacht, Hauptschleife step()
 src/crew.js         Mannschaft, Wegenetz, Gerätewarte, Übungsdienst, Lehrgänge, Schnittstelle FW.crew
 src/alarm.js        Einsatzarten, Alarmablauf, Fahrten, Ton, Alarmmonitor, Einsatzberichte, FW.alarm
+src/wachen.js       Nachbarwachen Mühlhausen und Oberlinden, Mitalarmierung, FW.nb
 assets/vehicles/    Lizenzierte Fahrzeugmodelle (GLB/glTF) mit modelle.json und README (Format, Knotennamen)
 docs/REFERENZEN.md  Bild- und Datenquellen der Fahrzeugreferenzen
 ```
 
-Die Skripte werden in dieser Reihenfolge geladen: three, three-addons, core, gfx, world, station, vehicles, models, people, game, crew, alarm. Sie teilen sich `window.FW`; Funktionen aus game.js (zum Beispiel `FW.G`, `FW.toast`, `FW.openBook`) werden in station.js erst bei der Benutzung aufgerufen.
+Die Skripte werden in dieser Reihenfolge geladen: three, three-addons, core, gfx, world, station, vehicles, models, people, game, crew, alarm, wachen. Sie teilen sich `window.FW`; Funktionen aus game.js (zum Beispiel `FW.G`, `FW.toast`, `FW.openBook`) werden in station.js erst bei der Benutzung aufgerufen.
 
 Konventionen:
 
@@ -59,7 +61,7 @@ Konventionen:
 - Interaktionen: `FW.acts.push({x,z,y,r,label(),run()})`; `y` ist die Ebene (0 oder 3,4)
 - Bewegliche Objekte bekommen `userData.dyn = true`, alles andere wird beim Start je Material zusammengeführt (`FW.mergeInto`)
 - Fahrzeug-Achsen: +z ist vorne, +x ist die Fahrerseite, y = 0 ist der Boden
-- Ereignisse: `FW.on(name, fn)` und `FW.emit(name, ...)`. Es gibt `fresh(G)`, `snap(s,G)`, `load(G,s)`, `reset`, `tick(dt)` (nur im Spiel), `frame(dt,now)`, `worked(min)`, `settings(S)`. Neue Module hängen sich darüber ein, statt game.js zu verändern.
+- Ereignisse: `FW.on(name, fn)` und `FW.emit(name, ...)`. Es gibt `fresh(G)`, `snap(s,G)`, `load(G,s)`, `reset`, `tick(dt)` (nur im Spiel), `frame(dt,now)`, `worked(min)`, `settings(S)`, `models(typ)`, `alarm(A)`, `alarmBack(A)`, `alarmEnd(A)`, `nbTakeover(t,pl)`. Neue Module hängen sich darüber ein, statt game.js zu verändern.
 - Spielzeit: `TS` in game.js (Spielminuten je Sekunde), `FW.tsOverride` verlangsamt die Zeit beim Ausrücken
 - Wachenbuch-Abschnitte und Übersichtszeilen lassen sich über `FW.bookTab` und `FW.ovRows` ergänzen
 
@@ -75,7 +77,7 @@ Das startet einen statischen Server auf http://localhost:5173. Alternativ öffne
 
 ## Empfohlene nächste Aufgabe
 
-Phase 6 vervollständigen (Leitstelle mit Funkverkehr, Prioritäten, Nachalarmierung) und Phase 7 vorbereiten (selbst fahren, Einsatzstellen in 3D). Spielstände müssen weiter laden (Feld `v`).
+Phase 6 vervollständigen (Leitstelle mit Funkverkehr zu Haupt- und Nachbarwachen, Prioritäten, Nachalarmierung durch den Spieler) und Phase 7 vorbereiten (selbst fahren, Einsatzstellen in 3D). Spielstände müssen weiter laden (Feld `v`).
 
 ## Entwicklungsplan
 
@@ -87,7 +89,7 @@ Phase 6 vervollständigen (Leitstelle mit Funkverkehr, Prioritäten, Nachalarmie
 6. Leitstelle, Funk, Statusmeldungen (FMS), Einsatzstichwörter, Prioritäten – **teilweise** (FMS, Stichwörter, Alarmmonitor)
 7. Fahrzeugsteuerung (Physik, Cockpit, Sondersignal), Einsatzmechaniken
 8. Wirtschaft, Personalverwaltung, Fuhrpark (kaufen, verkaufen, warten)
-9. Weitere Wachen, Städte, Einsatzarten
+9. Weitere Wachen, Städte, Einsatzarten – **teilweise** (zwei Nachbarwachen mit Mitalarmierung)
 10. Optimierung, Fehlerbehebung, Qualitätskontrolle
 
 ## Regeln
