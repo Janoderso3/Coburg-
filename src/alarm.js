@@ -131,7 +131,7 @@ FW.alarmActive=()=>!!A;
 function initG(g){if(!g.al)g.al={next:g.min+40+Math.random()*30,rep:50,list:[],don:Math.floor(g.min/1440)+1}}
 initG(G());
 FW.on('fresh',initG);
-FW.on('snap',(s,g)=>{s.al=Object.assign({},g.al);if(A&&A.t.k!=='probe')s.al.pend={k:A.t.k,mi:A.mi,addr:A.addr,dist:A.dist,t0:A.t0,crew:A.veh.map(v=>[v.bay,v.crewM.map(m=>m.id)])}});
+FW.on('snap',(s,g)=>{s.al=Object.assign({},g.al);if(A&&A.t.k!=='probe')s.al.pend={k:A.t.k,mi:A.mi,addr:A.addr,dist:A.dist,t0:A.t0,arr:A.arr,pr:A.pr,q:A.q,wait:A.wait,nach:A.nach.map(v=>v.nbName),crew:A.veh.map(v=>[v.bay,v.crewM.map(m=>m.id)])}});
 FW.on('load',(g,s)=>{abort();if(s.al)g.al=Object.assign({},s.al);initG(g);const pd=g.al.pend;delete g.al.pend;if(pd)setTimeout(()=>concludeSaved(pd),50);
   if(g.al.next<g.min+5)g.al.next=g.min+5+Math.random()*20});
 FW.on('reset',()=>abort());
@@ -394,8 +394,9 @@ FW.on('tick',()=>{if(A&&A.ride==='decide'&&FW.state()==='play')decide();else if(
 function concludeSaved(pd){const t=IT.find(x=>x.k===pd.k);if(!t)return;const g=G();
   const vs=pd.crew.map(([b,ids])=>({v:V[b],c:ids.map(i=>g.crew.m[i]).filter(Boolean)})).filter(x=>x.v&&x.c.length>=2);
   if(!vs.length)return;
-  A={t,mi:pd.mi||0,addr:pd.addr,dist:pd.dist,dir:1,t0:pd.t0,veh:vs.map(x=>{x.v.crewM=x.c;x.v.gone=true;return x.v}),pend:[],log:[],dep0:null,player:null,arr:pd.t0+8};
-  const res=resolve(aiPick(onScene(),8),false);book(res,' (abgeschlossen, während das Spiel geschlossen war)');
+  A={t,mi:pd.mi||0,addr:pd.addr,dist:pd.dist,dir:1,t0:pd.t0,veh:vs.map(x=>{x.v.crewM=x.c;x.v.gone=true;return x.v}),pend:[],log:[],dep0:null,player:null,
+    arr:pd.arr!=null?pd.arr:pd.t0+8,pr:pd.pr||prio(t),q:pd.q!=null?pd.q:null,wait:pd.wait||0,nach:(pd.nach||[]).map(n=>({nbName:n})),hold:null};
+  const res=resolve(aiPick(onScene(),A.arr-A.t0),false);book(res,' (abgeschlossen, während das Spiel geschlossen war)');
   vs.forEach(x=>{x.v.crewM=[];x.v.gone=false;x.v.alarm=false;if(x.v.need)FW.ops.restock(x.v)});A=null;FW.drawAM();FW.toast('Der laufende Einsatz wurde abgeschlossen und im Einsatzbericht eingetragen')}
 
 /* ---------- Abschluss ---------- */

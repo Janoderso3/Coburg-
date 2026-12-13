@@ -235,7 +235,7 @@ function refreshMenu(){const s=store.get(FW.SAVE);const b=$('#mCont');b.disabled
 function toMenu(){unlock();state='menu';show('menu');refreshMenu();vis();menuMin=16.8*60}
 $('#mNew').onclick=()=>{$('#nWarn').textContent=store.get(FW.SAVE)?'Der vorhandene Spielstand wird beim Dienstantritt überschrieben.':'';show('newg')};
 $('#mCont').onclick=()=>{const s=store.get(FW.SAVE);if(s){applySnap(s);resume();toast('Willkommen zurück auf der Feuerwache '+G.name)}};
-$('#mCat').onclick=()=>openCat('menu');
+$('#mCat').onclick=()=>openCat('menu');$('#mCat small').textContent=VEH.ORDER.length+' Fahrzeugtypen';
 $('#mSet').onclick=()=>{setBack='menu';openSet()};
 $('#mHelp').onclick=()=>{helpBack='menu';show('help')};
 $('#mAbout').onclick=()=>show('about');
