@@ -81,7 +81,7 @@ function qStart(it){const t=typeOf(it);qDrop(it);if(!t)return;G().ls.qAt=null;
   funk(null,'Florian '+G().name+', Einsatz aus der Warteschlange: '+t.sw+' '+t.n+', '+it.addr);AL.startQ(t,it)}
 function queue(){const g=G(),q=g.ls.q;if(!q.length)return;
   // zu lange zurückgestellt: Nachbarwehr übernimmt
-  q.slice().forEach(it=>{if(g.min-it.t0>90)qHand(it,'Aus der Warteschlange der Leitstelle übernommen, die Feuerwache '+g.name+' war zu lange gebunden.')});
+  q.slice().forEach(it=>{if(g.min-it.t0>120)qHand(it,'Aus der Warteschlange der Leitstelle übernommen, die Feuerwache '+g.name+' war zu lange gebunden.')});
   if(!q.length||AL.get()||!AL.free())return;if(g.ls.qAt==null)g.ls.qAt=g.min+2;if(g.min>=g.ls.qAt)qStart(q[0])}
 // Ruhen oder Arbeiten endet, wenn ein zurückgestellter Einsatz ansteht
 const cut0=FW.cutWork;FW.cutWork=(m0,d)=>{let r=cut0(m0,d);const g=G();if(g.ls&&g.ls.q.length&&!AL.get()&&AL.free()){const at=g.ls.qAt!=null?g.ls.qAt:m0+2;r=Math.min(r,Math.max(0,at-m0))}return r};
