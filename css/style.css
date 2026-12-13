@@ -97,3 +97,11 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
 .catBar .b[hidden]{display:none}
 #cZin,#cZout{min-width:48px;font-size:22px}
 @media (max-width:760px){.catTop h2{font-size:24px}.catInfo{top:auto;bottom:118px;max-height:38vh}.catBar .b{min-height:40px;padding:6px 10px;font-size:15px}}
+/* Phase 3 bis 5: Alarm und Fahrzeugstatus */
+#hStat.warn{color:#ffd28a}#hStat.al{color:#ff8a8a}
+#aBar{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(150,12,22,.92);border:2px solid #ff4b57;color:#fff;padding:7px 16px;border-radius:8px;font-size:15px;line-height:1.35;text-align:center;max-width:min(620px,calc(100vw - 24px));animation:aPulse 1.2s ease-in-out infinite;pointer-events:none}
+#aBar b{font:700 19px "Barlow Condensed",Barlow,sans-serif;letter-spacing:.03em;margin-right:6px}
+#aBar span{font-size:14px;color:#ffd9dc}
+@keyframes aPulse{50%{border-color:#ffd0d4;box-shadow:0 0 18px rgba(255,60,70,.55)}}
+@media (min-width:641px) and (max-width:1100px){#aBar{top:auto;bottom:calc(22% + 52px)}}
+@media (max-width:640px){#aBar{top:auto;bottom:150px;font-size:13px;padding:5px 10px}#aBar b{font-size:16px}#aBar span{font-size:12px}}

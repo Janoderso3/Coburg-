@@ -65,7 +65,8 @@ function idoor(x,z,axis,w=1.0,y=0,h=2.1,m=doorLeafM){
   else{bx(WT+.04,h,.06,frameM,x,y+h/2,z-w/2-.03,{cs:false});bx(WT+.04,h,.06,frameM,x,y+h/2,z+w/2+.03,{cs:false});bx(WT+.04,.06,w+.12,frameM,x,y+h+.03,z,{cs:false})}
   const d={x,z,y,axis,leaf,a:0,t:0,s:1};DOORS.push(d);return d;
 }
-function updDoors(dt,P){for(const d of DOORS){const near=Math.abs(P.y-d.y)<1.5&&Math.hypot(P.x-d.x,P.z-d.z)<1.9;
+// L: Spieler und Figuren ({x,y,z}); die Tür öffnet vom Nächsten weg
+function updDoors(dt,L){if(!Array.isArray(L))L=[L];for(const d of DOORS){let P=null,bd=1.9;for(const q of L){if(Math.abs(q.y-d.y)>=1.5)continue;const e=Math.hypot(q.x-d.x,q.z-d.z);if(e<bd){bd=e;P=q}}const near=!!P;
   if(near&&d.t===0){const side=d.axis==='x'?Math.sign(P.z-d.z):Math.sign(P.x-d.x);d.s=-(side||1)}
   d.t=near?1:0;d.a+=(d.t-d.a)*Math.min(1,dt*7);const ang=d.a*1.45*d.s;
   d.leaf.rotation.y=d.axis==='x'?-ang:ang}}
@@ -151,7 +152,7 @@ bx(16.3,.12,.06,FW.M('#b9b2a4'),-14,EG,6+WT/2+.07,{cs:false});bx(.06,.12,20.3,FW
 bx(3.2,.16,1.8,MAT.dark,-14,2.8,7,{});[-1,1].forEach(s=>cyl(.05,2.75,MAT.metal,-14+s*1.45,1.38,7.75));
 const entTex=txt('Feuerwache · Eingang',512,64,40,'#1d2126');pl(2.2,.28,new THREE.MeshStandardMaterial({map:entTex,transparent:true}),-14,3.05,6.2);
 const slide=[-1,1].map(s=>{const g=new THREE.Group();g.userData.dyn=true;world.add(g);g.position.set(-14+s*.45,0,6);bx(.9,2.35,.04,MAT.glassI,0,1.18,0,{p:g,cs:false});bx(.9,.06,.06,MAT.metal,0,2.33,0,{p:g});bx(.04,2.35,.06,MAT.metal,s*.43,1.18,0,{p:g});return{g,s}});
-let slideO=0;FW.updSlide=(dt,P)=>{const near=Math.abs(P.x+14)<1.5&&Math.abs(P.z-6)<2.2&&P.y<1;slideO+=((near?1:0)-slideO)*Math.min(1,dt*6);slide.forEach(o=>o.g.position.x=-14+o.s*(.45+slideO*.85))};
+let slideO=0;FW.updSlide=(dt,L)=>{if(!Array.isArray(L))L=[L];const near=L.some(P=>Math.abs(P.x+14)<1.5&&Math.abs(P.z-6)<2.2&&P.y<1);slideO+=((near?1:0)-slideO)*Math.min(1,dt*6);slide.forEach(o=>o.g.position.x=-14+o.s*(.45+slideO*.85))};
 // Fenster EG/OG
 [-10.6,-7.6].forEach(x=>{win(x,1.65,6,0,1,1.8,1.3);win(x,EG+1.6,6,0,1,1.8,1.3)});
 [-20.3,-17.7].forEach(x=>{win(x,2.3,6,0,1,1,.5);win(x,EG+1.6,6,0,1,1.4,1.2)});

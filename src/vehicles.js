@@ -119,7 +119,11 @@ const tireG=(()=>{const P=[[.56,-.27],[.8,-.29],[.93,-.27],[.99,-.2],[1,-.12],[1
 const rimG=(()=>{const P=[[0,.2],[.15,.2],[.19,.16],[.43,.13],[.5,.18],[.555,.25],[.56,.3]].map(([r,y])=>new THREE.Vector2(r,y));const ge=new THREE.LatheGeometry(P,24);ge.rotateZ(-Math.PI/2);return ge})();
 function wheel(p,x,z,r,sx,o={}){const w=o.w||1;const t=mk(tireG,VM.tire,p,x,r,z,r*w,r,r);if(sx<0)t.rotation.y=Math.PI;
   if(o.inner)return;const rm=mk(rimG,o.rimM||VM.rim,p,x,r,z,r,r,r);if(sx<0)rm.rotation.y=Math.PI;
-  C(p,VM.hub,r*.17,.05,x+sx*r*.2,r,z,'x');for(let k=0;k<8;k++){const a=k/8*Math.PI*2;C(p,VM.hub,.018,.05,x+sx*r*.21,r+Math.cos(a)*r*.13,z+Math.sin(a)*r*.13,'x',1)}}
+  C(p,VM.hub,r*.17,.05,x+sx*r*.2,r,z,'x');
+  // Radbolzen als eigene Gruppe: dreht sich beim Fahren (Reifen und Felge sind rotationssymmetrisch)
+  const bg=new THREE.Group();bg.position.set(x+sx*r*.21,r,z);bg.userData.dyn=true;bg.userData.r=r;p.add(bg);
+  for(let k=0;k<8;k++){const a=k/8*Math.PI*2;C(bg,VM.hub,.018,.05,0,Math.cos(a)*r*.13,Math.sin(a)*r*.13,'x',1)}
+  mergeInto(bg);(p.userData.wh||(p.userData.wh=[])).push(bg)}
 // Halbschale über dem Rad (Kotflügel)
 function fender(p,x,z,y,r,w,m=VM.blackDS){const ge=new THREE.CylinderGeometry(r,r,w,18,1,true,0,Math.PI);const me=new THREE.Mesh(ge,m);me.rotation.z=Math.PI/2;me.position.set(x,y,z);me.castShadow=true;p.add(me);return me}
 
@@ -496,6 +500,8 @@ function update(v,dt,now){
     L.basket.position.z=L.L0+.4+L.ext*4*(L.L0-1.2)*.98/4;L.basket.rotation.x=L.el*1.15}
 }
 const ss01=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+// Räder drehen: Strecke in Metern (rückwärts negativ)
+function roll(v,d){(v.g.userData.wh||[]).forEach(w=>{w.rotation.x+=d/w.userData.r})}
 function setDoor(v,open,all){v.doors.forEach(d=>{if(all||d.front&&d.sx>0)d.t=open?1:0})}
-FW.VEH={TYPES,ORDER,build,update,setDoor,VM};
+FW.VEH={TYPES,ORDER,build,update,setDoor,roll,VM};
 })();

@@ -16,9 +16,14 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
 Object.assign(FW,{$,$$,esc,coarse,fmtE,pad,clamp,ss,store,SAVE:'fwsim_save_v1',SETK:'fwsim_set_v1'});
+// Ereignisse zwischen den Modulen: FW.on('tick',fn), FW.emit('tick',dt)
+const HOOKS={};
+FW.on=(k,f)=>{(HOOKS[k]||(HOOKS[k]=[])).push(f)};
+FW.emit=(k,...a)=>{(HOOKS[k]||[]).forEach(f=>{try{f(...a)}catch(e){console.error(k,e)}})};
 
 /* ---------- Einstellungen ---------- */
-const DEF={q:coarse?'mittel':'hoch',sh:1,sens:1,fov:72,ts:2};
+// post: Leuchteffekte (Bloom, Kantenglättung), snd: Ton, voice: Sprachdurchsage, inc: Einsatzhäufigkeit (0 aus, 1 selten, 2 normal, 3 häufig)
+const DEF={q:coarse?'mittel':'hoch',sh:1,sens:1,fov:72,ts:2,post:coarse?0:1,snd:1,voice:1,inc:2};
 const S=Object.assign({},DEF,store.get(FW.SETK)||{});
 Object.assign(FW,{DEF,S,TS:[1/60,.5,1,2]});
 

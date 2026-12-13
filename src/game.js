@@ -49,29 +49,40 @@ const WD=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonnt
 function fresh(name,cmdr,diff){const b=[400000,250000,150000][diff];
   const dev={};DEV.forEach(([id,,,iv],i)=>dev[id]=i===0||i===4?1:1+Math.round(iv*(.25+((i*37)%60)/100)));
   const inv={};Object.values(INV).forEach(g=>g.items.forEach(([id,,,,have])=>inv[id]=have));
-  return{name,cmdr,diff,min:7*60,budget:b,log:[{d:1,t:'Haushaltsmittel der Gemeinde',a:b}],gear:false,stats:{kaffee:0,eins:0,unt:0,wart:0},lastDay:1,
-    tech:{pa:{ok:10,chk:2},fl:{full:14,empty:6},comp:{on:false,acc:0},hose:{ok:34,dirty:8,wet:0,wetAt:0,miss:0}},dev,inv,train:{},slide:null}}
+  const g={name,cmdr,diff,min:7*60,budget:b,log:[{d:1,t:'Haushaltsmittel der Gemeinde',a:b}],gear:false,stats:{kaffee:0,eins:0,unt:0,wart:0},lastDay:1,
+    tech:{pa:{ok:10,chk:2},fl:{full:14,empty:6},comp:{on:false,acc:0},hose:{ok:34,dirty:8,wet:0,wetAt:0,miss:0}},dev,inv,train:{},slide:null};
+  FW.emit('fresh',g);return g}
 let G=fresh('Lindenbach','',1);
 FW.G=()=>G;
 const day=(m=G.min)=>Math.floor(m/1440)+1;
 const clock=(m=G.min)=>{const x=Math.floor(((m%1440)+1440)%1440);return pad(Math.floor(x/60))+':'+pad(x%60)};
 const wday=(d=day())=>WD[(d-1)%7];
-const P={x:2,z:4.8,y:0,vy:0,yaw:0,pitch:-.05,bob:0,seat:-1,eyeY:1.68};
+// seat: Fahrzeugindex (-1 = zu Fuß), pass: Beifahrersitz (Einheitsführer)
+const P={x:2,z:4.8,y:0,vy:0,yaw:0,pitch:-.05,bob:0,seat:-1,pass:false,eyeY:1.68};
+Object.assign(FW,{P,day,clock,wday,WD,DEV,INV,TOPICS});
 
 /* ---------- Fuhrpark in der Fahrzeughalle ---------- */
 const FLEET=[{id:'lf10',call:'1/42-1',plate:'142',km:48210},{id:'hlf20',call:'1/46-1',plate:'146',km:21460},{id:'mtf',call:'1/19-1',plate:'119',km:63820}];
-const V=FLEET.map((f,i)=>{const v=VEH.build(f.id,{call:f.call,plate:f.plate});v.f=f;v.bay=i;
+// v.home: steht auf dem Stellplatz (Kollision und Interaktionen nur dann aktiv), v.fms: Fahrzeugstatus
+const V=FLEET.map((f,i)=>{const v=VEH.build(f.id,{call:f.call,plate:f.plate});v.f=f;v.bay=i;v.home=true;v.fms=2;v.need=null;
   const x=FW.BAYX[i],z=3.0-v.L/2;v.g.position.set(x,0,z);scene.add(v.g);v.x=x;v.z=z;
   v.g.traverse(o=>{if(o.isMesh){o.castShadow=o.castShadow!==false;o.receiveShadow=true}});
-  const hw=v.W/2;col(x-hw-.02,x+hw+.02,z-v.L/2,z+v.L/2,{y0:0,y1:3.4});
-  acts.push({x,z:z+v.L/2+.55,r:1.5,veh:true,label:()=>v.t.name+' · Fahrzeugdaten',run:()=>vDlg(v)});
-  acts.push({x,z:z-v.L/2-.55,r:1.5,veh:true,label:()=>v.t.name+' · Fahrzeugdaten',run:()=>vDlg(v)});
-  acts.push({x:x+hw+.45,z:z+v.seat.z,r:1.3,veh:true,label:()=>'Einsteigen · '+v.t.name,run:()=>enterVeh(i)});
-  if(v.shutters.length)[-1,1].forEach(s=>acts.push({x:x+s*(hw+.5),z:z-v.L*.18,r:2.3,veh:true,label:()=>v.t.name+' · Geräteräume '+(v.shutT?'schließen':'öffnen'),run:()=>{v.shutT=v.shutT?0:1}}));
+  const hw=v.W/2,on=()=>v.home;col(x-hw-.02,x+hw+.02,z-v.L/2,z+v.L/2,{y0:0,y1:3.4,on});
+  acts.push({x,z:z+v.L/2+.55,r:1.5,veh:true,on,label:()=>v.t.name+' · Fahrzeugdaten',run:()=>vDlg(v)});
+  acts.push({x,z:z-v.L/2-.55,r:1.5,veh:true,on,label:()=>v.t.name+' · Fahrzeugdaten',run:()=>vDlg(v)});
+  acts.push({x:x+hw+.45,z:z+v.seat.z,r:1.3,veh:true,on,label:()=>(FW.boardLabel&&FW.boardLabel(v))||'Einsteigen · '+v.t.name,run:()=>{if(!(FW.board&&FW.board(v)))enterVeh(i)}});
+  if(v.doors.length>1)acts.push({x:x-hw-.45,z:z+v.seat.z,r:1.3,veh:true,on,label:()=>(FW.boardLabel&&FW.boardLabel(v,true))||'Beifahrerseite einsteigen · '+v.t.name,run:()=>{if(!(FW.board&&FW.board(v,true)))enterVeh(i,true)}});
+  if(v.need!==undefined)acts.push({x:x-hw-.5,z:z-v.L*.18,r:2.3,veh:true,on:()=>v.home&&!!v.need,label:()=>v.t.name+' · Fahrzeug nachrüsten (20 min)',run:()=>{ops.restock(v,true);work(20)}});
+  if(v.shutters.length)[-1,1].forEach(s=>acts.push({x:x+s*(hw+.5),z:z-v.L*.18,r:2.3,veh:true,on,label:()=>v.t.name+' · Geräteräume '+(v.shutT?'schließen':'öffnen'),run:()=>{v.shutT=v.shutT?0:1}}));
   return v});
 FW.V=V;
 const BASE=420,TECHC=65;
-const dailyCost=()=>BASE+TECHC+V.reduce((a,v)=>a+v.t.upkeep,0);
+const crewCost=()=>FW.crew?FW.crew.dailyCost():0;
+const dailyCost=()=>BASE+TECHC+V.reduce((a,v)=>a+v.t.upkeep,0)+crewCost();
+// Fahrzeugstatus (FMS)
+const FMS={1:'Einsatzbereit über Funk',2:'Einsatzbereit auf Wache',3:'Einsatz übernommen',4:'Am Einsatzort',6:'Nicht einsatzbereit',7:'Patient aufgenommen',8:'Am Zielort'};
+const fmsTxt=v=>v.need&&v.fms===2?'Auf Wache · nachrüsten':FMS[v.fms];
+FW.FMS=FMS;FW.fmsTxt=fmsTxt;
 
 /* ---------- Oberfläche ---------- */
 let state='boot',cur=null,setBack='menu',helpBack='menu',catBack='menu',suppress=false;
@@ -87,18 +98,20 @@ const row=(a,b)=>`<div class="row"><span>${a}</span><span>${b}</span></div>`;
 function dlg(title,body,btns){$('#dT').textContent=title;const b=$('#dB');b.innerHTML='';if(typeof body==='string')b.innerHTML=body;else b.append(body);
   const f=$('#dF');f.innerHTML='';(btns||[{t:'Schließen',p:true}]).forEach(x=>{const e=document.createElement('button');e.className='b'+(x.p?' p':'');e.textContent=x.t;if(x.dis)e.disabled=true;e.onclick=()=>{if(x.fn)x.fn();if(!x.keep&&cur==='dlg')resume()};f.append(e)});
   if(state==='play'||state==='panel')toPanel('dlg');else show('dlg')}
-Object.assign(FW,{toast,dlg});
 function spend(a,t){G.budget-=a;G.log.push({d:day(),t,a:-a});hudUpd()}
+function earn(a,t){G.budget+=a;G.log.push({d:day(),t,a});hudUpd()}
+Object.assign(FW,{toast,dlg,row,spend,earn,resume,toPanel,state:()=>state});
 
 function vDlg(v){const t=v.t;
-  dlg(t.name+' · '+t.full,`<div class="st"><i>2</i>Einsatzbereit auf Wache</div>${row('Funkrufname','Florian '+esc(G.name)+' '+v.f.call)}${row('Norm',t.norm)}${row('Besatzung',t.crew)}${row('Löschwasser',t.water)}${row('Feuerlöschpumpe',t.pump)}${row('Antrieb',t.drive+' · '+t.power)}${row('Zulässige Gesamtmasse',t.mass)}${row('Kilometerstand',v.f.km.toLocaleString('de-DE')+' km')}${row('Stellplatz','Fahrzeughalle, Stellplatz '+(v.bay+1))}${row('Unterhalt',fmtE(t.upkeep)+' pro Tag')}<h3>Beladung (Auszug)</h3><ul>${t.load.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>`,
+  dlg(t.name+' · '+t.full,`<div class="st ${v.need?'warn':''}"><i>${v.fms}</i>${fmsTxt(v)}</div>${v.need?'<p class="note">Nach dem letzten Einsatz fehlt Material: '+esc(needTxt(v.need))+'</p>':''}${row('Funkrufname','Florian '+esc(G.name)+' '+v.f.call)}${row('Norm',t.norm)}${row('Besatzung',t.crew)}${row('Löschwasser',t.water)}${row('Feuerlöschpumpe',t.pump)}${row('Antrieb',t.drive+' · '+t.power)}${row('Zulässige Gesamtmasse',t.mass)}${row('Kilometerstand',v.f.km.toLocaleString('de-DE')+' km')}${row('Stellplatz','Fahrzeughalle, Stellplatz '+(v.bay+1))}${row('Unterhalt',fmtE(t.upkeep)+' pro Tag')}<h3>Beladung (Auszug)</h3><ul>${t.load.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>`,
     [...(v.shutters.length?[{t:v.shutT?'Geräteräume schließen':'Geräteräume öffnen',fn:()=>{v.shutT=v.shutT?0:1}}]:[]),{t:v.flash>0?'Blaulicht aus':'Blaulicht testen',fn:()=>{v.flash=v.flash>0?0:12}},{t:'Einsteigen',fn:()=>enterVeh(v.bay)},{t:'Schließen',p:true}])}
 
 /* ---------- Arbeitsstationen der Wache ---------- */
 function toggleGear(){G.gear=!G.gear;toast(G.gear?'Einsatzkleidung angelegt: Jacke, Hose, Stiefel, Helm':'Dienstkleidung angezogen');hudUpd()}
 FW.toggleGear=toggleGear;
-// Zeit vergeht durch eine Tätigkeit
-function work(min){G.min+=min;techTick();hudUpd()}
+// Zeit vergeht durch eine Tätigkeit. Ein Alarm in dieser Zeit unterbricht sie (FW.cutWork).
+function work(min){const m=FW.cutWork?FW.cutWork(G.min,min):min;G.min+=m;techTick();FW.emit('worked',m);hudUpd();return m}
+FW.work=work;
 const tech={
   checkPA(){const p=G.tech.pa;if(!p.chk){toast('Alle Pressluftatmer sind geprüft und einsatzbereit');return}
     p.chk--;p.ok++;G.stats.wart++;work(20);toast('Pressluftatmer geprüft: Dichtprüfung und Warnsignal in Ordnung ('+p.ok+' von '+(p.ok+p.chk)+' einsatzbereit)')},
@@ -118,6 +131,28 @@ const tech={
   dueCount:()=>DEV.filter(([id])=>G.dev[id]<=day()).length,
 };
 FW.tech=tech;
+// Material, das nach einem Einsatz auf einem Fahrzeug fehlt: {pa, hose, bind, sand, decke, hand}
+const NEED_N={pa:'Pressluftatmer',hose:'B-Schläuche',bind:'Ölbindemittel',sand:'Sandsäcke',decke:'Rettungsdecken',hand:'Einweghandschuhe',schaum:'Schaummittel',leit:'Leitkegel'};
+function needTxt(n){return Object.entries(n||{}).filter(([,c])=>c>0).map(([k,c])=>c+' '+NEED_N[k]).join(', ')}
+FW.needTxt=needTxt;
+// Arbeitsschritte ohne Zeitverbrauch: für Gerätewarte und das Nachrüsten nach Einsätzen
+const ops={
+  // Fahrzeug aus den Beständen der Wache wieder bestücken; Benutztes geht in die Pflege
+  restock(v,loud){const n=v.need;if(!n)return true;const t=G.tech;
+    if(n.pa){const k=Math.min(n.pa,t.pa.ok,t.fl.full);t.pa.ok-=k;t.fl.full-=k;n.pa-=k}
+    if(n.hose){const k=Math.min(n.hose,t.hose.ok);t.hose.ok-=k;n.hose-=k}
+    ['bind','sand','decke','hand','schaum','leit'].forEach(id=>{if(n[id]){const k=Math.min(n[id],G.inv[id]);G.inv[id]-=k;n[id]-=k}});
+    const rest=needTxt(n);if(!rest){v.need=null;if(v.fms===6)v.fms=2}
+    if(loud)toast(rest?v.t.name+' teilweise nachgerüstet. Es fehlen noch: '+rest:v.t.name+' ist wieder vollständig bestückt');
+    FW.stationVis();hudUpd();return !rest},
+  paCheck(){const p=G.tech.pa;if(!p.chk)return false;p.chk--;p.ok++;G.stats.wart++;return true},
+  fillStart(){const t=G.tech;if(t.comp.on||!t.fl.empty)return false;t.comp.on=true;t.comp.acc=0;return true},
+  wash(){const h=G.tech.hose;if(!h.dirty||(h.wet&&G.min<h.wetAt))return false;const n=h.dirty;let bad=0;for(let i=0;i<n;i++)if(Math.random()<.08)bad++;
+    h.dirty=0;h.wet+=n-bad;h.wetAt=G.min+8*60;G.stats.wart++;if(bad){const u=Math.min(bad,G.inv.bschl);G.inv.bschl-=u;h.ok+=u;h.miss+=bad-u}FW.stationVis();return true},
+  takeDry(){const h=G.tech.hose;if(!h.wet||G.min<h.wetAt)return false;h.ok+=h.wet;h.wet=0;FW.stationVis();return true},
+  maint(id){const D=DEV.find(x=>x[0]===id);if(!D||G.dev[id]>day())return false;G.dev[id]=day()+D[3];if(D[4])spend(D[4],'Wartungsmaterial '+D[1]);G.stats.wart++;return true},
+};
+FW.ops=ops;
 // Kompressor und Trocknung laufen mit der Spielzeit weiter
 let lastTech=null;
 function techTick(){if(lastTech===null)lastTech=G.min;const dm=G.min-lastTech;lastTech=G.min;if(dm<=0)return;
@@ -166,6 +201,7 @@ function openRest(){const m=((G.min%1440)+1440)%1440,toSix=(6*60-m+1440)%1440||1
   dlg('Ruheraum','<p>Während der Bereitschaft darfst du ruhen. Die Wache bleibt einsatzbereit, laufende Arbeiten wie Kompressor und Schlauchtrocknung gehen weiter.</p>'+row('Aktuelle Zeit',wday()+', '+clock()+' Uhr'),
     [{t:'1 Stunde ausruhen',fn:()=>fade(()=>{work(60);toast('Eine Stunde geruht · '+clock()+' Uhr')})},{t:'Schlafen bis 06:00 Uhr',fn:()=>fade(()=>{work(toSix);toast('Guten Morgen · '+wday()+', '+clock()+' Uhr')})},{t:'Abbrechen',p:true}])}
 FW.openRest=openRest;
+FW.fade=fade;
 function fade(fn){const f=$('#fade');f.classList.add('on');setTimeout(()=>{fn();checkDay();setTimeout(()=>f.classList.remove('on'),250)},450)}
 function showRoster(){const d=day(),dueDev=DEV.filter(([id])=>G.dev[id]<=d).map(x=>x[1]),t=G.tech;
   const tasks=[];
@@ -181,13 +217,18 @@ FW.showRoster=showRoster;
 
 /* ---------- Alarmmonitor ---------- */
 function drawAM(m){const c=FW.am.canvas,g=c.getContext('2d'),FC=FW.FC,FB=FW.FB;
+  if(FW.alarmAM&&FW.alarmAM(g,m)){FW.am.tex.needsUpdate=true;return}
   g.fillStyle='#0d1014';g.fillRect(0,0,1024,576);g.fillStyle='#b3121c';g.fillRect(0,0,1024,88);g.fillStyle='#fff';g.font='600 46px '+FC;g.textBaseline='alphabetic';g.textAlign='left';g.fillText('Alarmmonitor · Feuerwache '+G.name,28,60);g.textAlign='right';g.fillText(clock(m),996,60);g.textAlign='left';
   g.fillStyle='#8a939e';g.font='28px '+FB;g.fillText('Einsatzlage · '+wday(day(m))+', Tag '+day(m),28,138);g.fillStyle='#fff';g.font='600 52px '+FC;g.fillText('Kein laufender Einsatz',28,196);
   const t=G.tech;g.fillStyle='#8a939e';g.font='24px '+FB;g.fillText('Atemschutz '+t.pa.ok+'/'+(t.pa.ok+t.pa.chk)+' einsatzbereit · Flaschen '+t.fl.full+'/'+(t.fl.full+t.fl.empty)+' gefüllt · Schläuche '+t.hose.ok+' im Regal',28,238);
   g.font='28px '+FB;g.fillText('Fahrzeugstatus',28,288);
-  V.forEach((v,i)=>{const y=304+i*76;g.fillStyle='#1b2027';g.fillRect(28,y,968,62);g.fillStyle='#2e9e4f';g.fillRect(28,y,62,62);g.fillStyle='#fff';g.font='700 42px '+FC;g.textAlign='center';g.fillText('2',59,y+46);g.textAlign='left';g.font='600 32px '+FB;g.fillText(v.t.name+'  ·  Florian '+G.name+' '+v.f.call,110,y+42);g.fillStyle='#9fd8b0';g.textAlign='right';g.font='28px '+FB;g.fillText('Einsatzbereit auf Wache',980,y+41);g.textAlign='left'});
+  FW.amFleet(g,304);
   FW.am.tex.needsUpdate=true}
-FW.showAM=function(){drawAM(G.min);const d=document.createElement('div');const c=FW.am.canvas;const img=document.createElement('img');img.src=c.toDataURL();img.alt='Alarmmonitor';img.style.cssText='width:100%;height:auto;border-radius:6px;display:block';d.append(img);d.insertAdjacentHTML('beforeend','<p class="note" style="margin-top:10px">Status 2 bedeutet einsatzbereit auf der Wache.</p>');dlg('Alarmmonitor',d)};
+// Fahrzeugstatus-Zeilen (auch für die Alarmansicht)
+const FMSC={1:'#2e9e4f',2:'#2e9e4f',3:'#d08a12',4:'#c4361b',6:'#6b7480'};
+FW.amFleet=function(g,y0,h=76){const FC=FW.FC,FB=FW.FB;V.forEach((v,i)=>{const y=y0+i*h;g.fillStyle='#1b2027';g.fillRect(28,y,968,h-14);g.fillStyle=FMSC[v.fms]||'#2e9e4f';g.fillRect(28,y,62,h-14);g.fillStyle='#fff';g.font='700 42px '+FC;g.textAlign='center';g.fillText(String(v.fms),59,y+(h-14)/2+15);g.textAlign='left';g.font='600 32px '+FB;g.fillText(v.t.name+'  ·  Florian '+G.name+' '+v.f.call,110,y+(h-14)/2+11);g.fillStyle=v.fms<=2?'#9fd8b0':'#ffcf8a';g.textAlign='right';g.font='28px '+FB;g.fillText(fmsTxt(v),980,y+(h-14)/2+10);g.textAlign='left'})};
+FW.drawAM=()=>drawAM(G.min);
+FW.showAM=function(){drawAM(G.min);const d=document.createElement('div');const c=FW.am.canvas;const img=document.createElement('img');img.src=c.toDataURL();img.alt='Alarmmonitor';img.style.cssText='width:100%;height:auto;border-radius:6px;display:block';d.append(img);d.insertAdjacentHTML('beforeend','<p class="note" style="margin-top:10px">Fahrzeugstatus nach FMS: 1 einsatzbereit über Funk, 2 einsatzbereit auf der Wache, 3 Einsatz übernommen, 4 am Einsatzort, 6 nicht einsatzbereit.</p>');dlg('Alarmmonitor',d)};
 
 /* ---------- Hauptmenü ---------- */
 function refreshMenu(){const s=store.get(FW.SAVE);const b=$('#mCont');b.disabled=!s;$('#mContInfo').textContent=s?('Wache '+s.name+' · Tag '+day(s.min)+', '+clock(s.min)):'Kein Spielstand'}
@@ -201,18 +242,19 @@ $('#mAbout').onclick=()=>show('about');
 $('#nBack').onclick=()=>show('menu');$('#aBack').onclick=()=>show('menu');
 $('#hBack').onclick=()=>{if(helpBack==='menu')show('menu');else show('pause')};
 let diff=1;$('#nDiff').onclick=e=>{const b=e.target.closest('button');if(!b)return;diff=+b.dataset.v;$$('#nDiff button').forEach(x=>x.classList.toggle('on',x===b))};
-function resetWorld(){FW.gates.forEach(d=>{d.open=d.target=0});V.forEach(v=>{v.shutT=v.shutO=0;v.flash=0;VEH.setDoor(v,false,true)});Object.assign(P,{x:2,z:4.8,y:0,vy:0,yaw:-.45,pitch:-.05,seat:-1});P.eyeY=1.68}
+function resetWorld(){FW.emit('reset');FW.gates.forEach(d=>{d.open=d.target=0});V.forEach(v=>{v.shutT=v.shutO=0;v.flash=0;v.sig=false;v.need=null;v.fms=2;v.home=true;v.lock=null;v.g.visible=true;v.g.position.set(v.x,0,v.z);v.g.rotation.set(0,0,0);VEH.setDoor(v,false,true)});Object.assign(P,{x:2,z:4.8,y:0,vy:0,yaw:-.45,pitch:-.05,seat:-1,pass:false});P.eyeY=1.68}
 $('#nGo').onclick=()=>{const n=$('#nName').value.trim().replace(/\s+/g,' ')||'Lindenbach';G=fresh(n,$('#nCmdr').value.trim(),diff);lastTech=G.min;
-  resetWorld();TXT.forEach(t=>t.userData.f());FW.stationVis();save(true);resume();toast('Dienstbeginn 07:00 Uhr · Feuerwache '+G.name)};
-const PH=[['Phase 1','Grundspiel, Spielmenü und erste Feuerwache','umgesetzt'],['Phase 2','Begehbare Wache: Obergeschoss, Werkstatt, Schlauchpflege mit Schlauchturm, Atemschutzwerkstatt, Lager; Fahrzeugkatalog mit zehn Fahrzeugtypen','umgesetzt'],['Phase 3','Fahrzeuge, Stellplätze und Garagentore mit Alarmautomatik, lizenzierte Fahrzeugmodelle','als Nächstes'],['Phase 4','Feuerwehrpersonal und KI-Bewegungen','geplant'],['Phase 5','Alarmierungssystem und zufällige Einsätze','geplant'],['Phase 6','Leitstelle, Funk und Einsatzabläufe','geplant'],['Phase 7','Fahrzeugsteuerung und Einsatzmechaniken','geplant'],['Phase 8','Wirtschaft, Personalverwaltung und Fuhrpark','geplant'],['Phase 9','Weitere Wachen, Städte und Einsatzarten','geplant'],['Phase 10','Optimierung, Fehlerbehebung und Qualitätskontrolle','geplant']];
+  resetWorld();FW.emit('load',G,{});TXT.forEach(t=>t.userData.f());FW.stationVis();save(true);resume();toast('Dienstbeginn 07:00 Uhr · Feuerwache '+G.name)};
+const PH=[['Phase 1','Grundspiel, Spielmenü und erste Feuerwache','umgesetzt'],['Phase 2','Begehbare Wache: Obergeschoss, Werkstatt, Schlauchpflege mit Schlauchturm, Atemschutzwerkstatt, Lager; Fahrzeugkatalog mit zehn Fahrzeugtypen','umgesetzt'],['Phase 3','Stellplätze, Garagentore mit Alarmautomatik, Ausrücken und Rückwärtseinparken; neue Grafik mit Himmel, Wolken, Spiegelungen und Leuchteffekten','umgesetzt, lizenzierte Herstellermodelle folgen mit den Modelldateien'],['Phase 4','Feuerwehrpersonal mit Namen, Dienstgraden, Qualifikationen, Lehrgängen, Tagesablauf und KI-Bewegungen','umgesetzt'],['Phase 5','Alarmierung mit Gong, Durchsage, Alarmmonitor, zufälligen Einsätzen, Ausrücken und Einsatzentscheidungen','umgesetzt'],['Phase 6','Leitstelle, Funk und Einsatzabläufe','teilweise: Statusmeldungen und Funksprüche'],['Phase 7','Fahrzeugsteuerung und Einsatzmechaniken','geplant'],['Phase 8','Wirtschaft, Personalverwaltung und Fuhrpark','geplant'],['Phase 9','Weitere Wachen, Städte und Einsatzarten','geplant'],['Phase 10','Optimierung, Fehlerbehebung und Qualitätskontrolle','geplant']];
 $('#phases').innerHTML=PH.map(([a,b,c])=>row(a+' · '+b,c)).join('');
 
 /* ---------- Einstellungen ---------- */
 function openSet(){syncSet();show('set')}
-function syncSet(){$$('#sQ button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.q));$$('#sSh button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+S.sh));$$('#sTs button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+S.ts));$('#sFov').value=S.fov;$('#sFovV').textContent=S.fov+'°';$('#sSens').value=S.sens;$('#sSensV').textContent=(+S.sens).toFixed(1)}
-function setChanged(){store.set(FW.SETK,S);FW.applyQ();syncSet()}
+const SEG=['sSh:sh','sPost:post','sSnd:snd','sVoice:voice','sInc:inc'];
+function syncSet(){$$('#sQ button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.q));SEG.forEach(x=>{const[id,k]=x.split(':');$$('#'+id+' button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+S[k]))});$$('#sTs button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+S.ts));$('#sFov').value=S.fov;$('#sFovV').textContent=S.fov+'°';$('#sSens').value=S.sens;$('#sSensV').textContent=(+S.sens).toFixed(1)}
+function setChanged(){store.set(FW.SETK,S);FW.applyQ();FW.gfx.resizePost();FW.emit('settings',S);syncSet()}
 $('#sQ').onclick=e=>{const b=e.target.closest('button');if(b){S.q=b.dataset.v;setChanged()}};
-$('#sSh').onclick=e=>{const b=e.target.closest('button');if(b){S.sh=+b.dataset.v;setChanged()}};
+SEG.forEach(x=>{const[id,k]=x.split(':');$('#'+id).onclick=e=>{const b=e.target.closest('button');if(b){S[k]=+b.dataset.v;setChanged()}}});
 $('#sTs').onclick=e=>{const b=e.target.closest('button');if(b){S.ts=+b.dataset.v;setChanged()}};
 $('#sFov').oninput=e=>{S.fov=+e.target.value;setChanged()};
 $('#sSens').oninput=e=>{S.sens=+e.target.value;setChanged()};
@@ -225,18 +267,21 @@ $('#pRes').onclick=resume;$('#pBook').onclick=()=>openBook('ov');
 $('#pSave').onclick=()=>save(true);
 $('#pSet').onclick=()=>{setBack='pause';openSet()};
 $('#pHelp').onclick=()=>{helpBack='pause';show('help')};
-$('#pMenu').onclick=()=>{save(false);leaveSeat(true);toMenu()};
+$('#pMenu').onclick=()=>{save(false);leaveSeat(true,true);toMenu()};
 
 /* ---------- Wachenbuch ---------- */
 let bookTab='ov',planLv=0;
 function openBook(t){bookTab=t||bookTab;toPanel('book');renderBook()}
-FW.openBook=openBook;
+// Weitere Reiter aus anderen Modulen: FW.bookTab(schlüssel, titel, inhalt(), klick(button))
+const XT=[];FW.bookTab=(k,l,r,c)=>XT.push({k,l,r,c});
+FW.openBook=openBook;FW.renderBook=()=>{if(cur==='book')renderBook()};
 function stTag(ok,txt){return`<div class="st ${ok?'':'warn'}"><i>${ok?'✓':'!'}</i>${txt}</div>`}
 function renderBook(){
-  $('#bTabs').innerHTML=[['ov','Übersicht'],['veh','Fahrzeuge'],['tech','Technik'],['fin','Haushalt'],['room','Räume']].map(([k,l])=>`<button data-t="${k}" class="${k===bookTab?'on':''}">${l}</button>`).join('');
+  $('#bTabs').innerHTML=[['ov','Übersicht'],['veh','Fahrzeuge'],...XT.map(x=>[x.k,x.l]),['tech','Technik'],['fin','Haushalt'],['room','Räume']].map(([k,l])=>`<button data-t="${k}" class="${k===bookTab?'on':''}">${l}</button>`).join('');
   let h='';const t=G.tech;
-  if(bookTab==='ov'){const z=FW.zoneAt(P.x,P.z,P.y);h=row('Wache','Feuerwache '+esc(G.name))+(G.cmdr?row('Wachleitung',esc(G.cmdr)):'')+row('Dienstzeit',wday()+', Tag '+day()+', '+clock()+' Uhr')+row('Standort',z?z[0]+(z[5]?' (Obergeschoss)':''):'Außengelände')+row('Haushalt',fmtE(G.budget))+row('Laufende Kosten',fmtE(dailyCost())+' pro Tag')+row('Fahrzeuge',V.length+' von '+V.length+' einsatzbereit')+row('Tore geöffnet',FW.gates.filter(d=>d.target).length+' von 3')+row('Bekleidung',G.gear?'Einsatzkleidung':'Dienstkleidung')+row('Offene Wartungsarbeiten',openTasks())+row('Ausbildungseinheiten',G.stats.unt)+row('Einsätze bisher',G.stats.eins)+row('Kaffee gekocht',G.stats.kaffee+' Kannen')}
-  else if(bookTab==='veh'){h=V.map((v,i)=>`<div class="vc"><h3>${v.t.name} · Florian ${esc(G.name)} ${v.f.call}</h3><div class="st"><i>2</i>Einsatzbereit auf Wache</div><div class="note">${v.t.full} · Besatzung ${v.t.crew} · Wasser ${v.t.water} · ${v.f.km.toLocaleString('de-DE')} km</div><div class="btns"><button class="b" data-go="${i}">Zum Fahrzeug gehen</button>${v.shutters.length?`<button class="b" data-sh="${i}">${v.shutT?'Geräteräume schließen':'Geräteräume öffnen'}</button>`:''}<button class="b" data-bl="${i}">${v.flash>0?'Blaulicht aus':'Blaulicht testen'}</button></div></div>`).join('')+`<div class="btns"><button class="b" data-cat="1">Fahrzeugkatalog öffnen</button></div>`}
+  if(bookTab==='ov'){const z=FW.zoneAt(P.x,P.z,P.y);h=row('Wache','Feuerwache '+esc(G.name))+(G.cmdr?row('Wachleitung',esc(G.cmdr)):'')+row('Dienstzeit',wday()+', Tag '+day()+', '+clock()+' Uhr')+row('Standort',z?z[0]+(z[5]?' (Obergeschoss)':''):'Außengelände')+row('Haushalt',fmtE(G.budget))+row('Laufende Kosten',fmtE(dailyCost())+' pro Tag')+row('Fahrzeuge',V.filter(v=>v.home&&!v.need).length+' von '+V.length+' einsatzbereit auf Wache')+(FW.ovRows?FW.ovRows():'')+row('Tore geöffnet',FW.gates.filter(d=>d.target).length+' von 3')+row('Bekleidung',G.gear?'Einsatzkleidung':'Dienstkleidung')+row('Offene Wartungsarbeiten',openTasks())+row('Ausbildungseinheiten',G.stats.unt)+row('Kaffee gekocht',G.stats.kaffee+' Kannen')}
+  else if(XT.some(x=>x.k===bookTab))h=XT.find(x=>x.k===bookTab).r();
+  else if(bookTab==='veh'){h=V.map((v,i)=>`<div class="vc"><h3>${v.t.name} · Florian ${esc(G.name)} ${v.f.call}</h3><div class="st ${v.home&&!v.need?'':'warn'}"><i>${v.fms}</i>${fmsTxt(v)}</div>${v.need?'<div class="note">Fehlt: '+esc(needTxt(v.need))+'</div>':''}<div class="note">${v.t.full} · Besatzung ${v.t.crew} · Wasser ${v.t.water} · ${v.f.km.toLocaleString('de-DE')} km</div><div class="btns"><button class="b" data-go="${i}">Zum Fahrzeug gehen</button>${v.shutters.length?`<button class="b" data-sh="${i}">${v.shutT?'Geräteräume schließen':'Geräteräume öffnen'}</button>`:''}<button class="b" data-bl="${i}">${v.flash>0?'Blaulicht aus':'Blaulicht testen'}</button></div></div>`).join('')+`<div class="btns"><button class="b" data-cat="1">Fahrzeugkatalog öffnen</button></div>`}
   else if(bookTab==='tech'){const due=DEV.filter(([id])=>G.dev[id]<=day());
     h=`<h3>Atemschutz</h3>${stTag(!t.pa.chk,'Pressluftatmer: '+t.pa.ok+' einsatzbereit'+(t.pa.chk?', '+t.pa.chk+' zu prüfen':''))}${stTag(!t.fl.empty,'Atemluftflaschen: '+t.fl.full+' gefüllt'+(t.fl.empty?', '+t.fl.empty+' leer'+(t.comp.on?' (Kompressor läuft)':''):''))}
     <h3>Schläuche</h3>${stTag(!t.hose.dirty&&!t.hose.miss,'B-Schläuche im Regal: '+t.hose.ok+(t.hose.dirty?', '+t.hose.dirty+' verschmutzt':'')+(t.hose.wet?', '+t.hose.wet+' im Schlauchturm'+(G.min>=t.hose.wetAt?' (trocken)':' (trocknen bis '+clock(t.hose.wetAt)+' Uhr)'):'')+(t.hose.miss?', '+t.hose.miss+' fehlen':''))}
@@ -244,7 +289,7 @@ function renderBook(){
     ${DEV.map(([id,n,,iv])=>row(n,G.dev[id]<=day()?'<span class="neg">fällig</span>':'Tag '+G.dev[id]+' · alle '+iv+' Tage')).join('')}
     <h3>Ausbildung</h3>${TOPICS.map(([id,n])=>row(n,(G.train[id]||0)+' Einheiten')).join('')}
     <p class="note">Arbeiten werden direkt in den Räumen erledigt: Prüfstand und Kompressor in der Atemschutzwerkstatt, Waschanlage in der Schlauchpflege, Werkbank in der Werkstatt, Pult im Schulungsraum.</p>`}
-  else if(bookTab==='fin'){h=`<div class="note">Kontostand</div><div class="big ${G.budget<0?'neg':''}">${fmtE(G.budget)}</div><h3>Laufende Kosten pro Tag</h3>${row('Gebäude, Energie, Versicherung',fmtE(BASE))}${row('Technikflügel und Schlauchturm',fmtE(TECHC))}${V.map(v=>row('Unterhalt '+v.t.name,fmtE(v.t.upkeep))).join('')}${row('<b>Summe</b>','<b>'+fmtE(dailyCost())+'</b>')}<p class="note">Die Kosten werden jeweils um Mitternacht gebucht. Bestellungen und Wartungsmaterial werden sofort gebucht.</p><h3>Buchungen</h3>${G.log.slice().reverse().slice(0,30).map(l=>row('Tag '+l.d+' · '+esc(l.t),`<span class="${l.a<0?'neg':'pos'}">${(l.a>0?'+':'')+fmtE(l.a)}</span>`)).join('')}`}
+  else if(bookTab==='fin'){h=`<div class="note">Kontostand</div><div class="big ${G.budget<0?'neg':''}">${fmtE(G.budget)}</div><h3>Laufende Kosten pro Tag</h3>${row('Gebäude, Energie, Versicherung',fmtE(BASE))}${row('Technikflügel und Schlauchturm',fmtE(TECHC))}${crewCost()?row('Hauptamtliche Gerätewarte',fmtE(crewCost())):''}${V.map(v=>row('Unterhalt '+v.t.name,fmtE(v.t.upkeep))).join('')}${row('<b>Summe</b>','<b>'+fmtE(dailyCost())+'</b>')}<p class="note">Die Kosten werden jeweils um Mitternacht gebucht. Bestellungen und Wartungsmaterial werden sofort gebucht.</p><h3>Buchungen</h3>${G.log.slice().reverse().slice(0,30).map(l=>row('Tag '+l.d+' · '+esc(l.t),`<span class="${l.a<0?'neg':'pos'}">${(l.a>0?'+':'')+fmtE(l.a)}</span>`)).join('')}`}
   else{h=`<div class="seg" id="lvSeg"><button data-lv="0" class="${planLv?'':'on'}">Erdgeschoss</button><button data-lv="1" class="${planLv?'on':''}">Obergeschoss</button></div><canvas id="plan" width="900" height="560" class="plan"></canvas><p class="note">Auf einen Raum im Plan tippen, um dorthin zu gehen.</p>`+FW.ROOMS.map((r,i)=>r[5]!==planLv?'':`<div class="vc"><h3>${r[0]}</h3><div class="note">${r[6]}</div><div class="btns"><button class="b" data-room="${i}">Hingehen</button></div></div>`).join('')+(planLv?'':`<div class="vc"><h3>Vorplatz</h3><div class="note">Ausfahrt vor den Toren, Fahnenmasten, Parkplatz</div><div class="btns"><button class="b" data-room="out">Hingehen</button></div></div>`)}
   $('#bBody').innerHTML=h;
   if(bookTab==='room')drawPlan();
@@ -261,21 +306,27 @@ function drawPlan(){const c=$('#plan');if(!c)return;const g=c.getContext('2d');g
   if(((P.y>2.4)?1:0)===planLv){const[a,b]=planXY(P.x,P.z,c);g.fillStyle='#ff3b4e';g.beginPath();g.arc(a,b,7,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.moveTo(a,b);g.lineTo(a-Math.sin(P.yaw)*18,b-Math.cos(P.yaw)*18);g.stroke()}
   c.onclick=e=>{const rc=c.getBoundingClientRect(),x=(e.clientX-rc.left)*c.width/rc.width,y=(e.clientY-rc.top)*c.height/rc.height,[,,s]=planXY(0,0,c),wx=PB.x0+(x-10)/s,wz=PB.z0+(y-10)/s;
     const i=FW.ROOMS.findIndex(r=>r[5]===planLv&&wx>=r[1]&&wx<=r[2]&&wz>=r[3]&&wz<=r[4]);if(i>=0)goRoom(i)}}
-function goRoom(i){leaveSeat(true);if(i==='out'){Object.assign(P,{x:6,z:14,y:0,vy:0,yaw:Math.PI,pitch:-.05})}else{const r=FW.ROOMS[i];Object.assign(P,{x:r[7][0],z:r[7][1],y:r[5]?EG:0,vy:0,yaw:r[7][2],pitch:-.05})}P.eyeY=P.y+1.68;resume()}
+function goRoom(i){if(P.seat>=0&&!V[P.seat].home){toast('Während der Alarmfahrt nicht möglich');resume();return}leaveSeat(true,true);if(i==='out'){Object.assign(P,{x:6,z:14,y:0,vy:0,yaw:Math.PI,pitch:-.05})}else{const r=FW.ROOMS[i];Object.assign(P,{x:r[7][0],z:r[7][1],y:r[5]?EG:0,vy:0,yaw:r[7][2],pitch:-.05})}P.eyeY=P.y+1.68;resume()}
 $('#book').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.t){bookTab=b.dataset.t;renderBook()}
   else if(b.dataset.lv){planLv=+b.dataset.lv;renderBook()}
-  else if(b.dataset.go){const v=V[+b.dataset.go];leaveSeat(true);Object.assign(P,{x:v.x+v.W/2+1.1,z:v.z+v.L/2-2,y:0,vy:0,yaw:Math.PI/2,pitch:-.05});P.eyeY=1.68;resume()}
+  else if(b.dataset.go){const v=V[+b.dataset.go];if(!v.home||(P.seat>=0&&!V[P.seat].home)){toast('Das Fahrzeug ist nicht auf der Wache');return}leaveSeat(true,true);Object.assign(P,{x:v.x+v.W/2+1.1,z:v.z+v.L/2-2,y:0,vy:0,yaw:Math.PI/2,pitch:-.05});P.eyeY=1.68;resume()}
   else if(b.dataset.sh){const v=V[+b.dataset.sh];v.shutT=v.shutT?0:1;renderBook()}
   else if(b.dataset.bl){const v=V[+b.dataset.bl];v.flash=v.flash>0?0:12;renderBook()}
   else if(b.dataset.cat){openCat('book')}
-  else if(b.dataset.room){goRoom(b.dataset.room==='out'?'out':+b.dataset.room)}};
+  else if(b.dataset.room){goRoom(b.dataset.room==='out'?'out':+b.dataset.room)}
+  else{const x=XT.find(t=>t.k===bookTab);if(x&&x.c)x.c(b)}};
 $('#bClose').onclick=resume;
 
 /* ---------- Fahrzeug: Einsteigen und Aussteigen ---------- */
-function enterVeh(i){const v=V[i];if(!v)return;P.seat=i;VEH.setDoor(v,true);v.doorT=1.3;P.yaw=Math.PI;P.pitch=-.08;v.inLight.emissiveIntensity=1.4;if(state!=='play')resume();toast(v.t.name+': Fahrersitz · E zum Aussteigen')}
-function leaveSeat(quiet){if(P.seat<0)return;const v=V[P.seat];P.seat=-1;v.inLight.emissiveIntensity=.1;VEH.setDoor(v,true);v.doorT=1.3;
-  Object.assign(P,{x:v.x+v.W/2+.75,z:v.z+v.seat.z,y:0,vy:0,yaw:-Math.PI/2});P.eyeY=1.68;if(!quiet)toast('Ausgestiegen')}
+function enterVeh(i,pass,msg){const v=V[i];if(!v)return;P.seat=i;P.pass=!!pass;if(pass)v.doors.forEach(d=>{if(d.front&&d.sx<0)d.t=1});else VEH.setDoor(v,true);v.doorT=1.3;P.yaw=Math.PI;P.pitch=-.08;v.inLight.emissiveIntensity=1.4;if(state!=='play')resume();toast(msg||v.t.name+': '+(pass?'Beifahrersitz':'Fahrersitz')+' · E zum Aussteigen')}
+// force: auch während einer Alarmfahrt (Laden, Menü)
+function leaveSeat(quiet,force){if(P.seat<0)return;const v=V[P.seat];
+  if(!force&&!v.home){toast('Während der Fahrt bleibst du sitzen');return}
+  if(!force&&v.lock){toast(v.lock);return}
+  P.seat=-1;v.inLight.emissiveIntensity=.1;const sx=P.pass?-1:1;if(P.pass)v.doors.forEach(d=>{if(d.front&&d.sx<0)d.t=1});else VEH.setDoor(v,true);v.doorT=1.3;
+  Object.assign(P,{x:v.x+sx*(v.W/2+.75),z:v.z+v.seat.z,y:0,vy:0,yaw:-sx*Math.PI/2});P.pass=false;P.eyeY=1.68;if(!quiet)toast('Ausgestiegen')}
+Object.assign(FW,{enterVeh,leaveSeat});
 
 /* ---------- Fahrzeugkatalog ---------- */
 const CS=new THREE.Scene();CS.background=lin('#1b1f24');CS.environment=FW.envMap;
@@ -320,18 +371,21 @@ let catDrag=false,catOff=0;
 addEventListener('resize',()=>{catOff=null});
 
 /* ---------- Speichern ---------- */
-const SAVE_V=2;
-function snap(){return{v:SAVE_V,name:G.name,cmdr:G.cmdr,diff:G.diff,min:G.min,budget:G.budget,log:G.log.slice(-80),gear:G.gear,stats:G.stats,lastDay:G.lastDay,
+// v3: Personal (crew), Einsatzberichte und Ansehen (alarm), Fahrzeugmaterial (need)
+const SAVE_V=3;
+function snap(){const s=snapBase();s.need=V.map(v=>v.need);FW.emit('snap',s,G);return s}
+function snapBase(){return{v:SAVE_V,name:G.name,cmdr:G.cmdr,diff:G.diff,min:G.min,budget:G.budget,log:G.log.slice(-80),gear:G.gear,stats:G.stats,lastDay:G.lastDay,
   p:[P.x,P.z,P.yaw,P.pitch,P.y],doors:FW.gates.map(d=>d.target),shut:V.map(v=>v.shutT),tech:G.tech,dev:G.dev,inv:G.inv,train:G.train,slide:G.slide,at:Date.now()}}
 function save(loud){const ok=store.set(FW.SAVE,snap());if(loud)toast(ok?'Spielstand gespeichert':'Speichern nicht möglich: Der Browser erlaubt hier keinen Speicher');return ok}
 // Spielstände aus Phase 1 (v1) werden übernommen: Wache, Zeit, Haushalt, Buchungen, Tore, Geräteräume.
 // Die Position wird auf die Fahrzeughalle gesetzt, weil sich der Grundriss geändert hat.
-function migrate(s){s=Object.assign({},s);if(!s.v||s.v<2){s.p=null;s.v=2}return s}
+// v2 -> v3: Personal und Einsatzberichte werden neu angelegt
+function migrate(s){s=Object.assign({},s);if(!s.v||s.v<2){s.p=null;s.v=2}if(s.v<3){s.v=3}return s}
 function applySnap(raw){const s=migrate(raw),f=fresh(s.name||'Lindenbach',s.cmdr||'',s.diff??1);
   G=Object.assign(f,{min:s.min??f.min,budget:s.budget??f.budget,log:s.log||f.log,gear:!!s.gear,stats:Object.assign(f.stats,s.stats),lastDay:s.lastDay||day(s.min??f.min),
     tech:s.tech?{pa:Object.assign(f.tech.pa,s.tech.pa),fl:Object.assign(f.tech.fl,s.tech.fl),comp:Object.assign(f.tech.comp,s.tech.comp),hose:Object.assign(f.tech.hose,s.tech.hose)}:f.tech,
     dev:Object.assign(f.dev,s.dev),inv:Object.assign(f.inv,s.inv),train:Object.assign({},s.train),slide:s.slide||null});
-  lastTech=G.min;resetWorld();
+  lastTech=G.min;resetWorld();(s.need||[]).forEach((n,i)=>{if(V[i]){V[i].need=n&&FW.needTxt(n)?n:null}});FW.emit('load',G,s);
   if(s.p){Object.assign(P,{x:s.p[0],z:s.p[1],yaw:s.p[2],pitch:s.p[3],y:s.p[4]||0});P.eyeY=P.y+1.68}
   (s.doors||[]).forEach((t,i)=>{const d=FW.gates[i];if(d)d.open=d.target=t});(s.shut||[]).forEach((t,i)=>{if(V[i])V[i].shutT=V[i].shutO=t});
   TXT.forEach(t=>t.userData.f());FW.stationVis()}
@@ -367,13 +421,15 @@ $('#tAct').onclick=()=>act();$('#tMenu').onclick=openPause;$('#tBook').onclick=(
 $('#tRun').onclick=e=>{runT=!runT;e.currentTarget.classList.toggle('on',runT)};
 
 /* ---------- Spieler ---------- */
+const seatV=new THREE.Vector3();
 function updP(dt){
-  if(P.seat>=0){const v=V[P.seat],s=v.seat;cam.position.set(v.x+s.x,s.y,v.z+s.z);cam.rotation.set(P.pitch,P.yaw,0);return}
+  if(P.seat>=0){const v=V[P.seat],s=v.seat;seatV.set(P.pass?-s.x:s.x,s.y,s.z);v.g.updateMatrixWorld();v.g.localToWorld(seatV);cam.position.copy(seatV);cam.rotation.set(P.pitch,P.yaw+v.g.rotation.y,0);return}
   let mx=(K.KeyD||K.ArrowRight?1:0)-(K.KeyA||K.ArrowLeft?1:0)+joy.x,mz=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0)+joy.y;const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}
   const run=K.ShiftLeft||K.ShiftRight||runT,sp=run?5.6:2.9,fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
   // in kleinen Schritten bewegen, damit Treppenstufen sauber erkannt werden
   const n=Math.max(1,Math.ceil(sp*dt/.12));
   for(let k=0;k<n;k++){P.x+=(fx*mz+rx*mx)*sp*dt/n;P.z+=(fz*mz+rz*mx)*sp*dt/n;FW.collideXZ(P,.32);const f=FW.floorAt(P.x,P.z,P.y);if(f>P.y)P.y=f}
+  if(FW.pushP)FW.pushP(P);
   P.x=clamp(P.x,-140,140);P.z=clamp(P.z,-90,90);
   const f=FW.floorAt(P.x,P.z,P.y);
   if(P.y>f+.001){P.vy-=9.81*dt;P.y=Math.max(f,P.y+P.vy*dt);if(P.y===f)P.vy=0}else P.vy=0;
@@ -382,7 +438,7 @@ function updP(dt){
   cam.position.set(P.x,P.eyeY+Math.sin(P.bob)*.03*mv,P.z);cam.rotation.set(P.pitch,P.yaw,0)}
 let curAct=null;
 function findAct(){if(P.seat>=0)return null;const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw);let best=null,bd=1e9;
-  for(const a of acts){if(Math.abs((a.y||0)-P.y)>1.6)continue;let d,tx,tz;if(a.dist){[d,tx,tz]=a.dist(P)}else{tx=a.x;tz=a.z;d=Math.hypot(P.x-tx,P.z-tz)}if(d>a.r)continue;
+  for(const a of acts){if(Math.abs((a.y||0)-P.y)>1.6)continue;if(a.on&&!a.on())continue;let d,tx,tz;if(a.dist){[d,tx,tz]=a.dist(P)}else{tx=a.x;tz=a.z;d=Math.hypot(P.x-tx,P.z-tz)}if(d>a.r)continue;
     const vx=tx-P.x,vz=tz-P.z,vl=Math.hypot(vx,vz)||1,dot=(vx*fx+vz*fz)/vl;if(d>.9&&dot<.35)continue;const sc=d-dot;if(sc<bd){bd=sc;best=a}}return best}
 
 /* ---------- Welt-Update: Tag und Nacht, Tore, Fahrzeuge ---------- */
@@ -397,9 +453,10 @@ function env(min,dt,now){
   if(e>-.02){sun.position.copy(foc).add(sp);sun.intensity=2.5*ss(-.02,.16,e);sun.color.copy(sunW).lerp(sunK,dusk)}
   else{sun.position.copy(foc).sub(sp);sun.position.y=Math.abs(sun.position.y-foc.y)+foc.y;sun.intensity=.32*ss(.02,.2,-e);sun.color.copy(moonC)}
   sun.target.position.copy(foc);
+  FW.gfx.setSky(sp,dayF,dusk,now);
   hemi.intensity=.16+.5*dayF;hemi.color.copy(hemN).lerp(hemD,dayF);
   const nf=1-dayF;nfNow=nf;MAT.winO.emissiveIntensity=nf*1.25;MAT.slamp.emissiveIntensity=nf*3.2;houseMats.forEach(m=>m.emissiveIntensity=nf*1.1);
-  R.toneMappingExposure=1.05+nf*.25;
+  FW.expo=1.05+nf*.25;
   // Spiegelungen der Umgebungskarte nachts abschwächen
   envT-=dt;if(envT<=0){envT=.5;const k=.18+.82*dayF;FW.allMats().forEach(m=>{if(m.userData.env!==undefined&&m.envMapIntensity!==undefined)m.envMapIntensity=m.userData.env*k})}
   FW.gates.forEach(d=>{const dir=Math.sign(d.target-d.open);d.open=clamp(d.open+dir*dt/5.5,0,1);d.m.scale.y=1-d.open*.95;d.led.material.emissive.setHex(d.open>.02&&d.open<.98?0xffa000:d.target?0xff3030:0x22ff66)});
@@ -410,32 +467,42 @@ function env(min,dt,now){
 /* ---------- Hauptschleife ---------- */
 let last=performance.now(),menuMin=16.8*60,lastM=-1,autoT=0;
 const hint=$('#hint'),tAct=$('#tAct');
-function loop(nowMs){requestAnimationFrame(loop);const dt=Math.min(.05,(nowMs-last)/1000);last=nowMs;const now=nowMs/1000;let m;
-  if(state==='cat'){catCam(dt,now);R.render(CS,cam);return}
-  if(state==='play'){updP(dt);G.min+=dt*TS[S.ts];techTick();checkDay();autoT+=dt;if(autoT>120){autoT=0;if(save(false))toast('Automatisch gespeichert')}m=G.min}
+function loop(nowMs){requestAnimationFrame(loop);const dt=Math.min(.05,(nowMs-last)/1000);last=nowMs;const now=nowMs/1000;
+  if(state==='cat'){catCam(dt,now);FW.gfx.render(CS,cam);return}
+  step(dt,now);FW.gfx.render(scene,cam)}
+// Ein Simulationsschritt ohne Zeichnen (auch für automatische Tests: __fw.sim)
+function step(dt,now){let m;
+  // FW.tsOverride: während der Alarmierung läuft die Zeit langsamer (Ausrücken in Echtzeitnähe)
+  if(state==='play'){G.min+=dt*(FW.tsOverride!=null?FW.tsOverride:TS[S.ts]);techTick();checkDay();FW.emit('tick',dt);updP(dt);autoT+=dt;if(autoT>120){autoT=0;if(!(FW.alarmActive&&FW.alarmActive())&&save(false))toast('Automatisch gespeichert')}m=G.min}
   else if(state==='panel'){m=G.min}
   else{menuMin+=dt*.6;m=menuMin;const a=now*.045;cam.position.set(2+Math.cos(a)*44,11+Math.sin(a*.7)*2,2+Math.sin(a)*30+8);cam.lookAt(0,2.4,-6)}
   env(m,dt,now);
   const py=state==='menu'||state==='boot'?0:P.y;
   FW.lightPool.update(dt,cam.position.x,py,cam.position.z,nfNow);
-  if(state==='play'){FW.updDoors(dt,P);FW.updSlide(dt,P)}
+  if(state==='play'||state==='menu'){const L=FW.actors?[P,...FW.actors()]:[P];FW.updDoors(dt,L);FW.updSlide(dt,L)}
+  FW.emit('frame',dt,now);
   if(state==='play'||state==='panel'){const mm=Math.floor(G.min);if(mm!==lastM){lastM=mm;drawAM(G.min);FW.clocks.forEach(t=>t.userData.f());hudUpd()}
-    if(state==='play'){curAct=findAct();const h=P.seat>=0?(coarse?'Benutzen: ':'<kbd>E</kbd>')+'Aussteigen':curAct?(coarse?'':'<kbd>E</kbd>')+esc(curAct.label()):'';if(h!==hint.innerHTML)hint.innerHTML=h;tAct.classList.toggle('dim',!curAct&&P.seat<0)}else if(hint.innerHTML)hint.innerHTML=''}
-  R.render(scene,cam)}
+    if(state==='play'){curAct=findAct();const h=P.seat>=0?(V[P.seat].home&&!V[P.seat].lock?(coarse?'Benutzen: ':'<kbd>E</kbd>')+'Aussteigen':esc(V[P.seat].lock||'Alarmfahrt')):curAct?(coarse?'':'<kbd>E</kbd>')+esc(curAct.label()):'';if(h!==hint.innerHTML)hint.innerHTML=h;tAct.classList.toggle('dim',!curAct&&P.seat<0)}else if(hint.innerHTML)hint.innerHTML=''}}
 let hudZone='';
 function hudUpd(){$('#hName').textContent='Feuerwache '+G.name;$('#hTime').textContent=wday()+', Tag '+day()+' · '+clock()+' Uhr';$('#hMoney').textContent=fmtE(G.budget);$('#hGear').textContent=G.gear?'In Einsatzkleidung':'In Dienstkleidung';
   const z=P.seat>=0?V[P.seat].t.name+' · Fahrerhaus':(FW.zoneAt(P.x,P.z,P.y)||['Außengelände'])[0];if(z!==hudZone){hudZone=z;$('#hZone').textContent=z}
-  const n=openTasks();$('#hTask').textContent=n?n+' offene Arbeiten in der Wache':'Wache vollständig einsatzbereit';$('#hTask').className=n?'warn':''}
+  const n=openTasks();$('#hTask').textContent=n?n+' offene Arbeiten in der Wache':'Wache vollständig einsatzbereit';$('#hTask').className=n?'warn':'';
+  const away=V.filter(v=>!v.home).length,nd=V.filter(v=>v.home&&v.need).length,hs=$('#hStat');
+  hs.textContent=away?away+' Fahrzeug'+(away>1?'e':'')+' im Einsatz':nd?nd+' Fahrzeug'+(nd>1?'e':'')+' nachrüsten':'Alle Fahrzeuge einsatzbereit';hs.className=away?'al':nd?'warn':''}
+FW.hudUpd=hudUpd;
 function checkDay(){const d=day();while(G.lastDay<d){G.lastDay++;const c=dailyCost();G.budget-=c;G.log.push({d:G.lastDay,t:'Laufende Kosten Wache und Fuhrpark',a:-c});toast('Neuer Diensttag · Laufende Kosten '+fmtE(c)+' gebucht');hudUpd()}}
 setInterval(()=>{if(state==='play')hudUpd()},500);
 
 /* ---------- Start ---------- */
 FW.mergeInto(FW.world);
+// Neue Grafik: Oberflächenstruktur und Spiegelung der echten Umgebung (einmalig bei Tageslicht aufgenommen)
+FW.gfx.applyNormals();
+env(12.5*60,0,0);FW.gfx.captureEnv(new THREE.Vector3(6,2.2,12));
 // Alle Materialien erfassen, damit die Umgebungsspiegelung nachts gedimmt wird
 scene.traverse(o=>{if(o.material&&!Array.isArray(o.material)&&!('env' in o.material.userData))FW.regMat(o.material)});
 FW.applyQ();TXT.forEach(t=>t.userData.f());drawAM(G.min);FW.stationVis();
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{TXT.forEach(t=>t.userData.f());drawAM(G.min)});
 $('#boot').hidden=true;toMenu();
 requestAnimationFrame(loop);
-window.__fw={P,G:()=>G,V,gates:FW.gates,act,state:()=>state,openCat,catShow,cat:()=>catCur,save,applySnap,snap,findAct};
+window.__fw={P,G:()=>G,V,gates:FW.gates,act,state:()=>state,openCat,catShow,cat:()=>catCur,save,applySnap,snap,findAct,FW,sim:(sec,dt=.05)=>{let t=performance.now()/1000;for(let k=0;k<sec/dt;k++){t+=dt;step(dt,t)}}};
 })();

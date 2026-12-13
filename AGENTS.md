@@ -8,10 +8,10 @@ Eine umfangreiche, realistische deutsche Feuerwehrsimulation: lebendige Feuerwac
 
 ## Aktueller Stand
 
-Phase 1 und Phase 2 sind fertig. Spielbar sind:
+Phase 1 bis 5 sind fertig, Phase 6 teilweise. Spielbar sind:
 
 - Hauptmenü, Neuer Dienst, Fortsetzen, Pause, Einstellungen, Steuerungshilfe, Entwicklungsstand, Fahrzeugkatalog
-- Speichersystem in `localStorage` (Schlüssel `fwsim_save_v1`, Einstellungen `fwsim_set_v1`), Autosave alle 120 s und beim Schließen der Seite. Spielstandformat `v: 2`; Spielstände `v: 1` aus Phase 1 werden in `migrate()` (src/game.js) übernommen, nur die Position wird zurückgesetzt.
+- Speichersystem in `localStorage` (Schlüssel `fwsim_save_v1`, Einstellungen `fwsim_set_v1`), Autosave alle 120 s und beim Schließen der Seite. Spielstandformat `v: 3` (`SAVE_V` in src/game.js); ältere Spielstände werden in `migrate()` übernommen. Module hängen eigene Felder über die Ereignisse `snap` und `load` an (z. B. `s.crew`, `s.al`).
 - Feuerwache mit drei Gebäudeteilen:
   - Fahrzeughalle x −6…18, z −14…6, Höhe 6,5 m, Rolltore bei z = 6 (Stellplätze `FW.BAYX = [−2, 6, 14]`)
   - Sozialtrakt x −22…−6 mit Erdgeschoss (Aufenthaltsraum, Wachbüro, Verbindungsgang, Flur, Umkleide, Sanitär) und Obergeschoss auf y = 3,4 (Wachleitung, Schulungsraum, Ruheraum, Kleiderkammer), Treppe im Flur
@@ -21,6 +21,10 @@ Phase 1 und Phase 2 sind fertig. Spielbar sind:
 - In der Halle stehen LF 10, HLF 20 und MTF; Einsteigen an der Fahrertür, Geräteräume und Fahrzeugdaten an den Fahrzeugen
 - Tag-Nacht-Wechsel mit Lichtpool (wenige echte Punktlichter wandern zu den nächsten Leuchten), Straßenlaternen nachts
 - Steuerung: Tastatur und Maus (Pointer Lock mit Fallback) sowie Touch
+- Grafik (`src/gfx.js`): Sky-Shader mit Nachtabdunklung, Sterne, Wolken, Umgebungs-Cubemap (PMREM), Normal-Maps aus Canvas-Texturen, HDR-Composer (WebGL2 mit `EXT_color_buffer_float`) mit Bloom und ACES im Abschlusspass; ohne Nachbearbeitung ACES direkt in den Materialien
+- Figuren (`src/people.js`): instanzierte, gelenkige Menschen (max. 40) in Dienst- oder Einsatzkleidung, Animationen walk, run, sit, work, idle
+- Personal (`src/crew.js`): Mannschaft in `G.crew` (Namen, Dienstgrad, Qualifikationen, Verfügbarkeit, Lehrgänge), Wegenetz mit Dijkstra, Gerätewarte mit Aufgabenwahl, Übungsdienst mittwochs 18:30, Abschnitt „Personal“ im Wachenbuch
+- Alarmierung (`src/alarm.js`): Zufallsalarme je Spielminute, Einsatzarten `IT`, Alarmmonitor, Gong und Sprachdurchsage (WebAudio, speechSynthesis), Ausrücken, Fahrt über Splines, FMS-Status, KI-Entscheidung oder Spielerentscheidung beim Mitfahren, Rückkehr, Nachrüsten, Abrechnung und Einsatzbericht (`G.al`)
 
 ## Projektstruktur
 
@@ -28,18 +32,24 @@ Phase 1 und Phase 2 sind fertig. Spielbar sind:
 index.html          Markup aller Bildschirme (Menü, Dialoge, HUD, Touch, Fahrzeugkatalog)
 css/style.css       Gesamtes Styling
 vendor/three.min.js Three.js r128 (lokal, MIT-Lizenz in vendor/three-LICENSE.txt), globales THREE
+vendor/three-addons.js  r128-Beispiele: EffectComposer, RenderPass, ShaderPass, UnrealBloomPass, Sky, RoundedBoxGeometry
 src/core.js         Namensraum window.FW, Einstellungen, Renderer, Texturen, Materialien, Bauhilfen,
-                    Kollision mit Stockwerken (floorAt, collideXZ), Lichtpool, Geometrie-Zusammenführung
+                    Kollision mit Stockwerken (floorAt, collideXZ), Lichtpool, Geometrie-Zusammenführung,
+                    Ereignisse FW.on/FW.emit
+src/gfx.js          Himmel, Umgebungslicht, Normal-Maps, HDR-Nachbearbeitung, FW.gfx.render
 src/world.js        Gelände, Straße, Vorplatz, Häuser, Bäume, Laternen, Parkplatz, Fahnen, Außenstrahler
 src/station.js      Feuerwache: Räume (FW.ROOMS), Wände, Türen, Treppe, Einrichtung, Arbeitsstationen
 src/vehicles.js     Fahrzeugbaukasten FW.VEH: TYPES (Daten), build(id), update(v), setDoor(v)
-src/game.js         Spielzustand, Fuhrpark, Arbeitsabläufe, Oberfläche, Wachenbuch, Katalog,
-                    Speichern und Migration, Eingabe, Spieler, Tag und Nacht, Hauptschleife
+src/people.js       Instanzierte Figuren FW.PPL: create(look), setOutfit, animate(p,mode,dt), flush()
+src/game.js         Spielzustand, Fuhrpark, Arbeitsabläufe (FW.ops), Oberfläche, Wachenbuch, Katalog,
+                    Speichern und Migration, Eingabe, Spieler, Tag und Nacht, Hauptschleife step()
+src/crew.js         Mannschaft, Wegenetz, Gerätewarte, Übungsdienst, Lehrgänge, Schnittstelle FW.crew
+src/alarm.js        Einsatzarten, Alarmablauf, Fahrten, Ton, Alarmmonitor, Einsatzberichte, FW.alarm
 assets/vehicles/    Ablage für lizenzierte Fahrzeugmodelle (GLB/glTF) ab Phase 3
 docs/REFERENZEN.md  Bild- und Datenquellen der Fahrzeugreferenzen
 ```
 
-Die Skripte werden in dieser Reihenfolge geladen: core, world, station, vehicles, game. Sie teilen sich `window.FW`; Funktionen aus game.js (zum Beispiel `FW.G`, `FW.toast`, `FW.openBook`) werden in station.js erst bei der Benutzung aufgerufen.
+Die Skripte werden in dieser Reihenfolge geladen: three, three-addons, core, gfx, world, station, vehicles, people, game, crew, alarm. Sie teilen sich `window.FW`; Funktionen aus game.js (zum Beispiel `FW.G`, `FW.toast`, `FW.openBook`) werden in station.js erst bei der Benutzung aufgerufen.
 
 Konventionen:
 
@@ -47,8 +57,11 @@ Konventionen:
 - Interaktionen: `FW.acts.push({x,z,y,r,label(),run()})`; `y` ist die Ebene (0 oder 3,4)
 - Bewegliche Objekte bekommen `userData.dyn = true`, alles andere wird beim Start je Material zusammengeführt (`FW.mergeInto`)
 - Fahrzeug-Achsen: +z ist vorne, +x ist die Fahrerseite, y = 0 ist der Boden
+- Ereignisse: `FW.on(name, fn)` und `FW.emit(name, ...)`. Es gibt `fresh(G)`, `snap(s,G)`, `load(G,s)`, `reset`, `tick(dt)` (nur im Spiel), `frame(dt,now)`, `worked(min)`, `settings(S)`. Neue Module hängen sich darüber ein, statt game.js zu verändern.
+- Spielzeit: `TS` in game.js (Spielminuten je Sekunde), `FW.tsOverride` verlangsamt die Zeit beim Ausrücken
+- Wachenbuch-Abschnitte und Übersichtszeilen lassen sich über `FW.bookTab` und `FW.ovRows` ergänzen
 
-Zum Debuggen gibt es `window.__fw` mit `P` (Spieler), `G()` (Spielzustand), `V` (Fahrzeuge), `gates`, `act()`, `state()`, `openCat()`, `catShow(i)`, `save()`, `snap()`, `applySnap()`, `findAct()`.
+Zum Debuggen gibt es `window.__fw` mit `P` (Spieler), `G()` (Spielzustand), `V` (Fahrzeuge), `gates`, `act()`, `state()`, `openCat()`, `catShow(i)`, `save()`, `snap()`, `applySnap()`, `findAct()`, `sim(sekunden)` (Spiellogik ohne Rendern vorspulen) und `alarm` (z. B. `__fw.alarm.start('b3')`).
 
 ## Starten
 
@@ -58,18 +71,18 @@ npm start
 
 Das startet einen statischen Server auf http://localhost:5173. Alternativ öffnest du `index.html` direkt im Browser.
 
-## Empfohlene nächste Aufgabe (Phase 3)
+## Empfohlene nächste Aufgabe
 
-Lizenzierte Fahrzeugmodelle (GLB/glTF aus `assets/vehicles/`) per GLTFLoader laden und den Typmodellen aus `src/vehicles.js` zuordnen; die prozeduralen Modelle bleiben als Rückfall, wenn keine Datei vorhanden ist. Danach Alarmautomatik für Tore und Stellplätze. Spielstände müssen weiter laden (Feld `v`).
+Phase 6 vervollständigen (Leitstelle mit Funkverkehr, Prioritäten, Nachalarmierung) und Phase 7 vorbereiten (selbst fahren, Einsatzstellen in 3D). Spielstände müssen weiter laden (Feld `v`).
 
 ## Entwicklungsplan
 
 1. Grundspiel, Spielmenü und erste Feuerwache – **fertig**
 2. Begehbare Wache: eigene Räume für Werkstatt, Schlauchpflege, Atemschutzwerkstatt, Lager; Obergeschoss – **fertig**
-3. Fahrzeuge, Stellplätze, Garagentore mit Alarmautomatik; lizenzierte Fahrzeugmodelle (GLB/glTF) per GLTFLoader statt der prozeduralen Modelle
-4. Feuerwehrpersonal mit Namen, Qualifikationen, KI-Bewegung in der Wache (Sitzen, Stehen, Interagieren)
-5. Alarmierung: Gong, Durchsage, Alarmmonitor, Personal läuft zu den Fahrzeugen, Tore öffnen, Ausrücken
-6. Leitstelle, Funk, Statusmeldungen (FMS), Einsatzstichwörter, Prioritäten
+3. Fahrzeuge, Stellplätze, Garagentore mit Alarmautomatik; lizenzierte Fahrzeugmodelle (GLB/glTF) per GLTFLoader statt der prozeduralen Modelle – **teilweise** (Tore und Stellplätze mit Alarmautomatik fertig)
+4. Feuerwehrpersonal mit Namen, Qualifikationen, KI-Bewegung in der Wache (Sitzen, Stehen, Interagieren) – **fertig**
+5. Alarmierung: Gong, Durchsage, Alarmmonitor, Personal läuft zu den Fahrzeugen, Tore öffnen, Ausrücken – **fertig**
+6. Leitstelle, Funk, Statusmeldungen (FMS), Einsatzstichwörter, Prioritäten – **teilweise** (FMS, Stichwörter, Alarmmonitor)
 7. Fahrzeugsteuerung (Physik, Cockpit, Sondersignal), Einsatzmechaniken
 8. Wirtschaft, Personalverwaltung, Fuhrpark (kaufen, verkaufen, warten)
 9. Weitere Wachen, Städte, Einsatzarten

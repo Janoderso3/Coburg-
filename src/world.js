@@ -16,7 +16,7 @@ fl(6,30,MAT.conc,21,.03,-9,[1.5,7.5]);
 fl(4,13,MAT.pave,-14,.03,12.5,[2,6.5]);
 // Parkplatz für Einsatzkräfte
 fl(16,12,MAT.asph,-32,.03,12.5,[4,3]);
-for(let i=0;i<6;i++)fl(.12,5,MAT.line,-39.5+i*2.8,.035,10);
+for(let i=0;i<6;i++){fl(.12,5,MAT.line,-39.5+i*2.8,.035,10);fl(.12,5,MAT.line,-39.5+i*2.8,.035,15.4)}
 fl(6,13,MAT.conc,-25,.03,-4,[1.5,3]);
 // Bordstein entlang der Straße mit abgesenkter Ausfahrt
 const curb=M('#b9b6ae',{roughness:.85});
