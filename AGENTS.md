@@ -8,7 +8,7 @@ Eine umfangreiche, realistische deutsche Feuerwehrsimulation: lebendige Feuerwac
 
 ## Aktueller Stand
 
-Phase 1 bis 5 sind fertig, Phase 6 und 9 teilweise. Spielbar sind:
+Phase 1 bis 6 sind fertig, Phase 9 teilweise. Spielbar sind:
 
 - Hauptmenü, Neuer Dienst, Fortsetzen, Pause, Einstellungen, Steuerungshilfe, Entwicklungsstand, Fahrzeugkatalog
 - Speichersystem in `localStorage` (Schlüssel `fwsim_save_v1`, Einstellungen `fwsim_set_v1`), Autosave alle 120 s und beim Schließen der Seite. Spielstandformat `v: 3` (`SAVE_V` in src/game.js); ältere Spielstände werden in `migrate()` übernommen. Module hängen eigene Felder über die Ereignisse `snap` und `load` an (z. B. `s.crew`, `s.al`).
@@ -25,7 +25,8 @@ Phase 1 bis 5 sind fertig, Phase 6 und 9 teilweise. Spielbar sind:
 - Figuren (`src/people.js`): instanzierte, gelenkige Menschen (max. 40) in Dienst- oder Einsatzkleidung, Animationen walk, run, sit, work, idle
 - Personal (`src/crew.js`): Mannschaft in `G.crew` (Namen, Dienstgrad, Qualifikationen, Verfügbarkeit, Lehrgänge), Wegenetz mit Dijkstra, Gerätewarte mit Aufgabenwahl, Übungsdienst mittwochs 18:30, Abschnitt „Personal“ im Wachenbuch
 - Alarmierung (`src/alarm.js`): Zufallsalarme je Spielminute, Einsatzarten `IT`, Alarmmonitor, Gong und Sprachdurchsage (WebAudio, speechSynthesis), Ausrücken, Fahrt über Splines, FMS-Status, KI-Entscheidung oder Spielerentscheidung beim Mitfahren, Rückkehr, Nachrüsten, Abrechnung und Einsatzbericht (`G.al`). Fahrwege und Fahrlogik stehen anderen Modulen über `FW.alarmPaths` zur Verfügung.
-- Nachbarwachen (`src/wachen.js`): Stützpunktfeuerwehr Mühlhausen bei x = −170 und Ortsteilfeuerwehr Oberlinden bei x = 150 (`FW.SITES` in world.js, dort bleiben Bordstein und Bäume frei). Begehbare Hallen mit Rolltoren, Funktisch mit Statusanzeige, Fahrzeuge mit eigenem Zustand (`v.nb`, `v.ph` home/turnout/out/away/in/rev). Mitalarmierung nach `AAO`, Übernahme (`nbTakeover`), eigene Einsätze, Zustand in `G.nb` (Einsatzliste, nächster Einsatz, Fahrzeuge unterwegs), Abschnitt „Wachen“ im Wachenbuch mit Fahrt zur Wache
+- Nachbarwachen (`src/wachen.js`): Stützpunktfeuerwehr Mühlhausen bei x = −170 und Ortsteilfeuerwehr Oberlinden bei x = 150 (`FW.SITES` in world.js, dort bleiben Bordstein und Bäume frei). Begehbare Hallen mit Rolltoren, Funktisch mit Statusanzeige, Fahrzeuge mit eigenem Zustand (`v.nb`, `v.ph` home/turnout/out/away/in/rev). Mitalarmierung nach `AAO`, Übernahme (`nbTakeover`), eigene Einsätze, Zustand in `G.nb` (Einsatzliste, nächster Einsatz, Fahrzeuge unterwegs), Abschnitt „Wachen“ im Wachenbuch mit Fahrt zur Wache. Schnittstelle `FW.nb`: `free()`, `request(v,A)`, `eta(v,dist)`, `etaOf(v)`, `take(t,pl,txt)`, `crewFor(v)`
+- Leitstelle (`src/leitstelle.js`): `FW.funk(from,text,{k,hud,mute})` und `FW.funkV(v,text)` schreiben ins Funkprotokoll (`G.ls.log`), zeigen die Zeilen im Spielbild (`#funk`), spielen Funkton und lesen vor (Einstellung `funk`). Statusänderungen aller Fahrzeuge werden automatisch als FMS-Meldung eingetragen. Prioritäten `PRIO` in alarm.js, Paralleleinsätze während eines Alarms (`G.ls.par`, Zeitpunkt `G.ls.next`), Warteschlange für Priorität 3 (`G.ls.q`, Start über `FW.alarm.startQ(t,pre)`), Nachforderung (`FW.alarm.nach(u)`, im Entscheidungsdialog und durch den KI-Einsatzleiter mit `A.hold`/`A.wait`), Abmelden mit Status 6 (`v.off`, `G.ls.off`), Reiter „Leitstelle“, Funkplatz im Wachbüro, Taste L
 
 ## Projektstruktur
 
@@ -49,11 +50,12 @@ src/game.js         Spielzustand, Fuhrpark, Arbeitsabläufe (FW.ops), Oberfläch
 src/crew.js         Mannschaft, Wegenetz, Gerätewarte, Übungsdienst, Lehrgänge, Schnittstelle FW.crew
 src/alarm.js        Einsatzarten, Alarmablauf, Fahrten, Ton, Alarmmonitor, Einsatzberichte, FW.alarm
 src/wachen.js       Nachbarwachen Mühlhausen und Oberlinden, Mitalarmierung, FW.nb
+src/leitstelle.js   Leitstelle: Funk, Statusmeldungen, Prioritäten, Paralleleinsätze, Warteschlange, Nachforderung, FW.ls
 assets/vehicles/    Lizenzierte Fahrzeugmodelle (GLB/glTF) mit modelle.json und README (Format, Knotennamen)
 docs/REFERENZEN.md  Bild- und Datenquellen der Fahrzeugreferenzen
 ```
 
-Die Skripte werden in dieser Reihenfolge geladen: three, three-addons, core, gfx, world, station, vehicles, models, people, game, crew, alarm, wachen. Sie teilen sich `window.FW`; Funktionen aus game.js (zum Beispiel `FW.G`, `FW.toast`, `FW.openBook`) werden in station.js erst bei der Benutzung aufgerufen.
+Die Skripte werden in dieser Reihenfolge geladen: three, three-addons, core, gfx, world, station, vehicles, models, people, game, crew, alarm, wachen, leitstelle. Sie teilen sich `window.FW`; Funktionen aus game.js (zum Beispiel `FW.G`, `FW.toast`, `FW.openBook`) werden in station.js erst bei der Benutzung aufgerufen.
 
 Konventionen:
 
@@ -77,7 +79,7 @@ Das startet einen statischen Server auf http://localhost:5173. Alternativ öffne
 
 ## Empfohlene nächste Aufgabe
 
-Phase 6 vervollständigen (Leitstelle mit Funkverkehr zu Haupt- und Nachbarwachen, Prioritäten, Nachalarmierung durch den Spieler) und Phase 7 vorbereiten (selbst fahren, Einsatzstellen in 3D). Spielstände müssen weiter laden (Feld `v`).
+Phase 7: Fahrzeugsteuerung (selbst fahren mit Sondersignal, Cockpit) und Einsatzstellen in 3D, an denen die Entscheidungen aus dem Einsatzdialog sichtbar umgesetzt werden. Spielstände müssen weiter laden (Feld `v`).
 
 ## Entwicklungsplan
 
@@ -86,7 +88,7 @@ Phase 6 vervollständigen (Leitstelle mit Funkverkehr zu Haupt- und Nachbarwache
 3. Fahrzeuge, Stellplätze, Garagentore mit Alarmautomatik; lizenzierte Fahrzeugmodelle (GLB/glTF) per GLTFLoader statt der prozeduralen Modelle – **fertig** (Modelle über `assets/vehicles/modelle.json`)
 4. Feuerwehrpersonal mit Namen, Qualifikationen, KI-Bewegung in der Wache (Sitzen, Stehen, Interagieren) – **fertig**
 5. Alarmierung: Gong, Durchsage, Alarmmonitor, Personal läuft zu den Fahrzeugen, Tore öffnen, Ausrücken – **fertig**
-6. Leitstelle, Funk, Statusmeldungen (FMS), Einsatzstichwörter, Prioritäten – **teilweise** (FMS, Stichwörter, Alarmmonitor)
+6. Leitstelle, Funk, Statusmeldungen (FMS), Einsatzstichwörter, Prioritäten – **fertig**
 7. Fahrzeugsteuerung (Physik, Cockpit, Sondersignal), Einsatzmechaniken
 8. Wirtschaft, Personalverwaltung, Fuhrpark (kaufen, verkaufen, warten)
 9. Weitere Wachen, Städte, Einsatzarten – **teilweise** (zwei Nachbarwachen mit Mitalarmierung)

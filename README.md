@@ -1,6 +1,6 @@
 # Feuerwehr-Simulator
 
-Realistische deutsche Feuerwehrsimulation im Browser (Three.js). Aktueller Stand: Phase 1 bis 5 spielbar, Phase 6 und 9 teilweise.
+Realistische deutsche Feuerwehrsimulation im Browser (Three.js). Aktueller Stand: Phase 1 bis 6 spielbar, Phase 9 teilweise.
 
 ## Inhalt
 
@@ -16,6 +16,7 @@ Realistische deutsche Feuerwehrsimulation im Browser (Three.js). Aktueller Stand
 - Alarmierung: Gong, Durchsage, Alarmmonitor, Personal fährt zur Wache, zieht sich um und besetzt die Fahrzeuge, Tore öffnen, Ausrücken mit Sondersignal, Statusmeldungen (FMS), zehn Einsatzarten mit Lagemeldung und Entscheidungen, Rückfahrt, rückwärts Einparken, Nachrüsten und Einsatzbericht
 - Mitfahren: in Einsatzkleidung als Einheitsführer aufsitzen und am Einsatzort selbst entscheiden
 - Nachbarwachen: Stützpunktfeuerwehr Mühlhausen (DLK 23, RW, TLF 3000, ELW 1) westlich und Ortsteilfeuerwehr Oberlinden (MLF, MTF) östlich der Hauptwache, beide mit begehbarer Fahrzeughalle, Rolltoren, Funktisch mit Statusanzeige und Parkplatz der Einsatzkräfte. Die Leitstelle alarmiert sie nach Alarm- und Ausrückeordnung mit (Drehleiter bei Wohnungsbrand, Rüstwagen bei Verkehrsunfall, Ortsteilwehr bei Einsätzen im eigenen Ort), sie übernehmen Einsätze, wenn die Hauptwache nicht ausrücken kann, und haben eigene Einsätze. Abschnitt „Wachen“ im Wachenbuch mit Status, Einsatzliste und Fahrt zu jeder Wache
+- Leitstelle: Funkverkehr mit Funkton und vorgelesenen Funksprüchen (im Fahrzeug und in den Wachen), Statusmeldungen aller Fahrzeuge, Lagemeldung über Status 5 und Sprechaufforderung, Funkprotokoll. Jede Einsatzart hat eine Priorität (1 Menschenleben in Gefahr, 2 dringend, 3 nicht zeitkritisch). Während die Wache gebunden ist, gehen neue Einsätze an die Nachbarwehr oder werden zurückgestellt und danach aus der Warteschlange alarmiert. Kräfte lassen sich am Einsatzort oder im Reiter „Leitstelle“ nachfordern; der Einsatzleiter fordert selbst nach, wenn eine deutlich bessere Maßnahme nur so möglich ist. Fahrzeuge können abgemeldet werden (Status 6). Funkplatz im Wachbüro, Taste L
 - Tag-Nacht-Wechsel, Speichern im Browser (Spielstände älterer Versionen werden übernommen), Touch-Steuerung
 
 ## Starten
@@ -29,7 +30,7 @@ Dann http://localhost:5173 öffnen. Ohne Node: `index.html` direkt im Browser ö
 ## Steuerung
 
 - Gehen: W A S D, Laufen: Umschalt, Umsehen: ins Bild klicken und Maus bewegen
-- Benutzen: E, Wachenbuch: Tab oder B, Pause: Esc
+- Benutzen: E, Wachenbuch: Tab oder B, Leitstelle und Funk: L, Pause: Esc
 - Türen öffnen sich beim Annähern, das Obergeschoss erreichst du über die Treppe im Flur
 - Im Fahrzeug: E zum Aussteigen
 - Bei Alarm: Einsatzkleidung in der Umkleide anziehen, an der Fahrertür eines ausrückenden Fahrzeugs aufsitzen

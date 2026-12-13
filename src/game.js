@@ -81,7 +81,7 @@ const crewCost=()=>FW.crew?FW.crew.dailyCost():0;
 const dailyCost=()=>BASE+TECHC+V.reduce((a,v)=>a+v.t.upkeep,0)+crewCost();
 // Fahrzeugstatus (FMS)
 const FMS={1:'Einsatzbereit über Funk',2:'Einsatzbereit auf Wache',3:'Einsatz übernommen',4:'Am Einsatzort',6:'Nicht einsatzbereit',7:'Patient aufgenommen',8:'Am Zielort'};
-const fmsTxt=v=>v.need&&v.fms===2?'Auf Wache · nachrüsten':FMS[v.fms];
+const fmsTxt=v=>v.off&&v.home?'Abgemeldet, außer Dienst':v.need&&v.fms===2?'Auf Wache · nachrüsten':FMS[v.fms];
 FW.FMS=FMS;FW.fmsTxt=fmsTxt;
 
 /* ---------- Oberfläche ---------- */
@@ -245,12 +245,12 @@ let diff=1;$('#nDiff').onclick=e=>{const b=e.target.closest('button');if(!b)retu
 function resetWorld(){FW.emit('reset');FW.gates.forEach(d=>{d.open=d.target=0});V.forEach(v=>{v.shutT=v.shutO=0;v.flash=0;v.sig=false;v.need=null;v.fms=2;v.home=true;v.lock=null;v.g.visible=true;v.g.position.set(v.x,0,v.z);v.g.rotation.set(0,0,0);VEH.setDoor(v,false,true)});Object.assign(P,{x:2,z:4.8,y:0,vy:0,yaw:-.45,pitch:-.05,seat:-1,pass:false});P.eyeY=1.68}
 $('#nGo').onclick=()=>{const n=$('#nName').value.trim().replace(/\s+/g,' ')||'Lindenbach';G=fresh(n,$('#nCmdr').value.trim(),diff);lastTech=G.min;
   resetWorld();FW.emit('load',G,{});TXT.forEach(t=>t.userData.f());FW.stationVis();save(true);resume();toast('Dienstbeginn 07:00 Uhr · Feuerwache '+G.name)};
-const PH=[['Phase 1','Grundspiel, Spielmenü und erste Feuerwache','umgesetzt'],['Phase 2','Begehbare Wache: Obergeschoss, Werkstatt, Schlauchpflege mit Schlauchturm, Atemschutzwerkstatt, Lager; Fahrzeugkatalog mit zehn Fahrzeugtypen','umgesetzt'],['Phase 3','Stellplätze, Garagentore mit Alarmautomatik, Ausrücken und Rückwärtseinparken; neue Grafik mit Himmel, Wolken, Spiegelungen und Leuchteffekten','umgesetzt, lizenzierte Herstellermodelle folgen mit den Modelldateien'],['Phase 4','Feuerwehrpersonal mit Namen, Dienstgraden, Qualifikationen, Lehrgängen, Tagesablauf und KI-Bewegungen','umgesetzt'],['Phase 5','Alarmierung mit Gong, Durchsage, Alarmmonitor, zufälligen Einsätzen, Ausrücken und Einsatzentscheidungen','umgesetzt'],['Phase 6','Leitstelle, Funk und Einsatzabläufe','teilweise: Statusmeldungen und Funksprüche'],['Phase 7','Fahrzeugsteuerung und Einsatzmechaniken','geplant'],['Phase 8','Wirtschaft, Personalverwaltung und Fuhrpark','geplant'],['Phase 9','Weitere Wachen, Städte und Einsatzarten','geplant'],['Phase 10','Optimierung, Fehlerbehebung und Qualitätskontrolle','geplant']];
+const PH=[['Phase 1','Grundspiel, Spielmenü und erste Feuerwache','umgesetzt'],['Phase 2','Begehbare Wache: Obergeschoss, Werkstatt, Schlauchpflege mit Schlauchturm, Atemschutzwerkstatt, Lager; Fahrzeugkatalog mit elf Fahrzeugtypen','umgesetzt'],['Phase 3','Stellplätze, Garagentore mit Alarmautomatik, Ausrücken und Rückwärtseinparken; neue Grafik mit Himmel, Wolken, Spiegelungen und Leuchteffekten','umgesetzt, lizenzierte Modelle lassen sich über assets/vehicles/modelle.json einbinden'],['Phase 4','Feuerwehrpersonal mit Namen, Dienstgraden, Qualifikationen, Lehrgängen, Tagesablauf und KI-Bewegungen','umgesetzt'],['Phase 5','Alarmierung mit Gong, Durchsage, Alarmmonitor, zufälligen Einsätzen, Ausrücken und Einsatzentscheidungen','umgesetzt'],['Phase 6','Leitstelle, Funk, Statusmeldungen, Einsatzstichwörter und Prioritäten','umgesetzt: Funkverkehr, Paralleleinsätze, Warteschlange, Nachforderung'],['Phase 7','Fahrzeugsteuerung und Einsatzmechaniken','geplant'],['Phase 8','Wirtschaft, Personalverwaltung und Fuhrpark','geplant'],['Phase 9','Weitere Wachen, Städte und Einsatzarten','teilweise: Nachbarwachen Mühlhausen und Oberlinden'],['Phase 10','Optimierung, Fehlerbehebung und Qualitätskontrolle','geplant']];
 $('#phases').innerHTML=PH.map(([a,b,c])=>row(a+' · '+b,c)).join('');
 
 /* ---------- Einstellungen ---------- */
 function openSet(){syncSet();show('set')}
-const SEG=['sSh:sh','sPost:post','sSnd:snd','sVoice:voice','sInc:inc'];
+const SEG=['sSh:sh','sPost:post','sSnd:snd','sVoice:voice','sFunk:funk','sInc:inc'];
 function syncSet(){$$('#sQ button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.q));SEG.forEach(x=>{const[id,k]=x.split(':');$$('#'+id+' button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+S[k]))});$$('#sTs button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+S.ts));$('#sFov').value=S.fov;$('#sFovV').textContent=S.fov+'°';$('#sSens').value=S.sens;$('#sSensV').textContent=(+S.sens).toFixed(1)}
 function setChanged(){store.set(FW.SETK,S);FW.applyQ();FW.gfx.resizePost();FW.emit('settings',S);syncSet()}
 $('#sQ').onclick=e=>{const b=e.target.closest('button');if(b){S.q=b.dataset.v;setChanged()}};
@@ -274,7 +274,7 @@ let bookTab='ov',planLv=0;
 function openBook(t){bookTab=t||bookTab;toPanel('book');renderBook()}
 // Weitere Reiter aus anderen Modulen: FW.bookTab(schlüssel, titel, inhalt(), klick(button))
 const XT=[];FW.bookTab=(k,l,r,c)=>XT.push({k,l,r,c});
-FW.openBook=openBook;FW.renderBook=()=>{if(cur==='book')renderBook()};
+FW.openBook=openBook;FW.renderBook=()=>{if(cur==='book')renderBook()};FW.bookCur=()=>cur==='book'?bookTab:null;
 function stTag(ok,txt){return`<div class="st ${ok?'':'warn'}"><i>${ok?'✓':'!'}</i>${txt}</div>`}
 function renderBook(){
   $('#bTabs').innerHTML=[['ov','Übersicht'],['veh','Fahrzeuge'],...XT.map(x=>[x.k,x.l]),['tech','Technik'],['fin','Haushalt'],['room','Räume']].map(([k,l])=>`<button data-t="${k}" class="${k===bookTab?'on':''}">${l}</button>`).join('');
@@ -487,8 +487,8 @@ let hudZone='';
 function hudUpd(){$('#hName').textContent='Feuerwache '+G.name;$('#hTime').textContent=wday()+', Tag '+day()+' · '+clock()+' Uhr';$('#hMoney').textContent=fmtE(G.budget);$('#hGear').textContent=G.gear?'In Einsatzkleidung':'In Dienstkleidung';
   const z=P.seat>=0?V[P.seat].t.name+' · Fahrerhaus':(FW.zoneAt(P.x,P.z,P.y)||['Außengelände'])[0];if(z!==hudZone){hudZone=z;$('#hZone').textContent=z}
   const n=openTasks();$('#hTask').textContent=n?n+' offene Arbeiten in der Wache':'Wache vollständig einsatzbereit';$('#hTask').className=n?'warn':'';
-  const away=V.filter(v=>!v.home).length,nd=V.filter(v=>v.home&&v.need).length,hs=$('#hStat');
-  hs.textContent=away?away+' Fahrzeug'+(away>1?'e':'')+' im Einsatz':nd?nd+' Fahrzeug'+(nd>1?'e':'')+' nachrüsten':'Alle Fahrzeuge einsatzbereit';hs.className=away?'al':nd?'warn':''}
+  const away=V.filter(v=>!v.home).length,nd=V.filter(v=>v.home&&v.need).length,off=V.filter(v=>v.home&&v.off).length,hs=$('#hStat');
+  hs.textContent=away?away+' Fahrzeug'+(away>1?'e':'')+' im Einsatz':nd?nd+' Fahrzeug'+(nd>1?'e':'')+' nachrüsten':off?off+' Fahrzeug'+(off>1?'e':'')+' abgemeldet':'Alle Fahrzeuge einsatzbereit';hs.className=away?'al':nd||off?'warn':''}
 FW.hudUpd=hudUpd;
 function checkDay(){const d=day();while(G.lastDay<d){G.lastDay++;const c=dailyCost();G.budget-=c;G.log.push({d:G.lastDay,t:'Laufende Kosten Wache und Fuhrpark',a:-c});toast('Neuer Diensttag · Laufende Kosten '+fmtE(c)+' gebucht');hudUpd()}}
 setInterval(()=>{if(state==='play')hudUpd()},500);

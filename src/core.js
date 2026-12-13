@@ -22,8 +22,8 @@ FW.on=(k,f)=>{(HOOKS[k]||(HOOKS[k]=[])).push(f)};
 FW.emit=(k,...a)=>{(HOOKS[k]||[]).forEach(f=>{try{f(...a)}catch(e){console.error(k,e)}})};
 
 /* ---------- Einstellungen ---------- */
-// post: Leuchteffekte (Bloom, Kantenglättung), snd: Ton, voice: Sprachdurchsage, inc: Einsatzhäufigkeit (0 aus, 1 selten, 2 normal, 3 häufig)
-const DEF={q:coarse?'mittel':'hoch',sh:1,sens:1,fov:72,ts:2,post:coarse?0:1,snd:1,voice:1,inc:2};
+// post: Leuchteffekte (Bloom, Kantenglättung), snd: Ton, voice: Sprachdurchsage, funk: Funksprüche vorlesen, inc: Einsatzhäufigkeit (0 aus, 1 selten, 2 normal, 3 häufig)
+const DEF={q:coarse?'mittel':'hoch',sh:1,sens:1,fov:72,ts:2,post:coarse?0:1,snd:1,voice:1,funk:1,inc:2};
 const S=Object.assign({},DEF,store.get(FW.SETK)||{});
 Object.assign(FW,{DEF,S,TS:[1/60,.5,1,2]});
 

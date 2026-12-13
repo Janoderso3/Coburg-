@@ -20,8 +20,9 @@ const AAO={b3:['dlk23','elw1'],vu:['rw'],gas:['elw1']};
 // Einsatzarten, bei denen die Ortsteilwehr im eigenen Ortsteil mitalarmiert wird
 const LOCAL=['b1','b3','bma','vu','oel','baum','wasser','tuer'];
 // Keine Nachbarwehr frei: Die Leitstelle alarmiert eine Wehr aus der Nachbargemeinde
+const ls=t=>FW.funk?FW.funk(null,t):FW.toast('Leitstelle: '+t);
 function outside(t,pl){const g=G();g.nb.log.unshift({d:FW.day(),c:FW.clock(),ort:'der Nachbargemeinde',sw:t.sw,n:t.n,addr:pl.addr||'',veh:[],txt:'Alle Fahrzeuge der Gemeinde im Einsatz oder nicht besetzt. Übernommen durch eine Feuerwehr der Nachbargemeinde.'});g.nb.log=g.nb.log.slice(0,40);
-  FW.toast('Leitstelle: Keine Wehr der Gemeinde verfügbar, eine Feuerwehr der Nachbargemeinde übernimmt')}
+  ls(t.sw+' '+t.n+': Keine Wehr der Gemeinde verfügbar, eine Feuerwehr der Nachbargemeinde übernimmt')}
 // Eigene Einsätze der Nachbarwehren
 const OWN=[
   {sw:'B 1',n:'Mülltonnenbrand',u:['tlf3000','mlf'],dur:[25,45],urg:1},
@@ -122,18 +123,21 @@ function anonCrew(v){const n=QN[v.id]||3,q=[['MA','C','AGT'],['GF','TF','AGT'],[
   return Array.from({length:n},(_,k)=>({id:'nb'+v.st.id+k,n:'Feuerwehr '+v.st.ort,q:q[k]||[],exp:60,eins:0,nb:true,paid:false}))}
 function alarmUnit(v,job){v.job=job;v.ph='turnout';job.dep=nowM()+rnd(v.st.aus[0],v.st.aus[1]);v.gate.target=1;v.st.cars.visible=true}
 function depart(v){const j=v.job;v.ph='out';v.home=false;v.fms=3;v.sig=true;v.horn=!!j.urg;v.run=true;v.crewM=anonCrew(v);v.shutT=0;
-  AP.setMove(v,'out',AP.outPath(v,j.dir));j.eta=nowM()+travel(v,j.dist);if(j.dur)j.ret=j.eta+j.dur;
-  if(near(v.st,160))FW.toast(v.call+': Status 3, ausgerückt zu '+j.sw+' '+j.n)}
+  AP.setMove(v,'out',AP.outPath(v,j.dir));j.eta=j.dep+travel(v,j.dist);if(j.dur)j.ret=j.eta+j.dur}
+// Nach einem Zeitsprung (Arbeiten, Warten am Einsatzort) Fahrzeuge auf den Stand der Uhr bringen
+function catchUp(v){const j=v.job;if(!j)return;if(v.ph==='turnout'&&nowM()>=j.dep)depart(v);
+  if(v.ph==='out'&&nowM()>=j.eta-1){v.mv=null;v.ph='away';v.sig=false;v.horn=false;v.run=false;if(!v.st.u.some(x=>x.ph==='out'))v.gate.target=0}}
+const etaOf=v=>{const j=v.job;return j?(j.eta!=null?j.eta:j.dep+travel(v,j.dist)):null};
 function goBack(v){const j=v.job;if(!j)return;if(v.ph==='turnout'){v.job=null;v.ph='home';v.gate.target=0;stCars(v.st);return}
   if(j.ret==null||j.ret>nowM()+travel(v,j.dist||1)*.9)j.ret=nowM()+travel(v,j.dist||1)*.9}
 function park(v){v.mv=null;v.g.position.set(v.x,0,v.z);v.g.rotation.y=0;v.home=true;v.fms=2;v.ph='home';v.run=false;v.sig=false;v.horn=false;v.crewM=[];v.job=null;
-  setTimeout(()=>{if(v.home)v.gate.target=0},6000);stCars(v.st);if(near(v.st,120))FW.toast(v.call+': Status 2, einsatzbereit')}
+  setTimeout(()=>{if(v.home)v.gate.target=0},6000);stCars(v.st)}
 function stCars(st){st.cars.visible=st.u.some(v=>v.ph!=='home')}
 function tickUnit(v,dt){const j=v.job;if(!j)return;
   if(v.ph==='turnout'){if(nowM()>=j.dep)depart(v);return}
   if(v.ph==='out'){AP.drive(v,dt);if(v.g.position.z>16&&!v.st.u.some(x=>x!==v&&x.gate===v.gate&&x.mv))v.gate.target=0;
     if(v.mv&&v.mv.done){v.mv=null;v.ph='away';v.sig=false;v.horn=false;v.run=false}return}
-  if(v.ph==='away'){if(v.fms!==4&&j.eta!=null&&nowM()>=j.eta){v.fms=4;if(j.k==='A'&&j.A===FW.alarm.get())FW.toast(v.call+': Status 4, am Einsatzort')}
+  if(v.ph==='away'){if(v.fms!==4&&j.eta!=null&&nowM()>=j.eta)v.fms=4;
     if(j.ret!=null&&nowM()>=j.ret&&!v.st.u.some(x=>x!==v&&(x.ph==='in'||x.ph==='rev'))){v.ph='in';v.fms=1;v.run=true;AP.setMove(v,'in',AP.inPath(v,j.dir))}return}
   if(v.ph==='in'){AP.drive(v,dt);if(Math.abs(v.g.position.x-v.x)<70)v.gate.target=1;if(v.mv.done){AP.setMove(v,'rev',AP.revPath(v,j.dir));v.mv.wait=.8;v.ph='rev'}return}
   if(v.ph==='rev'){AP.drive(v,dt);if(v.mv.done)park(v)}}
@@ -144,25 +148,27 @@ function log(st,j,list,txt){const g=G();g.nb.log.unshift({d:FW.day(),c:FW.clock(
 FW.on('alarm',A=>{const k=A.t.k,req=(AAO[k]||[]).slice(),loc=ST.find(st=>A.addr.includes(st.ort));
   if(loc&&LOCAL.includes(k)&&!req.includes(loc.first))req.unshift(loc.first);
   const got=[],miss=[];req.forEach(id=>{const v=find(id,loc);if(v&&!got.includes(v)){alarmUnit(v,{k:'A',A,sw:A.t.sw,n:A.t.n,addr:A.addr,dist:A.dist,dir:A.dir,urg:!!A.t.urg});got.push(v)}else if(!v)miss.push(VEH.TYPES[id].name)});
-  if(got.length)setTimeout(()=>FW.toast('Leitstelle: Mitalarmiert '+got.map(v=>v.nbName).join(', ')),6500);
-  if(miss.length)setTimeout(()=>FW.toast('Leitstelle: '+miss.join(', ')+' der Nachbarwehren im Einsatz, nicht verfügbar'),8500)});
+  if(got.length)setTimeout(()=>ls('Zum Einsatz '+A.t.sw+' mitalarmiert: '+got.map(v=>v.nbName).join(', ')),6500);
+  if(miss.length)setTimeout(()=>ls(miss.join(', ')+' der Nachbarwehren im Einsatz, nicht verfügbar'),8500)});
 FW.on('alarmBack',A=>U.forEach(v=>{if(v.job&&v.job.A===A)goBack(v)}));
 FW.on('alarmEnd',A=>U.forEach(v=>{if(v.job&&v.job.A===A)goBack(v)}));
 // Hauptwache kann nicht ausrücken: Nachbarwehr übernimmt
-FW.on('nbTakeover',(t,pl)=>{const fire=/^B/.test(t.sw),ids=fire?['tlf3000','mlf']:t.k==='vu'?['rw','mlf','tlf3000']:['mlf','tlf3000','rw'];
+function take(t,pl,txt){const fire=/^B/.test(t.sw),ids=fire?['tlf3000','mlf']:t.k==='vu'?['rw','mlf','tlf3000']:['mlf','tlf3000','rw'];
   const loc=ST.find(st=>pl.addr&&pl.addr.includes(st.ort));let v=null;for(const id of ids){v=find(id,loc);if(v)break}
-  if(!v){outside(t,pl);return}
+  if(!v){outside(t,pl);return null}
   const o=t.o[0],j={k:'take',sw:t.sw,n:t.n,addr:pl.addr,dist:pl.dist||2,dir:Math.random()<.5?-1:1,urg:!!t.urg,dur:Math.round(o.dur*rnd(.9,1.2))};
-  alarmUnit(v,j);log(v.st,j,[v],'Übernommen für die Feuerwache '+G().name+'.');FW.toast('Leitstelle: '+v.nbName+' übernimmt den Einsatz')});
+  alarmUnit(v,j);log(v.st,j,[v],txt);ls(t.sw+' '+t.n+', '+pl.addr+': '+v.nbName+' übernimmt den Einsatz');return v}
+FW.on('nbTakeover',(t,pl)=>take(t,pl,'Übernommen für die Feuerwache '+G().name+'.'));
 // Eigene Einsätze der Nachbarwehren
 function ownAlarm(st){const free=OWN.filter(o=>o.u.some(id=>st.u.some(v=>v.id===id&&v.ph==='home')));if(!free.length)return;
   const o=pick(free),v=st.u.find(x=>o.u.includes(x.id)&&x.ph==='home'),j={k:'own',sw:o.sw,n:o.n,addr:pick(STR)+' '+(1+(Math.random()*40|0))+', '+G().name+'-'+st.ort,dist:rnd(.5,3)-st.km,dir:Math.random()<.5?-1:1,urg:o.urg,dur:Math.round(rnd(o.dur[0],o.dur[1]))};
   alarmUnit(v,j);log(st,j,[v],'Einsatz der Feuerwehr '+st.ort+'.');
-  if(near(st,150))FW.toast('Feuerwehr '+st.ort+' wird alarmiert: '+o.sw+' '+o.n)}
+  ls('Alarm für Florian '+st.ort+': '+o.sw+' '+o.n+', '+j.addr)}
 FW.on('tick',dt=>{const g=G();if(!g.nb)initG(g);
   const k=[0,.5,1,2][FW.S.inc|0];
   ST.forEach(st=>{if(g.min>=g.nb.next[st.id]){if(k)ownAlarm(st);g.nb.next[st.id]=g.min+(k?-Math.log(1-Math.random())/(st.rate*k):720)}});
   U.forEach(v=>tickUnit(v,dt))});
+FW.on('worked',()=>U.forEach(catchUp));
 
 /* ---------- Darstellung je Bild ---------- */
 FW.on('frame',(dt,now)=>{const cp=FW.cam.position;
@@ -211,5 +217,9 @@ FW.bookTab('wachen','Wachen',()=>{const g=G(),V=FW.V,there=ST.find(s=>Math.abs(F
 /* ---------- Aufbau ---------- */
 ST.forEach(st=>{st.x=FW.SITES[st.id];const n=st.units.length;st.x0=st.x-n*BW/2-.3;st.x1=st.x+n*BW/2+.3;st.gx=i=>st.x+(i-(n-1)/2)*BW;building(st);units(st)});
 initG(G());
-FW.nb={ST,U};
+FW.nb={ST,U,take,etaOf,crewFor:anonCrew,
+  free:()=>U.filter(v=>v.ph==='home'),
+  // Dauer bis zum Eintreffen (Minuten): mittlere Ausrückzeit und Fahrt
+  eta:(v,dist)=>(v.st.aus[0]+v.st.aus[1])/2+travel(v,dist),
+  request:(v,A)=>{alarmUnit(v,{k:'A',A,sw:A.t.sw,n:A.t.n,addr:A.addr,dist:A.dist,dir:A.dir,urg:!!A.t.urg,nach:true});return etaOf(v)}};
 })();

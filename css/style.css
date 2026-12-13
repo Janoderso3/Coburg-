@@ -105,3 +105,16 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
 @keyframes aPulse{50%{border-color:#ffd0d4;box-shadow:0 0 18px rgba(255,60,70,.55)}}
 @media (min-width:641px) and (max-width:1100px){#aBar{top:auto;bottom:calc(22% + 52px)}}
 @media (max-width:640px){#aBar{top:auto;bottom:150px;font-size:13px;padding:5px 10px}#aBar b{font-size:16px}#aBar span{font-size:12px}}
+/* Phase 6: Leitstelle und Funk */
+#funk{position:absolute;left:12px;bottom:12px;width:min(480px,calc(100vw - 24px));display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.fk{background:rgba(10,13,17,.8);border-left:3px solid #3d8bd1;border-radius:5px;padding:4px 9px;font-size:13.5px;line-height:1.3}
+.fk b{color:#9fc8ee;margin-right:8px;font-weight:600}
+.fk.ls{border-color:#e3a33a}.fk.ls b{color:#ffcf8a}
+.fk.fms{font-size:12.5px;color:#b8c0c8;padding:2px 9px;border-color:#59636e}.fk.fms b{color:#8a96a3}
+.flog{max-height:340px;overflow:auto;border:1px solid var(--ln);border-radius:8px;padding:4px 10px;background:#0f1215}
+.fl{padding:5px 0;border-bottom:1px solid #1f252c;font-size:14px;line-height:1.35}.fl:last-child{border:0}
+.fl span{color:#8a939e;margin-right:8px;font-size:13px}.fl b{margin-right:8px;color:#9fc8ee}.fl.ls b{color:#ffcf8a}.fl.fms{color:#aab3bd;font-size:13px}.fl.fms b{color:#8a96a3}
+.fmsb{display:inline-grid;place-items:center;min-width:22px;height:22px;margin-right:8px;border-radius:4px;background:#6b7480;color:#fff;font-weight:700;font-size:13px}
+.fmsb.f1,.fmsb.f2{background:#2e9e4f}.fmsb.f3{background:#d08a12}.fmsb.f4{background:#c4361b}
+@media (pointer:coarse){#funk{bottom:auto;top:124px;width:min(320px,36vw)}.fk:nth-last-child(n+3){display:none}.fk.fms{display:none}}
+@media (max-width:640px){#funk{bottom:auto;top:172px;width:calc(100vw - 24px)}.fk{font-size:12px;padding:3px 7px}.fk:nth-last-child(n+3){display:none}.fk.fms{display:none}}

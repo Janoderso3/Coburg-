@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Feuerwehr-Simulator</title>
-<meta name="claude:search" content="Ein im Browser spielbarer 3D-Feuerwehr-Simulator in der Ich-Perspektive. Man tritt den Dienst in einer deutschen Feuerwache an, läuft durch Fahrzeughalle, Sozialtrakt mit Obergeschoss, Atemschutzwerkstatt, Schlauchpflege mit Schlauchturm, Werkstatt und Lager, öffnet Rolltore, steigt in HLF 20, LF 10 und MTF ein, erledigt Wartungsarbeiten und führt ein Wachenbuch mit Haushalt. Ein Fahrzeugkatalog zeigt zehn deutsche Feuerwehrfahrzeugtypen von HLF 20 bis Drehleiter. Mit Hauptmenü, Speicherstand, Einstellungen, Touch-Steuerung und Tag-Nacht-Wechsel; eine Feuerwehr-Simulation im Stil von Emergency- oder Feuerwehr-Simulator-Spielen.">
+<meta name="claude:search" content="Ein im Browser spielbarer 3D-Feuerwehr-Simulator in der Ich-Perspektive. Man tritt den Dienst in einer deutschen Feuerwache an, läuft durch Fahrzeughalle, Sozialtrakt mit Obergeschoss, Atemschutzwerkstatt, Schlauchpflege mit Schlauchturm, Werkstatt und Lager, öffnet Rolltore, steigt in HLF 20, LF 10 und MTF ein, erledigt Wartungsarbeiten und führt ein Wachenbuch mit Haushalt. Ein Fahrzeugkatalog zeigt elf deutsche Feuerwehrfahrzeugtypen von HLF 20 bis Drehleiter. Zufällige Einsätze kommen über eine Leitstelle mit Funkverkehr, Nachbarwachen werden mitalarmiert. Mit Hauptmenü, Speicherstand, Einstellungen, Touch-Steuerung und Tag-Nacht-Wechsel; eine Feuerwehr-Simulation im Stil von Emergency- oder Feuerwehr-Simulator-Spielen.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
@@ -70,6 +70,8 @@
     <div class="seg" id="sSnd"><button data-v="1">An</button><button data-v="0">Aus</button></div>
     <label class="f">Sprachdurchsage bei Alarm</label>
     <div class="seg" id="sVoice"><button data-v="1">An</button><button data-v="0">Aus</button></div>
+    <label class="f">Funksprüche vorlesen (im Fahrzeug und in den Wachen)</label>
+    <div class="seg" id="sFunk"><button data-v="1">An</button><button data-v="0">Aus</button></div>
     <div class="btns"><button class="b" id="sReset">Standardwerte</button><button class="b p" id="sBack">Fertig</button></div>
   </div>
 </div>
@@ -84,6 +86,7 @@
     <div class="row"><span>Umsehen</span><span>Ins Bild klicken, dann Maus bewegen</span></div>
     <div class="row"><span>Benutzen</span><span>E</span></div>
     <div class="row"><span>Wachenbuch</span><span>Tab oder B</span></div>
+    <div class="row"><span>Leitstelle und Funk</span><span>L oder Funkplatz im Wachbüro</span></div>
     <div class="row"><span>Pause</span><span>Esc</span></div>
     <h3>In der Wache</h3>
     <div class="row"><span>Türen</span><span>Öffnen sich beim Annähern</span></div>
@@ -97,6 +100,8 @@
     <div class="row"><span>Ausrücken</span><span>Sobald Maschinist und Mannschaft da sind</span></div>
     <div class="row"><span>Einsatzentscheidung</span><span>Als Einheitsführer am Einsatzort</span></div>
     <div class="row"><span>Probealarm</span><span>Wachenbuch, Reiter Einsätze</span></div>
+    <div class="row"><span>Kräfte nachfordern</span><span>Am Einsatzort oder im Reiter Leitstelle</span></div>
+    <div class="row"><span>Fahrzeug abmelden</span><span>Reiter Leitstelle, Status 6</span></div>
     <h3>Fahrzeugkatalog</h3>
     <div class="row"><span>Drehen</span><span>Ins Bild ziehen</span></div>
     <div class="row"><span>Zoom</span><span>Mausrad oder Knöpfe + und −</span></div>
@@ -114,7 +119,7 @@
 <div id="about" class="scr" hidden>
   <div class="pn w">
     <h2>Entwicklungsstand</h2>
-    <p>Phase 1 bis 5 sind spielbar, Phase 6 teilweise. Jede weitere Phase baut auf dem bestehenden Spiel auf, ohne vorhandene Funktionen zu ersetzen. Spielstände aus Phase 1 werden beim Laden übernommen.</p>
+    <p>Phase 1 bis 6 sind spielbar, Phase 9 teilweise. Jede weitere Phase baut auf dem bestehenden Spiel auf, ohne vorhandene Funktionen zu ersetzen. Spielstände aus Phase 1 werden beim Laden übernommen.</p>
     <div id="phases"></div>
     <div class="btns"><button class="b p" id="aBack">Zurück</button></div>
   </div>
@@ -215,5 +220,6 @@
 <script src="src/crew.js"></script>
 <script src="src/alarm.js"></script>
 <script src="src/wachen.js"></script>
+<script src="src/leitstelle.js"></script>
 </body>
 </html>
