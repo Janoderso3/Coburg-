@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Feuerwehr-Simulator</title>
+<meta name="claude:search" content="Ein im Browser spielbarer 3D-Feuerwehr-Simulator in der Ich-Perspektive. Man tritt den Dienst in einer deutschen Feuerwache an, läuft durch Fahrzeughalle, Aufenthaltsraum, Büro und Umkleide, öffnet Rolltore, schaut sich HLF 20, LF 10 und MTF an und führt ein Wachenbuch mit Haushalt. Mit Hauptmenü, Speicherstand, Einstellungen, Touch-Steuerung und Tag-Nacht-Wechsel; eine Feuerwehr-Simulation im Stil von Emergency- oder Feuerwehr-Simulator-Spielen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+
+<!-- Hauptmenü -->
+<div id="menu" class="scr">
+  <div class="col">
+    <div class="em">
+      <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true"><rect width="52" height="52" rx="10" fill="#c8102e"/><path d="M26 9c2 7 10 10 10 20a10 10 0 0 1-20 0c0-5 3-8 5-10 0 4 2 6 4 6-2-6 0-12 1-16z" fill="#fff"/></svg>
+      <h1>Feuerwehr-Simulator</h1>
+    </div>
+    <div class="sub">Phase 1 · Grundspiel und erste Feuerwache</div>
+    <button class="b p" id="mNew">Neuen Dienst beginnen</button>
+    <button class="b" id="mCont" disabled>Dienst fortsetzen <small id="mContInfo">Kein Spielstand</small></button>
+    <button class="b" id="mSet">Einstellungen</button>
+    <button class="b" id="mHelp">Steuerung</button>
+    <button class="b" id="mAbout">Entwicklungsstand</button>
+    <div class="ft">Spielstände werden in diesem Browser gespeichert.</div>
+  </div>
+</div>
+
+<!-- Neues Spiel -->
+<div id="newg" class="scr" hidden>
+  <div class="pn">
+    <h2>Neuer Dienst</h2>
+    <p>Du übernimmst die Feuerwache einer Kleinstadt mit drei Fahrzeugen.</p>
+    <label class="f" for="nName">Name des Ortes</label>
+    <input type="text" id="nName" maxlength="22" value="Lindenbach" autocomplete="off">
+    <label class="f" for="nCmdr">Dein Name (Wachleitung)</label>
+    <input type="text" id="nCmdr" maxlength="30" placeholder="zum Beispiel Jana Krüger" autocomplete="off">
+    <label class="f">Haushalt zum Start</label>
+    <div class="seg" id="nDiff"><button data-v="0">Großzügig</button><button data-v="1" class="on">Normal</button><button data-v="2">Knapp</button></div>
+    <div class="note" id="nWarn"></div>
+    <div class="btns"><button class="b" id="nBack">Zurück</button><button class="b p" id="nGo">Dienst antreten</button></div>
+  </div>
+</div>
+
+<!-- Einstellungen -->
+<div id="set" class="scr" hidden>
+  <div class="pn">
+    <h2>Einstellungen</h2>
+    <label class="f">Grafikqualität</label>
+    <div class="seg" id="sQ"><button data-v="niedrig">Niedrig</button><button data-v="mittel">Mittel</button><button data-v="hoch">Hoch</button></div>
+    <label class="f">Schatten</label>
+    <div class="seg" id="sSh"><button data-v="1">An</button><button data-v="0">Aus</button></div>
+    <label class="f" for="sFov">Sichtfeld: <b id="sFovV"></b></label>
+    <input type="range" id="sFov" min="60" max="95" step="1">
+    <label class="f" for="sSens">Umsehen-Empfindlichkeit: <b id="sSensV"></b></label>
+    <input type="range" id="sSens" min="0.3" max="2.5" step="0.1">
+    <label class="f">Spielzeit</label>
+    <div class="seg" id="sTs"><button data-v="0">Echtzeit</button><button data-v="1">1 s = 30 s</button><button data-v="2">1 s = 1 min</button><button data-v="3">1 s = 2 min</button></div>
+    <div class="btns"><button class="b" id="sReset">Standardwerte</button><button class="b p" id="sBack">Fertig</button></div>
+  </div>
+</div>
+
+<!-- Steuerung -->
+<div id="help" class="scr" hidden>
+  <div class="pn">
+    <h2>Steuerung</h2>
+    <h3>Tastatur und Maus</h3>
+    <div class="row"><span>Gehen</span><span>W A S D oder Pfeiltasten</span></div>
+    <div class="row"><span>Laufen</span><span>Umschalt gedrückt halten</span></div>
+    <div class="row"><span>Umsehen</span><span>Ins Bild klicken, dann Maus bewegen</span></div>
+    <div class="row"><span>Benutzen</span><span>E</span></div>
+    <div class="row"><span>Wachenbuch</span><span>Tab oder B</span></div>
+    <div class="row"><span>Pause</span><span>Esc</span></div>
+    <h3>Touch</h3>
+    <div class="row"><span>Gehen</span><span>Linke Bildschirmhälfte ziehen</span></div>
+    <div class="row"><span>Umsehen</span><span>Rechte Bildschirmhälfte wischen</span></div>
+    <div class="row"><span>Benutzen</span><span>Roter Knopf rechts unten</span></div>
+    <div class="row"><span>Laufen</span><span>Knopf „Laufen“ umschalten</span></div>
+    <div class="btns"><button class="b p" id="hBack">Zurück</button></div>
+  </div>
+</div>
+
+<!-- Entwicklungsstand -->
+<div id="about" class="scr" hidden>
+  <div class="pn w">
+    <h2>Entwicklungsstand</h2>
+    <p>Phase 1 ist spielbar. Alle weiteren Phasen bauen auf diesem Grundspiel auf, ohne bestehende Funktionen zu ersetzen.</p>
+    <div id="phases"></div>
+    <div class="btns"><button class="b p" id="aBack">Zurück</button></div>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pause" class="scr" hidden>
+  <div class="pn">
+    <h2>Pause</h2>
+    <p id="pInfo"></p>
+    <button class="b p" id="pRes">Weiterspielen</button>
+    <button class="b" id="pBook">Wachenbuch</button>
+    <button class="b" id="pSave">Spiel speichern</button>
+    <button class="b" id="pSet">Einstellungen</button>
+    <button class="b" id="pHelp">Steuerung</button>
+    <button class="b" id="pMenu">Speichern und zum Hauptmenü</button>
+  </div>
+</div>
+
+<!-- Wachenbuch -->
+<div id="book" class="scr" hidden>
+  <div class="pn w">
+    <h2>Wachenbuch</h2>
+    <div class="tabs" id="bTabs"></div>
+    <div id="bBody"></div>
+    <div class="btns"><button class="b p" id="bClose">Zurück in die Wache</button></div>
+  </div>
+</div>
+
+<!-- Dialog -->
+<div id="dlg" class="scr" hidden>
+  <div class="pn">
+    <h2 id="dT"></h2>
+    <div id="dB"></div>
+    <div class="btns" id="dF"></div>
+  </div>
+</div>
+
+<!-- Fehler -->
+<div id="err" class="scr" hidden>
+  <div class="pn"><h2>3D-Grafik nicht verfügbar</h2><p>Dieser Browser kann kein WebGL darstellen. Bitte Hardwarebeschleunigung aktivieren oder einen aktuellen Browser verwenden.</p></div>
+</div>
+
+<!-- Laden -->
+<div id="boot" class="scr"><div class="pn" style="width:auto;text-align:center"><h2>Feuerwache wird geladen</h2><p id="bootT">3D-Engine wird geladen …</p></div></div>
+
+<!-- HUD -->
+<div id="hud" hidden>
+  <div class="hb hl"><b id="hName"></b><span id="hTime"></span><span id="hGear"></span></div>
+  <div class="hb hr"><span id="hMoney"></span><span id="hStat">Alle Fahrzeuge einsatzbereit</span></div>
+  <div id="cross"></div>
+  <div id="hint"></div>
+  <div id="lockHint" hidden>Ins Bild klicken zum Umsehen · Esc für Pause</div>
+</div>
+<div id="touch" hidden>
+  <div id="joy"></div>
+  <div id="ring"><div id="knob"></div></div>
+  <button class="tb" id="tBook">Wachenbuch</button>
+  <button class="tb" id="tMenu">Pause</button>
+  <button class="tb" id="tRun">Laufen</button>
+  <button class="tb dim" id="tAct">Benutzen</button>
+</div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
