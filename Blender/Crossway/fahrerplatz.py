@@ -1274,6 +1274,17 @@ def dome(mb, mat, poly, z0, h, fall, origin, R, step=0.008, roll=0.0):
     if len(uv) == 0:
         return
     zz = dome_z(poly, uv, z0, h, fall, roll)
+    if roll > 0:
+        # Der Randabstand hat Knicke (Mittelachse der Form): die sieht man als Schattenlinien. Innen glätten,
+        # die gerundete Kante am Rand bleibt.
+        dist = shapely.distance(shapely.points(uv), poly.exterior)
+        free = np.where(dist > roll + 0.004)[0]
+        nb = [[] for _ in range(len(uv))]
+        for a, b, c in tris:
+            nb[a] += [b, c]; nb[b] += [a, c]; nb[c] += [a, b]
+        nb = [np.unique(n) for n in nb]
+        for _ in range(40):
+            zz[free] = np.array([zz[nb[i]].mean() for i in free])
     P = np.column_stack([uv, zz])
     # Normalen aus dem Höhenfeld (Mittel der Dreiecksnormalen)
     N = np.zeros_like(P)
