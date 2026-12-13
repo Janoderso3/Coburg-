@@ -4,6 +4,7 @@
   "private": true,
   "description": "Realistische deutsche Feuerwehrsimulation im Browser",
   "scripts": {
-    "start": "npx --yes serve -l 5173 ."
+    "start": "npx --yes serve -l 5173 .",
+    "artifact": "node tools/build-artifact.js"
   }
 }

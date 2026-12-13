@@ -77,6 +77,8 @@ npm start
 
 Das startet einen statischen Server auf http://localhost:5173. Alternativ öffnest du `index.html` direkt im Browser.
 
+Online-Version (claude.ai-Artefakt): `npm run artifact` erzeugt `dist/index.html` mit three.js vom npm-CDN (`tools/build-artifact.js`). Veröffentlicht werden `dist/index.html` als `index.html` sowie `css/`, `src/` und `assets/vehicles/modelle.json` unter ihren Pfaden; `vendor/` wird dort nicht gebraucht.
+
 ## Empfohlene nächste Aufgabe
 
 Phase 7: Fahrzeugsteuerung (selbst fahren mit Sondersignal, Cockpit) und Einsatzstellen in 3D, an denen die Entscheidungen aus dem Einsatzdialog sichtbar umgesetzt werden. Spielstände müssen weiter laden (Feld `v`).

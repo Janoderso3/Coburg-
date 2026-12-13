@@ -27,6 +27,8 @@ npm start
 
 Dann http://localhost:5173 öffnen. Ohne Node: `index.html` direkt im Browser öffnen. Three.js liegt lokal in `vendor/`, eine Internetverbindung ist nur für die Schriftarten nötig.
 
+Online-Version: `npm run artifact` schreibt `dist/index.html`. Diese Fassung lädt three.js r128 und die Zusatzmodule unverändert vom npm-CDN (jsDelivr) statt aus `vendor/` und wird zusammen mit `css/`, `src/` und `assets/vehicles/modelle.json` veröffentlicht. Spielstände liegen dort im Speicher des jeweiligen Browsers.
+
 ## Steuerung
 
 - Gehen: W A S D, Laufen: Umschalt, Umsehen: ins Bild klicken und Maus bewegen
