@@ -19,6 +19,9 @@ const ST=[
 const AAO={b3:['dlk23','elw1'],vu:['rw'],gas:['elw1']};
 // Einsatzarten, bei denen die Ortsteilwehr im eigenen Ortsteil mitalarmiert wird
 const LOCAL=['b1','b3','bma','vu','oel','baum','wasser','tuer'];
+// Keine Nachbarwehr frei: Die Leitstelle alarmiert eine Wehr aus der Nachbargemeinde
+function outside(t,pl){const g=G();g.nb.log.unshift({d:FW.day(),c:FW.clock(),ort:'der Nachbargemeinde',sw:t.sw,n:t.n,addr:pl.addr||'',veh:[],txt:'Alle Fahrzeuge der Gemeinde im Einsatz oder nicht besetzt. Übernommen durch eine Feuerwehr der Nachbargemeinde.'});g.nb.log=g.nb.log.slice(0,40);
+  FW.toast('Leitstelle: Keine Wehr der Gemeinde verfügbar, eine Feuerwehr der Nachbargemeinde übernimmt')}
 // Eigene Einsätze der Nachbarwehren
 const OWN=[
   {sw:'B 1',n:'Mülltonnenbrand',u:['tlf3000','mlf'],dur:[25,45],urg:1},
@@ -146,8 +149,9 @@ FW.on('alarm',A=>{const k=A.t.k,req=(AAO[k]||[]).slice(),loc=ST.find(st=>A.addr.
 FW.on('alarmBack',A=>U.forEach(v=>{if(v.job&&v.job.A===A)goBack(v)}));
 FW.on('alarmEnd',A=>U.forEach(v=>{if(v.job&&v.job.A===A)goBack(v)}));
 // Hauptwache kann nicht ausrücken: Nachbarwehr übernimmt
-FW.on('nbTakeover',(t,pl)=>{const fire=/^B/.test(t.sw),ids=fire?['tlf3000','mlf']:t.k==='vu'?['rw','mlf']:['mlf','tlf3000','rw'];
-  const loc=ST.find(st=>pl.addr&&pl.addr.includes(st.ort));let v=null;for(const id of ids){v=find(id,loc);if(v)break}if(!v)return;
+FW.on('nbTakeover',(t,pl)=>{const fire=/^B/.test(t.sw),ids=fire?['tlf3000','mlf']:t.k==='vu'?['rw','mlf','tlf3000']:['mlf','tlf3000','rw'];
+  const loc=ST.find(st=>pl.addr&&pl.addr.includes(st.ort));let v=null;for(const id of ids){v=find(id,loc);if(v)break}
+  if(!v){outside(t,pl);return}
   const o=t.o[0],j={k:'take',sw:t.sw,n:t.n,addr:pl.addr,dist:pl.dist||2,dir:Math.random()<.5?-1:1,urg:!!t.urg,dur:Math.round(o.dur*rnd(.9,1.2))};
   alarmUnit(v,j);log(v.st,j,[v],'Übernommen für die Feuerwache '+G().name+'.');FW.toast('Leitstelle: '+v.nbName+' übernimmt den Einsatz')});
 // Eigene Einsätze der Nachbarwehren
@@ -201,7 +205,7 @@ FW.bookTab('wachen','Wachen',()=>{const g=G(),V=FW.V,there=ST.find(s=>Math.abs(F
   <div class="vc"><h3>Feuerwache ${esc(g.name)} · Hauptwache</h3>${V.map(v=>`<div class="st ${v.home&&!v.need?'':'warn'}"><i>${v.fms}</i>${esc(v.t.name)} · Florian ${esc(g.name)} ${esc(v.f.call)} · ${esc(FW.FMS[v.fms]||'')}</div>`).join('')}
   ${FW.row('Einsatzkräfte',g.crew?g.crew.m.length:'–')}${there?`<div class="btns"><button class="b" data-nbgo="main">Zur Hauptwache fahren</button></div>`:''}</div>
   ${ST.map(st=>`<div class="vc"><h3>${esc(st.art)} ${esc(st.ort)}</h3>${stBody(st)}${there===st?'':`<div class="btns"><button class="b" data-nbgo="${st.id}">Hinfahren</button></div>`}</div>`).join('')}
-  <h3>Einsätze der Nachbarwehren</h3>${g.nb.log.length?g.nb.log.slice(0,15).map(r=>`<div class="vc"><h3>${esc(r.sw)} · ${esc(r.n)}</h3><div class="note">Tag ${r.d}, ${r.c} Uhr · Feuerwehr ${esc(r.ort)} · ${esc(r.addr)}</div><div class="note">${esc(r.veh.join(', '))} · ${esc(r.txt)}</div></div>`).join(''):'<p>Noch keine Einsätze der Nachbarwehren.</p>'}`},
+  <h3>Einsätze der Nachbarwehren</h3>${g.nb.log.length?g.nb.log.slice(0,15).map(r=>`<div class="vc"><h3>${esc(r.sw)} · ${esc(r.n)}</h3><div class="note">Tag ${r.d}, ${r.c} Uhr · Feuerwehr ${esc(r.ort)} · ${esc(r.addr)}</div><div class="note">${r.veh.length?esc(r.veh.join(', '))+' · ':''}${esc(r.txt)}</div></div>`).join(''):'<p>Noch keine Einsätze der Nachbarwehren.</p>'}`},
   b=>{const id=b.dataset.nbgo;if(!id)return;if(id==='main')goTo(2,'Feuerwache '+G().name);else{const st=ST.find(s=>s.id===id);goTo(st.x,'Feuerwehrhaus '+st.ort)}});
 
 /* ---------- Aufbau ---------- */
