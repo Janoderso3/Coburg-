@@ -990,17 +990,22 @@ class Bus:
     def roof(self):
         M = self.M
         mb = B.MeshBuilder()
-        # Klimaanlage (Dachaufbau) – Oberkante 3.21 m
-        B.add_rounded_box(mb, M["lack"], (3.05, 1.92, 0.16), 0.07, (-2.15, 0, 3.13), seg=4)
+        # Klimaanlage (Dachaufbau) – Oberkante 3.21 m; Lage aus zwei Seitenfotos (gelber Bus rechts,
+        # Bus von vorn links): zwischen Mitteltür und Vordertür, x -0.15 .. 2.85, vorn flache Keilverkleidung
+        ac0, ac1 = -0.15, 2.85
+        B.add_rounded_box(mb, M["lack"], (ac1 - ac0, 1.92, 0.16), 0.07, ((ac0 + ac1) / 2, 0, 3.13), seg=4)
         for k in range(4):
-            B.add_rounded_box(mb, M["kunststoff"], (0.42, 0.5, 0.012), 0.005, (-3.3 + k * 0.76, 0.48, 3.212), seg=1)
-            B.add_rounded_box(mb, M["kunststoff"], (0.42, 0.5, 0.012), 0.005, (-3.3 + k * 0.76, -0.48, 3.212), seg=1)
-        # Dachluken
-        for x in (2.55, -0.30):
+            for sy in (0.48, -0.48):
+                B.add_rounded_box(mb, M["kunststoff"], (0.42, 0.5, 0.012), 0.005, (ac0 + 0.36 + k * 0.76, sy, 3.212), seg=1)
+        keil = B.smooth_poly([(ac1 - 0.10, 3.05), (ac1 + 0.58, 3.05), (ac1 + 0.30, 3.13), (ac1 + 0.02, 3.205),
+                              (ac1 - 0.10, 3.205)], 0.05)
+        B.extrude_2d(mb, M["lack"], keil, 1.78, lambda p, h: np.column_stack([p[:, 0], np.full(len(p), h - 0.89), p[:, 1]]))
+        # Dachluken (hinter der Klimaanlage)
+        for x in (-1.25, -3.55):
             B.add_rounded_box(mb, M["innen_hell"], (0.92, 0.72, 0.06), 0.025, (x, 0, K.Z_TOP + 0.03), seg=2)
         # Antennen
         B.add_rounded_box(mb, M["kunststoff"], (0.16, 0.06, 0.07), 0.025, (4.3, 0, K.Z_TOP + 0.045), seg=2)
-        B.add_rounded_box(mb, M["kunststoff"], (0.10, 0.10, 0.03), 0.015, (1.4, 0.3, K.Z_TOP + 0.02), seg=2)
+        B.add_rounded_box(mb, M["kunststoff"], (0.10, 0.10, 0.03), 0.015, (-0.55, 0.3, K.Z_TOP + 0.02), seg=2)
         return self.obj(mb, "Dach")
 
     # ---------------------------------------------------------- Innenraum (einfach)
