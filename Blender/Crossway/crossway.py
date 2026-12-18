@@ -924,14 +924,15 @@ class Bus:
         M = self.M
         mb = B.MeshBuilder()
 
-        def head(hc, side, rot):
+        def head(hc, side, rot, w=0.26, h=0.52):
             R = B.rot_z(side * rot)
-            B.add_rounded_box(mb, M["schwarz"], (0.12, 0.26, 0.52), 0.05, hc, rot=R, seg=4)
+            B.add_rounded_box(mb, M["schwarz"], (0.12, w, h), 0.05, hc, rot=R, seg=4)
             # Spiegelglas (nach hinten), unten ein kleiner Weitwinkelspiegel
-            g = hc + R @ np.array([-0.061, 0, 0.045])
-            B.add_rounded_box(mb, M["chrom"], (0.006, 0.225, 0.34), 0.004, g, rot=R, seg=1)
-            g2 = hc + R @ np.array([-0.061, 0, -0.175])
-            B.add_rounded_box(mb, M["chrom"], (0.006, 0.225, 0.11), 0.004, g2, rot=R, seg=1)
+            k = h / 0.52
+            g = hc + R @ np.array([-0.061, 0, 0.045 * k])
+            B.add_rounded_box(mb, M["chrom"], (0.006, w - 0.035, 0.34 * k), 0.004, g, rot=R, seg=1)
+            g2 = hc + R @ np.array([-0.061, 0, -0.175 * k])
+            B.add_rounded_box(mb, M["chrom"], (0.006, w - 0.035, 0.11 * k), 0.004, g2, rot=R, seg=1)
 
         # rechts (Fotos wm03/wm04, aus beiden trianguliert): flacher Kunststoffsteg mit zwei Langlöchern,
         # Fuß an der A-Säule vor der Tür, steigt parallel zur Seitenwand nach vorn und biegt vor der
@@ -951,13 +952,14 @@ class Bus:
         B.tube(mb, M["schwarz"], np.column_stack([5.385 + 0.026 * np.cos(a), np.full_like(a, -(K.HW + 0.03)),
                                                   2.71 + 0.02 * np.sin(a)]), 0.006, 8, closed=True)
         head(hc, side, 0.22)
-        # links: Fuß an der Dachecke, kurzer Bogen nach außen, Kopf neben dem Fahrerfenster
+        # links (Fotos von vorn links und von vorn, aus beiden trianguliert): kleiner Kopf (0.20 x 0.40)
+        # neben dem Fahrerfenster, kurzer Hakenarm von der Seitenwand auf Höhe der Scheibenoberkante
         side = 1
-        hc = np.array([5.36, 1.46, 2.43])
-        path = np.array([[5.46, K.HW - 0.015, 2.935], [5.45, 1.36, 2.975], [5.40, 1.44, 2.93], [hc[0] + 0.01, 1.46, hc[2] + 0.255]])
-        B.tube(mb, M["schwarz"], spline(path, 10), 0.024, 12)
-        B.add_rounded_box(mb, M["schwarz"], (0.12, 0.07, 0.06), 0.025, (5.46, K.HW - 0.015, 2.925), seg=2)
-        head(hc, side, 0.12)
+        hc = np.array([5.37, 1.385, 2.33])
+        path = np.array([[5.27, K.HW - 0.01, 2.62], [5.30, 1.335, 2.665], [5.355, 1.38, 2.645], [hc[0], hc[1], hc[2] + 0.17]])
+        B.tube(mb, M["schwarz"], spline(path, 10), 0.02, 12)
+        B.add_rounded_box(mb, M["schwarz"], (0.09, 0.05, 0.10), 0.02, (5.27, K.HW + 0.01, 2.62), seg=2)
+        head(hc, side, 0.12, 0.20, 0.40)
         return self.obj(mb, "Spiegel")
 
     def wipers(self):
