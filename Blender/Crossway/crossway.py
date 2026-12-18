@@ -10,6 +10,7 @@ import argparse
 
 import numpy as np
 import bpy
+import shapely
 from shapely.geometry import box, Point, Polygon, LineString
 from shapely.ops import unary_union
 from shapely import affinity
@@ -194,16 +195,16 @@ def _ell_rect(x0, z0, x1, z1, radii, n=14):
     return Polygon(pts).buffer(0)
 
 
-# Rückleuchte rechts, Foto-Abgleich wm06 (du = u - U7: > 0 läuft um die Heckecke; z in m):
-# breite Sichel, außen an der Ecke bis du 0.16, innen fast senkrecht, unten zur Mitte gezogen
-TL_OUT = [(0.040, 1.415), (0.125, 1.345), (0.156, 1.283), (0.158, 1.194), (0.143, 1.084), (0.121, 0.997),
-          (0.082, 0.899), (0.041, 0.824), (0.004, 0.760), (-0.042, 0.712), (-0.096, 0.694)]
-TL_IN = [(-0.227, 0.700), (-0.165, 0.734), (-0.102, 0.787), (-0.051, 0.851), (-0.005, 0.926), (0.015, 1.013),
-         (0.028, 1.090), (0.038, 1.200), (0.038, 1.310), (0.036, 1.400)]
+# Rückleuchte rechts, Foto-Abgleich wm06 (du = u - U7: > 0 läuft in die Heckecke; z in m):
+# breite Sichel, außen bis kurz vor die enge Ecke, innen fast senkrecht, unten zur Mitte gezogen
+TL_OUT = [(0.045, 1.415), (0.111, 1.345), (0.133, 1.282), (0.134, 1.194), (0.123, 1.084), (0.109, 0.997),
+          (0.079, 0.899), (0.046, 0.824), (0.008, 0.760), (-0.042, 0.712), (-0.096, 0.694)]
+TL_IN = [(-0.227, 0.700), (-0.165, 0.734), (-0.102, 0.787), (-0.051, 0.851), (-0.005, 0.926), (0.020, 1.013),
+         (0.034, 1.090), (0.044, 1.200), (0.045, 1.310), (0.042, 1.400)]
 TAILLIGHT = B.smooth_poly([(K.U7 + a, z) for a, z in TL_OUT + TL_IN], 0.006)
 TL_EDGE = LineString([(K.U7 + a, z) for a, z in TL_OUT[1:-1]])
-# Motorklappe: oben 1.79, seitlich bis du 0.017, unten folgt die Fuge der Leuchten-Innenkante bis zum Stoßfänger
-_FL = [(0.017, 1.79), (0.017, 1.40), (0.022, 1.30), (0.022, 1.20), (0.012, 1.09), (0.0, 1.013), (-0.02, 0.926),
+# Motorklappe: oben 1.79, seitlich bis du 0.024, unten folgt die Fuge der Leuchten-Innenkante bis zum Stoßfänger
+_FL = [(0.024, 1.79), (0.024, 1.40), (0.029, 1.30), (0.029, 1.20), (0.020, 1.09), (0.006, 1.013), (-0.019, 0.926),
        (-0.065, 0.851), (-0.115, 0.787), (-0.178, 0.734), (-0.24, 0.700)]
 _flr = [(K.U7 + a, z) for a, z in _FL]
 FLAP = B.smooth_poly(_flr + [(2 * UR0 - u, z) for u, z in reversed(_flr)], 0.012)
@@ -211,6 +212,9 @@ FLAP = B.smooth_poly(_flr + [(2 * UR0 - u, z) for u, z in reversed(_flr)], 0.012
 BADGE_RECESS = _yz(B.smooth_poly([(0.67, 0.86), (-0.67, 0.86), (-0.755, 0.702), (0.755, 0.702)], 0.03))
 PLATE_RECESS = _yz(_ell_rect(-0.212, 0.425, 0.212, 0.64, [(0.07, 0.07), (0.07, 0.07), (0.02, 0.02), (0.02, 0.02)]))
 RECESS_D = 0.025
+# Stoßfänger-Mittelteil zwischen den schrägen Fugen: wölbt sich vor (gerundete Kanten, Foto wm06)
+BUMPER = _yz(Polygon([(0.812, 0.695), (-0.812, 0.695), (-0.90, 0.39), (0.90, 0.39)]))
+BUMPER_H, BUMPER_R = 0.03, 0.05
 
 
 def _louvres():
@@ -410,7 +414,7 @@ class Bus:
         hs.append(box(MID_DOOR[0], K.Z_BOT - 0.2, MID_DOOR[1], DOOR_TOP))
         hs += [HEADLIGHT, mirror_front(HEADLIGHT)]          # Scheinwerfer sitzen vertieft hinter Klarglas
         hs += [g for g, *_ in LOUVRES]                      # Lüftungsgitter: Öffnungen mit Rippen dahinter
-        hs += [BADGE_RECESS, PLATE_RECESS]                  # Mulden am Heck
+        hs += [BADGE_RECESS, PLATE_RECESS, BUMPER]          # Mulden und Stoßfänger am Heck
         return unary_union(hs)
 
     def domain(self):
@@ -583,9 +587,12 @@ class Bus:
         bh = 0.024
         bt = affinity.scale(affinity.translate(bt, -btw / 2, 0), 0.42 / btw, bh, origin=(0, 0))
         B.emboss(mb, affinity.translate(bt, UR0, 0.7745), 0.0055, M["schwarz"], cell=0.01, base=-RECESS_D)
-        # Rückfahrkamera rechts in der Mulde, Parksensoren im Stoßfänger
+        # Rückfahrkamera rechts in der Mulde, Parksensoren im Stoßfänger und in den Eckteilen
         B.emboss(mb, Point(UR(-0.584), 0.80).buffer(0.015, 24), 0.008, M["schwarz"], base=-RECESS_D)
-        for y in (0.42, -0.42, 0.985, -0.985):
+        self.bumper(mb)
+        for y in (0.42, -0.42):
+            B.emboss(mb, Point(UR(y), 0.555).buffer(0.011, 20), 0.002, M["kunststoff"], base=BUMPER_H)
+        for y in (0.985, -0.985):
             B.emboss(mb, Point(UR(y), 0.555).buffer(0.011, 20), 0.002, M["kunststoff"])
         # Grill: durchgehendes schwarzes Band, Unterkante als glänzende Lippe leicht vorstehend
         B.emboss(mb, box(UF(-0.655), 0.546, UF(0.655), 0.556), 0.010, M["schwarz"])
@@ -613,10 +620,10 @@ class Bus:
             g = B.rrect(x - 0.035, 0.425, x + 0.035, 0.462, 0.012)
             B.emboss(mb, side_both(g) if x > MID_DOOR[1] or x < MID_DOOR[0] else mirror_front(g), 0.006, M["orange"])
         # hinterste Seitenleuchte und runder roter Rückstrahler sitzen in der Heckecke (Foto wm06)
-        uc = K.U_END - 0.13
-        g = B.rrect(uc - 0.035, 0.615, uc + 0.035, 0.652, 0.012)
+        uc = K.U_END - 0.18
+        g = B.rrect(uc - 0.035, 0.617, uc + 0.035, 0.654, 0.012)
         B.emboss(mb, unary_union([g, mirror_rear(g)]), 0.006, M["orange"])
-        g = Point(K.U_END - 0.10, 0.90).buffer(0.018, 20)
+        g = Point(K.U_END - 0.133, 0.898).buffer(0.018, 20)
         B.emboss(mb, unary_union([g, mirror_rear(g)]), 0.005, M["rot_glas"])
         # Rückleuchten-Lichtband + obere Begrenzungsleuchten hinten
         for sgn in (1, -1):
@@ -655,6 +662,35 @@ class Bus:
         gl = affinity.translate(gcw, UL(3.55 + cww * hh * 1.15) - 3.55, 0)
         B.emboss(mb, gl, 0.002, M["alu"], cell=0.03)
         return self.obj(mb, "Anbauteile")
+
+    def bumper(self, mb):
+        """Stoßfänger-Mittelteil als eigene Fläche: um BUMPER_H vor der Haut, Kanten mit Viertelkreis-Profil
+        (Breite BUMPER_R) zur Fuge, zur Unterkante und als Lippe in die Kennzeichenmulde."""
+        g = BUMPER.intersection(box(K.U_START, 0.40, K.U_END, 1.0)).difference(PLATE_RECESS)
+        edge = g.boundary
+        H, Rr = BUMPER_H, BUMPER_R
+
+        def off(u, z):
+            d = shapely.distance(shapely.points(u, z), edge)
+            t = np.clip(d / Rr, 0, 1)
+            return H * np.sqrt(1 - (1 - t) ** 2)
+        u0, z0, u1, z1 = g.bounds
+        fine = []
+        for y in (0.90, -0.90, 0.212, -0.212):            # Fugenenden und Kennzeichenmulde fein teilen
+            fine.append(np.arange(UR(y) - 0.12, UR(y) + 0.12, 0.007))
+        ul = np.union1d(np.arange(u0, u1 + 0.03, 0.03), np.concatenate(fine))
+        zl = np.arange(z0, z1 + 0.006, 0.006)
+        uv, tris = B.tessellate(g, ul, zl)
+        u, z = uv[:, 0], uv[:, 1]
+        P = K.place(u, z, off(u, z))
+        e = 2e-4
+        Pu = K.place(u + e, z, off(u + e, z)) - K.place(u - e, z, off(u - e, z))
+        Pz = K.place(u, z + e, off(u, z + e)) - K.place(u, z - e, off(u, z - e))
+        N = np.cross(Pu, Pz)
+        sn = K.normal(u, z)
+        N *= np.sign(np.sum(N * sn, 1))[:, None]
+        N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
+        mb.add(P, tris.tolist(), self.M["lack"], normals=N, flip_to=sn)
 
     def louvres(self):
         """Lüftungsgitter: Öffnung in der Haut mit Laibung in Wagenfarbe, darin waagrechte gewölbte Rippen

@@ -145,6 +145,40 @@ def _bot_off(z):
     return r - np.sqrt(np.maximum(r * r - t * t, 0))
 
 
+def rear_k(z):
+    """Größe der hinteren Eckrundung (1 = volle Superellipse AX x AY_R). Heckfoto: unten (Leuchten,
+    Stoßfänger) läuft das Heck fast flach bis an eine enge Ecke, oben am Fenster ist die Ecke runder."""
+    return REAR_K_LOW + (REAR_K_HIGH - REAR_K_LOW) * _smooth(*REAR_K_Z, z)
+
+
+REAR_K_LOW, REAR_K_HIGH = 0.2, 0.6      # Silhouette der linken Heckecke im Heckfoto (wm06)
+REAR_K_Z = (1.75, 2.35)
+
+
+def _rear_corner(s, axr, ayr, k):
+    """Hintere Ecke als Weg vom Heckende (s = 0) zur Seite (s = 1): Heckfläche läuft um (1-k)*AY weiter,
+    dann Superellipse k*AX x k*AY, dann die Seite um (1-k)*AX. Rückgabe (dx, dy) ab Heckende der Ecke
+    (dx nach vorn, dy nach außen)."""
+    ax, ay = k * axr, k * ayr
+    a, c = (1 - k) * ayr, (1 - k) * axr
+    arc = 0.80 * (ax + ay)                         # Bogenlänge der Superellipse (N ~ 2.6), genügt für die Teilung
+    L = a + arc + c
+    t = s * L
+    dx = np.zeros_like(t)
+    dy = np.zeros_like(t)
+    m1 = t <= a
+    dy[m1] = t[m1]
+    m2 = (t > a) & (t <= a + arc)
+    th = (t[m2] - a[m2]) / np.maximum(arc[m2], 1e-9) * np.pi / 2
+    cc, ss = _se(th, N_R)
+    dx[m2] = ax[m2] * (1 - cc)
+    dy[m2] = a[m2] + ay[m2] * ss
+    m3 = t > a + arc
+    dx[m3] = ax[m3] + (t[m3] - a[m3] - arc[m3])
+    dy[m3] = ayr[m3]
+    return dx, dy
+
+
 def _se(theta, n):
     c = np.cos(theta)
     s = np.sin(theta)
@@ -205,11 +239,11 @@ def surface(u, z):
     x[m] = XF_C - (u[m] - U4)
     y[m] = w[m]
 
+    kr = rear_k(z)
     m = (u > U5) & (u <= U6)                        # Ecke hinten links
-    th = (1 - (u[m] - U5) / CA_R) * np.pi / 2
-    c, s = _se(th, N_R)
-    x[m] = XR_C - axr[m] * c
-    y[m] = ycr[m] + ayr[m] * s
+    dx, dy = _rear_corner(1 - (u[m] - U5) / CA_R, axr[m], ayr[m], kr[m])
+    x[m] = XR_C - axr[m] + dx
+    y[m] = ycr[m] + dy
 
     m = (u > U6) & (u <= U7)                        # Heck
     t = 1 - (u[m] - U6) / (U7 - U6) * 2             # 1 .. -1
@@ -217,10 +251,9 @@ def surface(u, z):
     x[m] = xr[m] + BULGE_R * (1 - (1 - t * t) ** 2)
 
     m = u > U7                                      # Ecke hinten rechts
-    th = (u[m] - U7) / CA_R * np.pi / 2
-    c, s = _se(th, N_R)
-    x[m] = XR_C - axr[m] * c
-    y[m] = -(ycr[m] + ayr[m] * s)
+    dx, dy = _rear_corner((u[m] - U7) / CA_R, axr[m], ayr[m], kr[m])
+    x[m] = XR_C - axr[m] + dx
+    y[m] = -(ycr[m] + dy)
 
     return np.stack([x, y, z], axis=-1)
 
