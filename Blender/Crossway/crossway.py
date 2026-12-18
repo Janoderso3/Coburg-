@@ -76,16 +76,21 @@ HEADLIGHT, DRL_PATH = _headlight()
 
 # Heckscheibe (Foto-Abgleich): 2.135 bis 2.88 m, fast heckbreit, oben kleine, unten größere Eckradien;
 # die dritten Bremsleuchten sitzen darüber im Dachabschluss
+# Heckscheibe nach dem Heckfoto (Kontur spaltenweise abgetastet und auf die Haut rückprojiziert), Hälfte y > 0:
+# Oberkante gerade bei 2.856, bis 2.56 volle Breite, darunter trapezförmig eingezogen bis ±0.85 an der leicht
+# gebogenen Unterkante (2.13 .. 2.15)
+RW_HALF = [(0.0, 2.856), (1.058, 2.856), (1.058, 2.56), (1.04, 2.48), (1.005, 2.38), (0.965, 2.29), (0.925, 2.21), (0.89, 2.15), (0.85, 2.128),
+           (0.60, 2.138), (0.30, 2.149), (0.0, 2.152)]
+
+
+def _half_to_uz(half):
+    """Symmetrische Heckform aus der Hälfte y > 0 (Liste von oben nach unten) -> Polygon in (u, z)."""
+    full = half + [(-y, z) for y, z in reversed(half[1:-1])]
+    return Polygon([(UR(y), z) for y, z in full]).buffer(0)
+
+
 def _rear_window():
-    from shapely.geometry import Polygon as _P
-    y0, z0, z1, rt, rb = 1.055, 2.135, 2.88, 0.04, 0.11
-    o = []
-    H = math.pi / 2
-    _arc(o, UR(-y0) - rt, z1 - rt, rt, 0, H, 6)          # oben rechts (Bus rechts = großes u)
-    _arc(o, UR(y0) + rt, z1 - rt, rt, H, 2 * H, 6)
-    _arc(o, UR(y0) + rb, z0 + rb, rb, 2 * H, 3 * H, 10)
-    _arc(o, UR(-y0) - rb, z0 + rb, rb, 3 * H, 4 * H, 10)
-    return _P(o).buffer(0)
+    return B.smooth_poly(list(_half_to_uz(RW_HALF).exterior.coords), 0.03)
 
 
 def spline(path, n=8):
@@ -491,9 +496,14 @@ class Bus:
         gap.append(LineString([(UR(0.83), 0.695), (UR(-0.83), 0.695)]).buffer(0.0035))
         for sgn in (1, -1):
             gap.append(LineString([(UR(sgn * 0.812), 0.695), (UR(sgn * 0.90), 0.39)]).buffer(0.0035))
-        bez = B.smooth_poly([(UR(1.085), 2.93), (UR(-1.085), 2.93), (UR(-1.07), 2.20), (UR(-0.96), 1.965),
-                             (UR(0.96), 1.965), (UR(1.07), 2.20)], 0.08)
-        gap.append(bez.difference(bez.buffer(-0.005)))
+        # Charakterlinie der Heckpfosten: von der oberen Scheibenecke schräg nach außen bis über die Motorklappe
+        crease = [(0.035, 2.75), (0.044, 2.678), (0.050, 2.588), (0.062, 2.498), (0.075, 2.236), (0.091, 1.883),
+                  (0.097, 1.816), (0.103, 1.760), (0.116, 1.714), (0.125, 1.700)]
+        cl = LineString([(K.U7 + a, z) for a, z in crease]).buffer(0.0025)
+        gap += [cl, mirror_rear(cl)]
+        # Unterkante der Dachkappe über der Scheibe: Schattenfuge im Bogen (2.957 Mitte, 2.92 außen)
+        ys = np.linspace(-1.10, 1.10, 45)
+        gap.append(LineString([(UR(y), 2.957 - 0.035 * y * y) for y in ys]).buffer(0.004))
         R.append((unary_union(gap), "gitter"))
         # seitliche Klappenfugen (Batterie/Gepäck; rechts hinten Motorraumklappe vom Fensterband bis unten, Foto wm06)
         gaps = []
@@ -572,9 +582,18 @@ class Bus:
         g = affinity.scale(affinity.translate(letters, -wl / 2, -0.5), 0.76 / wl, h, origin=(0, 0))
         B.emboss(mb, affinity.translate(g, UF0, 0.772), 0.008, M["logo_titan"], cell=0.02)
         # IVECO hinten
-        h2 = 0.118
-        g2 = affinity.scale(affinity.translate(letters, -wl / 2, -0.5), h2, h2, origin=(0, 0))
-        B.emboss(mb, affinity.translate(g2, UR0, 2.035), 0.006, M["logo_titan"], cell=0.02)
+        # Rahmen um Heckscheibe und Logofeld (steht 8 mm vor, wirft unten Schatten): seitlich 3 cm neben der
+        # Scheibe, unten bis 2.005; darauf IVECO verchromt, 0.578 x 0.08 m, Mitte 2.06 (Heckfoto)
+        rw = REAR_WINDOW
+        low = _half_to_uz([(0.955, 2.21), (0.84, 2.005), (0.0, 2.005)])
+        bez = unary_union([rw.buffer(0.03), low])
+        bez = B.smooth_poly(list(bez.exterior.coords), 0.04)
+        frame = bez.difference(rw.buffer(0.014)).intersection(box(K.U_START, 0.0, K.U_END, 2.80))
+        B.emboss(mb, frame, 0.008, M["lack"], cell=0.03)
+        g2 = affinity.scale(affinity.translate(letters, -wl / 2, -0.5), 0.578 / wl, 0.08, origin=(0, 0))
+        B.emboss(mb, affinity.translate(g2, UR0, 2.06), 0.006, M["chrom"], cell=0.02, base=0.008)
+        # kleiner Sensor mittig unter der Dachkappe
+        B.emboss(mb, Point(UR0, 2.935).buffer(0.008, 16), 0.004, M["schwarz"])
         # Schloss der Motorklappe
         B.emboss(mb, Point(UR(-0.447), 1.304).buffer(0.022, 24), 0.006, M["chrom"])
         B.emboss(mb, Point(UR(-0.447), 1.304).buffer(0.010, 16), 0.009, M["schwarz"])
@@ -641,11 +660,16 @@ class Bus:
             low = inner.intersection(box(K.U7 - 0.3, 0.0, K.U7 + 0.3, 0.755)).difference(zone.buffer(0.01))
             top = inner.intersection(box(K.U7 - 0.3, 1.33, K.U7 + 0.3, 1.5)).difference(zone.buffer(0.01))
             B.emboss(mb, SR(unary_union([low, top])), 0.002, M["rot"])
-            # dritte Bremsleuchten: flache Linsen über den oberen Scheibenecken im Dachabschluss
-            top = B.smooth_poly([(UR(-1.065), 2.900), (UR(-0.99), 2.942), (UR(-0.84), 2.950), (UR(-0.77), 2.930),
-                                 (UR(-0.80), 2.912), (UR(-0.95), 2.898)], 0.012)
-            B.emboss(mb, SR(top), 0.007, M["rot_glas"])
-            B.emboss(mb, SR(LineString([(UR(-1.02), 2.912), (UR(-0.83), 2.932)]).buffer(0.0045)), 0.009, M["chrom"])
+            # dritte Bremsleuchten in den oberen Scheibenecken (Heckfoto): halbe Ellipse 0.27 x 0.075 m auf der
+            # Scheibenoberkante, rotes Glas, weißes LED-Feld oben in der Mitte, heller Rand unten
+            t = np.linspace(0, np.pi, 40)
+            arch = [(0.935 + 0.135 * math.cos(a), 2.858 + 0.075 * math.sin(a)) for a in t]
+            lens = _yz(Polygon(arch).buffer(0))
+            B.emboss(mb, SR(lens), 0.010, M["rot_glas"])
+            leds = _yz(Point(0.928, 2.905).buffer(1.0, 24))
+            leds = affinity.scale(leds, 0.042, 0.022, origin=(UR(0.928), 2.905))
+            B.emboss(mb, SR(leds), 0.012, M["tl_klar"])
+            B.emboss(mb, SR(_yz(box(0.80, 2.850, 1.07, 2.861))), 0.011, M["alu"])
             ft = B.rrect(K.XF_C + 0.30, 2.93, K.XF_C + 0.40, 2.955, 0.01)
             B.emboss(mb, ft if sgn > 0 else mirror_front(ft), 0.005, M["led_aus"])
         # Gummidichtungen um die Türöffnungen
