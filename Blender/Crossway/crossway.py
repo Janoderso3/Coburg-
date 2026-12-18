@@ -933,21 +933,23 @@ class Bus:
             g2 = hc + R @ np.array([-0.061, 0, -0.175])
             B.add_rounded_box(mb, M["chrom"], (0.006, 0.225, 0.11), 0.004, g2, rot=R, seg=1)
 
-        # rechts: zwei parallele Rohre (Leiterarm) von der Seitenwand über der Tür nach vorn oben
+        # rechts (Fotos wm03/wm04, aus beiden trianguliert): flacher Kunststoffsteg mit zwei Langlöchern,
+        # Fuß an der A-Säule vor der Tür, steigt parallel zur Seitenwand nach vorn und biegt vor der
+        # Frontscheibe nach unten in den Spiegelkopf
         side = -1
-        hc = np.array([6.29, -1.50, 2.455])
-        for dz, mid in ((0.0, 0.0), (-0.13, 0.05)):
-            path = np.array([
-                [5.30, -(K.HW + 0.005), 2.745 + dz],
-                [5.52, -1.37, 2.83 + dz * 0.6],
-                [5.82, -1.455, 2.875 + dz * 0.3],
-                [6.08, -1.495, 2.88 + dz * 0.1 + mid * 0.1],
-                [6.24, -1.50, 2.83],
-                [hc[0] - 0.01, -1.50, hc[2] + 0.255]])
-            B.tube(mb, M["schwarz"], spline(path, 10), 0.017, 12)
-        # Querstrebe und Fuß an der Seitenwand
-        B.tube(mb, M["schwarz"], np.array([[5.66, -1.41, 2.835], [5.66, -1.41, 2.745]]), 0.014, 10)
-        B.add_rounded_box(mb, M["schwarz"], (0.10, 0.05, 0.22), 0.02, (5.30, -(K.HW + 0.01), 2.68), seg=2)
+        hc = np.array([6.10, -1.36, 2.46])
+        cl = LineString(spline(np.array([[5.44, 2.690], [5.62, 2.735], [5.80, 2.770], [5.95, 2.790],
+                                          [6.04, 2.775], [6.095, 2.735], [6.10, 2.70]]), 8))
+        arm = cl.buffer(0.066, quad_segs=10)
+        slots = [shapely.ops.substring(cl, a, b).buffer(0.024, quad_segs=8) for a, b in ((0.09, 0.20), (0.235, 0.42))]
+        arm = arm.difference(unary_union(slots))
+        y0, t = -(K.HW + 0.05), 0.034
+        B.extrude_2d(mb, M["schwarz"], arm, t, lambda p, h: np.column_stack([p[:, 0], np.full(len(p), y0 - h), p[:, 1]]))
+        # Fuß an der Säule, dahinter eine kleine Öse (wm04)
+        B.add_rounded_box(mb, M["schwarz"], (0.11, 0.075, 0.19), 0.025, (5.455, -(K.HW + 0.035), 2.69), seg=2)
+        a = np.linspace(0, 2 * np.pi, 17)[:-1]
+        B.tube(mb, M["schwarz"], np.column_stack([5.385 + 0.026 * np.cos(a), np.full_like(a, -(K.HW + 0.03)),
+                                                  2.71 + 0.02 * np.sin(a)]), 0.006, 8, closed=True)
         head(hc, side, 0.22)
         # links: Fuß an der Dachecke, kurzer Bogen nach außen, Kopf neben dem Fahrerfenster
         side = 1
