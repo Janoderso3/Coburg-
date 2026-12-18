@@ -269,6 +269,36 @@ def emboss(mb, geom, h, mat, side_mat=None, sink=0.003, step=0.02, cell=0.06, ba
             mb.add(pts, faces, side_mat, flip_to=want)
 
 
+def recess(mb, geom, depth, mat, floor_mat=None, step=0.01):
+    """Vertiefung in der Haut (geom ist als Loch aus der Haut genommen): Laibung bis depth nach innen,
+    auf Wunsch ein Boden. Die Laibung zeigt zur Öffnung hin (Polygoninneres liegt links jeder Kante)."""
+    for p in as_polys(geom):
+        p = shapely.geometry.polygon.orient(p, 1.0)
+        for ring in [p.exterior] + list(p.interiors):
+            c = densify_ring(np.asarray(ring.coords), step)
+            n = len(c)
+            if n < 3:
+                continue
+            pts = np.concatenate([K.place(c[:, 0], c[:, 1], 0.0), K.place(c[:, 0], c[:, 1], np.full(n, -depth))])
+            faces, want = [], np.zeros((2 * n, 3))
+            for i in range(n):
+                j = (i + 1) % n
+                d = c[j] - c[i]
+                perp = np.array([-d[1], d[0]])
+                ln = np.linalg.norm(perp)
+                if ln < 1e-9:
+                    continue
+                perp /= ln
+                m = (c[i] + c[j]) / 2
+                d3 = K.surface(m[0] + perp[0] * 1e-3, m[1] + perp[1] * 1e-3) - K.surface(m[0], m[1])
+                faces.append((i, j, n + j, n + i))
+                for k in (i, j, n + i, n + j):
+                    want[k] += d3
+            mb.add(pts, faces, mat, flip_to=want)
+    if floor_mat is not None:
+        skin_piece(mb, geom, floor_mat, off=-depth)
+
+
 # ================================================================ Grundkörper
 def lathe(profile, segs=48, axis="y"):
     """Drehkörper um die y-Achse. profile: Liste (r, y). Rückgabe pts, quads."""
