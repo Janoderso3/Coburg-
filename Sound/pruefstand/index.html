@@ -95,7 +95,13 @@ ul.q span{color:var(--mute)}
         <option value="fahrer">Hörposition: Fahrerplatz</option>
         <option value="fahrgast">Hörposition: hinten im Bus</option>
       </select>
-      <p class="leise" id="leise" hidden>Kein Ton? Am iPad Lautstärke hoch und Stummschaltung aus.</p>
+      <select id="weg" aria-label="Ausgabeweg">
+        <option value="direkt">Ausgabe: direkt</option>
+        <option value="medien">Ausgabe: Medien</option>
+      </select>
+      <button class="btn" id="testton" type="button">Testton</button>
+      <p class="leise" id="tonst">Ton noch aus.</p>
+      <p class="leise" id="leise" hidden>Der Pegel ist da. Hörst du trotzdem nichts: am iPad Lautstärke hoch und Stummschalter aus, oder „Ausgabe: Medien“ wählen. Der Testton läuft ohne Web Audio und prüft nur den Lautsprecher.</p>
     </div>
   </div>
 </header>
@@ -504,6 +510,44 @@ function silentWav() {
   for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
   return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
 }
+// Ausgabeweg: „direkt“ = Web Audio an den Lautsprecher (daneben Stille als Medienwiedergabe),
+// „medien“ = Web Audio in einen Strom, den das <audio>-Element abspielt. Der zweite Weg gilt am iPad als Medienton.
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+snd.weg = store.get('ton-weg', 'direkt') === 'medien' ? 'medien' : 'direkt';
+snd.err = '';
+function route() {
+  if (!snd.out) return;
+  const ctx = snd.ctx;
+  mediaUnlock();
+  try { snd.out.disconnect(); } catch (e) {}
+  if (snd.weg === 'medien' && ctx.createMediaStreamDestination) {
+    if (!snd.msd) snd.msd = ctx.createMediaStreamDestination();
+    snd.out.connect(snd.msd);
+    if (mediaEl.srcObject !== snd.msd.stream) { mediaEl.removeAttribute('src'); mediaEl.srcObject = snd.msd.stream; }
+  } else {
+    snd.out.connect(ctx.destination);
+    if (mediaEl.srcObject) { mediaEl.srcObject = null; mediaEl.src = silentWav(); }
+  }
+  if (mediaEl.paused) { const p = mediaEl.play(); if (p && p.catch) p.catch((e) => { snd.err = 'Wiedergabe abgelehnt (' + e.name + ')'; tonBtn(); }); }
+  tonBtn();
+}
+// Testton: zwei kurze Töne als WAV über ein einfaches <audio>, ganz ohne Web Audio
+function beepWav() {
+  const sr = 22050, n = Math.round(0.8 * sr), b = new ArrayBuffer(44 + 2 * n), v = new DataView(b);
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + 2 * n, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true);
+  v.setUint32(28, 2 * sr, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, 2 * n, true);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, k = t < 0.35 ? 0 : 1, tt = t - k * 0.4, f = k ? 784 : 988;
+    const env = tt < 0 || tt > 0.32 ? 0 : Math.min(1, tt / 0.01) * Math.min(1, (0.32 - tt) / 0.05);
+    v.setInt16(44 + 2 * i, 0.5 * env * Math.sin(2 * Math.PI * f * t) * 32767, true);
+  }
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
 function mediaUnlock() {
   try {
     if (!mediaEl) {
@@ -535,7 +579,10 @@ function initAudio() {
   master.gain.value = +$('vol').value / 100;
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -12; comp.ratio.value = 4;
-  master.connect(comp).connect(ctx.destination);
+  master.connect(comp);
+  snd.out = ctx.createGain();
+  comp.connect(snd.out);
+  route();
   snd.meter = ctx.createAnalyser(); snd.meter.fftSize = 1024; snd.meterBuf = new Float32Array(1024);
   comp.connect(snd.meter);
   // Motorweg mit Hörposition
@@ -649,8 +696,8 @@ function initAudio() {
   // Aufnahmen laden
   fetchBuf('ton/druckluft.wav').then((b) => (snd.airBuf = b)).catch(() => toast('Druckluft-Aufnahme fehlt'));
   Promise.all([fetchBuf('ton/c9_aufnahme.wav'), fetch('ton/c9_aufnahme.json').then((r) => r.json())])
-    .then(([buf, notes]) => { snd.bands.c9 = new Band(ctx, snd.engLp, buf, notes, 'Cursor 9, eigene Aufnahme'); if (!snd.band) snd.band = snd.bands.c9; drawTape(); })
-    .catch((e) => toast('Motoraufnahme fehlt: ' + e.message));
+    .then(([buf, notes]) => { snd.bands.c9 = new Band(ctx, snd.engLp, buf, notes, 'Cursor 9, eigene Aufnahme'); if (!snd.band) snd.band = snd.bands.c9; drawTape(); tonBtn(); })
+    .catch((e) => { snd.err = 'Motoraufnahme fehlt (' + e.message + ')'; tonBtn(); toast('Motoraufnahme fehlt: ' + e.message); });
   tonBtn();
 }
 function setPos() {
@@ -665,7 +712,21 @@ $('vol').addEventListener('input', () => { if (snd.master) snd.master.gain.setTa
 function tonBtn() {
   const run = snd.ctx && snd.ready && snd.ctx.state === 'running';
   $('tonAn').hidden = !!run;
+  $('weg').value = snd.weg;
+  let t;
+  if (!snd.ready) t = 'Ton noch aus.';
+  else if (!run) t = 'Ton angehalten (' + snd.ctx.state + '). Tippe auf „Ton an“.';
+  else t = 'Ton läuft · ' + snd.ctx.sampleRate + ' Hz · Ausgabe ' + snd.weg + (snd.bands && Object.keys(snd.bands).length ? ' · Motor geladen' : ' · Motor lädt …');
+  if (snd.err) t += ' · ' + snd.err;
+  $('tonst').textContent = t;
 }
+$('weg').addEventListener('change', () => { snd.weg = $('weg').value === 'medien' ? 'medien' : 'direkt'; store.set('ton-weg', snd.weg); initAudio(); route(); });
+$('testton').addEventListener('click', () => {
+  const a = new Audio(beepWav());
+  a.setAttribute('playsinline', '');
+  const p = a.play();
+  if (p && p.then) p.then(() => toast('Testton gespielt. Gehört?'), (e) => { snd.err = 'Testton abgelehnt (' + e.name + ')'; tonBtn(); });
+});
 $('tonAn').addEventListener('click', initAudio);
 for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(ev, () => { if (!snd.ready || snd.ctx.state !== 'running') initAudio(); }, { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => {
