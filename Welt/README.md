@@ -123,7 +123,13 @@ Mit **Selbst fahren** steuert man den Bus selbst, entweder ab dem Betriebshof od
 - **Fahrstufen D, N, R** (Tasten D, N, R).
   - Zwischen D und R erst anhalten.
   - In D kriecht der Bus ohne Gas mit gut 4 km/h.
-- **Türen** (Taste T) öffnen nur im Stand. Offene Türen halten den Bus mit der Haltestellenbremse; sie löst beim Gasgeben, wenn die Türen zu sind.
+- **Türen:** Außenschwenktüren vorn (Tür 1, Taste 1) und in der Mitte (Tür 2, Taste 2), beide zusammen mit Taste T. Sie öffnen nur im Stand und schwenken um die Drehsäule nach außen, bis sie quer zur Seitenwand stehen. Offene Türen halten den Bus mit der Haltestellenbremse; sie löst beim Gasgeben, wenn alle Türen zu sind.
+- **Hupe:** Taste »Hupe« oder H, solange gedrückt.
+- **Ton** (auch beim Mitfahren), Knopf »Ton« für An/Aus, Lautstärke, Ausgabeweg und Testton:
+  - Motor aus der eigenen Cursor-9-Aufnahme wie im Sound-Prüfstand, gesteuert von Drehzahl und Last. Beim Mitfahren werden Gang und Drehzahl aus Tempo und Beschleunigung geschätzt.
+  - Druckluft (Freesound #504865 von rabbydaw, CC0) für Türen, Haltestellenbremse und Bremse, danach läuft der Verdichter nach. Türgong vor dem Schließen.
+  - Abrollen, Wind und Retarder aus gefiltertem Rauschen. Vom Fahrerplatz klingt der Motor gedämpft.
+  - Ausgabe »Direkt« (Web Audio) oder »Medien« (über ein `<audio>`-Element, am iPad auch bei Stummschaltung hörbar). Der Testton läuft ganz ohne Web Audio und zeigt, ob der Lautsprecher überhaupt etwas ausgibt.
 - **Antrieb:** Iveco Cursor 9 mit 1650 Nm von 1200 bis 1650/min und Abregeln bei 2500/min. Dazu eine ZF-Sechsgangautomatik mit Wandler (Übersetzungen 3,36 / 1,91 / 1,42 / 1,00 / 0,72 / 0,62, Achse 6,2).
   - Bei Vollgas schaltet sie erst kurz vor 2500/min hoch, bei Teilgas früh.
   - Kickdown bei durchgetretenem Gas; der Wandler ist ab dem 2. Gang überbrückt.
@@ -148,7 +154,7 @@ Mit **Selbst fahren** steuert man den Bus selbst, entweder ab dem Betriebshof od
 - `werkzeuge/packen.sh`: komprimiert die Kacheln (meshopt, 16-Bit-Positionen und -Texturkoordinaten) und wandelt sie für den Web-Betrachter um. Ohne `-vt 16` würden die Fensterkoordinaten zu grob.
 - `kacheln/`: die fertigen, komprimierten Kacheln und `welt.json`. In Unity mit glTFast und meshopt-Dekompression laden.
 - `fahrplan/`: der Fahrplanauszug (`fahrplan.json`) mit Quelle und Lizenz.
-- `betrachter/index.html`: Web-Betrachter (three.js). Er bietet Linien- und Fahrtauswahl, eine Übersicht, das Mitfahren nach Fahrplan, schaltende Ampeln, Fassaden mit Fenstern, das Selbstfahren mit Lenkrad, Pedalen und Automatik (hinter dem Bus oder vom Fahrerplatz aus), Halte mit Türöffnen und Bäume aus der Waldfläche.
+- `betrachter/index.html`: Web-Betrachter (three.js). Er bietet Linien- und Fahrtauswahl, eine Übersicht, das Mitfahren nach Fahrplan, schaltende Ampeln, Fassaden mit Fenstern, das Selbstfahren mit Lenkrad, Pedalen und Automatik (hinter dem Bus oder vom Fahrerplatz aus), Halte mit Türöffnen, Ton (`motorton.js`) und Bäume aus der Waldfläche.
 
 ## Neu bauen
 
@@ -162,7 +168,7 @@ werkzeuge/packen.sh ausgabe/
 
 Benötigt werden `numpy`, `shapely` (≥ 2), `pyarrow`, `Pillow`, `mapbox_earcut` und für die Dächer `compas_cgal` (CGAL, LGPL-3.0; ohne es werden alle Dächer flach). Ein Lauf dauert etwa 3 Minuten.
 
-Für den Betrachter kommt noch der Bus dazu: `gltfpack -i ../Blender/Crossway/viewer/crossway.glb -o bus.glb -cc -kn -km`, dann `glb2json.py bus.glb betrachter/bus.gltf.json`.
+Für den Betrachter kommt noch der Bus dazu: `gltfpack -i ../Blender/Crossway/viewer/crossway.glb -o bus.glb -cc -kn -km`, dann `glb2json.py bus.glb betrachter/bus.gltf.json`. Für den Ton `../Sound/pruefstand/ton/` nach `betrachter/ton/` kopieren (`motorton.js` liegt schon im Betrachter).
 
 ## Koordinaten
 

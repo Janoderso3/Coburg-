@@ -187,11 +187,12 @@ loadModel().then(gltf => {
     if (!leaf) continue;
     const box = new THREE.Box3().setFromObject(leaf), c = box.getCenter(new THREE.Vector3());
     const hinge = leaf.getWorldPosition(new THREE.Vector3());
+    const s = Math.sign(c.x - hinge.x) || 1;
+    // Außenschwenktür: dreht um die Drehsäule innen an der Scharnierkante nach außen
     const pivot = new THREE.Group();
-    pivot.position.set(hinge.x, 0, box.max.z - 0.05);
+    pivot.position.set(hinge.x + s * 0.05, 0, box.max.z - 0.06);
     leaf.parent.add(pivot);
     pivot.attach(leaf);
-    const s = Math.sign(c.x - hinge.x) || 1;
     doors.push({pivot, s});
   }
   $('#load').remove();
@@ -210,7 +211,7 @@ renderer.setAnimationLoop(now => {
   }
   if (doorPos !== doorTarget) {
     doorPos += Math.sign(doorTarget - doorPos) * Math.min(Math.abs(doorTarget - doorPos), dt / 1.6);
-    for (const d of doors) d.pivot.rotation.y = d.s * 1.45 * ease(doorPos);
+    for (const d of doors) d.pivot.rotation.y = -d.s * 1.62 * ease(doorPos);
   }
   controls.update();
   renderer.render(scene, camera);

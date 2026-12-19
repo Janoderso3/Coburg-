@@ -112,8 +112,21 @@ button:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
 #gearbox{display:flex;gap:4px}
 #gearbox button{width:52px;padding:0;font-size:18px;font-weight:700;background:var(--chip)}
 #gearbox button[aria-pressed=true]{background:#1f6fd1;border-color:#1f6fd1;color:#fff}
-#sdoor{background:var(--chip);width:100%}
-#sdoor[aria-pressed=true]{background:#d8262e;border-color:#d8262e;color:#fff}
+#sdoors{display:flex;gap:4px;width:100%}
+#sdoors button{flex:1;background:var(--chip);padding:0 6px}
+#sdoors button[aria-pressed=true]{background:#d8262e;border-color:#d8262e;color:#fff}
+#shorn{background:var(--chip)}
+#shorn.on{background:#ffb21a;border-color:#ffb21a;color:#1a1205}
+#tonp{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:30;width:min(400px,calc(100% - 24px));background:var(--chip);border-radius:14px;padding:12px 14px;box-shadow:0 8px 30px #0006;font-size:15px}
+#tonp[hidden]{display:none}
+#tonp h3{margin:0 0 8px;font-size:17px}
+#tonp .row{display:flex;gap:6px;align-items:center;margin:6px 0}
+#tonp .row>span{width:92px;flex:none;color:var(--sub);font-size:14px}
+#tonp .row button{flex:1}
+#tonp input[type=range]{flex:1}
+#tonp p{margin:6px 0;font-size:13px;color:var(--sub);line-height:1.35}
+#tonst{font-weight:600;color:var(--ink)}
+#tonst.bad{color:#d8262e}
 #pedals{display:flex;gap:10px;align-items:flex-end}
 .pedal{position:relative;width:86px;height:180px;border-radius:14px;background:#1d2227e8;border:2px solid #3a434c;overflow:hidden;touch-action:none;box-shadow:0 4px 14px #0005}
 #pBr{height:150px}
@@ -198,6 +211,7 @@ body.self #attr .lg{display:none}
       <button id="t1" aria-pressed="true">1×</button>
       <button id="t4" aria-pressed="false">4×</button>
       <button id="t10" aria-pressed="false">10×</button>
+      <button id="dton">Ton</button>
     </div>
   </div>
   <p class="note" id="msg">Linien und Zeiten nach dem VGN-Sollfahrplan. Die Wege sind über die echten Haltestellen durchs Straßennetz gelegt. Der Betriebshof beim Bahnhof Rödental ist frei gewählt.</p>
@@ -215,6 +229,7 @@ body.self #attr .lg{display:none}
     <button id="smid" hidden>Mitte</button>
     <button id="sguide" aria-pressed="true">Linienweg</button>
     <button id="sfull">Vollbild</button>
+    <button id="ston">Ton</button>
   </div>
   <div id="guide">
     <span id="gline">–</span>
@@ -242,9 +257,19 @@ body.self #attr .lg{display:none}
   </div>
   <div id="ctl">
     <div id="gearbox" role="group" aria-label="Fahrstufe"><button data-s="D">D</button><button data-s="N" aria-pressed="true">N</button><button data-s="R">R</button></div>
-    <button id="sdoor" aria-pressed="false">Türen</button>
+    <div id="sdoors" role="group" aria-label="Türen"><button id="sd1" aria-pressed="false">Tür 1</button><button id="sd2" aria-pressed="false">Tür 2</button><button id="shorn">Hupe</button></div>
     <div id="pedals"><div class="pedal" id="pBr" aria-label="Bremse"><span></span><i>Bremse</i></div><div class="pedal" id="pGa" aria-label="Gas"><span></span><i>Gas</i></div></div>
   </div>
+</div>
+<div id="tonp" hidden role="dialog" aria-label="Ton">
+  <h3>Ton</h3>
+  <div class="row"><span>Ton</span><button id="tOn" aria-pressed="true">An</button><button id="tOff" aria-pressed="false">Aus</button></div>
+  <div class="row"><span>Lautstärke</span><input id="tVol" type="range" min="0" max="1" step="0.05" aria-label="Lautstärke"></div>
+  <div class="row"><span>Ausgabe</span><button id="tWd" aria-pressed="true">Direkt</button><button id="tWm" aria-pressed="false">Medien</button></div>
+  <div class="row"><span>Prüfen</span><button id="tBeep">Testton</button><button id="tAir">Druckluft</button></div>
+  <p id="tonst">Ton startet beim ersten Tippen</p>
+  <p>Bleibt es still: zuerst Testton. Hörst du ihn, aber keinen Motor, auf „Medien“ umschalten. Am iPad den Stummschalter und die Lautstärketasten prüfen.</p>
+  <div class="row"><button id="tClose">Schließen</button></div>
 </div>
 <div id="load"><span id="lt">Welt wird geladen …</span><div id="bar"><span id="lb"></span></div></div>
 <footer id="attr"><span class="lg">Kartendaten </span>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a><span class="lg"> (ODbL)</span>, Overture Maps<span class="lg"> Foundation · Gelände: Terrain Tiles (Mapzen, AWS)</span> · Fahrplan: <a href="https://www.vgn.de/opendata">VGN</a><span class="lg"> (CC BY-SA 3.0 DE)</span></footer>
@@ -253,6 +278,7 @@ body.self #attr .lg{display:none}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/meshopt_decoder.js"></script>
+<script src="motorton.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -1068,7 +1094,7 @@ function goStop(k) {
 }
 
 // ---------------------------------------------------------------- Bus
-let bus = null, busLoading = false, wheels = [], steerW = [], doors = [], doorPos = 0, doorTarget = 0, lenk = null, lenkQ0 = null;
+let bus = null, busLoading = false, wheels = [], steerW = [], doors = [], doorP = [0, 0], doorT = [0, 0], lenk = null, lenkQ0 = null;
 const WB = 6.03, REAR = -2.73, R_W = 0.505;
 async function ensureBus() {
   if (bus || busLoading) return;
@@ -1107,11 +1133,13 @@ async function ensureBus() {
       if (!leaf) continue;
       const box = new THREE.Box3().setFromObject(leaf), c = box.getCenter(new THREE.Vector3());
       const hinge = leaf.position.clone();
+      const s = Math.sign(c.x - hinge.x) || 1;
+      // Außenschwenktür: Flügel hängt an einer Drehsäule innen an der Scharnierkante und schwenkt nach außen vor die Seitenwand
       const pivot = new THREE.Group();
-      pivot.position.set(hinge.x, 0, box.max.z - 0.05);
+      pivot.position.set(hinge.x + s * 0.05, 0, box.max.z - 0.06);
       leaf.parent.add(pivot);
       pivot.attach(leaf);
-      doors.push({pivot, s: Math.sign(c.x - hinge.x) || 1});
+      doors.push({pivot, s, g: name.startsWith('Tuer1') ? 0 : 1});
     }
   } catch (err) {
     $('#lt').textContent = 'Der Bus konnte nicht geladen werden (' + err.message + ').';
@@ -1165,9 +1193,9 @@ function startRun(k) {
   if (h.depot) {                      // Ausfahrt so, dass der Bus kurz vor der ersten Abfahrt am Startpunkt ist
     const h1 = run.halts[1];
     D.clock = h1.ab - Math.ceil((h1.s / 8 + 120) / 60) * 60;
-    D.arrived = D.clock; D.departAt = D.clock + 5; doorTarget = 0;
+    D.arrived = D.clock; D.departAt = D.clock + 5; setDoors(0, true);
   } else {
-    D.clock = h.ab - 25; D.arrived = D.clock; doorTarget = 1;
+    D.clock = h.ab - 25; D.arrived = D.clock; setDoors(1, true);
   }
   placeBus(true);
   hud();
@@ -1204,10 +1232,10 @@ function stepDrive(dt) {
     const h = H[D.cur];
     if (D.cur === H.length - 1) {     // Endhaltestelle: aussteigen lassen, dann Türen zu
       D.done = true;
-      doorTarget = D.clock - D.arrived < 20 ? 1 : 0;
+      setDoors(D.clock - D.arrived < 20 ? 1 : 0);
     } else {
       const depart = h.depot ? D.departAt : Math.max(D.arrived + 6, h.ab);
-      if (!h.depot) doorTarget = D.clock < depart - 1.6 ? 1 : 0;
+      if (!h.depot) setDoors(D.clock < depart - 1.6 ? 1 : 0);
       if (D.clock >= depart) { D.atStop = false; if (!h.depot) D.delay = D.clock - h.ab; }
     }
   } else {
@@ -1817,7 +1845,7 @@ function startSelf(takeover) {
     run.L = routes[trip().weg].L;               // aus dem Mitfahren übernehmen: Lage, Tempo, Uhr und nächster Halt bleiben
     const fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(bus.quaternion).setY(0).normalize();
     const rear = bus.position.clone().addScaledVector(fwd, REAR);
-    Object.assign(S, {x: rear.x, y: -rear.z, psi: Math.atan2(-fwd.z, fwd.x), v: D.v, sel: D.v > 0.2 ? 'D' : 'N', halt: D.atStop, doors: doorTarget > 0, s: D.s, delta: D.steer});
+    Object.assign(S, {x: rear.x, y: -rear.z, psi: Math.atan2(-fwd.z, fwd.x), v: D.v, sel: D.v > 0.2 ? 'D' : 'N', halt: D.atStop, doors: doorsOpen(), s: D.s, delta: D.steer});
     S.gear = 1;
     for (let k = 6; k > 1; k--) if (S.v * GR[k - 1] * KN > 900) { S.gear = k; break; }
     S.ne = Math.max(NIDLE, S.v * GR[S.gear - 1] * KN);
@@ -1832,14 +1860,14 @@ function startSelf(takeover) {
     const h1 = run.halts[dep ? 1 : 0];
     SD.clock = dep ? h1.ab - Math.ceil((h1.s / 6 + 180) / 60) * 60 : h1.ab - 60;
     Object.assign(SD, {next: dep ? 1 : 0, served: dep ? -1 : 0, delay: null});
-    doorTarget = dep ? 0 : 1;
+    setDoors(dep ? 0 : 1, true);
   }
   SD.hits = SD.red = 0; S.amp = null; ampPrev.clear(); S.ready = false; S.vis = null; S.hR = S.hF = at(run, S.s).pt.y + 0.22;
   wAng = 0; ped.gas = ped.brk = 0;
   buildGuide();
   setMode(view === 'cab' ? 'drive-cab' : 'drive');
   gearUI();
-  $('#sdoor').setAttribute('aria-pressed', S.doors);
+  doorUI();
   if (!takeover) toast(S.doors ? 'Türen schließen, Fahrstufe D wählen und Gas geben' : 'Fahrstufe D wählen und Gas geben. Gelenkt wird mit dem Lenkrad unten links, den Pfeiltasten oder durch Neigen.', 6);
   poseSelf(0, true);
 }
@@ -1969,15 +1997,44 @@ function setSel(s) {
   gearUI();
 }
 function gearUI() { for (const b of document.querySelectorAll('#gearbox button')) b.setAttribute('aria-pressed', b.dataset.s === S.sel); }
-function toggleDoors() {
-  if (!S.doors && Math.abs(S.v) > 0.3) { toast('Türen öffnen erst im Stand'); return; }
-  S.doors = !S.doors;
+// Türen: Tür 1 vorn, Tür 2 Mitte. Öffnen nur im Stand, dann hält die Haltestellenbremse den Bus.
+function setDoor(i, v, quiet) {
+  if (doorT[i] === v) return false;
+  doorT[i] = v;
+  if (!quiet) (v ? Motorton.doorOpen : Motorton.doorClose)();
+  return true;
+}
+function setDoors(v, quiet) {
+  const a = setDoor(0, v, true), b = setDoor(1, v, true);
+  if ((a || b) && !quiet) (v ? Motorton.doorOpen : Motorton.doorClose)();
+}
+const doorsOpen = () => doorT[0] > 0 || doorT[1] > 0;
+function doorUI() { $('#sd1').setAttribute('aria-pressed', doorT[0] > 0); $('#sd2').setAttribute('aria-pressed', doorT[1] > 0); }
+function toggleDoor(i) {
+  if (!doorT[i] && Math.abs(S.v) > 0.3) { toast('Türen öffnen erst im Stand'); return; }
+  setDoor(i, doorT[i] ? 0 : 1);
+  S.doors = doorsOpen();
   if (S.doors) S.halt = true;
-  doorTarget = S.doors ? 1 : 0;
-  $('#sdoor').setAttribute('aria-pressed', S.doors);
+  doorUI();
+}
+function toggleDoors() {
+  const v = doorsOpen() ? 0 : 1;
+  if (v && Math.abs(S.v) > 0.3) { toast('Türen öffnen erst im Stand'); return; }
+  setDoors(v);
+  S.doors = !!v;
+  if (S.doors) S.halt = true;
+  doorUI();
 }
 for (const b of document.querySelectorAll('#gearbox button')) b.addEventListener('click', () => setSel(b.dataset.s));
-$('#sdoor').addEventListener('click', toggleDoors);
+$('#sd1').addEventListener('click', () => toggleDoor(0));
+$('#sd2').addEventListener('click', () => toggleDoor(1));
+{ // Hupe: solange gedrückt
+  const hb = $('#shorn');
+  const on = e => { e.preventDefault(); Motorton.unlock(); Motorton.horn(true); hb.classList.add('on'); };
+  const off = () => { Motorton.horn(false); hb.classList.remove('on'); };
+  hb.addEventListener('pointerdown', on);
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) hb.addEventListener(ev, off);
+}
 $('#stilt').addEventListener('click', toggleTilt);
 $('#smid').addEventListener('click', () => { tilt.zero = null; wAng = 0; });
 $('#sguide').addEventListener('click', e => e.currentTarget.setAttribute('aria-pressed', e.currentTarget.getAttribute('aria-pressed') !== 'true'));
@@ -2028,10 +2085,80 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'd' || k === 'n' || k === 'r') setSel(k.toUpperCase());
   else if (k === 't') toggleDoors();
+  else if (k === '1' || k === '2') toggleDoor(+k - 1);
+  else if (k === 'h' && !e.repeat) { Motorton.horn(true); $('#shorn').classList.add('on'); }
   else if (k === 'k') $('#scam').click();
 });
-addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) keys[e.key] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) keys[e.key] = false; if (e.key.toLowerCase() === 'h') { Motorton.horn(false); $('#shorn').classList.remove('on'); } });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; Motorton.horn(false); });
+
+// ---------------------------------------------------------------- Ton
+// Motor aus der eigenen Cursor-9-Aufnahme, dazu Druckluft, Abrollen, Wind, Retarder, Türgong und Hupe (motorton.js).
+// Selbst fahren: Werte aus dem Fahrmodell. Mitfahren: Drehzahl aus Tempo und geschätztem Gang, Last aus der Beschleunigung.
+const TN = {halt: false, atStop: false, brPk: 0, vPrev: 0, a: 0, gear: 1, hint: false};
+function mfGear(v, a) {                 // Mitfahren: schalten wie die Automatik, beim Beschleunigen später hoch
+  const n = k => v * GR[k - 1] * KN, acc = a > 0.15;
+  if (TN.gear < 6 && n(TN.gear) > (acc ? 1650 : 1250)) TN.gear++;
+  else if (TN.gear > 1 && n(TN.gear) < (acc ? 950 : 780)) TN.gear--;
+  if (v < 0.3) TN.gear = 1;
+  return TN.gear;
+}
+function tonTick(dt) {
+  if (!Motorton.ready) return;
+  const drive = W && bus && mode !== 'overview' && !(paused && !selfDrive);
+  const cab = mode === 'drive-cab';
+  if (!drive) { Motorton.update(dt, {on: false, rpm: NIDLE, load: 0, v: 0, ret: 0, cab}); Motorton.horn(false); return; }
+  if (selfDrive) {
+    if (TN.halt && !S.halt) Motorton.release();
+    TN.halt = S.halt;
+    TN.brPk = S.br > 0.06 ? Math.max(TN.brPk, S.br) : (TN.brPk > 0.3 && Math.abs(S.v) > 0.5 ? (Motorton.brakeAir(TN.brPk), 0) : 0);
+    Motorton.update(dt, {on: true, rpm: S.ne, load: S.halt || S.doors ? 0 : S.th, v: S.v, ret: S.ret, cab});
+  } else {
+    const ts = Math.max(1, tscale), a = (D.v - TN.vPrev) / Math.max(1e-3, dt * ts);
+    TN.vPrev = D.v; TN.a += (a - TN.a) * Math.min(1, dt * 3);
+    if (TN.atStop && !D.atStop) Motorton.release();
+    TN.atStop = D.atStop;
+    const g = mfGear(D.v, TN.a), rpm = Math.max(NIDLE, D.v * GR[g - 1] * KN);
+    const load = D.v > 0.3 ? clamp(0.2 + TN.a / 1.1, 0, 1) : 0, ret = TN.a < -0.4 && D.v > 2 ? clamp(-TN.a / 1.4, 0, 1) : 0;
+    TN.brPk = TN.a < -0.6 ? Math.max(TN.brPk, -TN.a / 1.6) : (TN.brPk > 0.3 && D.v < 0.3 ? (Motorton.brakeAir(Math.min(1, TN.brPk)), 0) : TN.brPk);
+    Motorton.update(dt, {on: true, rpm, load, v: D.v, ret, cab});
+  }
+}
+// Ton starten: beim ersten Tippen in einer Fahransicht oder auf Mitfahren / Selbst fahren
+function tonUnlock(e) {
+  if (Motorton.ready && Motorton.ctx.state === 'running') return;
+  const t = e && e.target && e.target.closest ? e.target : null;
+  if (mode === 'overview' && !(t && t.closest('#mDr,#mSf,#tonp,#dton,#ston'))) return;
+  Motorton.unlock();
+  if (!TN.hint) { TN.hint = true; setTimeout(() => { const st = Motorton.status(); if (st.state !== 'running') toast('Kein Ton? Oben auf „Ton“ tippen und „Medien“ versuchen', 5); }, 1500); }
+}
+for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(ev, tonUnlock, true);
+function tonUI(st = Motorton.status()) {
+  $('#tOn').setAttribute('aria-pressed', !st.mute); $('#tOff').setAttribute('aria-pressed', st.mute);
+  $('#tWd').setAttribute('aria-pressed', st.weg === 'direkt'); $('#tWm').setAttribute('aria-pressed', st.weg === 'medien');
+  const el = $('#tonst');
+  let txt, bad = false;
+  if (!st.ready) txt = 'Ton startet beim ersten Tippen';
+  else if (st.state !== 'running') { txt = 'Ton angehalten (' + st.state + '). Noch einmal tippen.'; bad = true; }
+  else txt = 'Ton läuft · ' + (st.motor ? 'Motor bereit' : 'Motor lädt …') + ' · ' + (st.luft ? 'Druckluft bereit' : 'Druckluft lädt …') + (st.mute ? ' · stumm' : '');
+  if (st.err) { txt += ' · ' + st.err; bad = true; }
+  el.textContent = txt; el.classList.toggle('bad', bad);
+  for (const id of ['#ston', '#dton']) $(id).textContent = st.mute ? 'Ton aus' : 'Ton';
+}
+Motorton.onchange = tonUI;
+$('#tVol').value = Motorton.vol;
+tonUI();
+const tonOpen = () => { Motorton.unlock(); tonUI(); $('#tonp').hidden = false; };
+$('#ston').addEventListener('click', tonOpen);
+$('#dton').addEventListener('click', tonOpen);
+$('#tClose').addEventListener('click', () => { $('#tonp').hidden = true; });
+$('#tOn').addEventListener('click', () => { Motorton.unlock(); Motorton.setMute(false); });
+$('#tOff').addEventListener('click', () => Motorton.setMute(true));
+$('#tWd').addEventListener('click', () => { Motorton.unlock(); Motorton.setWeg('direkt'); });
+$('#tWm').addEventListener('click', () => { Motorton.unlock(); Motorton.setWeg('medien'); });
+$('#tVol').addEventListener('input', e => Motorton.setVol(+e.target.value));
+$('#tBeep').addEventListener('click', () => Motorton.testBeep().then(ok => toast(ok ? 'Testton gespielt. Gehört?' : 'Testton wurde vom Browser abgelehnt', 3)));
+$('#tAir').addEventListener('click', () => { Motorton.unlock(); Motorton.doorOpen(); });
 
 // ---------------------------------------------------------------- Kombiinstrument und Hinweise
 function dialSVG(max, step, major, red, unit) {
@@ -2064,7 +2191,7 @@ function hudSelf(dt) {
   $('#kRpm').textContent = Math.round(S.nVis / 10) * 10 + ' /min';
   $('#kSpd').textContent = Math.round(Math.abs(S.v) * 3.6) + ' km/h';
   $('#lHalt').classList.toggle('on', S.halt || S.doors);
-  $('#lDoor').classList.toggle('on', doorPos > 0.02);
+  $('#lDoor').classList.toggle('on', doorP[0] > 0.02 || doorP[1] > 0.02);
   $('#lRet').classList.toggle('on', S.ret > 0 && Math.abs(S.v) > 1);
   $('#lLim').classList.toggle('on', S.sel === 'D' && Math.abs(S.v) * 3.6 > 78.5);
   $('#sclk').textContent = hhmmss(SD.clock);
@@ -2165,10 +2292,12 @@ renderer.setAnimationLoop(now => {
     const sel = trip() ? trip().weg : -1;
     if (FP) routes.forEach((r, i) => bandWidth(r, i === sel ? w * 1.5 : w));
   }
-  if (doors.length && doorPos !== doorTarget) {
-    doorPos += Math.sign(doorTarget - doorPos) * Math.min(Math.abs(doorTarget - doorPos), dt / 1.4);
-    for (const d of doors) d.pivot.rotation.y = d.s * 1.45 * ease(doorPos);
+  for (let i = 0; i < 2; i++) if (doorP[i] !== doorT[i]) {
+    // Ausschwenken: erst kurz nach außen, dann vor die Seitenwand (gut 90°)
+    doorP[i] += Math.sign(doorT[i] - doorP[i]) * Math.min(Math.abs(doorT[i] - doorP[i]), dt / 1.5);
+    for (const d of doors) if (d.g === i) d.pivot.rotation.y = -d.s * 1.62 * ease(doorP[i]);
   }
+  tonTick(dt);
   if (W) updateAmpeln(dt);
   tileTimer -= dt;
   if (W && tileTimer <= 0) {

@@ -904,6 +904,13 @@ class Bus:
             B.extrude_2d(mb, M["gummi"], seal, 0.03, to3d)
             # Haltegriff innen
             B.tube(mb, M["chrom"], [(s * (w - 0.10), y_out + 0.07, 1.0), (s * (w - 0.10), y_out + 0.07, 1.8)], 0.016, 10)
+            # Außenschwenktür: Drehsäule innen an der Scharnierseite, oben und unten mit Schwenkarm am Flügel.
+            # Der Flügel dreht um die Säule nach außen und steht offen quer zur Seitenwand (Achse 5 cm in der
+            # Öffnung, 6 cm hinter der Außenhaut; die Welt dreht ihn um genau diese Achse).
+            ax, ay = s * 0.05, y_out + 0.06
+            B.tube(mb, M["alu"], [(ax, ay, z0 + 0.02), (ax, ay, z1 - 0.02)], 0.024, 14)
+            for zz in (z0 + 0.16, z1 - 0.16):
+                B.add_rounded_box(mb, M["schwarz"], (0.16, 0.05, 0.05), 0.012, (s * 0.10, y_out + 0.04, zz), seg=2)
             ob = mb.build(name, self.coll, self.root)
             ob.location = (x_hinge, 0, 0)
             objs.append(ob)
