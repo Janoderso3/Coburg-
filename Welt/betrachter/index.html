@@ -412,6 +412,21 @@ function farbigShader(sh) {
     float dn = texture2D(detailMap, vWPos.xz / 1.7).r * 0.6 + texture2D(detailMap, vWPos.xz / 9.0).r * 0.4;
     float fade = clamp(1.0 - length(vWPos - cameraPosition) / 450.0, 0.0, 1.0);
     diffuseColor.rgb *= mix(1.0, 0.8 + 0.4 * dn, fl * fade);
+    // Pflaster (Plätze, Fußgängerzone): Reihen aus Steinen, Fugen, Helligkeit je Stein, in der Nähe
+    float isPl = 1.0 - step(0.006, length(dc - vec3(0.26327, 0.21404, 0.16265)));
+    float isPf = 1.0 - step(0.006, length(dc - vec3(0.23302, 0.2049, 0.17064)));
+    if (isPl + isPf > 0.5 && vUp > 0.8) {
+      vec2 q = vWPos.xz / vec2(0.17, 0.14);
+      float row = floor(q.y);
+      q.x += 0.5 * mod(row, 2.0) + 0.37 * fract(row * 0.618);
+      vec2 cell = floor(q), f = fract(q);
+      vec2 ww = fwidth(q);
+      float jt = max(1.0 - smoothstep(0.0, 0.12 + ww.x, min(f.x, 1.0 - f.x)), 1.0 - smoothstep(0.0, 0.12 + ww.y, min(f.y, 1.0 - f.y)));
+      float hs = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+      float near = clamp(1.0 - max(ww.x, ww.y) * 1.8, 0.0, 1.0);
+      vec3 stone = mix(vec3(1.0), vec3(1.08, 1.02, 0.94), isPl * step(0.6, hs)) * (0.82 + 0.3 * hs);
+      diffuseColor.rgb *= mix(vec3(1.0), mix(1.0, 0.55, jt) * stone, near);
+    }
     // Dachziegel: Reihen in gleicher Höhe (parallel zur Traufe), Farbe je Ziegel und großflächig verwittert
     float sl = smoothstep(0.2, 0.3, vUp) * (1.0 - smoothstep(0.972, 0.982, vUp));
     if (sl > 0.0) {
@@ -429,14 +444,28 @@ function farbigShader(sh) {
 // (Stil 0–15 + 16 × fensterlos/Giebel + 64 × Variante) / 255 – Werte wie in welt_bauen.py
 const FASSADE_GLSL = `
 varying vec2 vFac;
+uniform sampler2D detailMap;
+vec3 vPar;          // Blickrichtung in Wandkoordinaten (u, v, aus der Wand), für vertiefte Fenster
+float gWet;         // Verschmutzung je Gebäude
 float fh12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float fbox(vec2 p, vec4 r, vec2 w) {
   vec2 a = smoothstep(r.xy - w, r.xy + w, p) * (1.0 - smoothstep(r.zw - w, r.zw + w, p));
   return a.x * a.y;
 }
 // Fenster mit Rahmen, Kreuz (1 Pfosten, 2 Pfosten + Kämpfer), Bank und Sturzschatten
-void fenster(inout vec3 c, inout float g, vec2 p, float cx, float ww, float y0, float y1, vec2 w, vec3 rahmen, float kreuz, float rnd, float rol) {
+void fenster(inout vec3 c, inout float g, vec2 p0, float cx, float ww, float y0, float y1, vec2 w, vec3 rahmen, float kreuz, float rnd, float rol) {
   float fw = 0.07;
+  // Öffnung in der Wandebene; Rahmen und Glas sitzen 14 cm tiefer (Laibung sichtbar je nach Blickwinkel)
+  float hole = fbox(p0, vec4(cx - ww - fw, y0 - fw, cx + ww + fw, y1 + fw), w);
+  vec2 p = p0 - vPar.xy * (0.14 / max(vPar.z, 0.2));
+  vec3 wallc = c;
+  // Schmutzfahne unter der Bank
+  float sd = y0 - fw - 0.06 - p0.y;
+  if (sd > 0.0 && sd < 1.5) {
+    float sx = fbox(p0, vec4(cx - ww - 0.05, -9.0, cx + ww + 0.05, 9.0), w);
+    float sn = texture2D(detailMap, vec2(p0.x * 0.9 + rnd * 7.0, 0.3)).r;
+    c *= 1.0 - gWet * 0.16 * sx * (1.0 - sd / 1.5) * (0.3 + sn);
+  }
   float outer = fbox(p, vec4(cx - ww - fw, y0 - fw, cx + ww + fw, y1 + fw), w);
   float inner = fbox(p, vec4(cx - ww, y0, cx + ww, y1), w);
   float yk = y0 + (y1 - y0) * 0.7;
@@ -448,12 +477,16 @@ void fenster(inout vec3 c, inout float g, vec2 p, float cx, float ww, float y0, 
   gc *= mix(0.5, 1.0, smoothstep(0.0, 0.14, y1 - p.y)) * mix(0.75, 1.0, smoothstep(0.0, 0.08, p.x - cx + ww));
   float rl = rol * step(rnd, 0.3) * step(y1 - (y1 - y0) * (0.25 + rnd), p.y);                    // Rollladen halb unten
   vec3 rc = vec3(0.30, 0.30, 0.29) * (0.85 + 0.15 * step(0.5, fract(p.y / 0.06)));
-  float sill = fbox(p, vec4(cx - ww - 0.1, y0 - fw - 0.06, cx + ww + 0.1, y0 - fw + 0.01), w);
-  c = mix(c, rahmen, max(outer - inner, 0.0));
-  c = mix(c, mix(gc, rc, rl), inner * (1.0 - mul));
-  c = mix(c, rahmen, inner * mul);
+  float sill = fbox(p0, vec4(cx - ww - 0.1, y0 - fw - 0.06, cx + ww + 0.1, y0 - fw + 0.01), w);
+  // Laibung: oben im Schatten, seitlich gedämpft, unten die Bank
+  float top = step(y1 + fw, p.y), bot = step(p.y, y0 - fw);
+  vec3 lai = wallc * mix(mix(0.8, 0.55, top), 0.92, bot);
+  c = mix(c, lai, hole);
+  c = mix(c, rahmen, max(outer - inner, 0.0) * hole);
+  c = mix(c, mix(gc, rc, rl), inner * (1.0 - mul) * hole);
+  c = mix(c, rahmen, inner * mul * hole);
   c = mix(c, vec3(0.55, 0.54, 0.52), sill);
-  g = max(g, inner * (1.0 - mul) * (1.0 - rl));
+  g = max(g, inner * (1.0 - mul) * (1.0 - rl) * hole);
 }
 float holz(vec2 p, vec4 r, vec2 w) { return fbox(p, r, w); }
 #define IS(k) (abs(st - k) < 0.5)
@@ -488,6 +521,16 @@ void fassade(inout vec3 col, inout float glas, float kenn) {
   float rb = fh12(vec2(bs, 7.0));
   float cx = ax * 0.5;
   vec3 wall = col;
+  gWet = 0.5 + 0.9 * fh12(vec2(bs, 11.0));
+  // Putz: großflächig ungleichmäßig, Regenfahnen, feines Korn in der Nähe
+  float glatt = (IS(5.0) || IS(6.0) || IS(10.0) || IS(7.0)) ? 0.25 : 1.0;
+  float nBig = texture2D(detailMap, vec2(vFac.x / 23.0 + bs * 0.37, vFac.y / 29.0)).r;
+  float nMid = texture2D(detailMap, vFac / 5.5).r;
+  float nRain = texture2D(detailMap, vec2(vFac.x / 2.4 + bs * 0.11, vFac.y / 45.0)).r;
+  float nFine = texture2D(detailMap, vFac / 0.7).r * 0.6 + texture2D(detailMap, vFac / 0.23).r * 0.4;
+  float near = clamp(1.0 - max(dw.x, dw.y) * 60.0, 0.0, 1.0);
+  wall *= 1.0 + glatt * ((nBig - 0.5) * 0.12 + (nMid - 0.5) * 0.07 - gWet * 0.06 * smoothstep(0.45, 0.8, nRain));
+  wall *= 1.0 + glatt * (nFine - 0.5) * 0.16 * near;
   vec3 c = wall;
   float g = 0.0;
   vec3 weiss = vec3(0.80, 0.80, 0.78);
@@ -518,7 +561,7 @@ void fassade(inout vec3 col, inout float glas, float kenn) {
     c *= mix(1.0, 0.72, b * (1.0 - fade) * clamp(1.0 - dw.x * 15.0, 0.0, 1.0));
     cov = 0.0;
   }
-  vec3 rot = vec3(0.30, 0.075, 0.055);                    // roter Sandstein (Renaissance)
+  vec3 rot = var > 2.5 ? vec3(0.74, 0.71, 0.62) : vec3(0.30, 0.075, 0.055);   // roter Sandstein (Renaissance), Variante 3: helle Gewände (Rathaus)
   if (IS(1.0) || IS(3.0) || IS(13.0)) {                  // Altbau: Gesimse, gequadertes Erdgeschoss
     if (fi > 0.5 && !giebel) {
       c = mix(c, IS(13.0) ? rot : wall * 1.12, fbox(p, vec4(-1.0, 0.0, ax + 1.0, fi < 1.5 ? 0.32 : 0.2), w));
@@ -701,7 +744,10 @@ void fassade(inout vec3 col, inout float glas, float kenn) {
   if (dachfenster && !IS(2.0)) fenster(c, g, p, cx, 0.45, 0.85, 1.95, w, weiss, 1.0, rnd, 0.0);
   // Sockel und Bodenschatten
   if (!giebel) {
-    c *= mix(1.0, 0.74, 1.0 - smoothstep(0.38 - w.y, 0.42 + w.y, h));
+    float sk = 1.0 - smoothstep(0.52 - w.y, 0.56 + w.y, h);
+    vec3 sst = vec3(0.47, 0.43, 0.36) * (0.9 + 0.2 * fh12(vec2(floor(vFac.x / 0.8 + 0.5 * floor(h / 0.28)), floor(h / 0.28)))) * (0.9 + 0.2 * nFine * near);
+    if (!(IS(6.0) || IS(10.0) || IS(12.0) || IS(11.0))) c = mix(c, sst, sk * (1.0 - g));
+    else c *= mix(1.0, 0.74, sk);
     c *= mix(0.72, 1.0, smoothstep(-0.2, 1.4, h));
   }
   vec3 avg = mix(wall, vec3(0.06, 0.07, 0.09), cov) * (giebel ? 1.0 : mix(0.72, 1.0, smoothstep(-0.2, 1.4, h)));
@@ -710,9 +756,23 @@ void fassade(inout vec3 col, inout float glas, float kenn) {
 }
 `;
 function facadeShader(sh) {
+  sh.uniforms.detailMap = {value: detailTex};
   sh.vertexShader = 'varying vec2 vFac;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFac = uv;');
   sh.fragmentShader = FASSADE_GLSL + sh.fragmentShader
-    .replace('#include <color_fragment>', '#include <color_fragment>\n  float glas = 0.0;\n  fassade(diffuseColor.rgb, glas, vColor.a);\n  diffuseColor.a = 1.0;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    vec3 pos = -vViewPosition, q0 = dFdx(pos), q1 = dFdy(pos);
+    vec2 s0 = dFdx(vFac), s1 = dFdy(vFac);
+    vec3 N = normalize(vNormal);
+    vec3 q1p = cross(q1, N), q0p = cross(N, q0);
+    vec3 Tu = q1p * s0.x + q0p * s1.x, Tv = q1p * s0.y + q0p * s1.y;
+    float lt = dot(Tu, Tu), lv = dot(Tv, Tv);
+    vec3 V = normalize(vViewPosition);
+    vPar = (lt > 0.0 && lv > 0.0) ? vec3(dot(V, Tu * inversesqrt(lt)), dot(V, Tv * inversesqrt(lv)), dot(V, N)) : vec3(0.0, 0.0, 1.0);
+  }
+  float glas = 0.0;
+  fassade(diffuseColor.rgb, glas, vColor.a);
+  diffuseColor.a = 1.0;`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.1, glas);');
 }
 function prepTile(root) {

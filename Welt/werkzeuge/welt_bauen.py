@@ -160,6 +160,7 @@ GLEIS = (0.40, 0.37, 0.34)
 WASSER = (0.24, 0.36, 0.42)
 BETON = (0.66, 0.65, 0.62)
 GEHWEG = (0.53, 0.52, 0.50)
+PLATZ = (0.55, 0.50, 0.44)            # Pflaster auf Plätzen und in der Fußgängerzone (Betrachter: Pflastermuster)
 BORD = (0.64, 0.63, 0.61)
 
 
@@ -405,7 +406,7 @@ def build_roads(rows, surf, tiles, T, bpts):
     jpts = junction_points(items)
     jtree = shapely.STRtree([Point(p) for p in jpts]) if jpts else None
     btree = shapely.STRtree([Point(p) for p in bpts]) if len(bpts) else None
-    graph_edges, walk, cut = [], [], []
+    graph_edges, walk, cut, carcut = [], [], [], []
     for r, g, sub, cls in items:
         mid = g.interpolate(0.5, normalized=True)
         key = (int(math.floor(mid.x / T)), int(math.floor(mid.y / T)))
@@ -457,6 +458,8 @@ def build_roads(rows, surf, tiles, T, bpts):
                 tiles[key]["roads"].append((xy, w))
                 if cls in CAR_CLASSES or cls == "pedestrian":
                     cut.append((LineString(xy), w))
+                if cls in CAR_CLASSES:
+                    carcut.append((LineString(xy), w))
                 if inner and cls in INNER_KLASSEN and not link:
                     walk.append((LineString(xy), w, GEHWEG_BREITE[cls]))
             if rank >= 3 and w >= 6.5 and ground and not link:
@@ -465,7 +468,7 @@ def build_roads(rows, surf, tiles, T, bpts):
                 if not inner:
                     for sgn in (1, -1):
                         solid_line(m, xy, surf, lift + 0.03, 0.15, WEISS, sgn * (w / 2 - 0.35), jtree, jpts, 15.0)
-    return graph_edges, walk, cut
+    return graph_edges, walk, cut, carcut
 
 
 # ---------------------------------------------------------------- Gebäude
@@ -1191,11 +1194,15 @@ def _build(mesh, fassade, r, surf, um, idx, g, ov):
     if "zm" in ov:
         zm = ov["zm"]
         zb = min(zb, zm - 0.4)
+    if "ab" in ov:                                                # Erker: Wand beginnt über dem Erdgeschoss
+        zb = zm + ov["ab"]
     cls = (r.get("class") or "").lower()
     sub = (r.get("subtype") or "").lower()
     area = g.area
     seed = r["id"] + ov.get("teil", "")
     sn = int(hashlib.md5(seed.encode()).hexdigest()[:6], 16)
+    if "variante" in ov:
+        sn = sn - sn % 4 + ov["variante"]
     c = g.centroid
     dens, alt = um.dichte(c.x, c.y), um.altstadt(c.x, c.y)
     dist = math.hypot(c.x, c.y)
@@ -1290,6 +1297,8 @@ def _build(mesh, fassade, r, surf, um, idx, g, ov):
         roof_c = pick(seed[::-1], ZIEGEL) if hval(seed, 5) < 0.78 else pick(seed[::-1], SCHIEFER)
     # Wände: Brandwände ohne Fenster, Haustür an der längsten freien Wand
     party = um.brandwand(idx, g.exterior.coords) if idx is not None and not ov.get("frei") else None
+    if ov.get("blind"):                                           # Mauern: ringsum ohne Fenster
+        party = np.ones(len(ext) - 1, bool)
     e = np.diff(ext, axis=0)
     Ls = np.hypot(e[:, 0], e[:, 1])
     free = Ls * (1 - party) if party is not None else Ls
@@ -1310,7 +1319,7 @@ def _build(mesh, fassade, r, surf, um, idx, g, ov):
             for ring in rings:
                 wall_quads(mesh, ring, ze - 0.05, lambda p: top, tuple(0.8 * x for x in wall_c))
         cap(mesh, g, lambda p: ze, roof_c)
-        return
+        return dict(ze=ze, zm=zm, roof_h=0.0, top=top, c=(c.x, c.y))
     # geneigtes Dach
     off = np.array([c.x, c.y, ze])
     glob = [f + off for f in faces]
@@ -1348,6 +1357,7 @@ def _build(mesh, fassade, r, surf, um, idx, g, ov):
             dd = dd / max(np.hypot(*dd), 1e-9)
             ch = pick(seed + "k", [(0.47, 0.27, 0.21), (0.75, 0.73, 0.70), (0.32, 0.31, 0.31)])
             _box3(mesh, p + [c.x, c.y], dd, 0.3, 0.3, ze + zp - 0.5, ze + max(zp + 1.1, min(roof_h, zp + 2.5) + 0.5), ch)
+    return dict(ze=ze, zm=zm, roof_h=roof_h, top=ze + roof_h, c=(c.x, c.y), faces=glob)
 
 
 # ---------------------------------------------------------------- Coburger Wahrzeichen
@@ -1393,36 +1403,120 @@ def _lm_einfach(**kw):
     return f
 
 
-def _lm_renaissance(wand, zwerch):
-    """Stadthaus und Rathaus am Markt: weißer bzw. ockerfarbener Putz mit roten Gewänden, steiles Schieferdach,
-    Zwerchhäuser zum Markt, runde Eckerker als eigene Türmchen"""
+def _drehkoerper(mesh, cx, cy, z0, profil, col, n=8, rot=math.pi / 8, deckel=True):
+    """Drehkörper aus einem Profil [(Radius, Höhe), …] von unten nach oben: Hauben, Helme, Laternen, Konsolen, Sockel"""
+    a = rot + np.linspace(0, 2 * math.pi, n + 1)
+    ca, sa = np.cos(a), np.sin(a)
+    for (r0, h0), (r1, h1) in zip(profil[:-1], profil[1:]):
+        for k in range(n):
+            P = [(cx + r0 * ca[k], cy + r0 * sa[k], z0 + h0), (cx + r0 * ca[k + 1], cy + r0 * sa[k + 1], z0 + h0),
+                 (cx + r1 * ca[k + 1], cy + r1 * sa[k + 1], z0 + h1), (cx + r1 * ca[k], cy + r1 * sa[k], z0 + h1)]
+            if r1 < 1e-4:
+                P = P[:3]
+            elif r0 < 1e-4:
+                P = [P[0], P[2], P[3]]
+            nrm = _newell(np.asarray(P))
+            if nrm is not None:
+                flaeche(mesh, P, nrm, col)
+    if deckel:
+        for (r, h), up in ((profil[0], -1.0), (profil[-1], 1.0)):
+            if r > 1e-4:
+                flaeche(mesh, [(cx + r * ca[k], cy + r * sa[k], z0 + h) for k in range(n)], np.array([0.0, 0.0, up]), col)
+
+
+def _profil(form, R, H=None):
+    """Helmformen nach den Webcam-Bildern der Stadt Coburg (Radius R an der Traufe)"""
+    if form == "spitz":
+        return [(R, 0.0), (0.0, H or 2.6 * R)]
+    if form == "zwiebel":
+        return [(R, 0.0), (1.22 * R, 0.35 * R), (1.18 * R, 0.7 * R), (0.8 * R, 1.05 * R), (0.32 * R, 1.35 * R), (0.12 * R, 1.6 * R),
+                (0.0, (H or 2.7 * R))]
+    if form == "welsch":                                         # Welsche Haube: Glocke, Einschnürung, Laterne, kleine Zwiebel, Spitze
+        return [(R, 0.0), (1.08 * R, 0.18 * R), (1.02 * R, 0.5 * R), (0.62 * R, 0.86 * R), (0.3 * R, 1.0 * R), (0.3 * R, 1.62 * R),
+                (0.42 * R, 1.75 * R), (0.36 * R, 2.0 * R), (0.1 * R, 2.2 * R), (0.06 * R, 2.2 * R), (0.0, H or 3.6 * R)]
+    if form == "glocke":
+        return [(R, 0.0), (1.06 * R, 0.2 * R), (0.92 * R, 0.6 * R), (0.5 * R, 0.92 * R), (0.14 * R, 1.06 * R), (0.0, H or 1.9 * R)]
+    raise ValueError(form)
+
+
+def _achteck(ctr, rad):
+    return Polygon([np.asarray(ctr) + rad * np.array([math.cos(a), math.sin(a)]) for a in np.linspace(0, 2 * math.pi, 9)[:-1] + math.pi / 8])
+
+
+ROTER_SANDSTEIN = (0.58, 0.30, 0.26)
+DUNKEL_SCHIEFER = (0.20, 0.21, 0.23)
+
+
+def _erker(mesh, fassade, r, surf, um, idx, piece, k, wand, traufe, zm, helm, variante=None, ab=3.6):
+    """Coburger Eckerker: achteckig auf einer Konsole über dem Erdgeschoss, mit Helm über die Traufe hinaus"""
+    ctr = np.asarray(piece.centroid.coords[0])
+    rad = max(1.5, math.sqrt(piece.area / math.pi) * 1.15)
+    erk = _achteck(ctr, rad)
+    ov = dict(geom=erk, teil=f"erker{k}", stil=RENAISSANCE, wand=wand, form="flach", H=traufe + 1.6, zm=zm, ab=ab,
+              gauben=0.0, frei=True, ohne_ueberstand=True, dach=DUNKEL_SCHIEFER, tuer=-1)
+    if variante is not None:
+        ov["variante"] = variante
+    res = build_building(mesh, fassade, r, surf, um, idx, ov)
+    rr = rad / math.cos(math.pi / 8)
+    _drehkoerper(mesh, ctr[0], ctr[1], zm + ab - 1.5, [(0.25, 0.0), (0.5 * rr, 0.6), (rr * 1.02, 1.5)], ROTER_SANDSTEIN)
+    if res:
+        _drehkoerper(mesh, ctr[0], ctr[1], res["ze"] - 0.05, [(rr * 1.06, 0.0), (rr * 1.06, 0.25)], ROTER_SANDSTEIN)
+        _drehkoerper(mesh, ctr[0], ctr[1], res["ze"] + 0.2, _profil(helm, rr * 1.05, 2.9 * rr if helm == "spitz" else None),
+                     DUNKEL_SCHIEFER)
+
+
+def _lm_renaissance(wand, zwerch, dach, helm, variante=None, dachreiter=False):
+    """Stadthaus und Rathaus am Markt (nach den Webcam-Bildern der Stadt Coburg): Putz mit Gewänden, steiles Dach,
+    Zwerchhäuser bzw. Dreiecksgiebel zum Markt, achteckige Eckerker auf Konsolen mit Helm, beim Rathaus ein Dachreiter"""
     def f(mesh, fassade, r, surf, um, idx, g):
         zm = _zm(surf, g)
         haupt = _groesstes(g.buffer(-1.7, join_style=2).buffer(1.7, join_style=2)).simplify(0.2)
         ri = _aussen_zu(haupt, MARKT)
         zw = [dict(zwerch, richtung=ri)]
         traufe = 13.0
-        build_building(mesh, fassade, r, surf, um, idx,
-                       dict(geom=haupt, stil=RENAISSANCE, wand=wand, dach=SCHIEFER_DACH, form="walm", pitch=58.0, cap_h=14.0,
-                            traufe=traufe, zm=zm, gauben=0.35, zwerch=zw, zwerch_dach=SCHIEFER_DACH, frei=False,
-                            tuer=-1 if ri is None else None))
+        ov = dict(geom=haupt, stil=RENAISSANCE, wand=wand, dach=dach, form="walm", pitch=58.0, cap_h=14.0,
+                  traufe=traufe, zm=zm, gauben=0.35, zwerch=zw, zwerch_dach=dach, frei=False,
+                  tuer=-1 if ri is None else None)
+        if variante is not None:
+            ov["variante"] = variante
+        res = build_building(mesh, fassade, r, surf, um, idx, ov)
+        if dachreiter and res and res.get("faces"):
+            top = max(F[:, 2].max() for F in res["faces"])
+            cx, cy = res["c"]
+            _drehkoerper(mesh, cx, cy, top - 1.2, [(1.55, 0.0), (1.55, 3.6)], (0.86, 0.83, 0.75))
+            _drehkoerper(mesh, cx, cy, top + 2.4, [(1.75, 0.0), (1.75, 0.3)], (0.86, 0.83, 0.75))
+            _drehkoerper(mesh, cx, cy, top + 2.7, _profil("zwiebel", 1.5, 5.2), DUNKEL_SCHIEFER)
         rest = g.difference(haupt.buffer(0.05, join_style=2))
         for k, piece in enumerate(getattr(rest, "geoms", [rest])):
             if piece.geom_type != "Polygon" or piece.area < 2.0:
                 continue
-            ctr = np.asarray(piece.centroid.coords[0])
-            rad = max(1.4, math.sqrt(piece.area / math.pi) * 1.1)
-            erk = Polygon([ctr + rad * np.array([math.cos(a), math.sin(a)]) for a in np.linspace(0, 2 * math.pi, 9)[:-1]])
-            build_building(mesh, fassade, r, surf, um, idx,
-                           dict(geom=erk, teil=f"erker{k}", stil=RENAISSANCE, wand=wand, dach=SCHIEFER_DACH, form="zelt",
-                                pitch=63.0, cap_h=8.0, traufe=traufe + 1.2, zm=zm, gauben=0.0, frei=True, ohne_ueberstand=True))
+            _erker(mesh, fassade, r, surf, um, idx, piece, k, wand, traufe, zm, helm, variante)
     return f
 
 
+def _albert(mesh, surf):
+    """Prinz-Albert-Denkmal auf dem Markt: Bronzefigur auf Granitsockel, rundes Brunnenbecken"""
+    x, y = 3.0, 9.0
+    z = float(surf.at(x, y))
+    q = math.sqrt(2)
+    granit, hell, bronze = (0.50, 0.50, 0.49), (0.60, 0.59, 0.56), (0.21, 0.27, 0.23)
+    _drehkoerper(mesh, x, y, z - 0.2, [(5.6, 0.0), (5.6, 0.62), (5.25, 0.62), (5.25, 0.42)], hell, n=28, rot=0.0, deckel=False)
+    flaeche(mesh, [(x + 5.25 * math.cos(a), y + 5.25 * math.sin(a), z + 0.3) for a in np.linspace(0, 2 * math.pi, 29)[:-1]],
+            np.array([0.0, 0.0, 1.0]), (0.30, 0.40, 0.45))
+    _drehkoerper(mesh, x, y, z - 0.2, [(2.2 * q, 0.0), (2.2 * q, 0.75), (1.75 * q, 0.75), (1.75 * q, 1.1), (1.5 * q, 1.1), (1.5 * q, 1.6),
+                                       (1.3 * q, 1.75), (1.3 * q, 4.6), (1.55 * q, 4.75), (1.55 * q, 5.1), (1.0 * q, 5.1), (1.0 * q, 5.6)],
+                 granit, n=4, rot=math.pi / 4)
+    fig = [(0.55, 0.0), (0.62, 0.25), (0.5, 1.2), (0.4, 1.7), (0.55, 1.95), (0.52, 2.2), (0.18, 2.35), (0.2, 2.45), (0.24, 2.7),
+           (0.17, 2.9), (0.0, 3.0)]
+    _drehkoerper(mesh, x, y, z + 5.4, fig, bronze, n=10)
+
+
 def _lm_moriz(mesh, fassade, r, surf, um, idx, g):
-    """St. Moriz: Hallenkirche mit steilem Dach, zwei ungleiche Westtürme (Nordturm mit hohem Spitzhelm)"""
+    """St. Moriz (nach dem Webcam-Bild): Sandsteinkirche mit Schieferdach, zwei ungleiche Westtürme mit achteckigem
+    Aufsatz: Nordturm mit Welscher Haube, Laterne und Spitze, Südturm niedriger mit glockenförmiger Haube"""
     zm = _zm(surf, g)
-    build_building(mesh, fassade, r, surf, um, idx, dict(geom=g, stil=KIRCHE, form="sattel", pitch=58.0, cap_h=16.0,
+    stein = (0.66, 0.60, 0.52)
+    build_building(mesh, fassade, r, surf, um, idx, dict(geom=g, stil=KIRCHE, wand=stein, form="sattel", pitch=58.0, cap_h=16.0,
                                                          traufe=14.5, zm=zm, gauben=0.0, dach=SCHIEFER_DACH, frei=True))
     mc = np.asarray(g.minimum_rotated_rectangle.exterior.coords)[:4]
     e1, e2 = mc[1] - mc[0], mc[2] - mc[1]
@@ -1439,11 +1533,148 @@ def _lm_moriz(mesh, fassade, r, surf, um, idx, g):
     s = 8.6
     for k, (ecke, vin) in enumerate([(a, vab), (b, -vab)]):
         nord = ecke[1] >= (a[1] + b[1]) / 2
-        H, pitch = (64.0, 80.0) if nord else (40.0, 58.0)
+        schaft, acht = (40.0, 48.0) if nord else (30.0, 36.0)
         sq = Polygon([ecke + uin * 0.4 + vin * 0.4, ecke + uin * s + vin * 0.4, ecke + uin * s + vin * s, ecke + uin * 0.4 + vin * s])
         build_building(mesh, fassade, r, surf, um, idx,
-                       dict(geom=sq, teil=f"turm{k}", stil=TURM, wand=(0.80, 0.71, 0.56), form="zelt", pitch=pitch, cap_h=26.0 if nord else 8.0,
-                            H=H, zm=zm, gauben=0.0, dach=SCHIEFER_DACH, frei=True, ohne_ueberstand=True, tuer=-1))
+                       dict(geom=sq, teil=f"turm{k}", stil=TURM, wand=stein, form="flach", H=schaft, zm=zm, gauben=0.0,
+                            dach=SCHIEFER_DACH, frei=True, ohne_ueberstand=True, tuer=-1))
+        ctr = np.asarray(sq.centroid.coords[0])
+        rad = s / 2 - 0.55
+        build_building(mesh, fassade, r, surf, um, idx,
+                       dict(geom=_achteck(ctr, rad), teil=f"acht{k}", stil=TURM, wand=stein, form="flach", H=acht, zm=zm,
+                            ab=schaft - 0.3, gauben=0.0, dach=SCHIEFER_DACH, frei=True, ohne_ueberstand=True, tuer=-1))
+        rr = rad / math.cos(math.pi / 8)
+        if nord:
+            _drehkoerper(mesh, ctr[0], ctr[1], zm + acht + 0.6, _profil("welsch", rr * 1.02, 16.0), DUNKEL_SCHIEFER)
+        else:
+            _drehkoerper(mesh, ctr[0], ctr[1], zm + acht + 0.6, _profil("glocke", rr * 1.0, 8.5), DUNKEL_SCHIEFER)
+
+
+# Veste Coburg: Bauten nach Namen; Ringmauern aus den Kartendaten (city_wall, wall, retaining_wall), Wald am Festungsberg
+VESTE = np.array([1160.0, 640.0])
+VESTE_WAND = (0.90, 0.86, 0.76)
+VESTE_DACH = (0.56, 0.25, 0.17)
+
+
+def _veste(fl, pitch=55.0, form="sattel", **kw):
+    return _lm_einfach(stil=SANDSTEIN, wand=VESTE_WAND, dach=VESTE_DACH, form=form, pitch=pitch, cap_h=12.0, fl=fl,
+                       gauben=0.25, frei=True, **kw)
+
+
+def build_mauern(infra, surf, um, tiles, T):
+    """Mauern der Veste: Stücke von 5 m (oben gestuft dem Hang nach), Ringmauern mit Zinnen außen"""
+    n = 0
+    for i, r in enumerate(infra):
+        cls = r.get("class")
+        if cls not in ("city_wall", "wall", "retaining_wall"):
+            continue
+        ln = to_local(wkb.loads(r["geometry"]))
+        if ln.geom_type != "LineString" or ln.distance(Point(*VESTE)) > 280:
+            continue
+        h, d = {"city_wall": (10.0, 1.8), "wall": (6.0, 1.2), "retaining_wall": (1.2, 1.0)}[cls]
+        L = ln.length
+        m = max(1, int(round(L / 5.0)))
+        for k in range(m):
+            seg = substring(ln, k * L / m, (k + 1) * L / m)
+            if seg.length < 0.5:
+                continue
+            poly = seg.buffer(d / 2, cap_style=2, join_style=2)
+            if poly.geom_type != "Polygon" or poly.area < 0.5:
+                continue
+            P = np.asarray(poly.exterior.coords)[:, :2]
+            zg = surf(P[:, 0], P[:, 1])
+            zm = float(zg.max() if cls == "retaining_wall" else zg.mean())
+            ctr = poly.centroid
+            key = (int(math.floor(ctr.x / T)), int(math.floor(ctr.y / T)))
+            rr = {"id": f"veste-{cls}-{i}-{k}", "class": "wall", "subtype": "", "names": {}}
+            res = build_building(tiles[key]["farbig"], tiles[key]["fassade"], rr, surf, um, None,
+                                 dict(geom=shapely.geometry.polygon.orient(poly, 1.0), stil=TURM, wand=(0.80, 0.76, 0.67),
+                                      dach=(0.56, 0.54, 0.50), form="flach", H=h, zm=zm, frei=True, blind=True, tuer=-1,
+                                      ohne_ueberstand=True, gauben=0.0))
+            n += 1
+            if cls != "city_wall" or not res:
+                continue
+            c0, c1 = np.asarray(seg.coords[0]), np.asarray(seg.coords[-1])
+            e = c1 - c0
+            le = math.hypot(*e)
+            if le < 1.0:
+                continue
+            dd = e / le
+            nrm = np.array([dd[1], -dd[0]])
+            if np.dot(nrm, (c0 + c1) / 2 - VESTE) < 0:
+                nrm = -nrm
+            for t in np.arange(0.7, le - 0.4, 1.6):
+                p = c0 + dd * t + nrm * (d / 2 - 0.25)
+                _box3(tiles[key]["farbig"], p, dd, 0.42, 0.25, res["ze"] - 0.05, res["ze"] + 1.0, (0.80, 0.76, 0.67))
+    return n
+
+
+def festungswald(dem, bpolys, wohnen):
+    """Wald am Festungsberg: Hang um die Veste über 70 m (350 m ü. NN) bis 650 m Abstand, ohne Burg, Häuser und Wohngebiete"""
+    G = 10.0
+    xs = np.arange(VESTE[0] - 600, VESTE[0] + 600, G)
+    ys = np.arange(VESTE[1] - 600, VESTE[1] + 600, G)
+    X, Y = np.meshgrid(xs, ys)
+    Z = dem(X.ravel(), Y.ravel()).reshape(X.shape)
+    m = (Z > 70.0) & (np.hypot(X - VESTE[0], Y - VESTE[1]) < 650)
+    cells = [box(x - G / 2, y - G / 2, x + G / 2, y + G / 2) for x, y in zip(X[m], Y[m])]
+    if not cells:
+        return []
+    wald = shapely.union_all(cells).buffer(4).buffer(-4)
+    burg = Point(*VESTE).buffer(110)
+    nah = [b for b in bpolys if b.distance(Point(*VESTE)) < 700]
+    wald = wald.difference(burg)
+    if nah:
+        wald = wald.difference(shapely.union_all([b.buffer(8) for b in nah]))
+    wo = [w for w in wohnen if w.distance(Point(*VESTE)) < 700]
+    if wo:
+        wald = wald.difference(shapely.union_all(wo))
+    return [(q, None) for q in _polys(wald)]
+
+
+def build_bahnsteige(infra, surf, tiles, T):
+    """Bahnsteige (76 cm über dem Gelände) mit Kante; in Coburg mit Bahnsteigdach auf Stützen"""
+    n = 0
+    for r in infra:
+        if r.get("class") != "platform":
+            continue
+        g = to_local(wkb.loads(r["geometry"]))
+        if g.geom_type != "Polygon" or g.area < 20:
+            continue
+        g = shapely.geometry.polygon.orient(g.simplify(0.2), 1.0)
+        ctr = g.centroid
+        key = (int(math.floor(ctr.x / T)), int(math.floor(ctr.y / T)))
+        if key not in tiles:
+            continue
+        m = tiles[key]["farbig"]
+        P = np.asarray(g.exterior.coords)[:, :2]
+        z0 = float(surf(P[:, 0], P[:, 1]).min())
+        top = z0 + 0.76
+        wall_quads(m, g.exterior.coords, z0 - 0.3, lambda p: top, BETON)
+        cap(m, g, lambda p: top, (0.56, 0.55, 0.53))
+        n += 1
+        name = ((r.get("names") or {}).get("primary") or "")
+        mrr = np.asarray(g.minimum_rotated_rectangle.exterior.coords)[:4]
+        e1, e2 = mrr[1] - mrr[0], mrr[2] - mrr[1]
+        if math.hypot(*e1) < math.hypot(*e2):
+            mrr = np.roll(mrr, -1, 0)
+            e1, e2 = e2, mrr[2] - mrr[1]
+        lang, breit = math.hypot(*e1), math.hypot(*e2)
+        if name != "Coburg" or lang < 30 or breit < 4:
+            continue
+        dd, dq = e1 / lang, e2 / breit
+        mid = mrr[0] + e2 / 2
+        a0, a1 = 6.0, lang - 6.0
+        hw = min(3.2, breit / 2 - 0.3)
+        roof = [mid + dd * a0 - dq * hw, mid + dd * a1 - dq * hw, mid + dd * a1 + dq * hw, mid + dd * a0 + dq * hw]
+        rp = Polygon(roof)
+        rp = shapely.geometry.polygon.orient(rp, 1.0)
+        wall_quads(m, rp.exterior.coords, top + 3.6, lambda p: top + 3.9, (0.30, 0.32, 0.34))
+        cap(m, rp, lambda p: top + 3.9, (0.42, 0.44, 0.46))
+        for t in np.arange(a0 + 2, a1 - 1, 10.0):
+            p = mid + dd * t
+            _box3(m, p, dd, 0.13, 0.13, top, top + 3.6, (0.30, 0.32, 0.34))
+    return n
 
 
 TORTURM = dict(stil=TURM, wand=(0.90, 0.86, 0.77), form="zelt", pitch=70.0, cap_h=14.0, gauben=0.0, frei=True)
@@ -1468,8 +1699,19 @@ def _lm_tor(**kw):
     return f
 WAHRZEICHEN = {
     "Sankt Moriz": _lm_moriz,
-    "Stadthaus": _lm_renaissance((0.95, 0.94, 0.90), dict(anzahl=3, breite=5.2, hoehe=3.8, spitze=3.0)),
-    "Rathaus": _lm_renaissance((0.93, 0.84, 0.62), dict(anzahl=1, breite=8.0, hoehe=4.6, spitze=4.2)),
+    "Stadthaus": _lm_renaissance((0.95, 0.94, 0.90), dict(anzahl=3, breite=5.2, hoehe=3.8, spitze=3.0), SCHIEFER_DACH, "spitz"),
+    "Rathaus": _lm_renaissance((0.72, 0.78, 0.84), dict(anzahl=1, breite=11.0, hoehe=1.0, spitze=3.4), (0.55, 0.27, 0.18), "zwiebel",
+                               variante=3, dachreiter=True),
+    "Fürstenbau": _veste(3),
+    "Steinerne Kemenate": _veste(3),
+    "Herzogin-Bau": _veste(3, 52.0),
+    "Carl-Eduard-Bau": _veste(3, 50.0),
+    "Hohes Haus": _veste(4, 58.0),
+    "Gedeckte Batterie": _veste(1, 40.0),
+    "Burgschänke": _veste(2, 50.0),
+    "Gästehaus": _veste(2, 50.0),
+    "Lutherkapelle": _lm_einfach(stil=KIRCHE, wand=VESTE_WAND, dach=VESTE_DACH, form="sattel", pitch=55.0, cap_h=8.0, H=13.0,
+                                 gauben=0.0, frei=True),
     "Schloss Ehrenburg": _lm_einfach(stil=SANDSTEIN, wand=(0.91, 0.85, 0.71), dach=SCHIEFER_DACH, form="walm", pitch=45.0,
                                      cap_h=9.0, fl=3, gauben=0.5, frei=True),
     "Landestheater Coburg": _lm_einfach(stil=SANDSTEIN, wand=(0.93, 0.89, 0.78), dach=SCHIEFER_DACH, form="walm", pitch=30.0,
@@ -1494,7 +1736,8 @@ LANDUSE = {"residential": (130, 140, 104), "industrial": (138, 136, 130), "comme
            "recreation_ground": (120, 150, 84), "pitch": (98, 142, 76), "playground": (150, 140, 110),
            "school": (140, 140, 120), "parking": (116, 116, 118), "railway": (124, 118, 108), "quarry": (170, 160, 140),
            "construction": (160, 150, 130), "brownfield": (150, 140, 120), "farmyard": (160, 150, 128),
-           "village_green": (126, 150, 86), "stadium": (110, 140, 80), "golf_course": (110, 150, 80)}
+           "village_green": (126, 150, 86), "stadium": (110, 140, 80), "golf_course": (110, 150, 80),
+           "plaza": (140, 134, 124), "pedestrian": (140, 134, 124)}
 TEX = 1024
 
 
@@ -2421,13 +2664,16 @@ def _polys(g):
     return [x for x in getattr(g, "geoms", []) if x.geom_type == "Polygon"]
 
 
-def build_sidewalks(walk, cut, bpolys, extra, surf, tiles, T, keys):
+def build_sidewalks(walk, cut, bpolys, extra, surf, tiles, T, keys, plaetze=(), carcut=()):
     """Gehwege innerorts: Streifen neben der Fahrbahn (Breite nach Straßenklasse) abzüglich Fahrbahnen, Plätze, Gleise,
-    Gebäude, Gewässer und Betriebshof; Kanten als Bordstein bis unter das Gelände. Je Kachel zugeschnitten."""
+    Gebäude, Gewässer und Betriebshof; Kanten als Bordstein bis unter das Gelände. Je Kachel zugeschnitten.
+    Dazu Plätze und Fußgängerzonen als Pflaster in Gehweghöhe, nur Fahrstraßen schneiden sie."""
     if not walk:
         return 0
     wt = shapely.STRtree([l for l, _, _ in walk])
     ct = shapely.STRtree([l for l, _ in cut])
+    cct = shapely.STRtree([l for l, _ in carcut]) if carcut else None
+    pt = shapely.STRtree(list(plaetze)) if plaetze else None
     bt = shapely.STRtree(bpolys) if bpolys else None
     et = shapely.STRtree(extra) if extra else None
     tris = 0
@@ -2435,11 +2681,31 @@ def build_sidewalks(walk, cut, bpolys, extra, surf, tiles, T, keys):
         x0, y0, x1, y1 = key[0] * T, key[1] * T, (key[0] + 1) * T, (key[1] + 1) * T
         tb = box(x0, y0, x1, y1)
         wi = wt.query(tb.buffer(6.0))
-        if not len(wi):
+        pi = pt.query(tb) if pt is not None else []
+        if not len(wi) and not len(pi):
             continue
         S = shapely.union_all([walk[i][0].buffer(walk[i][1] / 2 + walk[i][2], quad_segs=3) for i in wi]).intersection(tb.buffer(1.0))
         U = shapely.union_all([cut[i][0].buffer(cut[i][1] / 2, quad_segs=3) for i in ct.query(tb.buffer(14.0))])
         S = S.difference(U)
+        P = shapely.Polygon()
+        if len(pi):
+            P = shapely.union_all([plaetze[i] for i in pi]).intersection(tb.buffer(1.0))
+            if cct is not None:
+                P = P.difference(shapely.union_all([carcut[i][0].buffer(carcut[i][1] / 2, quad_segs=3) for i in cct.query(tb.buffer(14.0))]))
+            S = S.difference(P)
+        for part, farbe in ((S, GEHWEG), (P, PLATZ)):
+            tris += _belag(part, farbe, key, bt, bpolys, et, extra, surf, tiles, T)
+    return tris
+
+
+def _belag(S, farbe, key, bt, bpolys, et, extra, surf, tiles, T):
+    """Gehweg- oder Platzfläche einer Kachel in Gehweghöhe mit Bordsteinkanten"""
+    if S.is_empty:
+        return 0
+    tris = 0
+    if True:
+        x0, y0, x1, y1 = key[0] * T, key[1] * T, (key[0] + 1) * T, (key[1] + 1) * T
+        tb = box(x0, y0, x1, y1)
         if bt is not None:
             bi = bt.query(tb.buffer(2.0))
             if len(bi):
@@ -2469,7 +2735,7 @@ def build_sidewalks(walk, cut, bpolys, extra, surf, tiles, T, keys):
             a_, b_, c_ = P[tri[0]], P[tri[1]], P[tri[2]]
             if np.cross(b_ - a_, c_ - a_)[1] < 0:
                 tri = tri.reshape(-1, 3)[:, ::-1].ravel()
-            m.add(P, (0, 1, 0), GEHWEG, tri)
+            m.add(P, (0, 1, 0), farbe, tri)
             tris += len(tri) // 3
             # Bordsteine: senkrechte Flächen entlang aller Kanten außer den Kachelrändern
             for ring in rings:
@@ -2645,7 +2911,7 @@ def main():
     bgeom = [to_local(wkb.loads(r["geometry"])) for r in brows]
     bgeom = [g if g.is_valid else g.buffer(0) for g in bgeom]
     bpts = np.array([g.centroid.coords[0][:2] for g in bgeom if not g.is_empty])
-    edges, walk, cut = build_roads(rd("segment"), surf, tiles, T, bpts)
+    edges, walk, cut, carcut = build_roads(rd("segment"), surf, tiles, T, bpts)
     print("Straßen fertig", flush=True)
     infra = rd("infrastructure")
     graph = car_graph(edges)
@@ -2661,6 +2927,8 @@ def main():
         build_building(tiles[key]["farbig"], tiles[key]["fassade"], r, surf, um, idx)
         nb += 1
     print("Gebäude", nb, "Dachskelett:", "CGAL" if SKELETT else "fehlt (Flachdächer)", flush=True)
+    _albert(tiles[(0, 0)]["farbig"], surf)
+    print("Veste-Mauern:", build_mauern(infra, surf, um, tiles, T), "Stücke; Bahnsteige:", build_bahnsteige(infra, surf, tiles, T), flush=True)
     # Gewässer: Seen mit fester Spiegelhöhe, Flussflächen dem Gefälle folgend, Bäche als Bänder
     water_polys, water_lines, water_cut = [], [], []
     for r in rd("water"):
@@ -2749,9 +3017,12 @@ def main():
     # Landnutzung für die Geländetextur
     lc = [(to_local(wkb.loads(r["geometry"])), r.get("subtype")) for r in rd("land_cover")]
     lu = [(to_local(wkb.loads(r["geometry"])), r.get("class") or r.get("subtype")) for r in rd("land_use")]
+    wald_veste = festungswald(dem, [g for g in bgeom if not g.is_empty],
+                              [g for g, c in lu if c == "residential" and g.geom_type in ("Polygon", "MultiPolygon")])
     layers = [
         (lc, lambda s: LANDCOVER.get(s), None),
         (lu, lambda s: LANDUSE.get(s), None),
+        (wald_veste, lambda s: LANDCOVER["forest"], None),
         (water_polys, lambda s: (70, 104, 124), None),
         (water_lines, lambda s: (70, 104, 124), lambda s: {"river": 8.0, "canal": 6.0, "stream": 2.5}.get(s, 1.5)),
         ([(Polygon(depot["flaeche_xy"]), None)], lambda s: (92, 92, 95), None),     # Betriebshof: kein Wald, keine Bäume
@@ -2761,7 +3032,8 @@ def main():
     keys = {(i, j) for i in range(int(math.floor(x0 / T)), int(math.floor(x1 / T)) + 1)
             for j in range(int(math.floor(y0 / T)), int(math.floor(y1 / T)) + 1)}
     extra = [g for g, _ in water_polys if g.area > 1] + [Polygon(depot["flaeche_xy"]).buffer(1.0)]
-    n = build_sidewalks(walk, cut, [g for g in bgeom if not g.is_empty], extra, surf, tiles, T, keys)
+    plaetze = [g.buffer(0) for g, c in lu if c in ("plaza", "pedestrian") and g.geom_type in ("Polygon", "MultiPolygon")]
+    n = build_sidewalks(walk, cut, [g for g in bgeom if not g.is_empty], extra, surf, tiles, T, keys, plaetze, carcut)
     print("Gehwege:", n, "Dreiecke", flush=True)
     index = []
     for key in sorted(keys):

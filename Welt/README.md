@@ -68,7 +68,14 @@ Er hat eine Abstellhalle mit vier Toren, Werkstatt mit Büro, Tankstelle mit Dac
   - 15 Arten: Putz, Altbau mit Gesimsen, Fachwerk, Laden mit Schaufenstern, Wohnblock mit Balkonen, Büro, Halle, Klinker, Sandstein, Kirche, Glas, Scheune, Garage, Renaissance, Turm.
   - Die Wahl hängt von Gebäudeart, Lage (Altstadt, Kern, Vorort, Dorf), Dichte und Größe ab.
   - Wände an Nachbarhäusern (Brandwände) bleiben ohne Fenster, die Eingangstür liegt an der Straßenseite.
-- **Wahrzeichen:** Morizkirche mit den zwei ungleichen Westtürmen, Stadthaus und Rathaus am Markt mit Zwerchhäusern und Erkern, Schloss Ehrenburg, Landestheater, Spitaltor, Ketschentor, Judentor, Hexenturm, Blauer, Roter und Bulgarenturm.
+  - Die Fenster liegen in einer Laibung, 14 cm hinter der Wand (Parallaxe im Shader). Unter den Sohlbänken laufen Schmutzspuren herab.
+  - Der Putz hat Korn, Flecken und Regenstreifen aus einer Rauschtextur. Häuser in Altstadt und Kern bekommen einen Sockel aus Sandsteinquadern.
+- **Wahrzeichen:**
+  - Markt: Stadthaus (weiß, roter Sandstein, drei Zwerchhäuser, Eckerker mit Spitzhelmen), Rathaus (blaugrau, Giebeldreieck, Dachreiter mit Zwiebel, Eckerker), Prinz-Albert-Denkmal auf Sockel im Brunnenbecken.
+  - Morizkirche: Nordturm mit Achteck, Welscher Haube und Laterne; niedrigerer Südturm mit Glockenhaube.
+  - Veste Coburg: Fürstenbau, Kemenate, Herzogin- und Carl-Eduard-Bau, Hohes Haus, Lutherkapelle und die übrigen Bauten nach ihren Umrissen, dazu Ringmauer mit Zinnen, Futtermauern und der Wald am Festungsberg.
+  - Bahnhöfe: Bahnsteige 0,76 m hoch, in Coburg mit Bahnsteigdach.
+  - Schloss Ehrenburg, Landestheater, Spitaltor, Ketschentor, Judentor, Hexenturm, Blauer, Roter und Bulgarenturm.
   - Sie sind nach Kartenumriss, Fotos und Beschreibungen nachgebaut; Turmhöhen und Einzelheiten sind angenähert.
 - **Kodierung im glTF** (Material `Fassade`):
   - `TEXCOORD_0.x` = Meter entlang der Wand, Fensterachsen je Wand mittig. Die Achse 200 ist die Tür, 128 die Giebelmitte.
@@ -89,7 +96,8 @@ Er hat eine Abstellhalle mit vier Toren, Werkstatt mit Büro, Tankstelle mit Dac
 - **An Ampeln:** Haltlinie über die rechte Fahrbahnhälfte, dahinter eine Fußgängerfurt aus zwei unterbrochenen Linien (an Fußgängerampeln über die ganze Breite).
 - **Vorfahrt:** An den 180 Vorfahrt-gewähren-Stellen und 27 Halt-Stellen der Kartendaten liegen eine Wartelinie (unterbrochen) bzw. eine Haltlinie. Rechts davor steht Zeichen 205 bzw. 206. Zusammen sind es 178 Schilder; die übrigen Punkte liegen auf derselben Zufahrt oder an keiner Kreuzung.
 - **Laternen:** 652 Straßenlaternen an den Standorten der Kartendaten, 6,5 m hoch, mit Ausleger zur Straße.
-- **Oberfläche:** Im Betrachter bekommen Asphalt und Pflaster in der Nähe ein feines Korn.
+- **Plätze:** Fußgängerplätze der Kartendaten (Markt, Albertsplatz, Schloßplatz, Theaterplatz, Bahnhofsplatz, Marktplatz Neustadt …) liegen als gepflasterte Fläche auf Gehweghöhe, ohne die Fahrbahnen.
+- **Oberfläche:** Im Betrachter bekommen Asphalt in der Nähe ein feines Korn, Plätze und Gehwege Pflastersteine mit Fugen.
 
 ## Ampeln
 
