@@ -1,0 +1,78 @@
+{
+  "zweck": "Motor-Tonband für Prüfstand und Welt: Sound/pruefstand/ton/motor.wav und motor.json",
+  "teile": [
+    {
+      "name": "Cursor 9, eigene Aufnahme",
+      "wav": "c9_aufnahme.wav",
+      "notizen": "c9_aufnahme.json",
+      "quelle": "Sound/pruefstand/ton/c9_aufnahme.wav"
+    },
+    {
+      "name": "Dieselbus fährt an (Freesound #831721, pnwheeler, CC0)",
+      "wav": "831721.wav",
+      "notizen": "831721.json",
+      "von": 0.0,
+      "bis": 10.0,
+      "glatt": true,
+      "last": [
+        [
+          3.0,
+          7.0,
+          9
+        ],
+        [
+          7.4,
+          9.7,
+          9
+        ],
+        [
+          9.7,
+          10.0,
+          0
+        ]
+      ],
+      "aus": [
+        [
+          2.95,
+          3.15
+        ],
+        [
+          5.0,
+          5.5
+        ],
+        [
+          6.9,
+          7.55
+        ]
+      ],
+      "quelle": "https://freesound.org/s/831721/ – Vorschau-MP3, mit ffmpeg zu 32 kHz mono; Notizen: drehzahl.py --max 2600",
+      "dehnen": [
+        [
+          3.15,
+          5.0,
+          3
+        ],
+        [
+          5.5,
+          6.9,
+          3
+        ],
+        [
+          7.55,
+          9.7,
+          2.5
+        ]
+      ]
+    },
+    {
+      "name": "Dieselbus im Leerlauf (Freesound #453415, kyles, CC0)",
+      "wav": "453415.wav",
+      "notizen": "453415.json",
+      "von": 0.1,
+      "bis": 25.0,
+      "glatt": true,
+      "quelle": "https://freesound.org/s/453415/ – Vorschau-MP3, mit ffmpeg zu 32 kHz mono; Notizen: drehzahl.py --max 2600"
+    }
+  ],
+  "abtastrate": 24000
+}

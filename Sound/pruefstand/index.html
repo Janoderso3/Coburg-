@@ -84,7 +84,7 @@ ul.q span{color:var(--mute)}
   <div class="wrap">
     <div>
       <h1>Sound-Prüfstand Crossway</h1>
-      <p class="sub">Iveco Crossway LE 12 m · Cursor 9 mit ZF-Automatik · Motor aus echter Aufnahme</p>
+      <p class="sub">Iveco Crossway LE 12 m · Cursor 9 mit ZF-Automatik · Motor aus echten Aufnahmen</p>
     </div>
     <div class="ton">
       <button class="btn main" id="tonAn">Ton an</button>
@@ -305,8 +305,8 @@ function stepBus(dt) {
 
 // Bedienung
 function motor() {
-  if (bus.on || bus.crank > 0) { bus.on = false; bus.crank = 0; bus.comp = false; snd.starter(false); toast('Motor aus'); }
-  else { bus.crank = 1.1; bus.n = 0; snd.starter(true); }
+  if (bus.on || bus.crank > 0) { const lief = bus.on; bus.on = false; bus.crank = 0; bus.comp = false; snd.starter(false, true); if (lief) snd.shutdown(); toast('Motor aus'); }
+  else { bus.crank = snd.startBuf ? 1.4 : 1.1; bus.n = 0; snd.starter(true); }
   ui();
 }
 function door(i) {
@@ -350,14 +350,16 @@ function blink(m) {
 
 // ---------------- Ton ----------------
 const QUELLEN = [
-  ['Motor', 'Eigene Aufnahme eines Iveco Cursor 9 (Leerlauf, Anfahren, Hochdrehen). Läuft wie ein Tonband, passend zur Drehzahl nachgestimmt.'],
+  ['Motor', 'Tonband aus drei echten Aufnahmen: eigene Aufnahme eines Iveco Cursor 9 (Leerlauf, Hochdrehen), dazu ein Dieselbus beim Anfahren mit Schalten (Freesound #831721 von pnwheeler, CC0) und ein Dieselbus im Leerlauf (Freesound #453415 von kyles, CC0). Läuft wie ein Tonband, passend zu Drehzahl und Last; im Schub dunkler.'],
+  ['Anlassen und Abstellen', 'Echte Aufnahmen aus einem Bus: Freesound #379386 „bus_engine_start_inside“ und #379389 „bus_engine_shutdown_inside“ von 13FPanska_Sychra_Petr, CC0.'],
+  ['Abrollen', 'Echte Aufnahme im fahrenden Bus: Freesound #264409 „bus_interior_highway“ von ivolipa, CC0, ohne die festen Brummtöne als Schleife. Wird mit dem Tempo lauter, heller und schneller.'],
   ['Druckluft', 'Echte Aufnahme: Freesound #504865 „air_brakes_loud_fade_out“ von rabbydaw, CC0. Für Bremse, Türen, Haltestellenbremse, Absenken und Abblasen in Länge und Klang angepasst.'],
   ['Verdichter', 'Erzeugt: gepulstes Rauschen im Takt der Kurbelwelle, läuft von 8,6 bis 10 bar und bläst dann ab.'],
   ['Türwarnton', 'Erzeugt: drei Töne vor dem Schließen, wie im Linienbus vorgeschrieben.'],
   ['Blinkrelais', 'Erzeugt: Klicken beim An und Aus, 83 Takte je Minute.'],
   ['Haltewunsch', 'Erzeugt: Glockenton mit drei Teiltönen.'],
   ['Retarder', 'Erzeugt: Rauschen, das mit Stufe und Tempo zunimmt.'],
-  ['Abrollen und Wind', 'Erzeugt: gefiltertes Rauschen, wird mit dem Tempo lauter und heller.'],
+  ['Wind', 'Erzeugt: gefiltertes Rauschen, wird mit dem Tempo lauter und heller.'],
   ['Hupe', 'Erzeugt: zwei Töne, 410 und 510 Hz.'],
   ['Fahrscheindrucker', 'Erzeugt: Thermodruck im Zeilentakt, danach Abschneiden.'],
 ];
@@ -373,35 +375,54 @@ class Band {
     this.load = Array.from(notes.load, (c) => +c / 9);
     const v = this.rpm.filter((r) => r > 0);
     this.rmin = Math.min(...v); this.rmax = Math.max(...v);
+    // Ende des durchgehend nutzbaren Abschnitts je Stelle; oben etwas Platz lassen, damit über der höchsten
+    // Drehzahl der Aufnahmen nicht immer nur das letzte Stück eines Abschnitts passt
+    this.end = new Int32Array(this.rpm.length);
+    for (let i = this.rpm.length - 1, e = i + 1; i >= 0; i--) { if (!this.rpm[i]) e = i; this.end[i] = e; }
+    this.rtop = this.rmax - 0.06 * (this.rmax - this.rmin);
     // Lautstärke angleichen: Effektivwert der verwendbaren Stellen
     let e = 0, n = 0;
     for (let i = 0; i < this.rpm.length; i += 3) if (this.rpm[i]) { const s = Math.round(i * this.step * this.sr); for (let k = 0; k < 400 && s + k < this.data.length; k += 4) { e += this.data[s + k] ** 2; n++; } }
     this.gain = clamp(0.12 / Math.sqrt(e / Math.max(1, n) + 1e-9), 0.2, 6);
-    this.out = ctx.createGain(); this.out.gain.value = 0; this.out.connect(out);
-    this.voice = null; this.R = 600; this.L = 0; this.jumps = 0; this.recent = [];
+    // Teile des Tonbands (verschiedene Aufnahmen): beim Springen lieber im selben Teil bleiben
+    this.part = new Int8Array(this.rpm.length);
+    (notes.teile || []).forEach((p, k) => { for (let i = Math.round(p.von / this.step); i < Math.min(this.rpm.length, Math.round(p.bis / this.step)); i++) this.part[i] = p.quelle ?? k; });
+    // Schub: Stellen, an denen der Motor in der Aufnahme gezogen hat, klingen dann dunkler und leiser
+    this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 16000; this.lp.Q.value = 0.5;
+    this.out = ctx.createGain(); this.out.gain.value = 0; this.out.connect(this.lp).connect(out);
+    this.voice = null; this.R = 600; this.dR = 0; this.L = 0; this.jumps = 0; this.recent = [];
   }
   score(i, R) {
     const j = i + Math.round(0.3 / this.step);
-    if (i < 0 || j >= this.rpm.length || !this.rpm[i] || !this.rpm[j]) return -1;
-    return Math.abs(Math.log(this.rpm[i] / R)) * 12 + Math.abs(Math.log(this.rpm[j] / R)) * 4 + Math.abs(this.load[i] - this.L) * 1.5;
+    if (i < 0 || j >= this.rpm.length || this.end[i] <= j) return -1;
+    const Rj = Math.max(300, R + clamp(this.dR, -1500, 1500) * 0.3);   // Drehzahl in 0,3 s, wenn sie so weiterläuft
+    return Math.abs(Math.log(this.rpm[i] / R)) * 12 + Math.abs(Math.log(this.rpm[j] / Rj)) * 4 + Math.abs(this.load[i] - this.L) * 1.5;
   }
   best(R) {
-    if (this.bR !== undefined && Math.abs(this.bR - R) < 3 && Math.abs(this.bL - this.L) < 0.03) return this.bV;
+    if (this.bR !== undefined && Math.abs(this.bR - R) < 3 && Math.abs(this.bL - this.L) < 0.03 && Math.abs(this.bD - this.dR) < 40) return this.bV;
     let b = 1e9;
     for (let i = 0; i < this.rpm.length; i += 2) { const s = this.score(i, R); if (s >= 0 && s < b) b = s; }
-    this.bR = R; this.bL = this.L; this.bV = b;
+    this.bR = R; this.bL = this.L; this.bD = this.dR; this.bV = b;
     return b;
   }
   pick(avoid) {
-    const R = clamp(this.R, this.rmin, this.rmax);
+    const R = clamp(this.R, this.rmin, this.rtop);
+    const cp = avoid >= 0 ? this.part[clamp(Math.round(avoid / this.step), 0, this.rpm.length - 1)] : -1;
     let b = 1e9;
     const cand = [];
-    for (let i = 0; i < this.rpm.length; i += 2) { const s = this.score(i, R); if (s < 0) continue; cand.push(s, i); if (s < b) b = s; }
+    for (let i = 0; i < this.rpm.length; i += 2) {
+      let s = this.score(i, R);
+      if (s < 0) continue;
+      if (cp >= 0 && this.part[i] !== cp) s += 0.5;
+      s += 0.4 * Math.max(0, 1 - (this.end[i] - i) * this.step);   // lieber Stellen, die länger passen
+      cand.push(s, i); if (s < b) b = s;
+    }
     const far = (t) => Math.abs(t - avoid) > 0.4 && this.recent.every((r) => Math.abs(t - r) > 0.35);
     let pool = [];
     for (let k = 0; k < cand.length; k += 2) if (cand[k] < b + 0.5 && far(cand[k + 1] * this.step)) pool.push(cand[k + 1]);
     if (!pool.length) for (let k = 0; k < cand.length; k += 2) if (cand[k] <= b) pool.push(cand[k + 1]);
-    const i = pool.length ? pool[(Math.random() * pool.length) | 0] : 0;
+    if (!pool.length) return -1;
+    const i = pool[(Math.random() * pool.length) | 0];
     this.recent.push(i * this.step);
     if (this.recent.length > 3) this.recent.shift();
     return i * this.step;
@@ -449,16 +470,20 @@ class Band {
     this.voice = null;
   }
   tick(now, st, dt) {
+    if (dt > 0) this.dR += ((st.R - this.R) / dt - this.dR) * Math.min(1, dt * 3);
     this.R = st.R;
     this.L += (st.load - this.L) * Math.min(1, dt * 4);
-    this.out.gain.setTargetAtTime(st.on ? (0.75 + 0.35 * this.L) * st.vol * this.gain : 0, now, 0.12);
+    const ip = this.voice ? clamp(Math.round(this.voice.pos / this.step), 0, this.rpm.length - 1) : 0;
+    const m = this.voice ? Math.max(0, this.load[ip] - this.L) : 0;
+    this.lp.frequency.setTargetAtTime(16000 * Math.pow(2, -2.3 * m), now, 0.15);
+    this.out.gain.setTargetAtTime(st.on ? (0.75 + 0.35 * this.L) * (1 - 0.3 * m) * st.vol * this.gain : 0, now, 0.12);
     if (!st.on) { this.stopVoice(now); return; }
-    if (!this.voice || this.voice.tSched < now) this.start(now + 0.03, this.pick(-1));
+    if (!this.voice || this.voice.tSched < now) { const c = this.pick(-1); if (c < 0) { this.stopVoice(now); return; } this.start(now + 0.03, c); }
     let v = this.voice;
     for (let n = 0; n < 12 && v.tSched < now + 0.1; n++) {
-      const R = this.R, Rc = clamp(R, this.rmin, this.rmax);
+      const R = this.R, Rc = clamp(R, this.rmin, this.rtop);
       const i = Math.round(v.pos / this.step), look = i + Math.round(0.2 / this.step);
-      const valid = i >= 0 && look < this.rpm.length && this.rpm[i] > 0 && this.rpm[look] > 0;
+      const valid = i >= 0 && look < this.rpm.length && this.end[i] > look;
       let jump = !valid;
       if (valid && v.tSched >= v.calm) {
         const cur = this.score(i, Rc);
@@ -466,6 +491,7 @@ class Band {
       }
       if (jump && (v.tSched >= v.t0 + REC_XF || !valid)) {
         const c = this.pick(v.pos);
+        if (c < 0) break;
         this.start(v.tSched, valid ? this.align(v.pos, c) : c);
         this.jumps++;
         v = this.voice;
@@ -482,12 +508,13 @@ class Band {
 }
 
 const snd = {
-  ctx: null, band: null, bands: {}, air: () => {}, clunk: () => {}, relay: () => {}, starter: () => {}, doorChime: () => {}, kneelBeep: () => {}, hiss: () => {}, bell: () => {}, printer: () => {},
+  ctx: null, band: null, bands: {}, air: () => {}, clunk: () => {}, relay: () => {}, starter: () => {}, shutdown: () => {}, doorChime: () => {}, kneelBeep: () => {}, hiss: () => {}, bell: () => {}, printer: () => {},
 };
+// Hörposition: Motor hinten. Vorn am Fahrerplatz dumpf mit Dröhnen im Bass, Abrollen innen am lautesten.
 const POS = {
-  heck: { lp: 16000, eng: 1, road: 0.8 },
-  fahrer: { lp: 1500, eng: 0.55, road: 1 },
-  fahrgast: { lp: 3200, eng: 0.85, road: 0.9 },
+  heck: { lp: 16000, sh: 0, eng: 1, road: 0.45, rlp: 700, rk: 90 },
+  fahrer: { lp: 950, sh: 5, eng: 0.6, road: 1, rlp: 450, rk: 55 },
+  fahrgast: { lp: 2600, sh: 3, eng: 0.85, road: 0.9, rlp: 500, rk: 60 },
 };
 async function fetchBuf(url) {
   const r = await fetch(url);
@@ -587,8 +614,9 @@ function initAudio() {
   comp.connect(snd.meter);
   // Motorweg mit Hörposition
   snd.engLp = ctx.createBiquadFilter(); snd.engLp.type = 'lowpass'; snd.engLp.Q.value = 0.5;
+  snd.engSh = ctx.createBiquadFilter(); snd.engSh.type = 'lowshelf'; snd.engSh.frequency.value = 160;
   snd.engG = ctx.createGain();
-  snd.engLp.connect(snd.engG).connect(master);
+  snd.engLp.connect(snd.engSh).connect(snd.engG).connect(master);
   setPos();
   // Rauschen
   const len = ctx.sampleRate * 2, nb = (snd.noise = ctx.createBuffer(1, len, ctx.sampleRate)), nd = nb.getChannelData(0);
@@ -597,9 +625,9 @@ function initAudio() {
   const loopNoise = () => { const s = ctx.createBufferSource(); s.buffer = nb; s.loop = true; s.loopStart = Math.random(); s.start(0, Math.random() * 1.5); return s; };
   const filt = (type, f, q = 0.7) => { const x = ctx.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; };
   const gain = (v = 0) => { const g = ctx.createGain(); g.gain.value = v; return g; };
-  // Abrollgeräusch und Wind
-  snd.roadLp = filt('lowpass', 300); snd.roadG = gain();
-  loopNoise().connect(snd.roadLp).connect(snd.roadG).connect(master);
+  // Abrollen (Innenaufnahme als Schleife, wird mit dem Tempo lauter, heller und schneller) und Wind
+  snd.rollLp = filt('lowpass', 800, 0.5); snd.rollG = gain();
+  snd.rollLp.connect(snd.rollG).connect(master);
   snd.windHp = filt('bandpass', 900, 0.5); snd.windG = gain();
   loopNoise().connect(snd.windHp).connect(snd.windG).connect(master);
   // Retarder
@@ -688,15 +716,26 @@ function initAudio() {
     cg.gain.setValueAtTime(0, t + 1.37); cg.gain.linearRampToValueAtTime(0.22, t + 1.39); cg.gain.exponentialRampToValueAtTime(0.001, t + 1.52);
     c.connect(cf).connect(cg).connect(master); c.start(t + 1.37, Math.random(), 0.2);
   };
-  snd.starter = (on) => {
+  const clip = (buf, v) => { const s = ctx.createBufferSource(), g = gain(v); s.buffer = buf; s.connect(g).connect(snd.engLp); s.start(); return s; };
+  snd.starter = (on, abbruch) => {
     const t = ctx.currentTime;
+    if (abbruch && snd.startSrc) { try { snd.startSrc.stop(); } catch (e) {} snd.startT = -99; }
+    if (on || abbruch) snd.startSrc = null;
+    if (on && snd.startBuf) {         // Aufnahme: Anlasser, Anspringen, Einpendeln; das Tonband setzt nach 2,6 s ein
+      snd.startSrc = clip(snd.startBuf, 1.3); snd.startT = t; snd.stopClip = false;
+      return;
+    }
     snd.stG.gain.setTargetAtTime(on ? 0.11 : 0, t, on ? 0.03 : 0.06);
-    if (on) { snd.stOsc.frequency.setValueAtTime(110, t); snd.stOsc.frequency.linearRampToValueAtTime(175, t + 0.6); }
+    if (on) { snd.stOsc.frequency.setValueAtTime(110, t); snd.stOsc.frequency.linearRampToValueAtTime(175, t + 0.6); snd.startT = -99; snd.stopClip = false; }
   };
+  snd.shutdown = () => { if (snd.stopBuf) { clip(snd.stopBuf, 1.3); snd.stopClip = true; } };
   // Aufnahmen laden
   fetchBuf('ton/druckluft.wav').then((b) => (snd.airBuf = b)).catch(() => toast('Druckluft-Aufnahme fehlt'));
-  Promise.all([fetchBuf('ton/c9_aufnahme.wav'), fetch('ton/c9_aufnahme.json').then((r) => r.json())])
-    .then(([buf, notes]) => { snd.bands.c9 = new Band(ctx, snd.engLp, buf, notes, 'Cursor 9, eigene Aufnahme'); if (!snd.band) snd.band = snd.bands.c9; drawTape(); tonBtn(); })
+  fetchBuf('ton/abrollen.wav').then((b) => { const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.start(0, Math.random() * 10); s.connect(snd.rollLp); snd.rollSrc = s; }).catch(() => {});
+  fetchBuf('ton/anlassen.wav').then((b) => (snd.startBuf = b)).catch(() => {});
+  fetchBuf('ton/abstellen.wav').then((b) => (snd.stopBuf = b)).catch(() => {});
+  Promise.all([fetchBuf('ton/motor.wav'), fetch('ton/motor.json').then((r) => r.json())])
+    .then(([buf, notes]) => { snd.bands.motor = new Band(ctx, snd.engLp, buf, notes, 'Motor-Tonband'); if (!snd.band) snd.band = snd.bands.motor; drawTape(); tonBtn(); })
     .catch((e) => { snd.err = 'Motoraufnahme fehlt (' + e.message + ')'; tonBtn(); toast('Motoraufnahme fehlt: ' + e.message); });
   tonBtn();
 }
@@ -704,8 +743,9 @@ function setPos() {
   if (!snd.engLp) return;
   const p = POS[$('pos').value] || POS.heck, t = snd.ctx.currentTime;
   snd.engLp.frequency.setTargetAtTime(p.lp, t, 0.05);
+  snd.engSh.gain.setTargetAtTime(p.sh, t, 0.05);
   snd.engG.gain.setTargetAtTime(p.eng, t, 0.05);
-  snd.roadPos = p.road;
+  snd.roadPos = p;
 }
 $('pos').addEventListener('change', setPos);
 $('vol').addEventListener('input', () => { if (snd.master) snd.master.gain.setTargetAtTime(+$('vol').value / 100, snd.ctx.currentTime, 0.03); });
@@ -737,14 +777,18 @@ document.addEventListener('visibilitychange', () => {
 function stepSound(dt) {
   if (!snd.ready || snd.ctx.state !== 'running') return;
   const ctx = snd.ctx, t = ctx.currentTime, b = bus, kmh = b.v * 3.6;
-  const engOn = (b.on || b.n > 250) && !snd.vPlaying;
+  // nach dem Anlassen aus der Aufnahme setzt das Tonband erst nach dem Anspringen ein und pendelt sich ein
+  const ts = t - (snd.startT ?? -99), rec = ts < 6;
+  const engOn = (b.on || (b.n > 250 && !snd.stopClip)) && !snd.vPlaying && !(rec && ts < 2.6);
+  const R = rec ? Math.max(b.n, 600 + 160 * Math.exp(-Math.max(0, ts - 2.6) / 0.9)) : b.n;
   for (const k in snd.bands) {
     const B = snd.bands[k];
-    B.tick(t, { on: engOn && B === snd.band, R: Math.max(280, b.n), load: b.load, vol: clamp((b.n - 220) / 260, 0, 1) }, dt);
+    B.tick(t, { on: engOn && B === snd.band, R: Math.max(280, R), load: b.load, vol: rec ? 1 : clamp((b.n - 220) / 260, 0, 1) }, dt);
   }
-  const rp = snd.roadPos || 1;
-  snd.roadLp.frequency.setTargetAtTime(160 + kmh * 18, t, 0.1);
-  snd.roadG.gain.setTargetAtTime(rp * 0.0016 * Math.pow(kmh, 1.25), t, 0.1);
+  const P = snd.roadPos || POS.heck, rp = P.road, kv = clamp(kmh / 50, 0, 1.8);
+  snd.rollG.gain.setTargetAtTime(rp * 3.2 * Math.pow(kv, 1.3), t, 0.12);
+  snd.rollLp.frequency.setTargetAtTime(P.rlp + kmh * P.rk, t, 0.12);
+  if (snd.rollSrc) snd.rollSrc.playbackRate.setTargetAtTime(0.8 + 0.35 * clamp(kmh / 60, 0, 1.3), t, 0.2);
   snd.windHp.frequency.setTargetAtTime(500 + kmh * 14, t, 0.1);
   snd.windG.gain.setTargetAtTime(rp * 2.4e-6 * kmh * kmh, t, 0.1);
   const rv = b.gear > 0 ? (b.retEff / 3) * clamp(b.v / 6, 0, 1) : 0;
@@ -1081,14 +1125,14 @@ function analyseIn(x, sr, prog) {
     w.postMessage({ x, sr });
   });
 }
-function vUseLabel() { $('vUse').textContent = snd.band === snd.vBand ? 'Zurück zu Cursor 9' : 'Als Motor verwenden'; }
+function vUseLabel() { $('vUse').textContent = snd.band === snd.vBand ? 'Zurück zum Motor-Tonband' : 'Als Motor verwenden'; }
 $('vUse').addEventListener('click', () => {
   initAudio();
   if (!snd.vBand) return;
-  if (snd.vPending && snd.engLp) { snd.vBand.out.disconnect(); snd.vBand.out.connect(snd.engLp); snd.vPending = false; }
+  if (snd.vPending && snd.engLp) { snd.vBand.lp.disconnect(); snd.vBand.lp.connect(snd.engLp); snd.vPending = false; }
   snd.bands.v = snd.vBand;
-  snd.band = snd.band === snd.vBand ? snd.bands.c9 : snd.vBand;
-  toast(snd.band === snd.vBand ? 'Motor klingt jetzt aus deiner Vorlage' : 'Motor klingt wieder aus der Cursor-9-Aufnahme');
+  snd.band = snd.band === snd.vBand ? snd.bands.motor : snd.vBand;
+  toast(snd.band === snd.vBand ? 'Motor klingt jetzt aus deiner Vorlage' : 'Motor klingt wieder aus dem Motor-Tonband');
   vUseLabel();
 });
 const vc = $('vcurve'), vg = vc.getContext('2d');

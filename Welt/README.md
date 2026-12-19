@@ -139,9 +139,13 @@ Mit **Selbst fahren** steuert man den Bus selbst, entweder ab dem Betriebshof od
 - **Türen:** Außenschwenktüren vorn (Tür 1, Taste 1) und in der Mitte (Tür 2, Taste 2), beide zusammen mit Taste T. Sie öffnen nur im Stand und schwenken um die Drehsäule nach außen, bis sie quer zur Seitenwand stehen. Offene Türen halten den Bus mit der Haltestellenbremse; sie löst beim Gasgeben, wenn alle Türen zu sind.
 - **Hupe:** Taste »Hupe« oder H, solange gedrückt.
 - **Ton** (auch beim Mitfahren), Knopf »Ton« für An/Aus, Lautstärke, Ausgabeweg und Testton:
-  - Motor aus der eigenen Cursor-9-Aufnahme wie im Sound-Prüfstand, gesteuert von Drehzahl und Last. Beim Mitfahren werden Gang und Drehzahl aus Tempo und Beschleunigung geschätzt.
-  - Druckluft (Freesound #504865 von rabbydaw, CC0) für Türen, Haltestellenbremse und Bremse, danach läuft der Verdichter nach. Türgong vor dem Schließen.
-  - Abrollen, Wind und Retarder aus gefiltertem Rauschen. Vom Fahrerplatz klingt der Motor gedämpft.
+  - Motor wie im Sound-Prüfstand: ein Tonband aus echten Aufnahmen, gesteuert von Drehzahl, Last und Steigung der Drehzahl. Es besteht aus der eigenen Cursor-9-Aufnahme, einem Dieselbus beim Anfahren (Freesound #831721) und einem im Leerlauf (#453415). Im Schub klingt er dunkler. Beim Mitfahren werden Gang und Drehzahl aus Tempo und Beschleunigung geschätzt.
+  - Anlassen beim Einsteigen in eine Fahransicht und Abstellen beim Verlassen (#379386, #379389). In der Pause bleibt der Motor stumm, ohne Anlassen und Abstellen.
+  - Abrollen aus einer Aufnahme im fahrenden Bus (#264409), mit dem Tempo lauter, heller und schneller.
+  - Druckluft (#504865) für Türen, Haltestellenbremse und Bremse, danach läuft der Verdichter nach. Türgong vor dem Schließen.
+  - Wind und Retarder aus gefiltertem Rauschen.
+  - Vom Fahrerplatz klingt der Motor dumpf mit Dröhnen im Bass, das Abrollen lauter.
+  - Alle Aufnahmen: Freesound, CC0. Mehr dazu in `../Sound/README.md`.
   - Ausgabe »Direkt« (Web Audio) oder »Medien« (über ein `<audio>`-Element, am iPad auch bei Stummschaltung hörbar). Der Testton läuft ganz ohne Web Audio und zeigt, ob der Lautsprecher überhaupt etwas ausgibt.
 - **Antrieb:** Iveco Cursor 9 mit 1650 Nm von 1200 bis 1650/min und Abregeln bei 2500/min. Dazu eine ZF-Sechsgangautomatik mit Wandler (Übersetzungen 3,36 / 1,91 / 1,42 / 1,00 / 0,72 / 0,62, Achse 6,2).
   - Bei Vollgas schaltet sie erst kurz vor 2500/min hoch, bei Teilgas früh.
@@ -189,7 +193,7 @@ Ohne `--dgm` und `--lod2` entsteht die Welt nur aus Kartendaten und den groben H
 
 Benötigt werden `numpy`, `shapely` (≥ 2), `pyarrow`, `Pillow`, `mapbox_earcut`, für die amtlichen Daten `pyproj`, `lxml`, `tifffile`, `imagecodecs` und `scipy`, und für die Dächer `compas_cgal` (CGAL, LGPL-3.0; ohne es werden alle Dächer flach). Ein Lauf dauert etwa 3 Minuten.
 
-Für den Betrachter kommt noch der Bus dazu: `gltfpack -i ../Blender/Crossway/viewer/crossway.glb -o bus.glb -cc -kn -km`, dann `glb2json.py bus.glb betrachter/bus.gltf.json`. Für den Ton `../Sound/pruefstand/ton/` nach `betrachter/ton/` kopieren (`motorton.js` liegt schon im Betrachter).
+Für den Betrachter kommt noch der Bus dazu: `gltfpack -i ../Blender/Crossway/viewer/crossway.glb -o bus.glb -cc -kn -km`, dann `glb2json.py bus.glb betrachter/bus.gltf.json`. Für den Ton aus `../Sound/pruefstand/ton/` die Dateien `motor.wav`, `motor.json`, `abrollen.wav`, `anlassen.wav`, `abstellen.wav` und `druckluft.wav` nach `betrachter/ton/` kopieren (`motorton.js` liegt schon im Betrachter).
 
 ## Koordinaten
 

@@ -2153,7 +2153,7 @@ addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) keys[e.key] = fa
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; Motorton.horn(false); });
 
 // ---------------------------------------------------------------- Ton
-// Motor aus der eigenen Cursor-9-Aufnahme, dazu Druckluft, Abrollen, Wind, Retarder, Türgong und Hupe (motorton.js).
+// Motor-Tonband aus echten Aufnahmen, Abrollen, Anlassen, Abstellen und Druckluft, dazu Wind, Retarder, Türgong und Hupe (motorton.js).
 // Selbst fahren: Werte aus dem Fahrmodell. Mitfahren: Drehzahl aus Tempo und geschätztem Gang, Last aus der Beschleunigung.
 const TN = {halt: false, atStop: false, brPk: 0, vPrev: 0, a: 0, gear: 1, hint: false};
 function mfGear(v, a) {                 // Mitfahren: schalten wie die Automatik, beim Beschleunigen später hoch
@@ -2167,7 +2167,7 @@ function tonTick(dt) {
   if (!Motorton.ready) return;
   const drive = W && bus && mode !== 'overview' && !(paused && !selfDrive);
   const cab = mode === 'drive-cab';
-  if (!drive) { Motorton.update(dt, {on: false, rpm: NIDLE, load: 0, v: 0, ret: 0, cab}); Motorton.horn(false); return; }
+  if (!drive) { Motorton.update(dt, {on: false, rpm: NIDLE, load: 0, v: 0, ret: 0, cab, still: !!(W && bus && mode !== 'overview')}); Motorton.horn(false); return; }
   if (selfDrive) {
     if (TN.halt && !S.halt) Motorton.release();
     TN.halt = S.halt;
