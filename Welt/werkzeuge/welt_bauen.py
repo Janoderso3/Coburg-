@@ -46,11 +46,33 @@ def lonlat(x, y):
 class Dem:
     """Höhe über NN an lokalen Koordinaten (bilinear aus dem Terrarium-Raster)."""
 
-    def __init__(self, path):
+    def __init__(self, path, fein=None):
         d = np.load(path)
         self.h, self.z, self.x0, self.y0 = d["h"].astype(np.float64), int(d["zoom"]), int(d["x0"]), int(d["y0"])
+        self.f = None
+        if fein:                                                  # amtliches DGM (dgm_raster.py), lokal, mit Gewicht
+            f = np.load(fein)
+            W = f["w"].astype(np.float64)
+            self.f = (f["h"].astype(np.float64) * W, W, float(f["x0"]), float(f["y0"]), float(f["schritt"]))
 
     def __call__(self, x, y):
+        grob = self._grob(x, y)
+        if self.f is None:
+            return grob
+        HW, W, x0, y0, st = self.f
+        fx, fy = (np.asarray(x, float) - x0) / st, (np.asarray(y, float) - y0) / st
+        j0 = np.clip(np.floor(fx).astype(int), 0, W.shape[1] - 2)
+        i0 = np.clip(np.floor(fy).astype(int), 0, W.shape[0] - 2)
+        ax, ay = np.clip(fx - j0, 0, 1), np.clip(fy - i0, 0, 1)
+        bil = lambda A: (A[i0, j0] * (1 - ax) * (1 - ay) + A[i0, j0 + 1] * ax * (1 - ay) + A[i0 + 1, j0] * (1 - ax) * ay
+                         + A[i0 + 1, j0 + 1] * ax * ay)
+        w = bil(W)
+        inside = (fx >= 0) & (fy >= 0) & (fx <= W.shape[1] - 1) & (fy <= W.shape[0] - 1)
+        w = np.where(inside, w, 0.0)
+        hf = bil(HW) / np.maximum(w, 1e-9)                     # ungültige Punkte (w = 0) zählen nicht
+        return np.where(w > 1e-6, w * hf + (1 - w) * grob, grob)
+
+    def _grob(self, x, y):
         lon, lat = lonlat(x, y)
         n = 2 ** self.z * 256
         px = (lon + 180) / 360 * n - self.x0 - 0.5
@@ -1163,6 +1185,39 @@ def gauben(mesh, faces, off, roof_c, wall_c, seed, prob, wd=1.7, hf=1.45, pk=0.8
     return n
 
 
+def farben(r, seed, stil, flach, alt):
+    """(Wandfarbe, Dachfarbe) aus den Kartendaten, sonst nach Stil und Lage"""
+    if r.get("facade_color"):
+        wall_c = material_col(r.get("facade_color"), WAND_FARBE, pick(seed, PUTZ_FARBEN))
+    elif stil in (SANDSTEIN, KIRCHE, TURM):
+        wall_c = pick(seed, SANDSTEIN_FARBE)
+    elif stil == KLINKER:
+        wall_c = pick(seed, KLINKER_FARBEN)
+    elif stil == HALLE:
+        wall_c = pick(seed, HALLEN_FARBEN)
+    elif stil == SCHEUNE:
+        wall_c = pick(seed, HOLZ_FARBEN)
+    elif stil == FACHWERK:
+        wall_c = (0.94, 0.92, 0.86)
+    elif stil in (ALTBAU, LADEN):
+        wall_c = pick(seed, ALT_FARBEN)
+    elif stil == GARAGE:
+        wall_c = (0.80, 0.79, 0.76)
+    else:
+        wall_c = pick(seed, PUTZ_FARBEN)
+    if flach:
+        roof_c = material_col(r.get("roof_color"), DACH_FARBE, pick(seed[::-1], FLACHDACH))
+    elif r.get("roof_color"):
+        roof_c = material_col(r.get("roof_color"), DACH_FARBE, pick(seed[::-1], ZIEGEL))
+    elif alt or stil in (FACHWERK, SCHEUNE):
+        roof_c = pick(seed[::-1], ZIEGEL)
+    elif stil in (KIRCHE, SANDSTEIN, BLOCK, BUERO):
+        roof_c = pick(seed[::-1], SCHIEFER) if hval(seed, 5) < 0.5 else pick(seed[::-1], ZIEGEL)
+    else:
+        roof_c = pick(seed[::-1], ZIEGEL) if hval(seed, 5) < 0.78 else pick(seed[::-1], SCHIEFER)
+    return wall_c, roof_c
+
+
 def build_building(mesh, fassade, r, surf, um, idx, ov=None):
     """Ein Gebäude aus seinem Grundriss; ov überschreibt einzelne Merkmale (Wahrzeichen, Türme, Erker)."""
     ov = ov or {}
@@ -1264,37 +1319,9 @@ def _build(mesh, fassade, r, surf, um, idx, g, ov):
         eave_h = ov["traufe"]
     ze = zm + eave_h
     # Farben
-    if r.get("facade_color"):
-        wall_c = material_col(r.get("facade_color"), WAND_FARBE, pick(seed, PUTZ_FARBEN))
-    elif stil in (SANDSTEIN, KIRCHE, TURM):
-        wall_c = pick(seed, SANDSTEIN_FARBE)
-    elif stil == KLINKER:
-        wall_c = pick(seed, KLINKER_FARBEN)
-    elif stil == HALLE:
-        wall_c = pick(seed, HALLEN_FARBEN)
-    elif stil == SCHEUNE:
-        wall_c = pick(seed, HOLZ_FARBEN)
-    elif stil == FACHWERK:
-        wall_c = (0.94, 0.92, 0.86)
-    elif stil in (ALTBAU, LADEN):
-        wall_c = pick(seed, ALT_FARBEN)
-    elif stil == GARAGE:
-        wall_c = (0.80, 0.79, 0.76)
-    else:
-        wall_c = pick(seed, PUTZ_FARBEN)
+    wall_c, roof_c = farben(r, seed, stil, form == "flach", alt)
     wall_c = ov.get("wand", wall_c)
-    if "dach" in ov:
-        roof_c = ov["dach"]
-    elif form == "flach":
-        roof_c = material_col(r.get("roof_color"), DACH_FARBE, pick(seed[::-1], FLACHDACH))
-    elif r.get("roof_color"):
-        roof_c = material_col(r.get("roof_color"), DACH_FARBE, pick(seed[::-1], ZIEGEL))
-    elif alt or stil in (FACHWERK, SCHEUNE):
-        roof_c = pick(seed[::-1], ZIEGEL)
-    elif stil in (KIRCHE, SANDSTEIN, BLOCK, BUERO):
-        roof_c = pick(seed[::-1], SCHIEFER) if hval(seed, 5) < 0.5 else pick(seed[::-1], ZIEGEL)
-    else:
-        roof_c = pick(seed[::-1], ZIEGEL) if hval(seed, 5) < 0.78 else pick(seed[::-1], SCHIEFER)
+    roof_c = ov.get("dach", roof_c)
     # Wände: Brandwände ohne Fenster, Haustür an der längsten freien Wand
     party = um.brandwand(idx, g.exterior.coords) if idx is not None and not ov.get("frei") else None
     if ov.get("blind"):                                           # Mauern: ringsum ohne Fenster
@@ -1358,6 +1385,265 @@ def _build(mesh, fassade, r, surf, um, idx, g, ov):
             ch = pick(seed + "k", [(0.47, 0.27, 0.21), (0.75, 0.73, 0.70), (0.32, 0.31, 0.31)])
             _box3(mesh, p + [c.x, c.y], dd, 0.3, 0.3, ze + zp - 0.5, ze + max(zp + 1.1, min(roof_h, zp + 2.5) + 0.5), ch)
     return dict(ze=ze, zm=zm, roof_h=roof_h, top=ze + roof_h, c=(c.x, c.y), faces=glob)
+
+
+# ---------------------------------------------------------------- Amtliche 3D-Gebäude (LoD2 Bayern)
+# Grundriss, Wände und Dachflächen aus den Daten der Bayerischen Vermessungsverwaltung (CC BY 4.0, lod2_lesen.py).
+# Fenster, Türen, Brandwände, Giebelfenster, Dachüberstand, Gauben und Schornsteine ergänzt der Weltbauer wie sonst.
+LOD2_ART = [  # Gebäudefunktion (ALKIS) → Art wie in den Kartendaten
+    (("31001_1",), "residential"), (("31001_2463", "31001_2465"), "garage"), (("31001_2461",), "parking"),
+    (("31001_25", "31001_26", "31001_27"), "service"), (("31001_2",), "commercial"),
+    (("31001_3041", "31001_3042"), "church"), (("31001_3043", "31001_3044"), "chapel"),
+    (("31001_302", "31001_3065"), "school"), (("31001_305",), "hospital"), (("31001_3",), "public"),
+    (("51", "53"), "roof"),
+]
+
+
+def lod2_art(fn):
+    for pre, cls in LOD2_ART:
+        if fn.startswith(pre):
+            return cls
+    return ""
+
+
+class Lod2:
+    """Gebäude aus lod2.npz: je Gebäude Grundriss (lokal), Wände und Dächer (lokal x, y, Höhe NN)."""
+
+    def __init__(self, path):
+        z = np.load(path)
+        d = {k: z[k] for k in z.files}                           # einmal entpacken (npz entpackt bei jedem Zugriff)
+        V, art, v0, nv = d["V"], d["p_art"], d["p_v0"], d["p_nv"]
+        self.kacheln = d["kacheln"] if "kacheln" in d else None
+        self.b = []
+        for k in range(len(d["b_id"])):
+            p0, n = int(d["b_p0"][k]), int(d["b_np"][k])
+            ground, walls, roofs = [], [], []
+            for q in range(p0, p0 + n):
+                P = V[v0[q]:v0[q] + nv[q]]
+                (ground, walls, roofs)[art[q]].append(P)
+            fp = []
+            for P in ground:
+                try:
+                    pg = Polygon(P[:, :2])
+                except Exception:
+                    continue
+                if not pg.is_valid:
+                    pg = pg.buffer(0)
+                if not pg.is_empty and pg.area > 0.5:
+                    fp.append(pg)
+            if not fp or not roofs:
+                continue
+            g = fp[0] if len(fp) == 1 else shapely.unary_union(fp)
+            if g.geom_type == "MultiPolygon":
+                g = max(g.geoms, key=lambda x: x.area)
+            if g.geom_type != "Polygon" or g.area < 2.0:
+                continue
+            g = shapely.geometry.polygon.orient(Polygon(g.exterior.coords), 1.0)
+            grund = float(d["b_grund"][k])
+            if not np.isfinite(grund):
+                grund = float(min(P[:, 2].min() for P in ground))
+            self.b.append(dict(id=str(d["b_id"][k]), fn=str(d["b_fn"][k]), dt=int(d["b_dt"][k]), grund=grund,
+                               g=g, walls=walls, roofs=roofs))
+
+    def abdeckung(self):
+        """Fläche, für die LoD2-Kacheln geladen sind (lokal)"""
+        if self.kacheln is None:
+            return shapely.unary_union([b["g"].buffer(40) for b in self.b])
+        from pyproj import Transformer
+        tr = Transformer.from_crs(25832, 4326, always_xy=True)
+        out = []
+        for e, n, km in self.kacheln:
+            E = np.array([e, e + km, e + km, e]) * 1000.0
+            N = np.array([n, n, n + km, n + km]) * 1000.0
+            lon, lat = tr.transform(E, N)
+            out.append(Polygon(np.column_stack([(np.asarray(lon) - LON0) * KX, (np.asarray(lat) - LAT0) * KY])))
+        return shapely.unary_union(out)
+
+
+def _wandgruppen(walls):
+    """Wandflächen derselben Gebäudekante zusammenfassen (gleiche Richtung, gleiche Flucht)."""
+    items = []
+    for W in walls:
+        n = _newell(W)
+        if n is None or abs(n[2]) > 0.2:
+            continue
+        h = np.array([n[0], n[1]])
+        h = h / max(np.hypot(*h), 1e-9)
+        d = np.array([-h[1], h[0]])
+        s = W[:, :2] @ d
+        if np.ptp(s) < 0.05:
+            continue
+        items.append(dict(W=W, d=d, h=h, s=s, t=float((W[:, :2] @ h).mean())))
+    par = list(range(len(items)))
+
+    def find(a):
+        while par[a] != a:
+            par[a] = par[par[a]]
+            a = par[a]
+        return a
+    for a in range(len(items)):
+        A = items[a]
+        for b in range(a + 1, len(items)):
+            Bq = items[b]
+            if A["d"] @ Bq["d"] < 0.998 or abs(A["t"] - Bq["t"]) > 0.3:
+                continue
+            if Bq["s"].min() > A["s"].max() + 0.3 or A["s"].min() > Bq["s"].max() + 0.3:
+                continue
+            par[find(a)] = find(b)
+    groups = defaultdict(list)
+    for a in range(len(items)):
+        groups[find(a)].append(items[a])
+    return list(groups.values())
+
+
+def build_lod2(mesh, fassade, b, r, surf, um, idx):
+    g = b["g"]
+    ext = np.asarray(g.exterior.coords)[:, :2]
+    zg = surf(ext[:, 0], ext[:, 1])
+    zm0 = float(zg.mean())
+    dz = 0.0 if abs(zm0 - b["grund"]) < 2.5 else zm0 - b["grund"]     # Gelände weicht stark ab: Haus mitnehmen
+    zref = b["grund"] + dz                                            # Fußboden Erdgeschoss
+    zb = min(float(zg.min()) - 0.4, zref - 0.3)
+    walls = [W + [0, 0, dz] for W in b["walls"]]
+    roofs = []
+    for R in b["roofs"]:
+        R = R + [0, 0, dz]
+        n = _newell(R)
+        if n is None:
+            continue
+        if n[2] < 0:
+            R, n = R[::-1], -n
+        if n[2] < 0.03:                                               # senkrechte „Dachfläche“: wie eine Wand
+            walls.append(R)
+            continue
+        roofs.append((R, n))
+    if not roofs:
+        return
+    for W in walls:                                                   # Wandfuß bis unter das Gelände
+        W[W[:, 2] <= zref + 0.05, 2] = zb
+    zr = np.concatenate([R[:, 2] for R, _ in roofs])
+    ze, ztop = float(zr.min()), float(zr.max())
+    flach = all(n[2] > 0.99 for _, n in roofs)
+    cls = (r.get("class") or "").lower() or lod2_art(b["fn"])
+    sub = (r.get("subtype") or "").lower()
+    seed = r.get("id") or b["id"]
+    sn = int(hashlib.md5(seed.encode()).hexdigest()[:6], 16)
+    c = g.centroid
+    area = g.area
+    dens, alt = um.dichte(c.x, c.y), um.altstadt(c.x, c.y)
+    small = area < 25 or cls in SMALL
+    hoch = ze - zref
+    fl = max(1, int(round((hoch - 0.6) / 3.0)))
+    stil = stil_waehlen(cls, sub, area, fl, dens, alt, math.hypot(c.x, c.y), hval(seed, 2))
+    if small and stil not in (GARAGE, SCHEUNE):
+        stil = GARAGE if cls in GARAGEN or hoch < 3.2 else stil
+    turm = area < 150 and ztop - zref > 15 and ztop - zref > 2.2 * math.sqrt(area)
+    if turm and stil in (PUTZ, ALTBAU, LADEN, BLOCK, SANDSTEIN):
+        stil = TURM
+    wall_c, roof_c = farben(r, seed, stil, flach, alt)
+    flach_c = material_col(r.get("roof_color"), DACH_FARBE, pick(seed[::-1], FLACHDACH))
+    ax = ACHSE[STIL_MASS[stil][0]]
+    # Wände: je Kante gleiche Fensterachsen; Brandwände ohne Fenster; Haustür an der längsten freien Kante
+    groups = _wandgruppen(walls)
+    info = []
+    for G in groups:
+        d, h, t = G[0]["d"], G[0]["h"], G[0]["t"]
+        s0 = min(it["s"].min() for it in G)
+        s1 = max(it["s"].max() for it in G)
+        L = s1 - s0
+        zlo = min(it["W"][:, 2].min() for it in G)
+        probe = [d * (s0 + f * L) + h * (t + 0.6) for f in (0.25, 0.5, 0.75)]
+        q = um.tree.query(shapely.points(np.array(probe)), predicate="within")
+        party = len({int(a) for a, k in zip(q[0], q[1]) if k != idx}) >= 2
+        info.append(dict(G=G, d=d, h=h, t=t, s0=s0, L=L, party=party, unten=zlo <= zb + 0.1))
+    free = [(it["L"] if it["unten"] and not it["party"] else 0.0) for it in info]
+    door = int(np.argmax(free)) if free and max(free) > 2.5 else -1
+    K = sn % 50
+    gable_faces = []
+    for gi, it in enumerate(info):
+        L = it["L"]
+        cells = int(round(L / ax)) if L >= 1.7 else 0
+        flag = OHNE_FENSTER if (cells == 0 or it["party"] or stil == GARAGE) else 0
+        if cells and gi == door:
+            Ke = TUER_ZELLE + 0.5 - cells / 2 if stil == TURM else TUER_ZELLE - cells // 2
+        else:
+            Ke = K
+            K = (K + max(cells, 1) + 1) % 190
+        scale = cells * ax / L if cells else 1.0
+        d, h, t = it["d"], it["h"], it["t"]
+        nrm = (h[0], h[1], 0.0)
+
+        def emit(poly, kind, zc=None):
+            for pg in getattr(poly, "geoms", [poly]):
+                if pg.geom_type != "Polygon" or pg.area < 0.04:
+                    continue
+                Q = np.asarray(pg.exterior.coords)[:-1]
+                P3 = np.column_stack([d[0] * Q[:, 0] + h[0] * t, d[1] * Q[:, 0] + h[1] * t, Q[:, 1]])
+                if kind == "wand":
+                    uv = np.column_stack([Ke * ax + (Q[:, 0] - it["s0"]) * scale, _fac_v(Q[:, 1], zref)])
+                    flaeche(fassade, P3, nrm, wall_c, uv, _fac_code(stil, flag, sn))
+                else:
+                    sm = 0.5 * (Q[:, 0].min() + Q[:, 0].max())
+                    gw = np.ptp(Q[:, 0])
+                    gf = GIEBEL if (Q[:, 1].max() - zc >= 2.8 and gw >= 4.0 and not it["party"] and stil != GARAGE) else OHNE_FENSTER
+                    uv = np.column_stack([128 * ax + ax / 2 + (Q[:, 0] - sm), _fac_v(Q[:, 1], zc)])
+                    flaeche(fassade, P3, nrm, wall_c, uv, _fac_code(stil, gf, sn))
+                    gable_faces.append(P3)
+        for w in it["G"]:
+            W, s = w["W"], w["s"]
+            S2 = np.column_stack([s, W[:, 2]])
+            lo, hi = s.min(), s.max()
+            zl = W[np.abs(s - lo) < 0.06, 2].max()
+            zr_ = W[np.abs(s - hi) < 0.06, 2].max()
+            zc = min(zl, zr_)
+            zt = W[:, 2].max()
+            if len(W) == 4 and zt - zc < 0.05:                       # Rechteck: so wie es ist
+                emit(Polygon(S2), "wand")
+                continue
+            try:
+                pg = Polygon(S2)
+                if not pg.is_valid:
+                    pg = pg.buffer(0)
+            except Exception:
+                continue
+            if zt - zc < 0.3:
+                emit(pg, "wand")
+                continue
+            emit(pg.intersection(box(lo - 1, W[:, 2].min() - 1, hi + 1, zc)), "wand")
+            emit(pg.intersection(box(lo - 1, zc, hi + 1, zt + 1)), "giebel", zc)
+    # Dachflächen
+    for R, n in roofs:
+        flaeche(mesh, R, n, flach_c if n[2] > 0.99 else roof_c)
+    if flach or small or stil == GARAGE:
+        return dict(ze=ze, zm=zref, roof_h=ztop - ze, top=ztop, c=(c.x, c.y))
+    # Dachüberstand, Gauben, Schornstein (relativ zur niedrigsten Traufe)
+    off = np.array([c.x, c.y, ze])
+    faces = [R - off for R, n in roofs if n[2] <= 0.99]
+    P = ext[:-1] - [c.x, c.y]
+    party = um.brandwand(idx, g.exterior.coords)
+    o = 0.25 if alt else 0.3 if stil in (HALLE, KIRCHE, SANDSTEIN, KLINKER) else 0.45
+    if not turm:
+        ueberstand(mesh, P, faces + [F - off for F in gable_faces], o, roof_c, off, party)
+    pitch = max((math.degrees(math.acos(min(1.0, n[2]))) for R, n in roofs if n[2] <= 0.99), default=0.0)
+    roof_h = ztop - ze
+    pg = 0.0 if turm else 0.65 if alt else 0.45 if stil in (ALTBAU, FACHWERK, RENAISSANCE) else \
+        0.22 if stil in (PUTZ, BLOCK, LADEN, KLINKER) else 0.0
+    if pg > 0 and pitch >= 33 and roof_h >= 3.3:
+        gauben(mesh, faces, off, roof_c, wall_c, seed, pg)
+    if stil in (PUTZ, ALTBAU, FACHWERK, LADEN, BLOCK, KLINKER) and hval(seed, 6) < 0.7 and roof_h > 1.5:
+        cand = [(f, _newell(f)) for f in faces]
+        cand = [(f, nf) for f, nf in cand if nf is not None and 0.2 < nf[2] < 0.97]
+        if cand:
+            f, nf = max(cand, key=lambda t_: shapely.Polygon(t_[0][:, :2]).area if len(t_[0]) >= 3 else 0)
+            ctr = f[:, :2].mean(0)
+            tp = f[np.argmax(f[:, 2]), :2]
+            p = ctr + (0.45 + 0.3 * hval(seed, 7)) * (tp - ctr)
+            zp = f[0, 2] - (nf[0] * (p[0] - f[0, 0]) + nf[1] * (p[1] - f[0, 1])) / nf[2]
+            dd = np.array([-nf[1], nf[0]])
+            dd = dd / max(np.hypot(*dd), 1e-9)
+            ch = pick(seed + "k", [(0.47, 0.27, 0.21), (0.75, 0.73, 0.70), (0.32, 0.31, 0.31)])
+            _box3(mesh, p + [c.x, c.y], dd, 0.3, 0.3, ze + zp - 0.5, ze + max(zp + 1.1, min(roof_h, zp + 2.5) + 0.5), ch)
+    return dict(ze=ze, zm=zref, roof_h=roof_h, top=ztop, c=(c.x, c.y))
 
 
 # ---------------------------------------------------------------- Coburger Wahrzeichen
@@ -2892,6 +3178,48 @@ def build_furniture(graph, infra, cut, surf, tiles, T):
 
 
 # ---------------------------------------------------------------- Hauptablauf
+def lod2_einpassen(lod, brows, bgeom):
+    """Gebäude aus den Kartendaten im LoD2-Gebiet durch die amtlichen ersetzen. Wahrzeichen bleiben (eigener Nachbau);
+    die amtlichen Gebäude übernehmen Art, Kennung und Farben des Kartengebäudes, das sie am meisten überdecken."""
+    cov = lod.abdeckung()
+    shapely.prepare(cov)
+    cx = np.array([g.centroid.x if not g.is_empty else 1e9 for g in bgeom])
+    cy = np.array([g.centroid.y if not g.is_empty else 1e9 for g in bgeom])
+    drin = shapely.contains_xy(cov, cx, cy)
+    keep_r, keep_g, lm = [], [], []
+    for r, g, inn in zip(brows, bgeom, drin):
+        if g.is_empty:
+            continue
+        nm = ((r.get("names") or {}).get("primary") or "")
+        if nm in WAHRZEICHEN and abs(g.centroid.x) < 2500 and abs(g.centroid.y) < 2500:
+            lm.append(g)
+        elif inn:
+            continue
+        keep_r.append(r)
+        keep_g.append(g)
+    tree = shapely.STRtree(bgeom)
+    lm_tree = shapely.STRtree(lm) if lm else None
+    out_b, out_r = [], []
+    for b in lod.b:
+        g = b["g"]
+        if lm_tree is not None and any(g.intersection(lm[j]).area > 0.3 * g.area for j in lm_tree.query(g)):
+            continue
+        best, ba = None, 0.0
+        for j in tree.query(g):
+            try:
+                a = g.intersection(bgeom[j]).area
+            except Exception:
+                continue
+            if a > ba:
+                best, ba = j, a
+        r = brows[best] if best is not None and ba > 0.3 * min(g.area, bgeom[best].area) else {}
+        out_b.append(b)
+        out_r.append(r)
+    print(f"LoD2: {len(out_b)} amtliche Gebäude, {len(keep_r)} aus den Kartendaten (außerhalb oder Wahrzeichen), "
+          f"{sum(1 for r in out_r if r)} mit Kartenmerkmalen", flush=True)
+    return keep_r, keep_g, out_b, out_r
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("raw")
@@ -2899,10 +3227,12 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--kachel", type=float, default=2000.0)
     ap.add_argument("--raster", type=float, default=20.0)
+    ap.add_argument("--dgm", default=None, help="amtliches Geländeraster (dgm_raster.py)")
+    ap.add_argument("--lod2", default=None, help="amtliche 3D-Gebäude (lod2_lesen.py)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     T = a.kachel
-    dem = Dem(a.dem)
+    dem = Dem(a.dem, a.dgm)
     rd = lambda n: pq.read_table(os.path.join(a.raw, n + ".parquet")).to_pylist()
     tiles = defaultdict(lambda: {"farbig": Mesh(), "fassade": Mesh(), "wasser": Mesh(), "roads": []})
 
@@ -2910,7 +3240,11 @@ def main():
     brows = rd("building")
     bgeom = [to_local(wkb.loads(r["geometry"])) for r in brows]
     bgeom = [g if g.is_valid else g.buffer(0) for g in bgeom]
-    bpts = np.array([g.centroid.coords[0][:2] for g in bgeom if not g.is_empty])
+    lod_b, lod_r = [], []
+    if a.lod2:
+        brows, bgeom, lod_b, lod_r = lod2_einpassen(Lod2(a.lod2), brows, bgeom)
+    alle = [g for g in bgeom if not g.is_empty] + [b["g"] for b in lod_b]
+    bpts = np.array([g.centroid.coords[0][:2] for g in alle])
     edges, walk, cut, carcut = build_roads(rd("segment"), surf, tiles, T, bpts)
     print("Straßen fertig", flush=True)
     infra = rd("infrastructure")
@@ -2919,12 +3253,20 @@ def main():
     n_lamp, n_sign = build_furniture(graph, infra, cut, surf, tiles, T)
     print(f"Laternen {n_lamp}, Vorfahrtschilder {n_sign}", flush=True)
     nb = 0
-    um = Umfeld([g if not g.is_empty else Point(0, 0).buffer(0.01) for g in bgeom])
+    um = Umfeld([g if not g.is_empty else Point(0, 0).buffer(0.01) for g in bgeom] + [b["g"] for b in lod_b])
     for idx, r in enumerate(brows):
         g = wkb.loads(r["geometry"])
         c = to_local(g.centroid)
         key = (int(math.floor(c.x / T)), int(math.floor(c.y / T)))
         build_building(tiles[key]["farbig"], tiles[key]["fassade"], r, surf, um, idx)
+        nb += 1
+    for k, (b, r) in enumerate(zip(lod_b, lod_r)):
+        c = b["g"].centroid
+        key = (int(math.floor(c.x / T)), int(math.floor(c.y / T)))
+        try:
+            build_lod2(tiles[key]["farbig"], tiles[key]["fassade"], b, r, surf, um, len(bgeom) + k)
+        except Exception as ex:
+            print("LoD2-Gebäude", b["id"], "übersprungen:", ex, flush=True)
         nb += 1
     print("Gebäude", nb, "Dachskelett:", "CGAL" if SKELETT else "fehlt (Flachdächer)", flush=True)
     _albert(tiles[(0, 0)]["farbig"], surf)
@@ -3017,7 +3359,7 @@ def main():
     # Landnutzung für die Geländetextur
     lc = [(to_local(wkb.loads(r["geometry"])), r.get("subtype")) for r in rd("land_cover")]
     lu = [(to_local(wkb.loads(r["geometry"])), r.get("class") or r.get("subtype")) for r in rd("land_use")]
-    wald_veste = festungswald(dem, [g for g in bgeom if not g.is_empty],
+    wald_veste = festungswald(dem, alle,
                               [g for g, c in lu if c == "residential" and g.geom_type in ("Polygon", "MultiPolygon")])
     layers = [
         (lc, lambda s: LANDCOVER.get(s), None),
@@ -3033,7 +3375,7 @@ def main():
             for j in range(int(math.floor(y0 / T)), int(math.floor(y1 / T)) + 1)}
     extra = [g for g, _ in water_polys if g.area > 1] + [Polygon(depot["flaeche_xy"]).buffer(1.0)]
     plaetze = [g.buffer(0) for g, c in lu if c in ("plaza", "pedestrian") and g.geom_type in ("Polygon", "MultiPolygon")]
-    n = build_sidewalks(walk, cut, [g for g in bgeom if not g.is_empty], extra, surf, tiles, T, keys, plaetze, carcut)
+    n = build_sidewalks(walk, cut, alle, extra, surf, tiles, T, keys, plaetze, carcut)
     print("Gehwege:", n, "Dreiecke", flush=True)
     index = []
     for key in sorted(keys):
@@ -3070,7 +3412,8 @@ def main():
         "ampeln": ampeln,
         "orte": [],
         "quellen": "Kartendaten © OpenStreetMap-Mitwirkende (ODbL) über Overture Maps (Release 2026-11-18.0); "
-                   "Gelände: Mapzen/Tilezen Terrain Tiles auf AWS (SRTM, EU-DEM u. a.); "
+                   "Gelände und 3D-Gebäude (DGM1, LoD2): Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0; "
+                   "außerhalb Bayerns Gelände: Mapzen/Tilezen Terrain Tiles auf AWS (SRTM, EU-DEM u. a.); "
                    "Linien und Fahrpläne: VGN Open Data (GTFS), © VGN – Verkehrsverbund Großraum Nürnberg GmbH, CC BY-SA 3.0 DE",
     }
     for r in rd("division"):

@@ -56,6 +56,11 @@ Er hat eine Abstellhalle mit vier Toren, Werkstatt mit Büro, Tankstelle mit Dac
 
 ## Gebäude
 
+- **Amtliche 3D-Gebäude (LoD2):** In Coburg, Dörfles-Esbach, Rödental und Neustadt (alle 2-km-Kacheln, die die Linien auf 400 m berühren, 53 564 Gebäude) stammen Grundriss, Wände und Dachflächen aus den LoD2-Daten der Bayerischen Vermessungsverwaltung. Höhen, Traufen, Firste und Dachformen sind damit gemessen statt geschätzt.
+  - Der Weltbauer ergänzt, was LoD2 nicht enthält: Fenster und Haustür (Fassaden-Shader), Brandwände, Fenster im Giebel, Dachüberstand mit Traufbrett und Ortgang, Gauben und Schornsteine.
+  - Wandstücke derselben Kante teilen sich die Fensterachsen. Über der Traufe zählt ein Wandstück als Giebel.
+  - Art, Kennung und Farben übernimmt jedes Gebäude vom Kartengebäude, das es am meisten überdeckt; sonst gilt die Gebäudefunktion aus LoD2 (Wohnhaus, Garage, Kirche, Schule …).
+  - Die Wahrzeichen bleiben eigener Nachbau. Außerhalb der LoD2-Kacheln (Thüringen, Ränder) entstehen die Gebäude wie unten beschrieben aus den Kartendaten.
 - **Höhe:** Geschosszahl aus den Kartendaten, sonst die Höhe. Fehlt beides, wird geschätzt:
   - In der Altstadt 2 bis 4 Geschosse.
   - Sonst nach der Bebauungsdichte im Umkreis von gut 60 m und nach der Grundfläche.
@@ -170,11 +175,19 @@ Mit **Selbst fahren** steuert man den Bus selbst, entweder ab dem Betriebshof od
 python werkzeuge/overture_laden.py roh/
 python werkzeuge/gelaende_laden.py hoehe.npz
 python werkzeuge/fahrplan_laden.py GTFS.zip fahrplan/fahrplan.json     # GTFS.zip von www.vgn.de/opendata
-python werkzeuge/welt_bauen.py roh/ hoehe.npz ausgabe/
+python werkzeuge/bayern_laden.py dgm1 dgm1/                            # 358 Kacheln, gut 1 GB
+python werkzeuge/dgm_raster.py dgm1/ dgm10.npz
+python werkzeuge/bayern_laden.py lod2 lod2/ betrachter/welt.json       # 41 Kacheln, gut 800 MB
+python werkzeuge/lod2_lesen.py lod2.npz lod2/*.gml
+python werkzeuge/welt_bauen.py roh/ hoehe.npz ausgabe/ --dgm dgm10.npz --lod2 lod2.npz
 werkzeuge/packen.sh ausgabe/
 ```
 
-Benötigt werden `numpy`, `shapely` (≥ 2), `pyarrow`, `Pillow`, `mapbox_earcut` und für die Dächer `compas_cgal` (CGAL, LGPL-3.0; ohne es werden alle Dächer flach). Ein Lauf dauert etwa 3 Minuten.
+Ohne `--dgm` und `--lod2` entsteht die Welt nur aus Kartendaten und den groben Höhen. `bayern_laden.py lod2` braucht die Linienwege aus einer vorhandenen `welt.json`.
+
+**Gelände:** In Bayern kommt die Höhe aus dem amtlichen Geländemodell DGM1 (1 m, auf 5 m gemittelt, im Raster von 10 m abgelegt). Die groben Terrain Tiles maßen in der Stadt Dächer und Bäume mit; am Markt lag der Boden dadurch 8 m zu hoch, an der Veste 10 m zu tief. Zum Rand der Abdeckung hin geht das DGM über 300 m weich in die groben Höhen über.
+
+Benötigt werden `numpy`, `shapely` (≥ 2), `pyarrow`, `Pillow`, `mapbox_earcut`, für die amtlichen Daten `pyproj`, `lxml`, `tifffile`, `imagecodecs` und `scipy`, und für die Dächer `compas_cgal` (CGAL, LGPL-3.0; ohne es werden alle Dächer flach). Ein Lauf dauert etwa 3 Minuten.
 
 Für den Betrachter kommt noch der Bus dazu: `gltfpack -i ../Blender/Crossway/viewer/crossway.glb -o bus.glb -cc -kn -km`, dann `glb2json.py bus.glb betrachter/bus.gltf.json`. Für den Ton `../Sound/pruefstand/ton/` nach `betrachter/ton/` kopieren (`motorton.js` liegt schon im Betrachter).
 
@@ -188,6 +201,7 @@ Für den Betrachter kommt noch der Bus dazu: `gltfpack -i ../Blender/Crossway/vi
 ## Quellen und Lizenzen
 
 - Straßen, Gebäude, Haltestellen, Gewässer, Landnutzung, Orte: © OpenStreetMap-Mitwirkende, Open Database License (ODbL). Bezogen über Overture Maps Foundation, Release 2026-11-18.0. Einzelne Gebäudeumrisse und die Landbedeckung stammen dort aus weiteren offenen Quellen; die Lizenz jedes Themas steht in der Overture-Dokumentation.
-- Höhen: Terrain Tiles (Mapzen/Tilezen) auf AWS Open Data, unter anderem aus SRTM und EU-DEM.
+- Gelände (DGM1) und 3D-Gebäude (LoD2) in Bayern: Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, Lizenz Creative Commons Namensnennung 4.0 (CC BY 4.0). Für die Welt umgerechnet (Gelände gemittelt, Gebäude in lokale Koordinaten gebracht und um Fenster, Dachüberstände, Gauben und Schornsteine ergänzt).
+- Höhen außerhalb Bayerns: Terrain Tiles (Mapzen/Tilezen) auf AWS Open Data, unter anderem aus SRTM und EU-DEM.
 - Linien, Haltepunkte und Fahrpläne: © VGN – Verkehrsverbund Großraum Nürnberg GmbH, Open Data, Lizenz CC BY-SA 3.0 DE. Der Fahrplanauszug und die Fahrplanteile in `welt.json` stehen unter derselben Lizenz.
 - Die Kacheln sind aus diesen Daten abgeleitet. Werden sie weitergegeben, gilt für die Kartendaten die ODbL: Namensnennung und Weitergabe unter gleichen Bedingungen.
