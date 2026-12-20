@@ -1,0 +1,128 @@
+"""Maße und Varianten der Baureihe 1440 (Alstom Coradia Continental, zweite Kopfform).
+
+Längen (Datenblätter DB/Alstom, nahverkehr-franken.de, mobil.nrw):
+  3-teilig 56,9 m, 4-teilig 73,3 m, 5-teilig 89,7 m über Kupplung, Breite 2,92 m,
+  Raddurchmesser 850 mm, Achsstand Enddrehgestell 2,44 m, Jakobsdrehgestell 2,70 m,
+  Drehzapfenabstand Endwagen 15,55 m, Mittelwagen 16,4 m, Einstieg 800 mm über SO.
+  Daraus: Endwagen Kupplungsebene bis Jakobs-Drehzapfen 20,25 m (2 x 20,25 + n x 16,4).
+
+Fenster- und Türlagen der S-Bahn-Nürnberg-Ausführung (1440 0xx) aus dem Foto
+"Alstom Coradia Continental S-Bahn Nürnberg 01" (Wikimedia Commons, CC BY-SA 4.0), gemessen über die
+perspektivische Abbildung der Seitenebene (drei Wagenübergänge als Bezug, 16,4 m Teilung):
+  Mittelwagen (symmetrisch, ab Wagenmitte): Fenster 0, ±1,64 m; Türen ±3,39 m; Fenster ±5,33, ±6,95 m
+  Endwagen (ab Kupplungsebene): Tf-Tür -3,23 .. -3,86; Fenster -5,37, -7,00, -8,87, -10,50, -12,13,
+  -13,76; Tür -15,44; Fenster -17,32, -19,00; Übergang -20,25.
+  Fensterbreite 1,05 m (Endwagen) bzw. 1,08 m (Mittelwagen), Türöffnung außen 1,57 m.
+
+Alle Längen in Metern. x wie in kasten.py: Wagenursprung in der Mitte zwischen den Drehzapfen,
+Führerstand (Endwagen) bei +x.
+"""
+from dataclasses import dataclass, field
+from typing import List, Tuple, Optional
+
+import kasten as K
+
+# --------------------------------------------------------------- Höhen (über SO)
+# vorläufig aus den Schrägansichten abgeschätzt; werden am Seitenfoto nachgemessen
+Z_FENSTER_U = 1.62            # Unterkante Seitenfenster
+Z_FENSTER_O = 2.47            # Oberkante Seitenfenster
+Z_TUER_U = 0.78               # Unterkante Türflügel (Einstieg 0,80)
+Z_TUER_O = 2.78               # Oberkante Türflügel
+Z_BAND_U = 0.93               # hellgraues Band unten (Unterkante)
+Z_BAND_O = 1.10               # hellgraues Band unten (Oberkante)
+Z_STREIFEN_U = 2.93           # dünner hellgrauer Streifen oben (S-Bahn Nürnberg)
+Z_STREIFEN_O = 2.98
+Z_BODEN_HOCH = 1.18           # Fußboden über den Drehgestellen
+FENSTER_R = 0.07              # Eckradius Seitenfenster
+
+
+@dataclass
+class Tuer:
+    x: float                  # Mitte (wagenlokal)
+    breite: float = 1.57      # Öffnung außen
+    licht: float = 1.30       # lichte Weite
+
+
+@dataclass
+class Fenster:
+    x: float
+    breite: float = 1.06
+
+
+@dataclass
+class Wagen:
+    name: str                 # z. B. "1440 032"
+    art: str                  # "end" oder "mitte"
+    laenge: float             # Drehzapfenabstand
+    tueren: List[Tuer] = field(default_factory=list)
+    fenster: List[Fenster] = field(default_factory=list)
+    gedreht: bool = False     # Endwagen am Zugschluss: um z um 180° gedreht
+    stromabnehmer: bool = False
+    dach: str = "leer"        # Dachgeräte-Satz
+
+
+@dataclass
+class Variante:
+    key: str
+    titel: str
+    wagen: List[Wagen]
+    lackierung: str           # "db_sbahn", "db_regio", "hlb"
+    ziel: str                 # Zugzielanzeige
+    nummern: List[str]
+    stadt: Optional[str] = None
+
+    @property
+    def laenge(self):
+        return 2 * K.L_END + sum(w.laenge for w in self.wagen if w.art == "mitte")
+
+
+def endwagen_layout():
+    """Endwagen (S-Bahn Nürnberg) in wagenlokalen x (Mitte zwischen Drehzapfen; Kupplung bei +12,475)."""
+    xk = K.DZ_END / 2 + (K.L_END - K.DZ_END)          # Kupplungsebene
+    f = [-5.37, -7.00, -8.87, -10.50, -12.13, -13.76, -17.32, -19.00]
+    fen = [Fenster(xk + v, 1.05) for v in f]
+    tue = [Tuer(xk - 15.44)]
+    return fen, tue
+
+
+def mittelwagen_layout():
+    fen = [Fenster(v, 1.08) for v in (0.0, 1.64, -1.64, 5.33, -5.33, 6.95, -6.95)]
+    tue = [Tuer(3.39), Tuer(-3.39)]
+    return fen, tue
+
+
+def variante(key):
+    fe, te = endwagen_layout()
+    fm, tm = mittelwagen_layout()
+    if key == "sbahn4":
+        nr = ["1440 032", "1441 032", "1441 532", "1440 532"]
+        wagen = [Wagen(nr[0], "end", K.DZ_END, te, fe, dach="end"),
+                 Wagen(nr[1], "mitte", K.L_MITTE, tm, fm, stromabnehmer=True, dach="pant"),
+                 Wagen(nr[2], "mitte", K.L_MITTE, tm, fm, dach="mitte"),
+                 Wagen(nr[3], "end", K.DZ_END, te, fe, gedreht=True, dach="end")]
+        return Variante(key, "BR 1440 S-Bahn Nürnberg (4-teilig)", wagen, "db_sbahn", "S1 Bamberg", nr, "Nürnberg")
+    if key == "regio3":
+        nr = ["1440 311", "1441 811", "1440 811"]
+        wagen = [Wagen(nr[0], "end", K.DZ_END, te, fe, dach="end"),
+                 Wagen(nr[1], "mitte", K.L_MITTE, tm, fm, stromabnehmer=True, dach="pant"),
+                 Wagen(nr[2], "end", K.DZ_END, te, fe, gedreht=True, dach="end")]
+        return Variante(key, "BR 1440 DB Regio (3-teilig)", wagen, "db_regio", "RB33 Aachen Hbf", nr)
+    if key == "regio5":
+        nr = ["1440 234", "1441 234", "1441 434", "1441 734", "1440 734"]
+        wagen = [Wagen(nr[0], "end", K.DZ_END, te, fe, dach="end"),
+                 Wagen(nr[1], "mitte", K.L_MITTE, tm, fm, stromabnehmer=True, dach="pant"),
+                 Wagen(nr[2], "mitte", K.L_MITTE, tm, fm, dach="mitte"),
+                 Wagen(nr[3], "mitte", K.L_MITTE, tm, fm, stromabnehmer=True, dach="pant"),
+                 Wagen(nr[4], "end", K.DZ_END, te, fe, gedreht=True, dach="end")]
+        return Variante(key, "BR 1440 DB Regio (5-teilig)", wagen, "db_regio", "RE8 Mönchengladbach Hbf", nr)
+    if key == "hlb4":
+        nr = ["1440 348", "1441 348", "1441 848", "1440 848"]
+        wagen = [Wagen(nr[0], "end", K.DZ_END, te, fe, dach="end"),
+                 Wagen(nr[1], "mitte", K.L_MITTE, tm, fm, stromabnehmer=True, dach="pant"),
+                 Wagen(nr[2], "mitte", K.L_MITTE, tm, fm, dach="mitte"),
+                 Wagen(nr[3], "end", K.DZ_END, te, fe, gedreht=True, dach="end")]
+        return Variante(key, "BR 1440 HLB (4-teilig)", wagen, "hlb", "RB75 Wiesbaden Hbf", nr)
+    raise KeyError(key)
+
+
+VARIANTEN = ["sbahn4", "regio3", "regio5", "hlb4"]
