@@ -114,7 +114,7 @@ let zustand = { tuerenL: false, tuerenR: false, pant: false, tf: false, licht: t
 let S = 0, startS = 0;
 
 function quelle(key, aussen) {
-  const name = `br1440_${key}${aussen ? "_aussen" : ""}.glb`;
+  const name = `br1440_${key}${aussen ? "_aussen" : ""}${window.BR1440_ENDUNG || ".glb"}`;
   if (window.BR1440_EINGEBETTET && window.BR1440_EINGEBETTET[name]) return window.BR1440_EINGEBETTET[name];
   return (window.BR1440_PFAD || "../modelle/") + name;
 }
