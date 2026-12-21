@@ -90,6 +90,9 @@ def baue_zug(key, innen=True):
         if innen:
             import innen as IN
             IN.baue_innen(w, G, M, L, name, we, objs)
+        if w.art == "end":
+            import fuehrerstand as FS
+            FS.zugziel(V.ziel, name, G["x_k"], we, objs["H"])
         # Dach
         mbd = DA.ausstattung(w.dach, M, w.laenge, G["x_hinten"], G["x_vorn"], G["x_vorn"] if w.art == "end" else None)
         if len(mbd):

@@ -48,11 +48,11 @@ def radsatz(M, bremsscheiben=False, getriebe=False):
 
 def _federn(mb, M, x, y, z0, z1, r=0.085, wind=5, draht=0.018):
     """Schraubenfeder als Rohr entlang einer Wendel."""
-    n = wind * 16
+    n = wind * 10
     t = np.linspace(0, wind * 2 * math.pi, n)
     zz = np.linspace(z0, z1, n)
     path = np.stack([x + r * np.cos(t), y + r * np.sin(t), zz], 1)
-    tube(mb, M["feder"], path, draht, 8, caps=False)
+    tube(mb, M["feder"], path, draht, 6, caps=False)
 
 
 def rahmen(M, achsstand, art="end"):

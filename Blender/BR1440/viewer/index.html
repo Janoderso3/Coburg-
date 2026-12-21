@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BR 1440 – 3D-Betrachter</title>
+<style>
+  :root { color-scheme: light dark; --leiste: light-dark(rgba(255,255,255,0.9), rgba(24,28,32,0.9)); --ink: light-dark(#14181c, #eef1f4);
+          --knopf: light-dark(#f2f5f8, #2c3238); --rand: light-dark(#8a98a6, #5c6670); --rot: #d40f1e; }
+  :root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+  * { box-sizing: border-box; min-width: 0 }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #bfd6ea; color: var(--ink); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  canvas { display: block; touch-action: none; }
+  #leiste { position: fixed; left: 8px; top: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+            padding: 8px; background: var(--leiste); border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.18); max-height: 46vh; overflow-y: auto; }
+  h1 { font-size: 18px; margin: 0 8px 0 4px; font-weight: 700; }
+  select, input[type=text] { font: inherit; font-size: 16px; min-height: 44px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--rand); background: var(--knopf); color: var(--ink); }
+  button { font: inherit; font-size: 15px; min-height: 44px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--rand); background: var(--knopf); color: var(--ink); cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #2a7de1; outline-offset: 1px; }
+  button.an { background: var(--rot); color: #fff; border-color: #9a0a14; }
+  label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+  .gruppe { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  #info { position: fixed; left: 10px; bottom: 10px; padding: 6px 10px; background: var(--leiste); border-radius: 8px; font-size: 14px; }
+  #status { position: fixed; right: 10px; bottom: 10px; padding: 6px 10px; background: var(--leiste); border-radius: 8px; font-size: 14px; }
+  #status:empty { display: none; }
+</style>
+</head>
+<body>
+<div id="leiste">
+  <h1>BR 1440</h1>
+  <div class="gruppe"><select id="variante" aria-label="Variante"></select><label><input type="checkbox" id="aussen"> nur außen</label></div>
+  <div class="gruppe">
+    <button id="b-tl">Türen links</button><button id="b-tr">Türen rechts</button><button id="b-tf">Tf-Türen</button>
+    <button id="b-pant">Stromabnehmer</button><button id="b-wisch">Wischer</button>
+  </div>
+  <div class="gruppe">
+    <button id="b-licht" class="an">Licht</button><button id="b-richt">Richtung</button><button id="b-innen" class="an">Innenlicht</button>
+    <input type="text" id="ziel" value="S1 Bamberg" size="16" aria-label="Zugziel" title="Zugziel (Liniennummer, Leerzeichen, Ziel)">
+  </div>
+  <div class="gruppe"><button id="b-fahrt">Fahrt durch den Bogen</button></div>
+  <div class="gruppe">
+    <button id="k-aussen">Außen</button><button id="k-seite">Seite</button><button id="k-innen">Fahrgastraum</button><button id="k-fuehrer">Führerstand</button><button id="k-oben">Von oben</button>
+  </div>
+</div>
+<div id="info"></div>
+<div id="status"></div>
+<script src="br1440-viewer.js"></script>
+</body>
+</html>

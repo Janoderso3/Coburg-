@@ -139,8 +139,8 @@ def baue_kopf(mbs, x_k, M, L):
     from wagen import region, laibung, rand_innen, Z_GLAS_IN
     H = K.Kopf(x_k)
     mb = mbs["kasten"]
-    gu = H.grid_u(0.03)
-    gz = H.grid_z(0.04)
+    gu = H.grid_u(0.06)
+    gz = H.grid_z(0.06)
     full = box(-H.L, H.z_bot, H.L, H.z_top)
     scheibe = yz_poly_to_uz(H, scheibe_poly_yz())
     kinn = yz_poly_to_uz(H, kinn_poly_yz())
@@ -153,11 +153,21 @@ def baue_kopf(mbs, x_k, M, L):
     band = box(-H.L, BAND_FRONT[0], H.L, BAND_FRONT[1] + 0.005)
     schuerze = box(-H.L, H.z_bot - 0.1, H.L, BAND_FRONT[0])
     rest = full.difference(loecher)
-    for g, mat in ((kappe, M["haube"]), (kinn, M["haube"]), (band, M["band"]), (schuerze, M["schuerze"])):
+    flaechen = [(kappe, M["haube"]), (kinn, M["haube"]), (band, M["band"]), (schuerze, M["schuerze"])]
+    if L.get("hlb"):
+        # rotes Gesicht zwischen den Charakterlinien (ab 1,38 m), sonst gelb; Schürze dunkel
+        rot = H.front_zone().intersection(box(-H.L, 1.38, H.L, H.z_top + 1))
+        nische_rand = yz_poly_to_uz(H, box(-0.62, 1.0, 0.62, 1.45))
+        flaechen = [(kappe, M["haube"]), (kinn, M["haube"]), (schuerze.union(box(-H.L, 0, H.L, 0.95)), M["schuerze"]),
+                    (rot.union(nische_rand), M["hlb_rot"]), (full, M["hlb_gelb"])]
+    for g, mat in flaechen:
         gg = rest.intersection(g)
         region(mb, H, gg, mat, gu, gz)
         rest = rest.difference(g)
     region(mb, H, rest, M["kasten"], gu, gz)
+    # Innenverkleidung des Führerstands (hellgrau, nach innen gerichtet), ohne Scheibe und Nische
+    region(mb, H, full.difference(scheibe.buffer(0.02)).difference(nische).intersection(box(-H.L, 1.15, H.L, H.z_top)),
+           M["wand_innen"], H.grid_u(0.12), H.grid_z(0.12), off=-0.07, innen=True)
     # Frontscheibe: Glas leicht hinter der Haut, schwarzer Siebdruckrand, Laibung
     laibung(mb, H, scheibe, Z_GLAS_IN + 0.004, M["schwarz_glanz"])
     region(mbs["glas"], H, scheibe.buffer(-0.06), M["glas_front"], gu, gz, off=-Z_GLAS_IN)

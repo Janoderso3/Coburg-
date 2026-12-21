@@ -192,19 +192,26 @@ class MeshBuilder:
         """Netz eines anderen MeshBuilder übernehmen, optional mit 4x4-Transformation T."""
         base = len(self.verts)
         V = np.asarray(other.verts, float)
+        flip = False
         if T is not None:
             T = np.asarray(T, float)
             V = V @ T[:3, :3].T + T[:3, 3]
             Rn = np.linalg.inv(T[:3, :3]).T
+            flip = np.linalg.det(T[:3, :3]) < 0          # Spiegelung: Umlaufsinn umkehren
         self.verts.extend(V.tolist())
         for fi, f in enumerate(other.faces):
-            self.faces.append([base + i for i in f])
-            self.fmat.append(self.mat_index(other.mats[other.fmat[fi]]))
             ln = other.lnorm[fi]
+            uv = other.uvs[fi]
             if T is not None:
                 ln = [(np.asarray(n) @ Rn.T) / max(np.linalg.norm(np.asarray(n) @ Rn.T), 1e-12) for n in ln]
+            if flip:
+                f = f[::-1]
+                ln = ln[::-1]
+                uv = uv[::-1] if uv is not None else None
+            self.faces.append([base + i for i in f])
+            self.fmat.append(self.mat_index(other.mats[other.fmat[fi]]))
             self.lnorm.append(ln)
-            self.uvs.append(other.uvs[fi])
+            self.uvs.append(uv)
 
     def transform(self, T):
         T = np.asarray(T, float)
@@ -363,7 +370,8 @@ def rounded_box(sx, sy, sz, r, seg=3):
 
     def axis_grid(a):
         f = 1 - rr[a] / half[a]
-        return np.unique(np.round(np.concatenate([np.linspace(-1, -f, seg + 1), [0.0], np.linspace(f, 1, seg + 1)]), 9))
+        mid = [0.0] if seg > 1 else []
+        return np.unique(np.round(np.concatenate([np.linspace(-1, -f, seg + 1), mid, np.linspace(f, 1, seg + 1)]), 9))
 
     grids = [axis_grid(a) for a in range(3)]
 

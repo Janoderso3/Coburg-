@@ -58,14 +58,15 @@ class SeiteXZ:
         return P + N * (off[..., None] if off.ndim else off)
 
 
-def region(mb, surf, geom, mat, ga, gb, off=0.0, uvmap=None, zone=None):
-    """Fläche geom (Parameterraum der Haut) auf die Haut legen. zone: Seite der Charakterlinie (Kopf)."""
+def region(mb, surf, geom, mat, ga, gb, off=0.0, uvmap=None, zone=None, innen=False):
+    """Fläche geom (Parameterraum der Haut) auf die Haut legen. zone: Seite der Charakterlinie (Kopf).
+    innen=True: Fläche zeigt nach innen (Verkleidung)."""
     if geom is None or geom.is_empty:
         return
     if zone is None and hasattr(surf, "front_zone"):
         fz = surf.front_zone()
-        region(mb, surf, geom.intersection(fz), mat, ga, gb, off, uvmap, "front")
-        region(mb, surf, geom.difference(fz), mat, ga, gb, off, uvmap, "side")
+        region(mb, surf, geom.intersection(fz), mat, ga, gb, off, uvmap, "front", innen)
+        region(mb, surf, geom.difference(fz), mat, ga, gb, off, uvmap, "side", innen)
         return
     uv, tris = tessellate(geom, ga, gb)
     if len(tris) == 0:
@@ -73,11 +74,13 @@ def region(mb, surf, geom, mat, ga, gb, off=0.0, uvmap=None, zone=None):
     kw = {"zone": zone} if zone else {}
     P = surf.place(uv[:, 0], uv[:, 1], off, **kw) if off else surf.surface(uv[:, 0], uv[:, 1])
     N = surf.normal(uv[:, 0], uv[:, 1], **kw)
+    if innen:
+        N = -N
     uvs = uvmap(uv) if uvmap else None
     mb.add(P, tris.tolist(), mat, normals=N, uvs=uvs, flip_to=N)
 
 
-def laibung(mb, surf, geom, depth, mat, step=0.012, off0=0.0):
+def laibung(mb, surf, geom, depth, mat, step=0.022, off0=0.0):
     """Laibung einer Öffnung geom (Parameterraum): Wände von der Haut (off0) bis depth nach innen.
     Die Wandnormalen zeigen in die Öffnung."""
     for p in as_polys(geom):
@@ -107,7 +110,7 @@ def laibung(mb, surf, geom, depth, mat, step=0.012, off0=0.0):
 
 def rand_innen(geom, w):
     """Ring der Breite w innen an der Kante von geom."""
-    return geom.difference(geom.buffer(-w, quad_segs=8))
+    return geom.difference(geom.buffer(-w, quad_segs=4))
 
 
 # ======================================================================= Lage der Teile
@@ -148,25 +151,14 @@ def seitenwand(mbs, wg, G, M, L, side, oeffnungen):
     mb = mbs["kasten"]
     umriss = seiten_umriss(G)
     ga = np.arange(G["x_hinten"] - 0.1, G["x_vorn"] + 0.1, 0.25)
-    gb = K.grid_z_seite(0.06, 0.55)
+    gb = K.grid_z_seite(0.12, 0.55)
     fenster = oeffnungen["fenster"]
     tueren = oeffnungen["tueren"]
     tf = oeffnungen.get("tf")
     loecher = unary_union([f for f in fenster] + [t for t in tueren] + ([tf] if tf is not None else []))
     wand = umriss.difference(loecher)
-    # Lackflächen
-    band = box(G["x_hinten"] - 1, BAND[0], G["x_vorn"] + 1, BAND[1])
-    schuerze = box(G["x_hinten"] - 1, 0, G["x_vorn"] + 1, BAND[0])
-    teile = []
-    rahmen = unary_union([t.buffer(TUER_RAHMEN, join_style=2).difference(t) for t in tueren])
-    teile.append((rahmen, M["tuer_rahmen"]))
-    if L["streifen_oben"]:
-        xs0 = G.get("streifen_x0", G["x_hinten"] - 1)
-        streifen = box(xs0 if side > 0 else xs0, STREIFEN[0], G["x_vorn"] + 1, STREIFEN[1]) if wg.art == "mitte" else \
-            box(G["x_hinten"] - 1, STREIFEN[0], G["streifen_x1"], STREIFEN[1])
-        teile.append((streifen, M["streifen"]))
-    teile.append((band, M["band"]))
-    teile.append((schuerze, M["schuerze"]))
+    # Lackflächen (Reihenfolge = Vorrang)
+    teile = lack_seite(wg, G, M, L, side, tueren)
     rest = wand
     for g, mat in teile:
         gg = rest.intersection(g)
@@ -176,12 +168,13 @@ def seitenwand(mbs, wg, G, M, L, side, oeffnungen):
     # Fenster: Laibung, Glas mit schwarzem Siebdruckrand
     for f in fenster:
         laibung(mb, S, f, Z_GLAS_IN + 0.004, M["schwarz_glanz"])
-        region(mbs["glas"], S, f.buffer(-0.04, quad_segs=8), M["glas"], ga, np.arange(1.5, 3.0, 0.1), off=-Z_GLAS_IN)
-        region(mbs["glas"], S, rand_innen(f, 0.04), M["siebdruck"], ga, np.arange(1.5, 3.0, 0.1), off=-Z_GLAS_IN)
+        laibung(mb, S, f.buffer(0.012, quad_segs=6), 0.07, M["wand_innen"], off0=-(Z_GLAS_IN + 0.004))
+        region(mbs["glas"], S, f.buffer(-0.04, quad_segs=4), M["glas"], ga, np.arange(1.5, 3.0, 0.3), off=-Z_GLAS_IN)
+        region(mbs["glas"], S, rand_innen(f, 0.04), M["siebdruck"], ga, np.arange(1.5, 3.0, 0.3), off=-Z_GLAS_IN)
     for t in tueren:
         laibung(mb, S, t, 0.10, M["tuer_rahmen"])
     if tf is not None:
-        laibung(mb, S, tf, 0.06, M["kasten"])
+        laibung(mb, S, tf, 0.06, M["wand_innen"])
     # Unterkante und Enden der Seitenwand: kleine Abkantung nach innen (Wandstärke)
     for p in as_polys(umriss):
         c = densify_ring(np.asarray(p.exterior.coords), 0.05)
@@ -207,9 +200,45 @@ def seitenwand(mbs, wg, G, M, L, side, oeffnungen):
         mb.add(P, F, M["schuerze"] if True else M["kasten"], flip_to=W)
 
 
+def lack_seite(wg, G, M, L, side, tueren):
+    """Lackflächen der Seitenwand als [(Polygon (x, z), Material)] in Vorrangreihenfolge."""
+    xa, xb = G["x_hinten"] - 1, G["x_vorn"] + 1
+    teile = []
+    rahmen = unary_union([t.buffer(TUER_RAHMEN, join_style=2).difference(t) for t in tueren])
+    teile.append((rahmen, M["tuer_rahmen"]))
+    if L.get("hlb"):
+        rot = box(xa, 2.93, xb, K.Z_DACHKANTE + 0.1)
+        if wg.art == "end":
+            xk = G["x_k"]
+            gelb = Polygon([(xk - 2.0, 0.0), (xk - 3.95, 0.0), (xk - 4.75, 3.35), (xk - 4.75, 5.0), (xk - 2.0, 5.0)])
+            schraeg = Polygon([(xk - 3.95, 0.0), (xk - 4.85, 0.0), (xk - 5.65, 3.35), (xk - 4.75, 3.35)])
+            teile.append((box(xa, 0, xb, 0.95), M["schuerze"]))
+            teile.append((gelb, M["hlb_gelb"]))
+            teile.append((schraeg, M["hlb_rot"]))
+            x_lin = xk - 5.3
+        else:
+            x_lin = xb
+        teile.append((rot, M["hlb_rot"]))
+        teile.append((box(xa, 2.875, min(x_lin, xb), 2.905), M["hlb_blau"]))
+        teile.append((box(xa, 2.840, min(x_lin, xb), 2.870), M["hlb_gruen"]))
+        teile.append((box(xa, 0, xb, 0.95), M["schuerze"]))
+        return teile
+    if L["streifen_oben"]:
+        if wg.art == "mitte":
+            teile.append((box(xa, STREIFEN[0], xb, STREIFEN[1]), M["streifen"]))
+        else:
+            xk = G["x_k"]
+            if L.get("erste_klasse"):
+                teile.append((box(xk - 7.75, STREIFEN[0], xk - 4.845, STREIFEN[1]), M["gelb_klasse"]))
+            teile.append((box(xa, STREIFEN[0], G["streifen_x1"], STREIFEN[1]), M["streifen"]))
+    teile.append((box(xa, BAND[0], xb, BAND[1]), M["band"]))
+    teile.append((box(xa, 0, xb, BAND[0]), M["schuerze"]))
+    return teile
+
+
 def oeffnungen_fuer(wg, G, side):
     """Fenster-, Tür- und Tf-Tür-Öffnungen als Polygone in (x, z)."""
-    fen = [rrect(f.x - f.breite / 2, FENSTER_U, f.x + f.breite / 2, FENSTER_O, FENSTER_R) for f in wg.fenster]
+    fen = [rrect(f.x - f.breite / 2, FENSTER_U, f.x + f.breite / 2, FENSTER_O, FENSTER_R, n=4) for f in wg.fenster]
     tue = [box(t.x - TUER_FLUEGEL_B, TUER_U, t.x + TUER_FLUEGEL_B, TUER_O) for t in wg.tueren]
     tf = None
     if wg.art == "end":
@@ -371,7 +400,7 @@ def baue_wagen(wg, M, L, name, SC=None, nummer=None, coll=None, parent=None):
             # Führerstandstür: Drehtür, Scharnier an der vorderen Kante, öffnet nach außen
             xm = G["x_k"] - 3.545
             x0, x1 = xm - TF_TUER[0] / 2, xm + TF_TUER[0] / 2
-            mb = tf_tuer(M, x0, x1, side)
+            mb = tf_tuer(M, x0, x1, side, M["hlb_gelb"] if L.get("hlb") else M["kasten"])
             hinge = np.array([x1 - 0.01, side * (K.HB - 0.02), TF_TUER[1]])
             mb.localize(hinge)
             ob = mb.build(f"{name}_TfTuer_{'L' if side > 0 else 'R'}", coll, parent)
@@ -385,8 +414,9 @@ def baue_wagen(wg, M, L, name, SC=None, nummer=None, coll=None, parent=None):
     return objs
 
 
-def tf_tuer(M, x0, x1, side):
+def tf_tuer(M, x0, x1, side, lack=None):
     """Führerstandstür mit zwei Fenstern (oben hoch, unten klein) nach den Fotos."""
+    lack = lack or M["kasten"]
     S = SeiteXZ(side)
     mb = MeshBuilder()
     geom = rrect(x0 + 0.004, TF_TUER[1] + 0.004, x1 - 0.004, TF_TUER[2] - 0.004, 0.035)
@@ -396,8 +426,8 @@ def tf_tuer(M, x0, x1, side):
     ga = np.arange(x0 - 0.1, x1 + 0.1, 0.05)
     gb = np.arange(TF_TUER[1] - 0.05, TF_TUER[2] + 0.05, 0.08)
     blatt = geom.difference(f1).difference(f2)
-    region(mb, S, blatt, M["kasten"], ga, gb)
-    region(mb, S, blatt, M["kasten"], ga, gb, off=-0.05)
+    region(mb, S, blatt, lack, ga, gb)
+    region(mb, S, blatt, M["wand_innen"], ga, gb, off=-0.05)
     laibung(mb, S, geom, 0.05, M["gummi"])
     for f in (f1, f2):
         laibung(mb, S, f, 0.03, M["schwarz_glanz"])

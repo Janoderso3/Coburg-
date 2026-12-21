@@ -57,12 +57,12 @@ def gehaeuse(mb, M, x0, x1, h, breite=2.10, schraeg=0.45, gitter=False, mat=None
         xc = x0 + schraeg + (k + 0.5) * (x1 - x0 - 2 * schraeg) / n_g
         for s in (-1, 1):
             add_box(mb, M["schwarz"], (0.75, 0.01, h * 0.45), (xc, s * (b + 0.003), z0 + h * 0.45), r=0.0)
-            for j in range(5):
-                add_box(mb, M["dachgeraet_hell"], (0.75, 0.012, 0.012), (xc, s * (b + 0.008), z0 + h * (0.28 + 0.07 * j)), r=0.0)
+            for j in range(3):
+                add_box(mb, M["dachgeraet_hell"], (0.75, 0.012, 0.012), (xc, s * (b + 0.008), z0 + h * (0.30 + 0.10 * j)), r=0.0)
     if gitter:
         add_box(mb, M["dachgeraet_hell"], (x1 - x0 - 2 * schraeg - 0.1, breite - 0.4, 0.02), ((x0 + x1) / 2, 0.0, z0 + h + 0.01), r=0.0)
-        for j in range(int((x1 - x0) / 0.12)):
-            xg = x0 + schraeg + 0.06 + j * 0.12
+        for j in range(int((x1 - x0) / 0.25)):
+            xg = x0 + schraeg + 0.06 + j * 0.25
             if xg > x1 - schraeg - 0.06:
                 break
             add_box(mb, M["schwarz"], (0.04, breite - 0.45, 0.01), (xg, 0.0, z0 + h + 0.021), r=0.0)

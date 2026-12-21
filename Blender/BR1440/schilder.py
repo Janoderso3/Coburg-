@@ -89,12 +89,19 @@ def wagen_schilder(mb, wg, G, SC, L, nummer, H=None):
     """Alle Schilder eines Wagens."""
     if H is not None:
         xk = G["x_k"]
-        kopf(mb, H, SC, "db_logo", 0.0, 1.74, 0.28)
-        kopf(mb, H, SC, "nr_" + nummer, 0.0, 1.497, 0.085)
+        if L.get("hlb"):
+            kopf(mb, H, SC, "hlb_front", 0.0, 1.60, 0.13)
+            kopf(mb, H, SC, "et_" + nummer, -0.72, 2.12, 0.085)
+        else:
+            kopf(mb, H, SC, "db_logo", 0.0, 1.74, 0.28)
+            kopf(mb, H, SC, "nr_" + nummer, 0.0, 1.497, 0.085)
         kopf(mb, H, SC, "alstom", 0.0, 2.115, 0.135)
         for side in (-1, 1):
             if L.get("sbahn"):
                 kopf_seite(mb, H, SC, "vgn", side, xk - 2.42, 1.36, 0.16)
+            if L.get("hlb"):
+                kopf_seite(mb, H, SC, "hlb_seite", side, xk - 2.35, 2.30, 0.36)
+                kopf_seite(mb, H, SC, "rmv", side, xk - 2.3, 1.12, 0.10)
             kopf_seite(mb, H, SC, "datenfeld", side, xk - 2.25, 0.79, 0.11)
     for side in (-1, 1):
         # Klassen-Zweier und Piktogramme an den Türen (Foto: links neben der Tür auf Fensterhöhe)

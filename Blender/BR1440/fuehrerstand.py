@@ -1,0 +1,215 @@
+"""Führerstand des 1440 nach dem Foto "L08 857 Bf Leipzig Hbf, Führerstand 1440 4xx" (Wikimedia Commons,
+CC BY-SA 4.0): mittiger Tf-Platz, blaues, um den Fahrer gezogenes Pult, schwarze Instrumententafel mit
+Bildschirmen (links ETCS/Diagnose mit gelbem Tastenrahmen, Tacho-Bildschirm, Mitte und rechts weitere
+Anzeigen), zwei Druckmesser, roter Notaus-Pilz, Fahr-/Bremshebel mit schwarzem Knauf, Schalterfelder,
+Schwanenhals-Mikrofon, Tf-Sitz mit grauem Stoff, Riffelblechboden. Dazu Rückwand mit Tür, Decke,
+Sonnenblende und die Zugzielanzeige hinter der Frontscheibe.
+"""
+import math
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+import bau
+from bau import MeshBuilder, add_box, cylinder, tube, add_lathe, mat4, rot_x, rot_y, rot_z, fillet_path, sweep
+import beschriftung as BS
+
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+Z_BODEN_FS = 1.18              # Führerstandsboden
+
+
+def _tacho_bild(n=256):
+    img = Image.new("RGB", (n, n), (16, 40, 110))
+    d = ImageDraw.Draw(img)
+    c = n / 2
+    r = n * 0.40
+    for k in range(0, 17):
+        a = math.radians(225 - k * 270 / 16)
+        r0 = r * (0.86 if k % 2 else 0.78)
+        d.line([(c + r0 * math.cos(a), c - r0 * math.sin(a)), (c + r * math.cos(a), c - r * math.sin(a))], fill=(230, 235, 245), width=3)
+    d.arc((c - r, c - r, c + r, c + r), -225 + 90 + 180 - 180, 45, fill=(230, 235, 245), width=2)
+    a = math.radians(200)
+    d.line([(c, c), (c + r * 0.7 * math.cos(a), c - r * 0.7 * math.sin(a))], fill=(255, 255, 255), width=5)
+    d.ellipse((c - 8, c - 8, c + 8, c + 8), fill=(240, 240, 240))
+    f = ImageFont.truetype(FONT, 20)
+    d.text((c - 20, c + r * 0.45), "0 km/h", font=f, fill=(255, 255, 255))
+    return img
+
+
+def _etcs_bild(w=320, h=256):
+    img = Image.new("RGB", (w, h), (20, 22, 26))
+    d = ImageDraw.Draw(img)
+    for k in range(8):
+        d.rectangle((4, 8 + k * 30, 26, 30 + k * 30), outline=(240, 170, 20), width=2)
+        d.rectangle((w - 26, 8 + k * 30, w - 4, 30 + k * 30), outline=(240, 170, 20), width=2)
+    d.rectangle((40, 30, w - 40, 70), fill=(50, 70, 100))
+    for k in range(12):
+        x = 50 + k * 18
+        d.rectangle((x, 120, x + 8, 200 - (k % 5) * 10), fill=(200, 200, 205))
+    d.rectangle((40, 205, w - 40, 225), fill=(230, 190, 40))
+    return img
+
+
+def _anzeige_bild(w=256, h=192, farbe=(60, 90, 140)):
+    img = Image.new("RGB", (w, h), (235, 238, 242))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, w, 26), fill=farbe)
+    for k in range(5):
+        d.rectangle((12, 40 + k * 28, w - 12, 60 + k * 28), outline=(120, 125, 135), width=1)
+    return img
+
+
+def _bild_mat(name, img, emit=1.2):
+    im = bau.image_from_pil(name, img)
+    return bau.image_material(name, im, rough=0.15, emit_strength=emit)
+
+
+def _bildflaeche(mb, mat, c, ex, ey, w, h):
+    """Rechteck mit UV 0..1 in der Ebene (ex Breite, ey Höhe), Mitte c."""
+    c, ex, ey = (np.asarray(v, float) for v in (c, ex, ey))
+    P = np.array([c - ex * w / 2 - ey * h / 2, c + ex * w / 2 - ey * h / 2, c + ex * w / 2 + ey * h / 2, c - ex * w / 2 + ey * h / 2])
+    n = np.cross(ex, ey)
+    mb.add(P, [(0, 1, 2, 3)], mat, uvs=np.array([(0, 0), (1, 0), (1, 1), (0, 1)]), flip_to=np.tile(n, (4, 1)))
+
+
+def baue(G, M, name, parent):
+    xk = G["x_k"]
+    mb = MeshBuilder()
+    pult = bau.principled("Fuehrerpult blau", (0.02, 0.05, 0.32), rough=0.35, coat=0.4)
+    tafel = bau.principled("Instrumententafel", (0.03, 0.035, 0.045), rough=0.45)
+    stoff = bau.principled("Tf-Sitz Stoff", (0.20, 0.21, 0.24), rough=0.95)
+    riffel = bau.principled("Riffelblech", (0.45, 0.46, 0.47), rough=0.35, metal=0.9)
+    wand = M.get("wand_innen") or bau.principled("Innenwand", (0.72, 0.70, 0.66), rough=0.5)
+    zb = Z_BODEN_FS
+    x_rueck = xk - 3.95
+    x_pult = xk - 1.50                         # Vorderkante Pult (unter der Scheibe)
+    # Boden und Rückwand
+    add_box(mb, riffel, (x_pult + 0.25 - x_rueck, 2.6, 0.04), ((x_pult + 0.25 + x_rueck) / 2, 0, zb - 0.02), r=0.0)
+    add_box(mb, wand, (0.05, 2.7, 2.2), (x_rueck, 0, zb + 1.1), r=0.0)
+    add_box(mb, M["tuer_innen"] if "tuer_innen" in M else wand, (0.03, 0.75, 1.95), (x_rueck + 0.03, 0.0, zb + 0.98), r=0.01)
+    # Decke (endet hinter der Frontscheibe; die Scheibe liegt auf 3,4 m bei rund 1,9 m hinter der Kupplung)
+    x_decke = xk - 2.10
+    add_box(mb, wand, (x_decke - x_rueck, 2.5, 0.04), ((x_decke + x_rueck) / 2, 0, 3.45), r=0.0)
+    # Pult: um den Fahrer gezogen (Bogen in der Draufsicht)
+    n = 24
+    ang = np.linspace(-1.15, 1.15, n)
+    R0 = 0.80                                   # Radius der Pultvorderkante um den Fahrerplatz
+    cx = x_pult - R0 + 0.05
+    top = 2.06
+    for i in range(n - 1):
+        a0, a1 = ang[i], ang[i + 1]
+        for (ra, rb, za, zb_) in ((R0, R0 + 0.55, top, top), (R0 + 0.55, R0 + 0.62, top, top + 0.42)):
+            pass
+    # Pultoberfläche als Ring-Sektor
+    P, F, Nn = [], [], []
+    for i, a in enumerate(ang):
+        for r in (0.42, R0):
+            P.append((cx + r * math.cos(a), r * math.sin(a) * 1.2, top))
+    for i in range(n - 1):
+        F.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2))
+    mb.add(np.array(P), F, pult, flip_to=np.tile([0, 0, 1.0], (len(P), 1)))
+    # Pultfront (zum Fahrer, senkrecht bis zum Boden)
+    P2 = []
+    for a in ang:
+        P2.append((cx + 0.42 * math.cos(a), 0.42 * math.sin(a) * 1.2, top))
+        P2.append((cx + 0.42 * math.cos(a), 0.42 * math.sin(a) * 1.2, zb + 0.05))
+    F2 = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n - 1)]
+    mb.add(np.array(P2), F2, pult, flip_to=np.array([(-math.cos(a), -math.sin(a), 0) for a in ang for _ in (0, 1)]))
+    # Instrumententafel: schräg ansteigend hinter der Pultoberfläche
+    P3 = []
+    for a in ang:
+        P3.append((cx + R0 * math.cos(a), R0 * math.sin(a) * 1.2, top))
+        P3.append((cx + (R0 + 0.22) * math.cos(a), (R0 + 0.22) * math.sin(a) * 1.2, top + 0.40))
+    F3 = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n - 1)]
+    mb.add(np.array(P3), F3, tafel, flip_to=np.array([(-math.cos(a), -math.sin(a), 0.6) for a in ang for _ in (0, 1)]))
+    # Abdeckung oben (blau) bis zur Scheibe
+    P4 = []
+    for a in ang:
+        P4.append((cx + (R0 + 0.22) * math.cos(a), (R0 + 0.22) * math.sin(a) * 1.2, top + 0.40))
+        P4.append((cx + (R0 + 0.30) * math.cos(a), (R0 + 0.30) * math.sin(a) * 1.2, top + 0.38))
+    mb.add(np.array(P4), F3, pult, flip_to=np.tile([0, 0, 1.0], (len(P4), 1)))
+    # Bildschirme auf der Tafel
+    def tafelpunkt(a, f):
+        r = R0 + 0.22 * f
+        return np.array([cx + r * math.cos(a), r * math.sin(a) * 1.2, top + 0.40 * f])
+    bilder = [(-0.80, "Anzeige ETCS", _etcs_bild(), 0.34, 0.27), (-0.38, "Anzeige Tacho", _tacho_bild(), 0.20, 0.20),
+              (0.0, "Anzeige Mitte", _anzeige_bild(), 0.26, 0.19), (0.42, "Anzeige rechts", _anzeige_bild(farbe=(40, 40, 50)), 0.22, 0.17)]
+    for a, nm, img, w, h in bilder:
+        c = tafelpunkt(a, 0.55)
+        t = tafelpunkt(a - 0.01, 0.55) - tafelpunkt(a + 0.01, 0.55)     # für den Fahrer nach rechts
+        ex = t / np.linalg.norm(t)
+        ey = tafelpunkt(a, 0.8) - tafelpunkt(a, 0.3)
+        ey /= np.linalg.norm(ey)
+        n = np.cross(ex, ey)
+        _bildflaeche(mb, _bild_mat(nm, img), c + n * 0.005, ex, ey, w, h)
+    # Druckmesser und Notaus rechts
+    for a, f in ((0.78, 0.65), (0.78, 0.35)):
+        c = tafelpunkt(a, f)
+        nrm = np.cross(tafelpunkt(a - 0.01, f) - tafelpunkt(a + 0.01, f), tafelpunkt(a, f + 0.1) - tafelpunkt(a, f - 0.1))
+        nrm /= np.linalg.norm(nrm)
+        add_lathe(mb, bau.principled("Druckmesser", (0.9, 0.9, 0.88), rough=0.2), [(0.0, 0.0), (0.045, 0.0), (0.05, 0.01)], 20,
+                  mat4(bau.frame_from_axis(nrm), c))
+    c = tafelpunkt(0.98, 0.6)
+    add_lathe(mb, bau.principled("Notaus", (0.6, 0.02, 0.02), rough=0.3), [(0.0, 0.035), (0.045, 0.03), (0.05, 0.0), (0.03, -0.03)], 20,
+              mat4(None, c + np.array([0, 0, 0.0])))
+    # Fahr-/Bremshebel links der Mitte, Schalter
+    hp = np.array([cx + 0.62 * math.cos(-0.45), 0.62 * math.sin(-0.45) * 1.2, top])
+    add_box(mb, tafel, (0.24, 0.16, 0.02), hp + [0, 0, 0.01], r=0.01)
+    cylinder(mb, tafel, hp + [0, 0, 0.01], hp + [0.0, 0.0, 0.16], 0.012, 8)
+    add_lathe(mb, tafel, [(0.0, -0.03), (0.035, -0.02), (0.035, 0.02), (0.0, 0.035)], 16, mat4(None, hp + [0, 0, 0.19]))
+    for k in range(8):
+        a = -0.1 + 0.08 * k
+        p = np.array([cx + 0.66 * math.cos(a), 0.66 * math.sin(a) * 1.2, top + 0.005])
+        add_lathe(mb, bau.principled("Taster", (0.85, 0.85, 0.82) if k % 3 else (0.7, 0.1, 0.05), rough=0.3),
+                  [(0.0, 0.012), (0.014, 0.01), (0.016, 0.0)], 12, mat4(None, p))
+    # Joystick mit gelbem Knopf (links)
+    jp = np.array([cx + 0.62 * math.cos(-0.85), 0.62 * math.sin(-0.85) * 1.2, top])
+    cylinder(mb, tafel, jp, jp + [0, 0, 0.08], 0.008, 8)
+    add_lathe(mb, bau.principled("Knopf gelb", (0.9, 0.7, 0.02), rough=0.3), [(0.0, -0.015), (0.018, 0.0), (0.0, 0.016)], 12,
+              mat4(None, jp + [0, 0, 0.09]))
+    # Mikrofon (Schwanenhals)
+    mp = tafelpunkt(0.18, 1.0)
+    tube(mb, tafel, fillet_path(np.array([mp, mp + [-0.05, 0, 0.18], mp + [-0.18, -0.02, 0.26]]), 0.08), 0.008, 8)
+    # Tf-Sitz (Mitte)
+    xs = cx - 0.30
+    add_box(mb, stoff, (0.48, 0.50, 0.10), (xs, 0.0, zb + 0.55), r=0.04)
+    add_box(mb, stoff, (0.12, 0.50, 0.62), (xs - 0.27, 0.0, zb + 0.92), r=0.05, rot=rot_y(math.radians(-10)))
+    add_box(mb, tafel, (0.10, 0.30, 0.20), (xs - 0.33, 0.0, zb + 1.33), r=0.05)
+    cylinder(mb, tafel, (xs, 0, zb), (xs, 0, zb + 0.5), 0.05, 12)
+    add_box(mb, tafel, (0.55, 0.55, 0.04), (xs, 0, zb + 0.02), r=0.02)
+    for s in (-1, 1):
+        add_box(mb, tafel, (0.30, 0.05, 0.04), (xs + 0.02, s * 0.30, zb + 0.78), r=0.015)
+    # Sonnenblende
+    add_box(mb, bau.principled("Sonnenblende", (0.05, 0.05, 0.06), rough=0.3, alpha=0.6), (0.02, 0.80, 0.22),
+            (xk - 2.15, 0.0, 3.22), r=0.0, rot=rot_y(math.radians(30)))
+    ob = mb.build(name + "_Fuehrerstand", None, parent)
+    # Zugzielanzeige hinter der Frontscheibe (oben), eigenes Objekt mit Material "Zugziel"
+    return ob
+
+
+def zugziel(text, name, xk, parent, H=None):
+    """Zugzielanzeige als eigenes Objekt (Material "Zugziel", Textur austauschbar): Front oben hinter der
+    Scheibe. Rückgabe Objekt."""
+    img = BS.led_text_image(text, cols=160, rows=19, dot_px=8)
+    im = bau.image_from_pil("Zugziel_" + name, img)
+    mat = bau.image_material("Zugziel", im, rough=0.2, emit_strength=2.5)
+    mb = MeshBuilder()
+    # Lage: oberer Rand der Frontscheibe, Mitte (Foto: "S4 Ansbach" über ~60 % der Breite)
+    w, h = 1.44, 0.165
+    zc = 3.33
+    if H is not None:
+        u = H.uz_front(np.array([0.0]), np.array([zc]))
+        P = H.place(u, np.array([zc]), -0.06)[0]
+        n = H.normal(u, np.array([zc]))[0]
+    else:
+        P = np.array([xk - 1.86, 0, zc])
+        n = np.array([0.85, 0, 0.5])
+    ey = np.array([0, 0, 1.0]) - n * n[2]
+    ey /= np.linalg.norm(ey)
+    ex = np.cross(ey, n)
+    ex /= np.linalg.norm(ex)
+    _bildflaeche(mb, mat, P, ex, ey, w, h)
+    # Gehäuse
+    add_box(mb, bau.principled("Anzeigegehaeuse", (0.02, 0.02, 0.02), rough=0.6), (0.06, w + 0.06, h + 0.05), P - n * 0.04, r=0.0,
+            rot=np.column_stack([n, ex, ey]))
+    ob = mb.build(name + "_Zugziel", None, parent)
+    ob["zugziel_text"] = text
+    return ob

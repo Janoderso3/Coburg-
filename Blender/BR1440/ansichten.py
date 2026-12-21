@@ -23,8 +23,8 @@ VIEWS = {
     "heck34": ((-10.0, -7.5, 2.0), (0.0, 0.0, 1.9), 40, "heck"),
     "drehgestell": ((-4.2, -5.0, 0.9), (-4.7, 0.0, 0.6), 35, "front"),
     "jakobs": ((-2.0, -5.5, 1.0), (0.0, 0.0, 0.7), 35, "joint"),
-    "fuehrerstand": ((-1.85, 0.35, 2.15), (0.5, -0.1, 1.7), 20, "front"),
-    "tf_sicht": ((-1.6, 0.35, 2.15), (6.0, 0.35, 1.6), 22, "front"),
+    "fuehrerstand": ((-3.55, 0.55, 2.75), (-1.4, -0.15, 2.05), 20, "front"),
+    "tf_sicht": ((-2.85, 0.0, 2.85), (6.0, 0.0, 2.2), 24, "front"),
     "innen": ((-14.0, 0.0, 2.15), (0.0, 0.0, 1.6), 18, "front"),
     "innen_mitte": ((-4.0, 0.9, 2.1), (4.0, -0.4, 1.5), 16, "joint"),
 }
@@ -160,7 +160,7 @@ def render(out, views, samples=64, res=(1280, 800), studio=False, extra=None, zu
     except Exception:
         pass
     sc.view_settings.view_transform = "Standard"
-    sc.view_settings.exposure = -0.9 if not studio else -0.3
+    sc.view_settings.exposure = -1.8 if not studio else -0.3
     setup_world(studio)
     gleis()
     if zug_laenge is None:

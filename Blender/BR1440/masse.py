@@ -85,6 +85,23 @@ def endwagen_layout():
     return fen, tue
 
 
+def endwagen_regional():
+    """Endwagen der RE/RB-Ausführung (Fotos 1440 020, 234, 519): Tür vorn hinter zwei Fenstern,
+    dahinter sechs Fenster bis zum Übergang (erste Klasse vorn, gelber Streifen)."""
+    xk = K.DZ_END / 2 + (K.L_END - K.DZ_END)
+    f = [-5.37, -7.00, -10.62, -12.20, -13.78, -15.36, -16.94, -18.52]
+    fen = [Fenster(xk + v, 1.05) for v in f]
+    tue = [Tuer(xk - 8.80)]
+    return fen, tue
+
+
+def mittelwagen_eintuer():
+    """Mittelwagen mit einer Tür in der Mitte (RE-Ausführung, 5-teilig)."""
+    fen = [Fenster(v, 1.08) for v in (2.55, -2.55, 4.19, -4.19, 5.83, -5.83, 7.0, -7.0)]
+    tue = [Tuer(0.0)]
+    return fen, tue
+
+
 def mittelwagen_layout():
     fen = [Fenster(v, 1.08) for v in (0.0, 1.64, -1.64, 5.33, -5.33, 6.95, -6.95)]
     tue = [Tuer(3.39), Tuer(-3.39)]
@@ -93,7 +110,9 @@ def mittelwagen_layout():
 
 def variante(key):
     fe, te = endwagen_layout()
+    fr, tr = endwagen_regional()
     fm, tm = mittelwagen_layout()
+    f1, t1 = mittelwagen_eintuer()
     if key == "sbahn4":
         nr = ["1440 032", "1441 032", "1441 532", "1440 532"]
         wagen = [Wagen(nr[0], "end", K.DZ_END, te, fe, dach="end"),
@@ -103,18 +122,18 @@ def variante(key):
         return Variante(key, "BR 1440 S-Bahn Nürnberg (4-teilig)", wagen, "db_sbahn", "S1 Bamberg", nr, "Nürnberg")
     if key == "regio3":
         nr = ["1440 311", "1441 811", "1440 811"]
-        wagen = [Wagen(nr[0], "end", K.DZ_END, te, fe, dach="end"),
+        wagen = [Wagen(nr[0], "end", K.DZ_END, tr, fr, dach="end"),
                  Wagen(nr[1], "mitte", K.L_MITTE, tm, fm, stromabnehmer=True, dach="pant"),
-                 Wagen(nr[2], "end", K.DZ_END, te, fe, gedreht=True, dach="end")]
+                 Wagen(nr[2], "end", K.DZ_END, tr, fr, gedreht=True, dach="end")]
         return Variante(key, "BR 1440 DB Regio (3-teilig)", wagen, "db_regio", "RB33 Aachen Hbf", nr)
     if key == "regio5":
         nr = ["1440 234", "1441 234", "1441 434", "1441 734", "1440 734"]
-        wagen = [Wagen(nr[0], "end", K.DZ_END, te, fe, dach="end"),
+        wagen = [Wagen(nr[0], "end", K.DZ_END, tr, fr, dach="end"),
                  Wagen(nr[1], "mitte", K.L_MITTE, tm, fm, stromabnehmer=True, dach="pant"),
-                 Wagen(nr[2], "mitte", K.L_MITTE, tm, fm, dach="mitte"),
+                 Wagen(nr[2], "mitte", K.L_MITTE, t1, f1, dach="mitte"),
                  Wagen(nr[3], "mitte", K.L_MITTE, tm, fm, stromabnehmer=True, dach="pant"),
-                 Wagen(nr[4], "end", K.DZ_END, te, fe, gedreht=True, dach="end")]
-        return Variante(key, "BR 1440 DB Regio (5-teilig)", wagen, "db_regio", "RE8 Mönchengladbach Hbf", nr)
+                 Wagen(nr[4], "end", K.DZ_END, tr, fr, gedreht=True, dach="end")]
+        return Variante(key, "BR 1440 DB Regio (5-teilig)", wagen, "db_regio", "RE8 M'gladbach Hbf", nr)
     if key == "hlb4":
         nr = ["1440 348", "1441 348", "1441 848", "1440 848"]
         wagen = [Wagen(nr[0], "end", K.DZ_END, te, fe, dach="end"),

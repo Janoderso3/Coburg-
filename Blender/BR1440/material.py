@@ -25,12 +25,15 @@ LACKIERUNGEN = {
     "db_regio": dict(kasten=srgb(204, 16, 20), haube=srgb(122, 126, 131), band=srgb(203, 207, 205),
                      schuerze=srgb(74, 78, 82), tuer=srgb(196, 200, 200), tuer_rahmen=srgb(150, 154, 156),
                      streifen=srgb(203, 207, 205), dach=srgb(176, 180, 182), dachgeraet=srgb(132, 136, 140),
-                     uebergang=srgb(204, 16, 20), streifen_oben=False, sbahn=False),
-    # HLB (Hessische Landesbahn): wird an Fotos geprüft
-    "hlb": dict(kasten=srgb(236, 238, 238), haube=srgb(70, 74, 80), band=srgb(0, 96, 168),
-                schuerze=srgb(60, 64, 70), tuer=srgb(0, 96, 168), tuer_rahmen=srgb(60, 64, 70),
-                streifen=srgb(140, 190, 40), dach=srgb(176, 180, 182), dachgeraet=srgb(132, 136, 140),
-                uebergang=srgb(236, 238, 238), streifen_oben=False, sbahn=False),
+                     uebergang=srgb(204, 16, 20), streifen_oben=True, sbahn=False, erste_klasse=True),
+    # HLB (Foto ET 348 / 1440 348 als RB 75 in Darmstadt Hbf): dunkle Haube und Kinn, rotes Gesicht,
+    # gelbe Kopfseiten, roter Schrägstreifen hinter der Tf-Tür, silbergrauer Kasten mit rotem Dachband,
+    # blauer und grüner Linie, rote Türen, dunkelgraue Schürze
+    "hlb": dict(kasten=srgb(204, 207, 210), haube=srgb(30, 34, 46), band=srgb(204, 207, 210),
+                schuerze=srgb(58, 62, 68), tuer=srgb(212, 20, 26), tuer_rahmen=srgb(150, 20, 24),
+                streifen=srgb(212, 20, 26), dach=srgb(176, 180, 182), dachgeraet=srgb(132, 136, 140),
+                uebergang=srgb(204, 207, 210), streifen_oben=False, sbahn=False, hlb=True,
+                rot=srgb(212, 20, 26), gelb=srgb(250, 205, 0), blau=srgb(0, 84, 160), gruen=srgb(0, 150, 120)),
 }
 
 
@@ -55,6 +58,7 @@ def materialien(lack="db_sbahn"):
     M["glas_tuer"] = principled("Glas Tuer", (0.010, 0.012, 0.013), rough=0.02, alpha=0.55, spec=1.0, coat=1.0, coat_rough=0.0)
     M["siebdruck"] = principled("Glas Siebdruck", (0.006, 0.0065, 0.007), rough=0.08, coat=1.0, coat_rough=0.0)
     M["innen_schwarz"] = principled("Nische innen", (0.006, 0.006, 0.007), rough=0.9)
+    M["wand_innen"] = principled("Innenwand", (0.72, 0.70, 0.66), rough=0.5)
     M["metall"] = principled("Metall grau", (0.30, 0.31, 0.32), rough=0.45, metal=0.8)
     M["stahl"] = principled("Stahl blank", (0.55, 0.56, 0.57), rough=0.25, metal=1.0)
     M["rad"] = principled("Rad", (0.22, 0.2, 0.19), rough=0.5, metal=0.85)
@@ -70,6 +74,12 @@ def materialien(lack="db_sbahn"):
     M["kupfer"] = principled("Kupfer", (0.75, 0.42, 0.25), rough=0.3, metal=1.0)
     M["kohle"] = principled("Schleifleiste", (0.05, 0.05, 0.05), rough=0.6, metal=0.3)
     # Licht (Namen fest für das Spiel): Emission an, Stärke im Spiel schaltbar
+    if L.get("hlb"):
+        M["hlb_rot"] = principled("Lack HLB rot", L["rot"], rough=0.30, coat=1.0, coat_rough=0.04)
+        M["hlb_gelb"] = principled("Lack HLB gelb", L["gelb"], rough=0.30, coat=1.0, coat_rough=0.04)
+        M["hlb_blau"] = principled("Lack HLB blau", L["blau"], rough=0.30, coat=1.0, coat_rough=0.04)
+        M["hlb_gruen"] = principled("Lack HLB gruen", L["gruen"], rough=0.30, coat=1.0, coat_rough=0.04)
+    M["gelb_klasse"] = principled("Lack Erste Klasse", srgb(252, 200, 0), rough=0.30, coat=1.0, coat_rough=0.04)
     M["licht_spitze"] = principled("Licht_Spitze", (1.0, 0.98, 0.94), rough=0.1, emit=(1.0, 0.97, 0.90), emit_strength=8.0)
     M["licht_schluss"] = principled("Licht_Schluss", (0.6, 0.0, 0.0), rough=0.1, emit=(1.0, 0.02, 0.01), emit_strength=6.0)
     M["leuchte_glas"] = principled("Leuchte Glas", (0.7, 0.72, 0.75), rough=0.0, alpha=0.15, spec=1.0, coat=1.0)

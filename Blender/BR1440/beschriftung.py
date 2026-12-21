@@ -326,6 +326,8 @@ def baue_atlas(lack, nummern, stadt=None, extras=()):
     for n in nummern:
         uic = "94 80 " + n.replace(" ", " ") + " D-DB"
         A.add("uic_" + n, text_image(uic, 44, WEISS, FONT_REG, pad=0.05))
+        if "hlb" in extras:
+            A.add("et_" + n, text_image("ET " + n.split()[-1], 72, WEISS, FONT_BOLD, pad=0.05))
     for name, im in extras_bilder(lack, extras):
         A.add(name, im)
     A.bleed()
@@ -335,13 +337,49 @@ def baue_atlas(lack, nummern, stadt=None, extras=()):
 def extras_bilder(lack, extras):
     out = []
     if "hlb" in extras:
-        out.append(("hlb_logo", hlb_logo(200)))
+        out.append(("hlb_front", hlb_logo(150, WEISS, None)))
+        out.append(("hlb_seite", hlb_logo(220, (20, 20, 24), "Hessenbahn GmbH")))
+        out.append(("rmv", rmv_logo(120)))
     return out
 
 
-def hlb_logo(px_h=200):
-    """HLB-Schriftzug (Platzhalter bis zur Prüfung an Fotos)."""
-    return text_image("HLB", px_h, (0, 61, 125), FONT_BOLD, pad=0.06)
+def hlb_logo(px_h=200, farbe=(20, 20, 24), unterzeile=None):
+    """HLB-Wortmarke 'HLBahn' (HLB fett, 'ahn' heller, rotes Dach über 'LB'); optional Unterzeile.
+    Nachgezeichnet nach dem Foto ET 348, vereinfacht."""
+    f = _font(FONT_BOLD, int(px_h * 0.62))
+    f2 = _font(FONT_REG, int(px_h * 0.62))
+    f3 = _font(FONT_REG, int(px_h * 0.16))
+    d0 = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
+    w1 = d0.textlength("HLB", font=f)
+    w2 = d0.textlength("ahn", font=f2)
+    W = int(w1 + w2 + px_h * 0.2)
+    H = px_h + (int(px_h * 0.25) if unterzeile else 0)
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    y0 = px_h * 0.28
+    d.text((px_h * 0.05, y0), "HLB", font=f, fill=farbe + (255,))
+    d.text((px_h * 0.05 + w1, y0), "ahn", font=f2, fill=(farbe if farbe == WEISS else (90, 90, 96)) + (255,))
+    # rotes Dach (Pfeil) über L und B
+    xl = px_h * 0.05 + d0.textlength("H", font=f)
+    xr = px_h * 0.05 + w1
+    d.polygon([(xl, y0 + px_h * 0.12), ((xl + xr) / 2, y0 - px_h * 0.22), (xr, y0 + px_h * 0.12),
+               (xr - px_h * 0.08, y0 + px_h * 0.12), ((xl + xr) / 2, y0 - px_h * 0.08), (xl + px_h * 0.08, y0 + px_h * 0.12)],
+              fill=(214, 22, 30, 255))
+    if unterzeile:
+        d.text((px_h * 0.06, px_h * 0.98), unterzeile, font=f3, fill=farbe + (255,))
+    return img
+
+
+def rmv_logo(px_h=120):
+    """Verbundzeichen RMV (weißes Feld, blaue Schrift), vereinfacht."""
+    W = int(px_h * 2.4)
+    img = Image.new("RGBA", (W, px_h), (255, 255, 255, 255))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, W - 1, px_h - 1), outline=(0, 70, 150, 255), width=max(2, px_h // 20))
+    f = _font(FONT_BOLD, int(px_h * 0.7))
+    tw = d.textlength("RMV", font=f)
+    d.text(((W - tw) / 2, px_h * 0.08), "RMV", font=f, fill=(0, 70, 150, 255))
+    return img
 
 
 # ------------------------------------------------------------------ Zugzielanzeige
