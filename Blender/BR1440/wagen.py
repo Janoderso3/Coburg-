@@ -28,7 +28,7 @@ FENSTER_O = 2.605
 FENSTER_R = 0.075
 STREIFEN = (3.04, 3.15)        # S-Bahn Nürnberg: dünner lichtgrauer Streifen
 BAND = (0.94, 1.175)           # hellgraues Band (Front 0,93..1,17, Seite 0,95..1,18)
-TF_TUER = (0.63, 1.16, 2.92)   # Führerstandstür: Breite, Unterkante, Oberkante
+TF_TUER = (0.63, 1.30, 2.92)   # Führerstandstür: Breite, Unterkante, Oberkante (Fotos Bad Vilbel, Forstbrücke)
 Z_GLAS_IN = 0.012              # Glas hinter der Außenhaut
 EB_R = 0.10                    # Rundung der senkrechten Wagenkastenkante am Übergang
 
@@ -173,8 +173,18 @@ def seitenwand(mbs, wg, G, M, L, side, oeffnungen):
         region(mbs["glas"], S, rand_innen(f, 0.04), M["siebdruck"], ga, np.arange(1.5, 3.0, 0.3), off=-Z_GLAS_IN)
     for t in tueren:
         laibung(mb, S, t, 0.10, M["tuer_rahmen"])
+    # Türsignal: schmale Leuchte mittig im oberen Türrahmen (schaltbar: "Licht_Tuersignal")
+    for tt in wg.tueren:
+        p0 = S.place(np.array([tt.x]), np.array([TUER_O + TUER_RAHMEN / 2]), 0.004)[0]
+        add_box(mbs["licht_tuer"], M["licht_tuersignal"], (0.22, 0.012, 0.022), p0, r=0.004)
     if tf is not None:
         laibung(mb, S, tf, 0.06, M["wand_innen"])
+        # Griffstangen links und rechts der Tf-Tür in senkrechten Griffmulden (Fotos Bad Vilbel, ET 350)
+        xm = G["x_k"] - 3.545
+        for dx in (-0.47, 0.47):
+            p0 = S.place(np.array([xm + dx]), np.array([1.95]), 0.0)[0]
+            add_box(mb, M["schwarz"], (0.055, 0.03, 1.30), p0 - np.array([0, side * 0.012, 0]), r=0.012)
+            add_box(mb, M["stahl"], (0.024, 0.024, 1.20), p0 + np.array([0, side * 0.006, 0]), r=0.010)
     # Unterkante und Enden der Seitenwand: kleine Abkantung nach innen (Wandstärke)
     for p in as_polys(umriss):
         c = densify_ring(np.asarray(p.exterior.coords), 0.05)
@@ -200,6 +210,32 @@ def seitenwand(mbs, wg, G, M, L, side, oeffnungen):
         mb.add(P, F, M["schuerze"] if True else M["kasten"], flip_to=W)
 
 
+# HLB-Seitenlackierung (Seitenfoto Bad Vilbel, Kamera aus acht Fenstern und Tür gelöst, Fehler 0,7 px;
+# Linienfarben und -stärken zusätzlich aus dem sonnigen Foto ET 352). Höhen über SO, x ab Kupplungsebene.
+HLB_SCHUERZE = 1.06            # Oberkante der dunklen Schürze (gelb und silber enden hier)
+HLB_GELB_O = 3.085             # Oberkante der gelben Kopffläche
+HLB_ROT = (3.125, 3.41)        # rotes Dachband, darüber Dachgrau
+HLB_LINIEN = ((2.96, 3.025, "hlb_blau"), (3.025, 3.08, "hlb_gruen"), (3.08, 3.125, "hlb_weiss"))
+# roter Schrägstreifen hinter der Tf-Tür: Vorder- und Hinterkante als (z, x); unten fast senkrecht,
+# oben flach auslaufend in das Dachband (unten 1,0 m, oben 2,3 m breit)
+HLB_SCHRAEG_V = [(0.98, -4.268), (1.214, -4.288), (1.356, -4.311), (1.499, -4.379), (1.642, -4.471),
+                 (1.785, -4.563), (1.930, -4.655), (2.076, -4.772), (2.30, -4.995), (2.50, -5.19),
+                 (2.67, -5.363), (2.825, -5.556), (2.981, -5.775), (3.085, -5.93)]
+HLB_SCHRAEG_H = [(0.98, -5.285), (1.215, -5.336), (1.361, -5.43), (1.507, -5.505), (1.655, -5.626),
+                 (1.88, -5.86), (2.105, -6.093), (2.258, -6.293), (2.50, -6.745), (2.738, -7.19),
+                 (2.907, -7.613), (3.00, -7.86), (3.083, -8.126), (3.125, -8.27)]
+
+
+def hlb_kopfflaechen(xk, xb):
+    """Gelbe Kopffläche und roter Schrägstreifen des HLB-Endwagens als Polygone (x, z)."""
+    v = [(xk + x, z) for z, x in HLB_SCHRAEG_V]
+    h = [(xk + x, z) for z, x in HLB_SCHRAEG_H]
+    gelb = Polygon([(xb, 0.9)] + v + [(xb, HLB_GELB_O)]).buffer(0)
+    top = HLB_ROT[0] + 0.02
+    schraeg = Polygon(v + [(v[-1][0], top), (h[-1][0], top)] + h[::-1]).buffer(0)
+    return gelb, schraeg
+
+
 def lack_seite(wg, G, M, L, side, tueren):
     """Lackflächen der Seitenwand als [(Polygon (x, z), Material)] in Vorrangreihenfolge."""
     xa, xb = G["x_hinten"] - 1, G["x_vorn"] + 1
@@ -207,21 +243,21 @@ def lack_seite(wg, G, M, L, side, tueren):
     rahmen = unary_union([t.buffer(TUER_RAHMEN, join_style=2).difference(t) for t in tueren])
     teile.append((rahmen, M["tuer_rahmen"]))
     if L.get("hlb"):
-        rot = box(xa, 2.93, xb, K.Z_DACHKANTE + 0.1)
+        # HLB nach dem Seitenfoto Bad Vilbel (Kamera gelöst, Kanten auf die Seitenwand zurückprojiziert):
+        # dunkle Schürze bis 1,06 m, am Endwagen gelber Führerstandsbereich bis 3,085 m, dahinter der rote,
+        # nach oben breiter und flacher werdende Schrägstreifen, silberner Kasten mit rotem Dachband
+        # (3,125..3,41 m, darüber Dachgrau) und darunter weißer, türkisgrüner und blauer Linie
+        teile.append((box(xa, 0, xb, HLB_SCHUERZE), M["schuerze"]))
+        teile.append((box(xa, HLB_ROT[1], xb, K.Z_DACHKANTE + 0.1), M["dach"]))
         if wg.art == "end":
             xk = G["x_k"]
-            gelb = Polygon([(xk - 2.0, 0.0), (xk - 3.95, 0.0), (xk - 4.75, 3.35), (xk - 4.75, 5.0), (xk - 2.0, 5.0)])
-            schraeg = Polygon([(xk - 3.95, 0.0), (xk - 4.85, 0.0), (xk - 5.65, 3.35), (xk - 4.75, 3.35)])
-            teile.append((box(xa, 0, xb, 0.95), M["schuerze"]))
+            gelb, schraeg = hlb_kopfflaechen(xk, xb)
             teile.append((gelb, M["hlb_gelb"]))
             teile.append((schraeg, M["hlb_rot"]))
-            x_lin = xk - 5.3
-        else:
-            x_lin = xb
-        teile.append((rot, M["hlb_rot"]))
-        teile.append((box(xa, 2.875, min(x_lin, xb), 2.905), M["hlb_blau"]))
-        teile.append((box(xa, 2.840, min(x_lin, xb), 2.870), M["hlb_gruen"]))
-        teile.append((box(xa, 0, xb, 0.95), M["schuerze"]))
+            teile.append((box(xk + HLB_SCHRAEG_V[-1][1] - 0.05, HLB_GELB_O, xb, HLB_ROT[1]), M["hlb_rot"]))
+        teile.append((box(xa, HLB_ROT[0], xb, HLB_ROT[1]), M["hlb_rot"]))
+        for z0, z1, name in HLB_LINIEN:
+            teile.append((box(xa, z0, xb, z1), M[name]))
         return teile
     if L["streifen_oben"]:
         if wg.art == "mitte":
@@ -325,7 +361,17 @@ def wagenende(mbs, G, M, x_end, richtung, z_lo):
 
 
 # ======================================================================= Türflügel
-def tuerfluegel(M, x0, x1, side, fenster=True):
+def tuertaster(mb, M, S, x, z):
+    """Runder Türtaster mit Leuchtring (Foto Bad Vilbel: zwei Taster an der Schließkante, 1,55 und 1,31 m)."""
+    p0 = S.place(np.array([x]), np.array([z]), 0.0)[0]
+    n = S.normal(np.array([x]), np.array([z]))[0]
+    T = mat4(bau.frame_from_axis(n), p0)
+    add_lathe(mb, M["schwarz"], [(0.0, 0.008), (0.040, 0.008), (0.042, 0.0)], 20, T)
+    add_lathe(mb, M["licht_tuertaster"], [(0.024, 0.0105), (0.033, 0.0105), (0.034, 0.008)], 20, T)
+    add_lathe(mb, M["stahl"], [(0.0, 0.014), (0.022, 0.012), (0.024, 0.008)], 20, T)
+
+
+def tuerfluegel(M, x0, x1, side, fenster=True, taster_x=None):
     """Ein Türflügel (Schwenkschiebetür) zwischen x0 und x1 auf der Seitenwand, mit Fenster.
     Rückgabe MeshBuilder in Wagenkoordinaten."""
     S = SeiteXZ(side)
@@ -346,6 +392,9 @@ def tuerfluegel(M, x0, x1, side, fenster=True):
         region(mb, S, fen.buffer(-0.025), M["glas_tuer"], ga, gb, off=-0.012)
         region(mb, S, rand_innen(fen, 0.025), M["siebdruck"], ga, gb, off=-0.012)
     # Griffleiste an der Schließkante: schwarzer Gummi
+    if taster_x is not None:
+        for zt in (1.55, 1.31):
+            tuertaster(mb, M, S, taster_x, zt)
     return mb
 
 
@@ -357,7 +406,8 @@ def baue_wagen(wg, M, L, name, SC=None, nummer=None, coll=None, parent=None):
     G = wagen_geometrie(wg)
     if wg.art == "end":
         G["streifen_x1"] = G["x_k"] - 4.845
-    mbs = {k: MeshBuilder() for k in ("kasten", "glas", "balg", "licht_weiss", "licht_rot", "schilder", "kupplung")}
+    mbs = {k: MeshBuilder() for k in ("kasten", "glas", "balg", "licht_weiss", "licht_rot", "licht_fern",
+                                       "licht_tuer", "schilder", "kupplung")}
     for side in (-1, 1):
         oe = oeffnungen_fuer(wg, G, side)
         seitenwand(mbs, wg, G, M, L, side, oe)
@@ -373,7 +423,8 @@ def baue_wagen(wg, M, L, name, SC=None, nummer=None, coll=None, parent=None):
         schilder.wagen_schilder(mbs["schilder"], wg, G, SC, L, nummer or wg.name, H)
     objs = {}
     for key, oname in (("kasten", "Kasten"), ("glas", "Glas"), ("balg", "Balg"), ("licht_weiss", "Licht_Spitze"),
-                       ("licht_rot", "Licht_Schluss"), ("schilder", "Schilder"), ("kupplung", "Kupplung")):
+                       ("licht_rot", "Licht_Schluss"), ("licht_fern", "Licht_Fern"), ("licht_tuer", "Licht_Tuersignal"),
+                       ("schilder", "Schilder"), ("kupplung", "Kupplung")):
         if len(mbs[key]):
             objs[key] = mbs[key].build(f"{name}_{oname}", coll, parent)
     if H is not None:
@@ -388,7 +439,9 @@ def baue_wagen(wg, M, L, name, SC=None, nummer=None, coll=None, parent=None):
     for side in (-1, 1):
         for k, t in enumerate(wg.tueren):
             for leaf, (x0, x1, sgn) in enumerate(((t.x, t.x + TUER_FLUEGEL_B, +1), (t.x - TUER_FLUEGEL_B, t.x, -1))):
-                mb = tuerfluegel(M, x0, x1, side)
+                # Taster auf dem vom Bahnsteig aus linken Flügel, 0,14 m neben der Schließkante
+                links = (leaf == 0) == (side > 0)
+                mb = tuerfluegel(M, x0, x1, side, taster_x=(t.x + sgn * 0.14) if links else None)
                 c = np.array([(x0 + x1) / 2, side * K.HB, 1.8])
                 mb.localize(c)
                 ob = mb.build(f"{name}_Tuer{k + 1}_{'L' if side > 0 else 'R'}{'ab'[leaf]}", coll, parent)
@@ -421,8 +474,9 @@ def tf_tuer(M, x0, x1, side, lack=None):
     mb = MeshBuilder()
     geom = rrect(x0 + 0.004, TF_TUER[1] + 0.004, x1 - 0.004, TF_TUER[2] - 0.004, 0.035)
     xc = (x0 + x1) / 2
-    f1 = rrect(xc - 0.16, 2.20, xc + 0.16, 2.84, 0.07)
-    f2 = rrect(xc - 0.16, 1.62, xc + 0.16, 2.06, 0.07)
+    # zwei Fenster, 0,42 m breit (zurückprojiziert aus den Fotos Bad Vilbel und Forstbrücke)
+    f1 = rrect(xc - 0.21, 2.16, xc + 0.21, 2.79, 0.075)
+    f2 = rrect(xc - 0.205, 1.70, xc + 0.205, 2.08, 0.07)
     ga = np.arange(x0 - 0.1, x1 + 0.1, 0.05)
     gb = np.arange(TF_TUER[1] - 0.05, TF_TUER[2] + 0.05, 0.08)
     blatt = geom.difference(f1).difference(f2)
@@ -434,6 +488,6 @@ def tf_tuer(M, x0, x1, side, lack=None):
         region(mb, S, f.buffer(-0.025), M["glas_tuer"], ga, gb, off=-0.012)
         region(mb, S, rand_innen(f, 0.025), M["siebdruck"], ga, gb, off=-0.012)
     # Griffmulde und Schloss
-    xg = x0 + 0.08 if side > 0 else x1 - 0.08
-    bau.add_box(mb, M["schwarz"], (0.03, 0.03, 0.12), S.place(np.array([xg]), np.array([1.85]), 0.005)[0], r=0.008)
+    xg = x0 + 0.052        # Schloss an der Kante gegenüber dem Scharnier (vorn)
+    bau.add_box(mb, M["schwarz"], (0.03, 0.03, 0.12), S.place(np.array([xg]), np.array([1.89]), 0.005)[0], r=0.008)
     return mb

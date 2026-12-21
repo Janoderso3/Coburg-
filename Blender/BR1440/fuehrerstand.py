@@ -62,12 +62,13 @@ def _bild_mat(name, img, emit=1.2):
     return bau.image_material(name, im, rough=0.15, emit_strength=emit)
 
 
-def _bildflaeche(mb, mat, c, ex, ey, w, h):
-    """Rechteck mit UV 0..1 in der Ebene (ex Breite, ey Höhe), Mitte c."""
+def _bildflaeche(mb, mat, c, ex, ey, w, h, uv=(0.0, 0.0, 1.0, 1.0)):
+    """Rechteck mit UV (u0, v0, u1, v1) in der Ebene (ex Breite, ey Höhe), Mitte c."""
     c, ex, ey = (np.asarray(v, float) for v in (c, ex, ey))
     P = np.array([c - ex * w / 2 - ey * h / 2, c + ex * w / 2 - ey * h / 2, c + ex * w / 2 + ey * h / 2, c - ex * w / 2 + ey * h / 2])
     n = np.cross(ex, ey)
-    mb.add(P, [(0, 1, 2, 3)], mat, uvs=np.array([(0, 0), (1, 0), (1, 1), (0, 1)]), flip_to=np.tile(n, (4, 1)))
+    u0, v0, u1, v1 = uv
+    mb.add(P, [(0, 1, 2, 3)], mat, uvs=np.array([(u0, v0), (u1, v0), (u1, v1), (u0, v1)]), flip_to=np.tile(n, (4, 1)))
 
 
 def baue(G, M, name, parent):
@@ -88,6 +89,9 @@ def baue(G, M, name, parent):
     # Decke (endet hinter der Frontscheibe; die Scheibe liegt auf 3,4 m bei rund 1,9 m hinter der Kupplung)
     x_decke = xk - 2.10
     add_box(mb, wand, (x_decke - x_rueck, 2.5, 0.04), ((x_decke + x_rueck) / 2, 0, 3.45), r=0.0)
+    # Deckenleuchte (schaltbar: Material "Licht_Fuehrerstand")
+    if "licht_fuehrerstand" in M:
+        add_box(mb, M["licht_fuehrerstand"], (0.62, 0.30, 0.014), ((x_decke + x_rueck) / 2 - 0.05, 0, 3.43 - 0.007), r=0.004)
     # Pult: um den Fahrer gezogen (Bogen in der Draufsicht)
     n = 24
     ang = np.linspace(-1.15, 1.15, n)
@@ -130,8 +134,9 @@ def baue(G, M, name, parent):
     def tafelpunkt(a, f):
         r = R0 + 0.22 * f
         return np.array([cx + r * math.cos(a), r * math.sin(a) * 1.2, top + 0.40 * f])
-    bilder = [(-0.80, "Anzeige ETCS", _etcs_bild(), 0.34, 0.27), (-0.38, "Anzeige Tacho", _tacho_bild(), 0.20, 0.20),
-              (0.0, "Anzeige Mitte", _anzeige_bild(), 0.26, 0.19), (0.42, "Anzeige rechts", _anzeige_bild(farbe=(40, 40, 50)), 0.22, 0.17)]
+    bilder = [(-0.80, "Licht_Anzeige_ETCS", _etcs_bild(), 0.34, 0.27), (-0.38, "Licht_Anzeige_Tacho", _tacho_bild(), 0.20, 0.20),
+              (0.0, "Licht_Anzeige_Mitte", _anzeige_bild(), 0.26, 0.19),
+              (0.42, "Licht_Anzeige_rechts", _anzeige_bild(farbe=(40, 40, 50)), 0.22, 0.17)]
     for a, nm, img, w, h in bilder:
         c = tafelpunkt(a, 0.55)
         t = tafelpunkt(a - 0.01, 0.55) - tafelpunkt(a + 0.01, 0.55)     # für den Fahrer nach rechts
@@ -185,15 +190,38 @@ def baue(G, M, name, parent):
     return ob
 
 
-def zugziel(text, name, xk, parent, H=None):
+def _dunkler_grund(mat, faktor):
+    """Grundfarbe = Textur x faktor (glTF: baseColorFactor), Leuchten weiter mit voller Textur."""
+    nt = mat.node_tree
+    b = nt.nodes.get("Principled BSDF")
+    lk = [l for l in nt.links if l.to_socket == b.inputs["Base Color"]]
+    if not lk or lk[0].from_node.type != "TEX_IMAGE":
+        return
+    tex = lk[0].from_node
+    nt.links.remove(lk[0])
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+    mix.inputs["Factor"].default_value = 1.0
+    nt.links.new(tex.outputs["Color"], mix.inputs["A"])
+    mix.inputs["B"].default_value = (faktor, faktor, faktor, 1.0)
+    nt.links.new(mix.outputs["Result"], b.inputs["Base Color"])
+
+
+def zugziel(text, name, xk, parent, H=None, seite_x=None):
     """Zugzielanzeige als eigenes Objekt (Material "Zugziel", Textur austauschbar): Front oben hinter der
-    Scheibe. Rückgabe Objekt."""
-    img = BS.led_text_image(text, cols=160, rows=19, dot_px=8)
+    Scheibe, mit seite_x zusätzlich je Seite eine Anzeige oben im Fenster bei x = seite_x (HLB, Foto Bad
+    Vilbel: Fenster 5 des Endwagens). Rückgabe Objekt."""
+    import masse as MA
+    ziele = MA.zugziele(text)
+    img = BS.zugziel_atlas(ziele)
     im = bau.image_from_pil("Zugziel_" + name, img)
     mat = bau.image_material("Zugziel", im, rough=0.2, emit_strength=2.5)
+    _dunkler_grund(mat, 0.08)                   # ausgeschaltet: dunkle Anzeige statt oranger Schrift
+    zeile = (0.0, 1.0 - 1.0 / len(ziele), 1.0, 1.0)      # Zeile 0 (oben im Bild)
     mb = MeshBuilder()
     # Lage: oberer Rand der Frontscheibe, Mitte (Foto: "S4 Ansbach" über ~60 % der Breite)
-    w, h = 1.44, 0.165
+    w, h = 1.10, 0.13
     zc = 3.33
     if H is not None:
         u = H.uz_front(np.array([0.0]), np.array([zc]))
@@ -206,10 +234,25 @@ def zugziel(text, name, xk, parent, H=None):
     ey /= np.linalg.norm(ey)
     ex = np.cross(ey, n)
     ex /= np.linalg.norm(ex)
-    _bildflaeche(mb, mat, P, ex, ey, w, h)
+    _bildflaeche(mb, mat, P, ex, ey, w, h, zeile)
     # Gehäuse
-    add_box(mb, bau.principled("Anzeigegehaeuse", (0.02, 0.02, 0.02), rough=0.6), (0.06, w + 0.06, h + 0.05), P - n * 0.04, r=0.0,
-            rot=np.column_stack([n, ex, ey]))
+    gehaeuse = bau.principled("Anzeigegehaeuse", (0.02, 0.02, 0.02), rough=0.6)
+    add_box(mb, gehaeuse, (0.04, w + 0.03, h + 0.03), P - n * 0.03, r=0.0, rot=np.column_stack([n, ex, ey]))
+    if seite_x is not None:
+        from wagen import SeiteXZ, FENSTER_O
+        ws = 0.90
+        hs = ws * 19 / 160                       # Seitenverhältnis der LED-Textur
+        zs = FENSTER_O - 0.07 - hs / 2
+        for side in (-1, 1):
+            S = SeiteXZ(side)
+            Ps = S.place(np.array([seite_x]), np.array([zs]), -0.035)[0]
+            ns = np.array([0.0, float(side), 0.0])
+            exs = np.array([-float(side), 0.0, 0.0])      # Text läuft für den Betrachter von links nach rechts
+            eys = np.array([0.0, 0.0, 1.0])
+            _bildflaeche(mb, mat, Ps, exs, eys, ws, hs, zeile)
+            add_box(mb, gehaeuse, (ws + 0.04, 0.03, hs + 0.05), Ps - ns * 0.017, r=0.0)
     ob = mb.build(name + "_Zugziel", None, parent)
     ob["zugziel_text"] = text
+    ob["zugziel_liste"] = ziele
+    ob["zugziel_zeilen"] = len(ziele)
     return ob

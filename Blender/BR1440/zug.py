@@ -3,7 +3,8 @@
     python zug.py --variante sbahn4 --blend br1440_sbahn4.blend --glb modelle/br1440_sbahn4.glb
     python zug.py --alle --glb-dir modelle
 
-Varianten: sbahn4 (S-Bahn Nürnberg, 4-teilig), regio3 (3-teilig), regio5 (5-teilig), hlb4 (HLB, 4-teilig).
+Varianten: hlb3 (HLB ET 352, 3-teilig), hlb4 (HLB, 4-teilig), sbahn4 (S-Bahn Nürnberg, 4-teilig),
+regio3 (DB Regio, 3-teilig), regio5 (DB Regio, 5-teilig).
 
 Knotenbaum im glTF (y oben, x in Fahrtrichtung, Meter):
   BR1440_<variante>                    Zugmitte auf Schienenhöhe
@@ -13,10 +14,20 @@ Knotenbaum im glTF (y oben, x in Fahrtrichtung, Meter):
       Wk_Tuer<n>_<L|R><a|b>            Türflügel (Schwenkschiebetür)
       Wk_TfTuer_<L|R>                  Führerstandstür
       Wk_Licht_Spitze / _Schluss       Leuchten (ein-/ausblenden)
+      Wk_Licht_Fern                    Fernlicht (zweite Linse im Auge)
+      Wk_Licht_Tuersignal              Signalleuchten über den Fahrgasttüren
+      Wk_Zugziel                       LED-Zugzielanzeigen (Front, bei der HLB auch seitlich im Fenster)
       Wk_Stromabnehmer_Grund > _Unterarm > _Oberarm > _Wippe
     DG1 .. DGm                         Drehgestelle (Ursprung Drehzapfen auf SO)
       DGk_Radsatz1/2                   Radsätze (drehen um die lokale y-Achse; Radius 0,425 m)
 Animationen: Tueren_links_auf, Tueren_rechts_auf, TfTueren_auf, Stromabnehmer_heben, Wischer.
+
+Extras am Wurzelknoten:
+  lichter   {Materialname: {farbe, staerke, an}}: alle schaltbaren Lichter (Licht_Spitze, Licht_Schluss,
+            Licht_Fern, Licht_Tuertaster, Licht_Tuersignal, Licht_Fuehrerstand, Licht_Anzeige_*, Innenlicht,
+            Zugziel). Ausgeschaltete Lichter haben im glTF keine Leuchtfarbe; das Spiel setzt farbe x staerke.
+  zugziele  Liste der Ziele in der Textur des Materials "Zugziel" (Zeile 0 oben = aktuelles Ziel).
+            Ziel j anzeigen: Texturversatz in v um j / len(zugziele) (glTF-UV, v nach unten).
 """
 import os
 import sys
@@ -75,6 +86,9 @@ def baue_zug(key, innen=True):
     root["variante"] = key
     root["titel"] = V.titel
     root["laenge"] = V.laenge
+    # für das Spiel: schaltbare Lichter (Materialname -> Einschaltwerte) und Zugziele (Zeilen der Textur)
+    root["lichter"] = MT.lichter_liste()
+    root["zugziele"] = MA.zugziele(V.ziel)
     xs, piv = lagen(V)
     teile = {"wagen": [], "drehgestelle": [], "stromabnehmer": [], "tueren": [], "tf_tueren": [], "wischer": []}
     for i, (w, xc) in enumerate(zip(V.wagen, xs)):
@@ -92,13 +106,22 @@ def baue_zug(key, innen=True):
             IN.baue_innen(w, G, M, L, name, we, objs)
         if w.art == "end":
             import fuehrerstand as FS
-            FS.zugziel(V.ziel, name, G["x_k"], we, objs["H"])
+            FS.zugziel(V.ziel, name, G["x_k"], we, objs["H"],
+                       seite_x=G["x_k"] - 12.13 if V.lackierung == "hlb" else None)
         # Dach
         mbd = DA.ausstattung(w.dach, M, w.laenge, G["x_hinten"], G["x_vorn"], G["x_vorn"] if w.art == "end" else None)
+        if w.dach_gespiegelt:
+            # Dachgeräte an der Wagenmitte spiegeln; Dachleitung zum vorderen Übergang ergänzen
+            mbs_ = bau.MeshBuilder()
+            mbs_.extend(mbd, np.diag([-1.0, 1.0, 1.0, 1.0]))
+            mbd = mbs_
+            DA.dachleitung(mbd, M, [(G["x_vorn"] + 0.19, 0.0, DA.Z_DACH + 0.25), (G["x_vorn"] - 0.6, 0.0, DA.Z_DACH + 0.20),
+                                    (G["x_hinten"] + 2.0, 0.0, DA.Z_DACH + 0.20)])
         if len(mbd):
             mbd.build(name + "_Dachgeraete", None, we)
         if w.stromabnehmer:
-            pa = DA.baue_stromabnehmer(M, name + "_Stromabnehmer", G["x_vorn"] - 4.6, parent=we)
+            xs = (G["x_hinten"] + 4.6) if w.dach_gespiegelt else (G["x_vorn"] - 4.6)
+            pa = DA.baue_stromabnehmer(M, name + "_Stromabnehmer", xs, parent=we)
             teile["stromabnehmer"].append(pa)
         for t in objs["tueren"]:
             (teile["tf_tueren"] if "TfTuer" in t.name else teile["tueren"]).append((t, we))

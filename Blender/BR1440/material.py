@@ -26,21 +26,47 @@ LACKIERUNGEN = {
                      schuerze=srgb(74, 78, 82), tuer=srgb(196, 200, 200), tuer_rahmen=srgb(150, 154, 156),
                      streifen=srgb(203, 207, 205), dach=srgb(176, 180, 182), dachgeraet=srgb(132, 136, 140),
                      uebergang=srgb(204, 16, 20), streifen_oben=True, sbahn=False, erste_klasse=True),
-    # HLB (Foto ET 348 / 1440 348 als RB 75 in Darmstadt Hbf): dunkle Haube und Kinn, rotes Gesicht,
+    # HLB (Fotos ET 348, ET 350, ET 352, Vierteiler in Bad Vilbel): dunkle Haube und Kinn, rotes Gesicht,
     # gelbe Kopfseiten, roter Schrägstreifen hinter der Tf-Tür, silbergrauer Kasten mit rotem Dachband,
-    # blauer und grüner Linie, rote Türen, dunkelgraue Schürze
-    "hlb": dict(kasten=srgb(204, 207, 210), haube=srgb(30, 34, 46), band=srgb(204, 207, 210),
-                schuerze=srgb(58, 62, 68), tuer=srgb(212, 20, 26), tuer_rahmen=srgb(150, 20, 24),
-                streifen=srgb(212, 20, 26), dach=srgb(176, 180, 182), dachgeraet=srgb(132, 136, 140),
-                uebergang=srgb(204, 207, 210), streifen_oben=False, sbahn=False, hlb=True,
-                rot=srgb(212, 20, 26), gelb=srgb(250, 205, 0), blau=srgb(0, 84, 160), gruen=srgb(0, 150, 120)),
+    # darunter weiße, türkisgrüne und dunkelblaue Linie, rote Türen, dunkelgraue Schürze
+    "hlb": dict(kasten=srgb(208, 211, 214), haube=srgb(24, 30, 50), band=srgb(208, 211, 214),
+                schuerze=srgb(58, 62, 68), tuer=srgb(226, 48, 28), tuer_rahmen=srgb(170, 34, 22),
+                streifen=srgb(226, 48, 28), dach=srgb(62, 66, 76), dachgeraet=srgb(96, 100, 106),
+                uebergang=srgb(208, 211, 214), streifen_oben=False, sbahn=False, hlb=True,
+                rot=srgb(228, 46, 26), gelb=srgb(250, 208, 0), blau=srgb(4, 28, 104), gruen=srgb(0, 152, 140),
+                weiss=srgb(246, 246, 240)),
 }
+
+
+# Schaltbare Lichter: Schlüssel -> (Materialname, Grundfarbe, Leuchtfarbe, Stärke eingeschaltet, an beim Export)
+LICHTER = {
+    "licht_fern": ("Licht_Fern", (0.85, 0.86, 0.86), (1.0, 0.98, 0.95), 14.0, False),
+    "licht_tuertaster": ("Licht_Tuertaster", (0.08, 0.30, 0.12), (0.20, 1.0, 0.30), 4.0, False),
+    "licht_tuersignal": ("Licht_Tuersignal", (0.35, 0.12, 0.02), (1.0, 0.42, 0.02), 5.0, False),
+    "licht_fuehrerstand": ("Licht_Fuehrerstand", (0.92, 0.92, 0.90), (1.0, 0.96, 0.90), 3.0, True),
+}
+# Bildschirme im Führerstand (Name -> Stärke eingeschaltet), Textur bleibt
+ANZEIGEN = {"Licht_Anzeige_ETCS": 1.2, "Licht_Anzeige_Tacho": 1.2, "Licht_Anzeige_Mitte": 1.2,
+            "Licht_Anzeige_rechts": 1.2}
+
+
+def lichter_liste():
+    """Für die Extras des Zugs: alle schaltbaren Lichtmaterialien mit Einschaltwerten."""
+    out = {"Licht_Spitze": dict(farbe=[1.0, 0.97, 0.90], staerke=8.0, an=True),
+           "Licht_Schluss": dict(farbe=[1.0, 0.02, 0.01], staerke=6.0, an=True),
+           "Innenlicht": dict(farbe=[1.0, 0.97, 0.92], staerke=4.0, an=True),
+           "Zugziel": dict(farbe="Textur", staerke=2.5, an=True)}
+    for name, basis, farbe, staerke, an in LICHTER.values():
+        out[name] = dict(farbe=list(farbe), staerke=staerke, an=an)
+    for name, st in ANZEIGEN.items():
+        out[name] = dict(farbe="Textur", staerke=st, an=True)
+    return out
 
 
 def materialien(lack="db_sbahn"):
     L = LACKIERUNGEN[lack]
     M = {}
-    M["kasten"] = principled("Lack Kasten", L["kasten"], rough=0.30, coat=1.0, coat_rough=0.04)
+    M["kasten"] = principled("Lack Kasten", L["kasten"], rough=0.34, coat=0.6, coat_rough=0.06)
     M["haube"] = principled("Lack Haube", L["haube"], rough=0.32, coat=1.0, coat_rough=0.05, metal=0.15)
     M["band"] = principled("Lack Band", L["band"], rough=0.32, coat=1.0, coat_rough=0.05)
     M["schuerze"] = principled("Lack Schuerze", L["schuerze"], rough=0.45, coat=0.6, coat_rough=0.1)
@@ -75,14 +101,18 @@ def materialien(lack="db_sbahn"):
     M["kohle"] = principled("Schleifleiste", (0.05, 0.05, 0.05), rough=0.6, metal=0.3)
     # Licht (Namen fest für das Spiel): Emission an, Stärke im Spiel schaltbar
     if L.get("hlb"):
-        M["hlb_rot"] = principled("Lack HLB rot", L["rot"], rough=0.30, coat=1.0, coat_rough=0.04)
-        M["hlb_gelb"] = principled("Lack HLB gelb", L["gelb"], rough=0.30, coat=1.0, coat_rough=0.04)
+        M["hlb_rot"] = principled("Lack HLB rot", L["rot"], rough=0.34, coat=0.6, coat_rough=0.06)
+        M["hlb_gelb"] = principled("Lack HLB gelb", L["gelb"], rough=0.34, coat=0.6, coat_rough=0.06)
         M["hlb_blau"] = principled("Lack HLB blau", L["blau"], rough=0.30, coat=1.0, coat_rough=0.04)
         M["hlb_gruen"] = principled("Lack HLB gruen", L["gruen"], rough=0.30, coat=1.0, coat_rough=0.04)
+        M["hlb_weiss"] = principled("Lack HLB weiss", L["weiss"], rough=0.30, coat=1.0, coat_rough=0.04)
     M["gelb_klasse"] = principled("Lack Erste Klasse", srgb(252, 200, 0), rough=0.30, coat=1.0, coat_rough=0.04)
     M["licht_spitze"] = principled("Licht_Spitze", (1.0, 0.98, 0.94), rough=0.1, emit=(1.0, 0.97, 0.90), emit_strength=8.0)
     M["licht_schluss"] = principled("Licht_Schluss", (0.6, 0.0, 0.0), rough=0.1, emit=(1.0, 0.02, 0.01), emit_strength=6.0)
     M["leuchte_glas"] = principled("Leuchte Glas", (0.7, 0.72, 0.75), rough=0.0, alpha=0.15, spec=1.0, coat=1.0)
     M["leuchte_reflektor"] = principled("Leuchte Reflektor", (0.55, 0.56, 0.58), rough=0.15, metal=1.0)
     M["innenlicht"] = principled("Innenlicht", (1.0, 1.0, 1.0), rough=0.3, emit=(1.0, 0.97, 0.92), emit_strength=4.0)
+    # zusätzliche schaltbare Lichter (Name fest, Anfangszustand und Einschaltwerte in LICHTER)
+    for key, (name, basis, farbe, staerke, an) in LICHTER.items():
+        M[key] = principled(name, basis, rough=0.2, emit=farbe, emit_strength=staerke if an else 0.0)
     return M, L

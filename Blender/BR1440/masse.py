@@ -59,6 +59,7 @@ class Wagen:
     gedreht: bool = False     # Endwagen am Zugschluss: um z um 180° gedreht
     stromabnehmer: bool = False
     dach: str = "leer"        # Dachgeräte-Satz
+    dach_gespiegelt: bool = False   # Dachgeräte und Stromabnehmer am hinteren Wagenende (HLB-Vierteiler)
 
 
 @dataclass
@@ -108,6 +109,18 @@ def mittelwagen_layout():
     return fen, tue
 
 
+def mittelwagen_hlb(tuer_hinten):
+    """HLB-Vierteiler (Seitenfoto Bad Vilbel, Fugen als Maßstab): Mittelwagen mit nur einer Tür,
+    3,40 m neben der Wagenmitte zum mittleren Übergang hin. Beide Türen liegen so je 4,80 m
+    vom mittleren Jakobs-Drehgestell entfernt; auf der anderen Wagenhälfte folgen sechs Fenster."""
+    s = -1.0 if tuer_hinten else 1.0
+    seite_tuer = (5.31, 6.97)
+    seite_frei = (1.75, 0.10, -1.53, -3.22, -5.10, -6.72)
+    fen = [Fenster(s * v, 1.08) for v in seite_tuer] + [Fenster(s * v, 1.08) for v in seite_frei]
+    tue = [Tuer(s * 3.40)]
+    return fen, tue
+
+
 def variante(key):
     fe, te = endwagen_layout()
     fr, tr = endwagen_regional()
@@ -133,15 +146,46 @@ def variante(key):
                  Wagen(nr[2], "mitte", K.L_MITTE, t1, f1, dach="mitte"),
                  Wagen(nr[3], "mitte", K.L_MITTE, tm, fm, stromabnehmer=True, dach="pant"),
                  Wagen(nr[4], "end", K.DZ_END, tr, fr, gedreht=True, dach="end")]
-        return Variante(key, "BR 1440 DB Regio (5-teilig)", wagen, "db_regio", "RE8 M'gladbach Hbf", nr)
-    if key == "hlb4":
-        nr = ["1440 348", "1441 348", "1441 848", "1440 848"]
+        return Variante(key, "BR 1440 DB Regio (5-teilig)", wagen, "db_regio", "RE8 Mönchengladbach Hbf", nr)
+    if key == "hlb3":
+        # HLB ET 3xx (Fotos ET 348, ET 352): dreiteilig, Endwagen mit Tür hinten, Mittelwagen mit zwei Türen
+        nr = ["1440 352", "1441 852", "1440 852"]
         wagen = [Wagen(nr[0], "end", K.DZ_END, te, fe, dach="end"),
                  Wagen(nr[1], "mitte", K.L_MITTE, tm, fm, stromabnehmer=True, dach="pant"),
-                 Wagen(nr[2], "mitte", K.L_MITTE, tm, fm, dach="mitte"),
+                 Wagen(nr[2], "end", K.DZ_END, te, fe, gedreht=True, dach="end")]
+        return Variante(key, "BR 1440 HLB ET 352 (3-teilig)", wagen, "hlb", "RB75 Wiesbaden Hbf", nr)
+    if key == "hlb4":
+        # HLB-Vierteiler (Foto Bad Vilbel): vier Türen je Seite, Mittelwagen mit je einer Tür am mittleren Übergang
+        nr = ["1440 160", "1441 160", "1441 660", "1440 660"]
+        f2, t2 = mittelwagen_hlb(tuer_hinten=True)
+        f3, t3 = mittelwagen_hlb(tuer_hinten=False)
+        wagen = [Wagen(nr[0], "end", K.DZ_END, te, fe, dach="end"),
+                 # Stromabnehmer am hinteren Ende von Wagen 2, zur Zugmitte hin (Foto Bad Vilbel)
+                 Wagen(nr[1], "mitte", K.L_MITTE, t2, f2, stromabnehmer=True, dach="pant", dach_gespiegelt=True),
+                 Wagen(nr[2], "mitte", K.L_MITTE, t3, f3, dach="mitte"),
                  Wagen(nr[3], "end", K.DZ_END, te, fe, gedreht=True, dach="end")]
         return Variante(key, "BR 1440 HLB (4-teilig)", wagen, "hlb", "RB75 Wiesbaden Hbf", nr)
     raise KeyError(key)
 
 
-VARIANTEN = ["sbahn4", "regio3", "regio5", "hlb4"]
+VARIANTEN = ["hlb3", "sbahn4", "regio3", "regio5", "hlb4"]
+
+# Zugziele der LED-Anzeigen (umschaltbar im Spiel; die Textur enthält alle Ziele untereinander,
+# das Ziel der Variante steht in Zeile 0)
+ZUGZIELE = [
+    # HLB
+    "RB75 Wiesbaden Hbf", "RB75 Aschaffenburg Hbf", "RB75 Darmstadt Hbf", "RB75 Mainz Hbf",
+    "RB11 Bad Soden", "RB11 Frankfurt-Höchst",
+    # S-Bahn Nürnberg
+    "S1 Bamberg", "S1 Hartmannshof", "S2 Roth", "S2 Altdorf", "S3 Neumarkt (Opf)", "S3 Nürnberg Hbf",
+    "S4 Ansbach", "S4 Nürnberg Hbf",
+    # DB Regio NRW
+    "RE8 Mönchengladbach Hbf", "RE8 Koblenz Hbf", "RB27 Koblenz Hbf", "RB33 Aachen Hbf", "RB33 Duisburg Hbf",
+    # Sonderanzeigen
+    "Nicht einsteigen", "Sonderfahrt", "",
+]
+
+
+def zugziele(standard):
+    """Zielliste einer Variante: ihr Ziel zuerst, dann alle anderen."""
+    return [standard] + [z for z in ZUGZIELE if z != standard]

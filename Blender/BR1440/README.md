@@ -2,24 +2,31 @@
 
 Prozedurales Modell des Elektrotriebzugs 1440 mit der zweiten Kopfform des Coradia Continental.
 Das Modell wird komplett aus Python-Skripten gebaut (Blender als Python-Modul) und als GLB für
-Spiele exportiert, mit beweglichen Teilen, eingebauten Animationen, schaltbarem Licht und
-austauschbarer Zugzielanzeige.
+Spiele exportiert, mit beweglichen Teilen, eingebauten Animationen, schaltbaren Lichtern,
+umschaltbarer Zugzielanzeige und den Original-Logos der Betreiber.
 
 | Variante | Datei | Länge | Wagen | Lackierung |
 | --- | --- | --- | --- | --- |
-| `sbahn4` | `modelle/br1440_sbahn4.glb` | 73,3 m | 1440 032 + 1441 032 + 1441 532 + 1440 532 | DB S-Bahn Nürnberg, Ziel „S1 Bamberg“ |
+| `hlb3` | `modelle/br1440_hlb3.glb` | 56,9 m | ET 352: 1440 352 + 1441 852 + 1440 852 | HLB (Hessenbahn), „RB75 Wiesbaden Hbf“ |
+| `hlb4` | `modelle/br1440_hlb4.glb` | 73,3 m | 1440 160 + 1441 160 + 1441 660 + 1440 660 (Nummer angenommen) | HLB, Mittelwagen mit je einer Tür |
+| `sbahn4` | `modelle/br1440_sbahn4.glb` | 73,3 m | 1440 032 + 1441 032 + 1441 532 + 1440 532 | DB S-Bahn Nürnberg, „S1 Bamberg“ |
 | `regio3` | `modelle/br1440_regio3.glb` | 56,9 m | 1440 311 + 1441 811 + 1440 811 | DB Regio, „RB33 Aachen Hbf“ |
-| `regio5` | `modelle/br1440_regio5.glb` | 89,7 m | 1440 234 + 1441 234 + 1441 434 + 1441 734 + 1440 734 | DB Regio (RE 8), „RE8 M'gladbach Hbf“ |
-| `hlb4` | `modelle/br1440_hlb4.glb` | 73,3 m | 1440 348 + … + 1440 848 | HLB (Hessenbahn), „RB75 Wiesbaden Hbf“ |
+| `regio5` | `modelle/br1440_regio5.glb` | 89,7 m | 1440 234 + 1441 234 + 1441 434 + 1441 734 + 1440 734 | DB Regio (RE 8), „RE8 Mönchengladbach Hbf“ |
 
 Zu jeder Variante gibt es eine leichte Fassung ohne Fahrgastraum und Führerstand
-(`…_aussen.glb`), etwa für Züge, denen der Spieler nicht zusteigt.
+(`…_aussen.glb`), etwa für Züge, denen der Spieler nicht zusteigt. Jede Datei gibt es zweimal:
+
+- `modelle/` – für den Browser (three.js), mit meshopt komprimiert (klein, braucht den Decoder)
+- `modelle/spiel/` – für Unity, Godot und andere Engines: ohne meshopt, nur mit
+  `KHR_mesh_quantization` (ganzzahlige Vertexdaten, ohne Decoder lesbar)
 
 ![S-Bahn Nürnberg](bilder/sbahn4_front.jpg)
 
-| HLB | RE 8 (5-teilig) |
+| HLB ET 352 (3-teilig) | HLB-Vierteiler, Kopfseite |
 | --- | --- |
-| ![HLB](bilder/hlb4_front.jpg) | ![RE 8](bilder/regio5_front.jpg) |
+| ![HLB ET 352](bilder/hlb3_front.jpg) | ![HLB-Vierteiler](bilder/hlb4_seite.jpg) |
+| RE 8 (5-teilig) | |
+| ![RE 8](bilder/regio5_front.jpg) | |
 | Fahrgastraum | Führerstand |
 | ![Fahrgastraum](bilder/fahrgastraum.jpg) | ![Führerstand](bilder/fuehrerstand.jpg) |
 
@@ -50,6 +57,9 @@ Im Betrachter fährt der Zug durch einen Bogen; Wagen und Jakobs-Drehgestelle fo
 | Spitzenlicht oben / Lüftungsgitter | 3,57–3,80 m / 3,82–3,98 m | Foto |
 | Kupplungsnische | ±0,605 m, bis 1,41 m (Mitte) | Foto |
 | Kopfnaht (Ende Kopfmodul) | 2,95 m hinter der Kupplungsebene | Foto |
+| Führerstandstür | 0,63 m breit, 1,30 … 2,92 m; Fenster 0,42 m breit (2,16–2,79 / 1,70–2,08 m) | Fotos Bad Vilbel, Forstbrücke |
+| Griffstangen neben der Tf-Tür | ±0,47 m neben der Türmitte, 1,32 … 2,58 m | Foto Bad Vilbel |
+| Türtaster (Fahrgasttür) | 0,14 m neben der Schließkante, 1,55 und 1,31 m | Foto Bad Vilbel |
 
 Fenster- und Türlagen (S-Bahn Nürnberg), gemessen über die perspektivische Abbildung der
 Seitenwand mit drei Wagenübergängen (16,4 m Teilung) als Bezug:
@@ -66,6 +76,22 @@ Bei den RE/RB-Endwagen (Fotos 1440 020, 234, 519) sitzt die Tür vorn hinter zwe
 ersten Klasse (gelber Streifen oben); der 5-Teiler hat einen eintürigen Mittelwagen
 (7 Türen je Seite, wie im Datenblatt von mobil.nrw).
 
+**HLB** (Seitenfoto Bad Vilbel, Kamera aus acht Fenstern und der Tür gelöst, 0,7 Pixel Fehler):
+
+- Der Endwagen entspricht dem der S-Bahn Nürnberg (alle Fenster und die Tür liegen auf 2 Pixel genau).
+- Der **Vierteiler** hat Mittelwagen mit nur einer Tür, beide 3,40 m neben der Wagenmitte zum
+  mittleren Übergang hin (4 Türen je Seite, wie im Datenblatt). Der Stromabnehmer sitzt am hinteren
+  Ende von Wagen 2.
+- Der **Dreiteiler** ET 352 hat den zweitürigen Mittelwagen der S-Bahn.
+- Lackierung (Höhen über SO): dunkle Schürze bis 1,06 m; gelbe Kopffläche bis 3,085 m; roter
+  Schrägstreifen hinter der Tf-Tür, unten 1,0 m breit und fast senkrecht, oben 2,3 m breit und flach
+  in das Dachband auslaufend (Kanten als Kurven zurückprojiziert); rotes Dachband 3,125 … 3,41 m,
+  darunter weiße (3,08–3,125), türkisgrüne (3,025–3,08) und dunkelblaue Linie (2,96–3,025).
+- Wortmarke „HLBahn“: Vorderkante des H 1,84 m hinter der Kupplung, Versalien 2,20 … 2,42 m.
+  RMV-Zeichen 1,52 … 2,18 m, 1,22 … 1,36 m hoch. Klassenziffern 0,26 m hoch in den Fensterpfeilern,
+  großes rotes Fahrrad (1,1 × 0,55 m) unter dem Fenster neben der Tür.
+- Zugzielanzeige zusätzlich seitlich oben im fünften Fenster des Endwagens.
+
 ## So wurde gemessen
 
 Zwei Fotos wurden mit gelöster Kamera ausgewertet (`abgleich.py`, Kameras in `KAMERAS`):
@@ -80,6 +106,11 @@ Zwei Fotos wurden mit gelöster Kamera ausgewertet (`abgleich.py`, Kameras in `K
    - Kamera aus zwölf Fenster- und Türecken gelöst, mittlerer Fehler 1,4 Pixel.
    - Die Front ist fast von vorn zu sehen. Daraus kommen Scheibe, Kinnstück, Leuchtenaugen,
      DB-Keks, Nische, Haube und Gitter als Umrisse in der Frontansicht.
+
+Für die HLB kamen zwei weitere Kameras dazu: **ET 352 auf der Kaiserbrücke Mainz** (mit vier
+Frontpunkten, für Frontlogo und Nummer) und **Bahnhof Bad Vilbel** (Seite des Vierteilers). Bei der
+Bad-Vilbel-Kamera ist die Lage entlang des Zuges aus Punkten einer Ebene nur schwach bestimmt; die
+Unterkante der Fahrgasttür (0,76 m) legt sie fest.
 
 Danach wird das Modell aus genau diesen Kameras gerendert und über die Fotos gelegt
 (`abgleich.render_ueberlagerung`). So wurden Kopfbreite, Eckenrundung und Charakterlinie
@@ -102,8 +133,11 @@ Der **Kopf** (GFK-Kopfmodul bis zur Kopfnaht) ist eine Fläche über (u, z):
 
 Ausstattung:
 
-- **Front:** Scharfenbergkupplung, Wischer, Führerstandstür mit zwei Fenstern, Spitzen- und
-  Schlusslicht, oberes Spitzenlicht, Lüftungsgitter.
+- **Front:** Scharfenbergkupplung, Wischer, Führerstandstür mit zwei Fenstern und Griffstangen,
+  Spitzen- und Schlusslicht, Fernlicht (zweite Linse im Auge), oberes Spitzenlicht, Lüftungsgitter,
+  Umriss der Wartungsklappe.
+- **Türen:** Türtaster mit Leuchtring auf dem (vom Bahnsteig aus) linken Flügel, Signalleuchte im
+  oberen Türrahmen.
 - **Drehgestelle:** Enddrehgestell mit Fahrmotoren und Sandrohren, Jakobs-Drehgestell mit
   Wellenbremsscheiben. Beide haben Primärfedern, Luftfedern, Dämpfer und Radsätze mit Spurkranz.
 - **Dach:**
@@ -120,27 +154,27 @@ Ausstattung:
   - blaues, um den Fahrer gezogenes Pult mit Bildschirmen (Tacho, ETCS, Anzeigen)
   - Druckmesser, Notaus, Fahr-/Bremshebel, Mikrofon, Tf-Sitz, Riffelblechboden
   - Zugzielanzeige als LED-Punktmatrix hinter der Scheibe
-- **Beschriftung:** Alle Schilder sind im Code gezeichnet (`beschriftung.py`) und liegen in einem
-  Atlas mit einem Material:
-  - DB-Keks, Fahrzeugnummern, UIC-Nummern
-  - S-Bahn-Zeichen „S Bahn Nürnberg“, VGN, Bahnland Bayern
-  - Klassen-Zweier, Fahrrad- und Rollstuhl-Piktogramme, Datenfelder, Alstom-Logo
-  - HLB: „HLBahn“, „ET 348“, RMV
+- **Beschriftung:** alle Schilder in einem Atlas mit einem Material (`beschriftung.py`):
+  - Original-Logos von Wikimedia Commons (Ordner `logos/`, Quellen in `logos/QUELLEN.md`):
+    DB-Keks, S-Bahn-Zeichen und Schriftzug „S-Bahn Nürnberg“, Bahnland Bayern, Alstom, HLB, RMV
+  - Fahrzeugnummern, UIC-Nummern mit Prüfziffer (`94 80 1440 352-1 D-HEB`), Klassenschilder,
+    Fahrrad- und Rollstuhl-Piktogramme, Datenfelder, VGN-Zeichen (nach Foto gezeichnet)
+  - HLB: „HLBahn“ an Front und Seite, „ET 352“ an beiden Fronten, RMV-Zeichen, am Vierteiler
+    zusätzlich das blau-grüne Pfeilzeichen (nach Foto nachgezeichnet)
 
 ## Im Spiel verwenden
 
-Die GLB-Dateien sind mit meshopt komprimiert (`EXT_meshopt_compression`, `KHR_mesh_quantization`).
-Die Decoder dazu:
-
-- **three.js:** `GLTFLoader.setMeshoptDecoder(MeshoptDecoder)`
-- **Unity (glTFast):** Paket `com.unity.meshopt.decompress`
-- **Godot und andere:** ungepackte Dateien mit `python zug.py … --glb` selbst erzeugen.
+- **Browser (three.js):** `modelle/…glb`, komprimiert mit `EXT_meshopt_compression` und
+  `KHR_mesh_quantization`; im Loader `GLTFLoader.setMeshoptDecoder(MeshoptDecoder)` setzen.
+- **Unity, Godot, Blender:** `modelle/spiel/…glb` direkt importieren (Unity mit glTFast oder
+  UnityGLTF, Godot 4 mit dem eingebauten glTF-Import). Braucht eine Engine ganz unkomprimierte Daten,
+  hilft `npx gltfpack -i modelle/spiel/br1440_hlb3.glb -o hlb3_roh.glb -noq -kn -km -ke`.
 
 Koordinaten (glTF): **y oben, x in Fahrtrichtung** (Führerstand von Wagen 1 bei +x), Meter, Ursprung
 in der Zugmitte auf Schienenoberkante.
 
 ```
-BR1440_<variante>                       Zugmitte, Extras: variante, titel, laenge
+BR1440_<variante>                       Zugmitte, Extras: variante, titel, laenge, lichter, zugziele
   W1 … Wn                               Wagen; Ursprung in der Mitte zwischen den beiden Drehzapfen,
                                         Wn (Endwagen am Zugschluss) um 180° gedreht
     Wk_Kasten, Wk_Glas, Wk_Innen, Wk_Sitze, Wk_Ausstattung, Wk_Dachgeraete, Wk_Schilder, Wk_Kupplung …
@@ -149,6 +183,8 @@ BR1440_<variante>                       Zugmitte, Extras: variante, titel, laeng
     Wk_TfTuer_<L|R>                     Führerstandstür (Drehtür), Extras: dreh_achse, dreh_winkel
     Wk_Wischer                          Scheibenwischer
     Wk_Licht_Spitze / Wk_Licht_Schluss  weiße bzw. rote Leuchten (Sichtbarkeit schalten)
+    Wk_Licht_Fern                       Fernlicht (nur Endwagen)
+    Wk_Licht_Tuersignal                 Signalleuchten über den Fahrgasttüren
     Wk_Stromabnehmer_Grund > _Unterarm > _Oberarm > _Wippe
   DG1 … DGm                             Drehgestelle von vorn nach hinten; Ursprung im Drehzapfen auf SO
     DGk_Radsatz1, DGk_Radsatz2          Radsätze, Ursprung in der Achsmitte (0,425 m), drehen um lokal z
@@ -171,13 +207,27 @@ Der Betrachter (`viewer/main.js`, Funktion `setzeAufGleis`) zeigt das vollständ
   2,6 s je 0,70 m zur Seite. Rückwärts abspielen schließt sie wieder.
 - `TfTueren_auf`, `Stromabnehmer_heben` (4 s, Wippe bleibt waagerecht), `Wischer`
 
-**Licht:**
+**Lichter:** Jedes Licht hat ein eigenes Material mit festem Namen. Die Extras des Wurzelknotens
+(`lichter`) nennen für jedes Material die Leuchtfarbe, die Stärke im eingeschalteten Zustand und ob
+es beim Export an ist. Ausgeschaltete Lichter haben im glTF keine Leuchtfarbe; das Spiel setzt
+`emissive = farbe` und `emissiveIntensity = staerke`.
 
-- `Wk_Licht_Spitze` / `Wk_Licht_Schluss` am vorderen bzw. hinteren Endwagen einblenden.
-- Die Materialien heißen `Licht_Spitze`, `Licht_Schluss`, `Innenlicht` (Emission, Stärke
-  schaltbar) und `Zugziel`.
-- Die Zugzielanzeige hat UV 0…1 über die ganze Fläche. Eine eigene Textur (z. B. Canvas mit
-  LED-Punkten) ersetzt `map` und `emissiveMap`; der Betrachter macht das beim Ändern des Textfelds.
+| Material | Licht | beim Export |
+| --- | --- | --- |
+| `Licht_Spitze`, `Licht_Schluss` | Spitzen- und Schlusslicht (dazu `Wk_Licht_…` je Fahrtrichtung einblenden) | an |
+| `Licht_Fern` | Fernlicht | aus |
+| `Licht_Tuertaster` | grüner Leuchtring der Türtaster (Türfreigabe) | aus |
+| `Licht_Tuersignal` | orange Signalleuchte über der Tür (beim Schließen) | aus |
+| `Licht_Fuehrerstand` | Deckenleuchte im Führerstand | an |
+| `Licht_Anzeige_ETCS`, `_Tacho`, `_Mitte`, `_rechts` | Bildschirme im Führerstand | an |
+| `Innenlicht` | Lichtbänder im Fahrgastraum | an |
+| `Zugziel` | LED-Zugzielanzeigen (aus: dunkle Anzeige) | an |
+
+**Zugziele:** Die Textur des Materials `Zugziel` enthält alle Ziele untereinander (je 160 × 19
+LED-Punkte); die Liste steht in den Extras `zugziele`, Zeile 0 ist das Ziel der Variante. Ziel `j`
+anzeigen: Texturversatz in v um `j / Anzahl` (glTF-UV, v nach unten), für `map` und `emissiveMap`.
+Enthalten sind RB75 und RB11 (HLB), S1 bis S4 (S-Bahn Nürnberg), RE8, RB27 und RB33 (NRW),
+„Nicht einsteigen“, „Sonderfahrt“ und eine dunkle Zeile. Der Betrachter zeigt das mit der Zielauswahl.
 
 **Draw-Calls:** Sitze, Raum und Ausstattung sind je Wagen zu wenigen Netzen zusammengefasst. Die
 volle 4-teilige Fassung hat rund 590 000 Dreiecke, die Außenfassung etwa die Hälfte.
@@ -194,13 +244,15 @@ volle 4-teilige Fassung hat rund 590 000 Dreiecke, die Außenfassung etwa die H�
 | `innen.py` | Fahrgastraum |
 | `fuehrerstand.py` | Führerstand und Zugzielanzeige |
 | `beschriftung.py`, `schilder.py` | Schilder-Atlas und Abziehbilder |
+| `logos/` | Original-Logos (SVG/PNG von Wikimedia Commons), Quellen in `QUELLEN.md` |
 | `material.py` | Materialien und Lackierungen (DB S-Bahn, DB Regio, HLB) |
 | `masse.py` | Maße, Fenster-/Türlagen, Varianten |
 | `zug.py` | Zusammenbau, Animationen, Export |
 | `abgleich.py` | Kameras aus den Fotos, Überlagerung Modell/Foto |
 | `ansichten.py` | Renderansichten (Cycles) |
 | `viewer/` | 3D-Betrachter (`index.html`, `main.js`, gebündelt in `br1440-viewer.js`) |
-| `modelle/` | fertige GLB-Dateien (meshopt-komprimiert) |
+| `modelle/` | fertige GLB-Dateien für den Browser (meshopt-komprimiert) |
+| `modelle/spiel/` | fertige GLB-Dateien für Engines (ohne Kompressionserweiterung) |
 
 ## Bauen
 
@@ -210,6 +262,7 @@ bvenv/bin/pip install bpy shapely mapbox-earcut numpy pillow
 bvenv/bin/python zug.py --variante sbahn4 --blend br1440_sbahn4.blend --glb roh_sbahn4.glb
 bvenv/bin/python zug.py --variante sbahn4 --ohne-innen --glb roh_sbahn4_aussen.glb
 npx gltfpack -i roh_sbahn4.glb -o modelle/br1440_sbahn4.glb -cc -kn -km -ke
+npx gltfpack -i roh_sbahn4.glb -o modelle/spiel/br1440_sbahn4.glb -kn -km -ke
 bvenv/bin/python ansichten.py --blend br1440_sbahn4.blend --out renders --views front34,seite,innen,fuehrerstand
 ```
 
@@ -240,10 +293,14 @@ Alle Texturen (Schilder, Stoffe, Bodenbelag, Anzeigen) werden im Code erzeugt.
 | DarmstadtHBF RB75 1440348HLB | Bh116k | CC BY-SA 4.0 | HLB-Lackierung |
 | DB 1440 234 RE8 Mönchengladbach | Rob Dammers | CC BY 2.0 | RE-8-Ausführung |
 | 1440 019 als RB 70 in Kaiserslautern | Firolei | CC0 | RE/RB-Endwagen |
+| Bahnhof Bad Vilbel – Coradia Continental der HLB | ManuelB701 | CC0 | Kamera, HLB-Vierteiler, Lackierung, Türen |
+| 440.3DB 1440 (1440 352 A W) | Joachim Lutz | CC BY-SA 4.0 | Kamera, HLB-Front, ET 352 |
+| CoradiaContinHLB11, CoradiaContinentalRB11 | Tfran71 | CC BY-SA 4.0 | HLB-Logo, RMV-Zeichen, Haube |
 
-DB-Keks, S-Bahn-Zeichen, HLB-, RMV- und VGN-Zeichen sowie das Alstom-Logo sind Marken ihrer
-Inhaber. Sie sind hier vereinfacht nachgezeichnet, für das private Projekt des Repository-Inhabers
-auf dessen Wunsch („DB mit Logos und HLB“).
+**Logos:** Die Logos sind die Originalzeichen (Dateien von Wikimedia Commons, siehe
+`logos/QUELLEN.md`). Laut Auftraggeber liegt die Lizenz für die Nutzung der Logos von DB, HLB und
+Alstom vor. Alle Zeichen bleiben Marken ihrer Inhaber; wer das Modell weitergibt oder veröffentlicht,
+braucht dafür selbst die Erlaubnis der Markeninhaber.
 
 ## Grenzen
 
@@ -257,4 +314,8 @@ Ohne Bauzeichnungen sind folgende Teile nach Fotos angenähert, die Maße sind g
 Auch Folgendes ist nur aus Schrägansichten abgeleitet:
 
 - die Tür- und Fensterlagen der RE/RB-Ausführungen
-- die HLB-Mittelwagen
+- die Fensterlagen der eintürigen HLB-Mittelwagen (±0,1 m, Foto Bad Vilbel aus 28 m Abstand)
+
+Offen beim HLB-Vierteiler: die echte Fahrzeugnummer (im Modell angenommen: ET 160). Am Foto sitzen dort
+die Fenster über den Drehgestellen etwa 0,1 m höher als im Niederflurteil; das ist nicht nachgebaut,
+weil die Fotos von ET 352 und der S-Bahn Nürnberg gleich hohe Fenster zeigen.

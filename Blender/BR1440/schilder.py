@@ -10,6 +10,8 @@ import kasten as K
 from wagen import SeiteXZ
 
 OFF = 0.0025                   # Abstand über dem Lack (gegen Z-Fighting)
+HLB_SEITE = BS.hlb_logo(200)    # nur für die Maße (Versalhöhe als Einheit)
+HLB_FRONT = BS.hlb_logo(150, front=True)
 
 
 class Schilder:
@@ -19,9 +21,11 @@ class Schilder:
             extras += ["vgn", "bahnland"]
         if variante.lackierung == "hlb":
             extras += ["hlb"]
+        self.einheit = variante.nummern[0]          # Einheitsnummer (HLB: "ET 352" an beiden Fronten)
+        self.variante = variante.key
         self.atlas = BS.baue_atlas(variante.lackierung, variante.nummern, variante.stadt, tuple(extras))
         img = bau.image_from_pil("Schilder", self.atlas.img)
-        self.mat = bau.image_material("Schilder", img, rough=0.35, alpha_mode="CLIP", coat=0.8)
+        self.mat = bau.image_material("Schilder", img, rough=0.40, alpha_mode="CLIP", coat=0.3)
         self.F = self.atlas.felder
 
     def feld(self, name):
@@ -62,7 +66,7 @@ def kopf(mb, H, SC, name, y, z, h, w=None, n=(8, 6)):
 
 
 def kopf_seite(mb, H, SC, name, side, x, z, h, w=None, n=(6, 5)):
-    """Schild auf der Kopfseite (Seitenansicht x, z)."""
+    """Schild auf der Kopfseite (Seitenansicht x, z). Teile hinter der Kopfnaht liegen auf der Seitenwand."""
     f = SC.feld(name)
     w = w or h * f[4]
     A, B, faces = _grid(w, h, *n)
@@ -70,6 +74,11 @@ def kopf_seite(mb, H, SC, name, side, x, z, h, w=None, n=(6, 5)):
     U = H.uz_side(X, Z, side)
     P = H.place(U, Z, OFF)
     N = H.normal(U, Z)
+    hinten = X < H.x_naht
+    if np.any(hinten):
+        S = SeiteXZ(side)
+        P[hinten] = S.place(X[hinten], Z[hinten], OFF)
+        N[hinten] = S.normal(X[hinten], Z[hinten])
     mb.add(P, faces, SC.mat, normals=N, uvs=_uv(f, A, B, w, h, flip=side > 0), flip_to=N)
 
 
@@ -90,8 +99,12 @@ def wagen_schilder(mb, wg, G, SC, L, nummer, H=None):
     if H is not None:
         xk = G["x_k"]
         if L.get("hlb"):
-            kopf(mb, H, SC, "hlb_front", 0.0, 1.60, 0.13)
-            kopf(mb, H, SC, "et_" + nummer, -0.72, 2.12, 0.085)
+            # Front (Foto ET 352, Kamera mit Frontpunkten gelöst): Wortmarke 0,51 m breit, Grundlinie 1,62 m;
+            # Nummer "ET 352" links neben dem Alstom-Feld
+            hf, mf = HLB_FRONT
+            Cf = 0.09
+            kopf(mb, H, SC, "hlb_front", 0.0, 1.62 - mf["grund"] * Cf + mf["hoehe"] * Cf / 2, mf["hoehe"] * Cf, n=(12, 6))
+            kopf(mb, H, SC, "et_" + SC.einheit, -0.50, 2.09, 0.085)
         else:
             kopf(mb, H, SC, "db_logo", 0.0, 1.74, 0.28)
             kopf(mb, H, SC, "nr_" + nummer, 0.0, 1.497, 0.085)
@@ -100,10 +113,23 @@ def wagen_schilder(mb, wg, G, SC, L, nummer, H=None):
             if L.get("sbahn"):
                 kopf_seite(mb, H, SC, "vgn", side, xk - 2.42, 1.36, 0.16)
             if L.get("hlb"):
-                kopf_seite(mb, H, SC, "hlb_seite", side, xk - 2.35, 2.30, 0.36)
-                kopf_seite(mb, H, SC, "rmv", side, xk - 2.3, 1.12, 0.10)
+                # Wortmarke (Foto Bad Vilbel): H-Vorderkante 1,84 m hinter der Kupplung, Versalien 2,20..2,42 m
+                C = 0.22
+                hl, ml = HLB_SEITE
+                kopf_seite(mb, H, SC, "hlb_seite", side, xk - 1.84 + ml["links"] * C - ml["breite"] * C / 2,
+                           2.20 - ml["grund"] * C + ml["hoehe"] * C / 2, ml["hoehe"] * C, n=(14, 6))
+                f_rmv = SC.feld("rmv")
+                kopf_seite(mb, H, SC, "rmv", side, xk - 1.85, 1.29, 0.66 / f_rmv[4], n=(6, 3))
+                if SC.variante == "hlb4":
+                    # zweites Zeichen neben dem RMV-Logo (nur am Vierteiler, Foto Bad Vilbel)
+                    kopf_seite(mb, H, SC, "pfeil", side, xk - 2.655, 1.275, 0.20, n=(5, 3))
+            # Wartungsklappe unter dem Logo (Umriss), vordere Kante schräg
+            kopf_seite(mb, H, SC, "klappe_l" if side > 0 else "klappe_r", side, xk - 2.39, 1.833, 0.34, n=(6, 4))
             kopf_seite(mb, H, SC, "datenfeld", side, xk - 2.25, 0.79, 0.11)
     for side in (-1, 1):
+        if L.get("hlb"):
+            hlb_seitenschilder(mb, wg, G, SC, side, nummer)
+            continue
         # Klassen-Zweier und Piktogramme an den Türen (Foto: links neben der Tür auf Fensterhöhe)
         for t in wg.tueren:
             for sg in (-1, 1):
@@ -113,13 +139,41 @@ def wagen_schilder(mb, wg, G, SC, L, nummer, H=None):
         if wg.art == "end":
             xk = G["x_k"]
             if L.get("sbahn"):
-                seite(mb, SC, "bahnland", side, xk - 5.30, 1.32, 0.14)
-                seite(mb, SC, "sbahn", side, xk - 11.55, 1.40, 0.11)
+                seite(mb, SC, "bahnland", side, xk - 5.565, 1.40, 0.25)     # Foto S-Bahn Nürnberg 01
+                seite(mb, SC, "sbahn", side, xk - 10.49, 1.46, 0.23)     # Foto S-Bahn Nürnberg 01: 1,08 m breit
             seite(mb, SC, "rad", side, xk - 13.76, 2.79, 0.17)
             seite(mb, SC, "uic_" + nummer, side, xk - 10.0, 0.82, 0.045)
         else:
             seite(mb, SC, "rad", side, 1.64, 2.79, 0.17)
             seite(mb, SC, "rolli", side, -1.64, 2.79, 0.15)
-            seite(mb, SC, "uic_" + nummer, side, -1.2, 0.82, 0.045)
+            seite(mb, SC, "uic_" + nummer, side, -1.2, 1.12, 0.045)
             if L.get("sbahn"):
-                seite(mb, SC, "sbahn", side, 0.0, 1.40, 0.11)
+                seite(mb, SC, "sbahn", side, 0.0, 1.46, 0.23)
+
+
+def hlb_seitenschilder(mb, wg, G, SC, side, nummer):
+    """HLB (Foto Bad Vilbel, auf die Seitenwand zurückprojiziert): große schwarze Klassenziffern mit
+    Rauchverbotszeichen in den Fensterpfeilern (Schild 2,03..2,58 m), großes rotes Fahrrad (1,1 x 0,55 m)
+    unter dem Fenster neben der Tür, UIC-Nummer auf der Schürze."""
+    h_k = 0.55
+    zk = 2.03 + h_k / 2
+    if wg.art == "end":
+        xk = G["x_k"]
+        seite(mb, SC, "klasse1_hlb", side, xk - 7.935, zk, h_k)
+        seite(mb, SC, "klasse2_hlb", side, xk - 12.945, zk, h_k)
+        seite(mb, SC, "klasse2_hlb", side, xk - 18.16, zk, h_k)
+        seite(mb, SC, "rad_hlb", side, xk - 13.70, 1.365, 0.55, n=(6, 3))
+        seite(mb, SC, "uic_" + nummer, side, xk - 10.0, 1.12, 0.045)
+        return
+    fx = [f.x for f in wg.fenster]
+    for t in wg.tueren:
+        s = np.sign(t.x)
+        mitte = sorted((x for x in fx if np.sign(t.x - x) == s), key=lambda x: abs(x - t.x))
+        ende = sorted((x for x in fx if np.sign(x - t.x) == s), key=lambda x: abs(x - t.x))
+        if mitte:
+            seite(mb, SC, "rad_hlb", side, mitte[0], 1.365, 0.55, n=(6, 3))
+            if len(mitte) > 1:
+                seite(mb, SC, "klasse2_hlb", side, (mitte[0] + mitte[1]) / 2, zk, h_k)
+        if len(ende) > 1:
+            seite(mb, SC, "klasse2_hlb", side, (ende[0] + ende[1]) / 2, zk, h_k)
+    seite(mb, SC, "uic_" + nummer, side, -1.2, 1.12, 0.045)

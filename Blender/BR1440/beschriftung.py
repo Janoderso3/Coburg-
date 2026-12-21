@@ -9,6 +9,7 @@ Koordinaten im Atlas: Pixel, Zeile 0 oben. Die Felder werden als UV-Rechtecke (u
 in Blender-Konvention (v nach oben) zurückgegeben.
 """
 import math
+import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from shapely.geometry import box, Point, Polygon
@@ -127,7 +128,11 @@ def text_image(text, px_h, color=WEISS, font=FONT_BOLD, pad=0.08, bg=None, track
 
 
 def s_bahn_logo(px=256, color=GRUEN_S):
-    """S-Bahn-Zeichen: grüner Kreis mit weißem S."""
+    """S-Bahn-Zeichen: grüner Kreis mit weißem S (Original: Commons "S-Bahn-Logo.svg")."""
+    try:
+        return logo_bild("S-Bahn-Logo.png").resize((px, px), Image.LANCZOS)
+    except OSError:
+        pass
     ss = 4
     big = Image.new("RGBA", (px * ss, px * ss), (0, 0, 0, 0))
     d = ImageDraw.Draw(big)
@@ -140,7 +145,14 @@ def s_bahn_logo(px=256, color=GRUEN_S):
 
 
 def s_bahn_schriftzug(stadt="Nürnberg", px_h=128, color=WEISS):
-    """S-Bahn-Zeichen + 'Bahn Nürnberg' (das Zeichen ersetzt das S)."""
+    """S-Bahn-Zeichen + 'Bahn Nürnberg' (das Zeichen ersetzt das S). Für Nürnberg das Original (Commons
+    "S-Bahn Nürnberg logo.svg"), Schrift weiß wie am Zug."""
+    if stadt == "Nürnberg":
+        try:
+            im = _einfaerben(logo_bild("S-Bahn_Nuernberg_logo.png"), color, nur_dunkel=True)
+            return im.resize((int(im.width * px_h / im.height), px_h), Image.LANCZOS)
+        except OSError:
+            pass
     logo = s_bahn_logo(px_h)
     t = text_image("Bahn " + stadt, int(px_h * 0.86), color, FONT_REG, pad=0.05)
     W = logo.width + int(px_h * 0.12) + t.width
@@ -220,22 +232,32 @@ def vgn_logo(px=256):
     return img.resize((px, px), Image.LANCZOS)
 
 
+def _einfaerben(im, farbe, nur_dunkel=False):
+    """Logo umfärben (Alpha bleibt). nur_dunkel: nur dunkle Pixel (z. B. schwarze Schrift) umfärben."""
+    a = np.asarray(im.convert("RGBA")).copy()
+    if nur_dunkel:
+        m = a[..., :3].astype(int).sum(-1) < 200
+    else:
+        m = a[..., 3] > 0
+    a[m, 0], a[m, 1], a[m, 2] = farbe
+    return Image.fromarray(a, "RGBA")
+
+
 def bahnland_bayern(px_h=128):
-    """Aufkleber 'Bahnland Bayern' (blaues Feld)."""
-    W = int(px_h * 2.7)
-    img = Image.new("RGBA", (W, px_h), (0, 92, 169, 255))
+    """Aufkleber 'Bahnland Bayern' wie an der S-Bahn Nürnberg (Foto S-Bahn Nürnberg 01: blaues Feld
+    1,23 x 0,25 m, links ein weißes Band): Wortmarke aus Commons "Bahnland Bayern logo.svg", weiß."""
+    ss = 2
+    H = px_h * ss
+    W = int(H * 4.9)
+    img = Image.new("RGBA", (W, H), (0, 94, 170, 255))
     d = ImageDraw.Draw(img)
-    f = _font(FONT_BOLD, int(px_h * 0.30))
-    f2 = _font(FONT_REG, int(px_h * 0.16))
-    d.text((px_h * 0.35, px_h * 0.16), "Bahnland", font=f, fill=WEISS + (255,))
-    d.text((px_h * 0.35, px_h * 0.46), "Bayern", font=f, fill=WEISS + (255,))
-    d.text((px_h * 0.35, px_h * 0.78), "Freistaat Bayern", font=f2, fill=WEISS + (255,))
-    # Rautenband links
-    for k in range(4):
-        y = px_h * (0.12 + 0.2 * k)
-        d.polygon([(px_h * 0.10, y), (px_h * 0.20, y + px_h * 0.08), (px_h * 0.10, y + px_h * 0.16), (px_h * 0.0, y + px_h * 0.08)],
-                  fill=(255, 255, 255, 255))
-    return img
+    d.polygon([(0, H * 0.30), (W * 0.17, H), (0, H)], fill=(255, 255, 255, 255))
+    d.polygon([(0, H * 0.05), (W * 0.035, H * 0.05), (W * 0.24, H), (W * 0.205, H)], fill=(255, 255, 255, 255))
+    wm = _einfaerben(logo_bild("Bahnland_Bayern_logo.png"), (255, 255, 255))
+    hw = int(H * 0.82)
+    wm = wm.resize((int(wm.width * hw / wm.height), hw), Image.LANCZOS)
+    img.alpha_composite(wm, (int(W * 0.34), int((H - hw) / 2)))
+    return img.resize((W // ss, H // ss), Image.LANCZOS)
 
 
 def datenfeld(px_h=128, color=WEISS):
@@ -309,14 +331,16 @@ class Atlas:
 def baue_atlas(lack, nummern, stadt=None, extras=()):
     """Atlas für eine Lackierung. nummern: Liste der Fahrzeugnummern (z. B. '1440 032')."""
     A = Atlas(2048)
-    A.add("db_logo", db_logo_image(220))
+    A.add("db_logo", db_logo_bild(220))
     for n in nummern:
         A.add("nr_" + n, text_image(n, 72, WEISS, FONT_BOLD, pad=0.05))
     A.add("klasse2", klasse2(150))
     A.add("rad", bike_pictogram(160))
     A.add("rolli", wheelchair_pictogram(160))
-    A.add("alstom", alstom_logo(200))
+    A.add("alstom", alstom_zug_bild(200))
     A.add("datenfeld", datenfeld(96))
+    A.add("klappe_l", klappe_bild(80))
+    A.add("klappe_r", klappe_bild(80, spiegeln=True))
     if stadt:
         A.add("sbahn", s_bahn_schriftzug(stadt, 110))
     if "vgn" in extras:
@@ -324,10 +348,13 @@ def baue_atlas(lack, nummern, stadt=None, extras=()):
     if "bahnland" in extras:
         A.add("bahnland", bahnland_bayern(120))
     for n in nummern:
-        uic = "94 80 " + n.replace(" ", " ") + " D-DB"
-        A.add("uic_" + n, text_image(uic, 44, WEISS, FONT_REG, pad=0.05))
-        if "hlb" in extras:
-            A.add("et_" + n, text_image("ET " + n.split()[-1], 72, WEISS, FONT_BOLD, pad=0.05))
+        uic = uic_nummer(n, "D-HEB" if "hlb" in extras else "D-DB")
+        # HLB: dunkel auf Silber über der Schürze (Foto ET 163), DB: weiß auf der Schürze
+        A.add("uic_" + n, text_image(uic, 44, (34, 34, 38) if "hlb" in extras else WEISS, FONT_REG, pad=0.05))
+    if "hlb" in extras:
+        n = nummern[0]
+        A.add("et_" + n, text_image("ET " + n.split()[-1], 72, WEISS,
+                                    "/usr/share/fonts/opentype/inter/InterDisplay-BoldItalic.otf", pad=0.05))
     for name, im in extras_bilder(lack, extras):
         A.add(name, im)
     A.bleed()
@@ -337,80 +364,314 @@ def baue_atlas(lack, nummern, stadt=None, extras=()):
 def extras_bilder(lack, extras):
     out = []
     if "hlb" in extras:
-        out.append(("hlb_front", hlb_logo(150, WEISS, None)))
-        out.append(("hlb_seite", hlb_logo(220, (20, 20, 24), "Hessenbahn GmbH")))
+        out.append(("hlb_front", hlb_logo(150, front=True)[0]))
+        out.append(("hlb_seite", hlb_logo(200)[0]))
         out.append(("rmv", rmv_logo(120)))
+        out.append(("pfeil", pfeil_logo(100)))
+        out.append(("rad_hlb", rad_hlb(200)))
+        out.append(("klasse1_hlb", klasse_hlb("1")))
+        out.append(("klasse2_hlb", klasse_hlb("2")))
     return out
 
 
-def hlb_logo(px_h=200, farbe=(20, 20, 24), unterzeile=None):
-    """HLB-Wortmarke 'HLBahn' (HLB fett, 'ahn' heller, rotes Dach über 'LB'); optional Unterzeile.
-    Nachgezeichnet nach dem Foto ET 348, vereinfacht."""
-    f = _font(FONT_BOLD, int(px_h * 0.62))
-    f2 = _font(FONT_REG, int(px_h * 0.62))
-    f3 = _font(FONT_REG, int(px_h * 0.16))
+FONT_HLB = "/usr/share/fonts/opentype/inter/InterDisplay-BlackItalic.otf"
+FONT_HLB2 = "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf"
+LOGO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logos")
+
+
+def logo_bild(datei):
+    """Original-Logo aus logos/ (Quellen und Lizenzen: logos/QUELLEN.md)."""
+    return Image.open(os.path.join(LOGO_DIR, datei)).convert("RGBA")
+
+
+def _maske_rand(maske, px):
+    """Maske (L) um px Pixel erweitern."""
+    from PIL import ImageFilter
+    k = 2 * int(px) + 1
+    return maske.filter(ImageFilter.MaxFilter(k)) if k > 1 else maske
+
+
+def hlb_logo(cap_px=200, front=False, unterzeile="Hessenbahn GmbH"):
+    """HLB-Wortmarke 'HLBahn' wie am Zug (Fotos ET 350, Bad Vilbel): Original-Bildmarke 'HLB' mit rotem Dach
+    (Commons "HLB-Logo.svg"), dahinter 'ahn' hellgrau mit grauem Rand, darunter 'Hessenbahn GmbH'.
+    Seite (auf Gelb): heller Rand um Buchstaben und Dach. Front (auf Rot): Buchstaben mit weißem Rand,
+    das Dach nur als weiße Linie.
+    Rückgabe (Bild, Maße): Maße in Vielfachen der Versalhöhe C (Breite, Höhe, Grundlinie von unten,
+    linke Kante des H vom linken Bildrand)."""
+    ss = 2
+    C = cap_px * ss
+    roh = logo_bild("HLB-Logo.png")
+    a = np.asarray(roh).astype(int)
+    schwarz = (a[..., 3] > 128) & (a[..., 0] < 90) & (a[..., 1] < 90)
+    rot = (a[..., 3] > 128) & (a[..., 0] > 140) & (a[..., 1] < 90)
+    zeilen = np.where(schwarz.any(1))[0]
+    cap_oben, grund = zeilen.min(), zeilen.max() + 1
+    sk = C / (grund - cap_oben)
+    W0, H0 = int(roh.width * sk), int(roh.height * sk)
+    def maske(m):
+        return Image.fromarray((m * 255).astype(np.uint8), "L").resize((W0, H0), Image.LANCZOS)
+    m_s, m_r = maske(schwarz), maske(rot)
+    grund_px = grund * sk
+    pad = int(C * 0.10)
+    f = _font(FONT_HLB, int(C / 0.727))
     d0 = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
-    w1 = d0.textlength("HLB", font=f)
-    w2 = d0.textlength("ahn", font=f2)
-    W = int(w1 + w2 + px_h * 0.2)
-    H = px_h + (int(px_h * 0.25) if unterzeile else 0)
+    w_ahn = d0.textlength("ahn", font=f)
+    W = int(pad + W0 + C * 0.02 + w_ahn + pad)
+    sub = int(C * 0.52) if unterzeile else 0
+    Hh = int(pad + H0 + sub + pad * 0.5)
+    img = Image.new("RGBA", (W, Hh), (0, 0, 0, 0))
+    hell = (250, 246, 228)
+    dunkel = (22, 22, 26)
+    ox, oy = pad, pad
+    def schicht(m, farbe):
+        lay = Image.new("RGBA", (W0, H0), farbe + (255,))
+        lay.putalpha(m)
+        img.alpha_composite(lay, (ox, oy))
+    if front:
+        rand_r = Image.fromarray(((np.asarray(_maske_rand(m_r, C * 0.035)).astype(int)
+                                   - np.asarray(m_r).astype(int)).clip(0, 255)).astype(np.uint8), "L")
+        schicht(rand_r, (255, 255, 255))
+        schicht(_maske_rand(m_s, C * 0.035), (255, 255, 255))
+        schicht(m_s, dunkel)
+    else:
+        schicht(_maske_rand(Image.fromarray(np.maximum(np.asarray(m_s), np.asarray(m_r)), "L"), C * 0.03), hell)
+        schicht(m_r, (214, 0, 38))
+        schicht(m_s, dunkel)
+    # hessischer Löwe weiß im roten Dach zwischen L und B (Fotos ET 163, ET 350; aus Commons
+    # "Coat of arms of Hesse.svg"): 0,5 C hoch, Oberkante 0,2 C unter der Versalhöhe
+    try:
+        loewe = logo_bild("hessen_loewe.png")
+        zeile = int(cap_oben * sk + 0.45 * C)
+        reihe = np.asarray(m_s)[min(zeile, H0 - 1)] > 128
+        laeufe, innen, x_an = [], False, 0
+        for x, v in enumerate(reihe):
+            if v and not innen:
+                innen, x_an = True, x
+            elif not v and innen:
+                innen = False
+                laeufe.append((x_an, x))
+        if len(laeufe) >= 3:
+            gx0, gx1 = laeufe[-2][1], laeufe[-1][0]          # Lücke zwischen L und B
+            lh = int(0.50 * C)
+            lw = int(loewe.width * lh / loewe.height)
+            lw = min(lw, int((gx1 - gx0) * 0.95))
+            lh = int(loewe.height * lw / loewe.width)
+            lo = loewe.resize((lw, lh), Image.LANCZOS)
+            img.alpha_composite(lo, (int(ox + (gx0 + gx1) / 2 - lw / 2), int(oy + cap_oben * sk + 0.20 * C)))
+    except OSError:
+        pass
+    d = ImageDraw.Draw(img)
+    asc = f.getmetrics()[0]
+    x_ahn = ox + W0 * 0.985
+    y_txt = oy + grund_px - asc
+    d.text((x_ahn, y_txt), "ahn", font=f, fill=(222, 226, 232, 255), stroke_width=int(C * 0.035),
+           stroke_fill=(120, 124, 132, 255))
+    # Breite der Buchstaben HLB (ohne Dach) für die Unterzeile
+    spalten = np.where(np.asarray(m_s).max(0) > 128)[0]
+    x_h, x_b = ox + spalten.min(), ox + spalten.max()
+    if unterzeile:
+        tmp = Image.new("RGBA", (int(C * 6), int(C * 0.6)), (0, 0, 0, 0))
+        f2 = _font(FONT_HLB2, int(C * 0.30 / 0.727))
+        ImageDraw.Draw(tmp).text((2, 0), unterzeile, font=f2, fill=dunkel + (255,) if not front else (40, 10, 10, 255))
+        tmp = tmp.crop(tmp.getbbox())
+        ziel_w = int(x_b - x_h)
+        tmp = tmp.resize((ziel_w, max(1, int(tmp.height * 0.92))), Image.LANCZOS)
+        img.alpha_composite(tmp, (int(x_h), int(oy + grund_px + C * 0.16)))
+    out = img.resize((W // ss, Hh // ss), Image.LANCZOS)
+    masse = dict(breite=W / C, hoehe=Hh / C, grund=(Hh - (oy + grund_px)) / C, links=x_h / C)
+    return out, masse
+
+
+def db_logo_bild(px_h=220):
+    """DB-Logo (Commons "Deutsche Bahn AG-Logo.svg", unverändert gerendert)."""
+    im = logo_bild("Deutsche_Bahn_AG-Logo.png")
+    return im.resize((int(im.width * px_h / im.height), px_h), Image.LANCZOS)
+
+
+def alstom_zug_bild(px_h=256):
+    """Alstom-Zeichen wie auf der Zugfront: Ringsymbol über dem Schriftzug, weiß (aus Commons
+    "Alstom logo.svg", siehe logos/alstom_zug.js)."""
+    im = logo_bild("alstom_zug.png")
+    return im.resize((int(im.width * px_h / im.height), px_h), Image.LANCZOS)
+
+
+def rad_hlb(px_h=200, rot=(214, 34, 44), rand=(96, 22, 30)):
+    """Großes Fahrrad-Piktogramm der HLB (rot mit dunklem Rand, Seitenverhältnis 2 : 1, Foto Bad Vilbel)."""
+    ss = 3
+    H = px_h * ss
+    W = 2 * H
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    y0 = px_h * 0.28
-    d.text((px_h * 0.05, y0), "HLB", font=f, fill=farbe + (255,))
-    d.text((px_h * 0.05 + w1, y0), "ahn", font=f2, fill=(farbe if farbe == WEISS else (90, 90, 96)) + (255,))
-    # rotes Dach (Pfeil) über L und B
-    xl = px_h * 0.05 + d0.textlength("H", font=f)
-    xr = px_h * 0.05 + w1
-    d.polygon([(xl, y0 + px_h * 0.12), ((xl + xr) / 2, y0 - px_h * 0.22), (xr, y0 + px_h * 0.12),
-               (xr - px_h * 0.08, y0 + px_h * 0.12), ((xl + xr) / 2, y0 - px_h * 0.08), (xl + px_h * 0.08, y0 + px_h * 0.12)],
-              fill=(214, 22, 30, 255))
-    if unterzeile:
-        d.text((px_h * 0.06, px_h * 0.98), unterzeile, font=f3, fill=farbe + (255,))
-    return img
+    r = 0.40 * H
+    c1, c2 = (0.46 * H, 0.56 * H), (1.54 * H, 0.56 * H)
+    tret = (0.98 * H, 0.60 * H)
+    sattel = (0.80 * H, 0.16 * H)
+    lenk = (1.34 * H, 0.16 * H)
+    rahmen = [(c1, tret), (tret, sattel), (sattel, c1), (tret, (1.30 * H, 0.26 * H)), (sattel, (1.30 * H, 0.26 * H)),
+              ((1.30 * H, 0.26 * H), c2), ((1.30 * H, 0.26 * H), lenk)]
+    for col, lw in ((rand, 0.085), (rot, 0.045)):
+        w = int(H * lw)
+        for c in (c1, c2):
+            rr = r + w / 2                                 # Strich mittig auf dem Radius
+            d.ellipse((c[0] - rr, c[1] - rr, c[0] + rr, c[1] + rr), outline=col + (255,), width=w)
+        for a, b in rahmen:
+            d.line([a, b], fill=col + (255,), width=w, joint="curve")
+        d.line([(0.68 * H, 0.14 * H), (0.92 * H, 0.14 * H)], fill=col + (255,), width=w)
+        d.line([lenk, (1.50 * H, 0.10 * H)], fill=col + (255,), width=w)
+        rt = 0.07 * H + w / 2
+        d.ellipse((tret[0] - rt, tret[1] - rt, tret[0] + rt, tret[1] + rt), outline=col + (255,), width=w)
+    return img.resize((W // ss, H // ss), Image.LANCZOS)
+
+
+def klasse_hlb(ziffer, px_h=300, farbe=(24, 24, 28)):
+    """Klassenschild der HLB: große schwarze Ziffer, darunter das Rauchverbotszeichen (Foto Bad Vilbel:
+    Ziffer 0,26 m hoch, Schild 0,55 m)."""
+    ss = 2
+    H = px_h * ss
+    W = int(0.36 * H)
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    f = _font("/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf", int(0.47 * H / 0.727))
+    asc = f.getmetrics()[0]
+    tw = d.textlength(ziffer, font=f)
+    d.text(((W - tw) / 2, 0.49 * H - asc), ziffer, font=f, fill=farbe + (255,))
+    # Rauchverbot: Kreis mit Zigarette und Schrägstrich
+    cx, cy, r = W / 2, 0.70 * H, 0.15 * H
+    lw = int(0.022 * H)
+    d.rectangle((cx - 0.10 * H, cy - 0.018 * H, cx + 0.07 * H, cy + 0.018 * H), fill=farbe + (255,))
+    d.rectangle((cx + 0.08 * H, cy - 0.018 * H, cx + 0.10 * H, cy + 0.018 * H), fill=farbe + (255,))
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=farbe + (255,), width=lw)
+    d.line([(cx - 0.7 * r, cy - 0.7 * r), (cx + 0.7 * r, cy + 0.7 * r)], fill=farbe + (255,), width=lw)
+    return img.resize((W // ss, H // ss), Image.LANCZOS)
+
+
+def uic_pruefziffer(ziffern):
+    """Selbstprüfziffer der UIC-Fahrzeugnummer (Gewichte 2-1-2-1..., Quersummen addieren)."""
+    s = 0
+    for i, c in enumerate(ziffern):
+        v = int(c) * (2 if i % 2 == 0 else 1)
+        s += v // 10 + v % 10
+    return (10 - s % 10) % 10
+
+
+def uic_nummer(nr, halter="D-DB"):
+    z = "9480" + nr.replace(" ", "")
+    return f"94 80 {nr}-{uic_pruefziffer(z)} {halter}"
 
 
 def rmv_logo(px_h=120):
-    """Verbundzeichen RMV (weißes Feld, blaue Schrift), vereinfacht."""
-    W = int(px_h * 2.4)
-    img = Image.new("RGBA", (W, px_h), (255, 255, 255, 255))
+    """Verbundzeichen RMV (Original: Commons "Rhein-Main-Verkehrsverbund logo.svg", weißes R und V, mintgrünes M
+    wie am Zug, Foto ET 350) mit schmalem weißem Aufkleberrand."""
+    im = logo_bild("Rhein-Main-Verkehrsverbund_logo.png")
+    rand = int(im.height * 0.035)
+    m = _maske_rand(im.split()[3], rand)
+    out = Image.new("RGBA", (im.width + 2 * rand, im.height + 2 * rand), (0, 0, 0, 0))
+    weiss = Image.new("RGBA", im.size, (255, 255, 255, 255))
+    weiss.putalpha(m)
+    out.alpha_composite(weiss, (rand, rand))
+    out.alpha_composite(im, (rand, rand))
+    return out.resize((int(out.width * px_h / out.height), px_h), Image.LANCZOS)
+
+
+def pfeil_logo(px_h=120):
+    """Zweites Zeichen neben dem RMV-Logo am HLB-Vierteiler (Foto Bad Vilbel, nachgezeichnet): blauer Balken
+    links unten, grüner Balken rechts oben, dazwischen ein weißes Feld, oben eine grüne und unten eine blaue
+    Spitze, heller Rand. Seitenverhältnis 2,65 : 1."""
+    ss = 4
+    H = px_h * ss
+    W = int(H * 2.65)
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rectangle((0, 0, W - 1, px_h - 1), outline=(0, 70, 150, 255), width=max(2, px_h // 20))
-    f = _font(FONT_BOLD, int(px_h * 0.7))
-    tw = d.textlength("RMV", font=f)
-    d.text(((W - tw) / 2, px_h * 0.08), "RMV", font=f, fill=(0, 70, 150, 255))
-    return img
+    def P(pts):
+        return [(x / 76.0 * W, y / 28.7 * H) for x, y in pts]
+    blau, gruen, rand = (34, 46, 120, 255), (58, 104, 50, 255), (250, 240, 200, 255)
+    formen = [(P([(0, 13), (50, 13), (50, 21), (0, 21)]), blau),
+              (P([(25, 8), (76, 8), (76, 15), (25, 15)]), gruen),
+              (P([(24, 12), (35, 1), (38, 12)]), gruen),
+              (P([(35, 20), (44, 20), (39, 27.7)]), blau),
+              (P([(28, 13), (48, 13), (48, 19), (28, 19)]), (236, 238, 246, 255))]
+    m = Image.new("L", (W, H), 0)
+    dm = ImageDraw.Draw(m)
+    for pts, _ in formen:
+        dm.polygon(pts, fill=255)
+    hell = Image.new("RGBA", (W, H), rand)
+    hell.putalpha(_maske_rand(m, H * 0.035))
+    img.alpha_composite(hell)
+    for pts, col in formen:
+        d.polygon(pts, fill=col)
+    return img.resize((W // ss, H // ss), Image.LANCZOS)
+
+
+def klappe_bild(px_h=120, spiegeln=False):
+    """Umriss der Wartungsklappe unter dem Logo (Fotos Bad Vilbel, Forstbrücke): Trapez, vordere Kante schräg,
+    als schmale dunkle Fuge mit heller Lichtkante. spiegeln: schräge Kante rechts im Bild."""
+    ss = 4
+    H = px_h * ss
+    W = int(H * 2.0)
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    m = H * 0.05
+    pts = [(W * 0.18 + m, m), (W - m, m), (W - m, H - m), (m, H - m)]
+    if spiegeln:
+        pts = [(W - x, y) for x, y in pts]
+    lw = int(H * 0.035)
+    d.line(pts + [pts[0]], fill=(255, 255, 255, 70), width=lw * 2, joint="curve")
+    d.line(pts + [pts[0]], fill=(10, 10, 12, 200), width=lw, joint="curve")
+    return img.resize((W // ss, H // ss), Image.LANCZOS)
 
 
 # ------------------------------------------------------------------ Zugzielanzeige
 # 5x7-Punktschrift für Ziffern und Buchstaben (ASCII-Kunst, '#' = LED an)
+def zugziel_atlas(ziele, cols=160, rows=19, dot_px=4):
+    """Alle Zugziele untereinander in einer Textur (Zeile 0 oben). Ziele ohne Liniennummer (z. B.
+    'Nicht einsteigen') stehen ohne Rahmen; '' ist eine dunkle Anzeige."""
+    bilder = []
+    for z in ziele:
+        if not z:
+            bilder.append(Image.new("RGB", (cols * dot_px, rows * dot_px), (6, 5, 4)))
+            continue
+        erstes = z.split(" ", 1)[0]
+        mit_linie = any(c.isdigit() for c in erstes) and len(erstes) <= 5
+        txt = z if mit_linie else " " + z
+        bilder.append(led_text_image(txt, cols=cols, rows=rows, dot_px=dot_px, line_box=mit_linie))
+    out = Image.new("RGB", (cols * dot_px, rows * dot_px * len(bilder)), (6, 5, 4))
+    for k, b in enumerate(bilder):
+        out.paste(b, (0, k * rows * dot_px))
+    return out
+
+
 def led_text_image(text, cols=None, rows=19, dot_px=8, color=(255, 150, 20), line_box=True):
     """Zugzielanzeige als LED-Punktmatrix. Der Text wird mit einer Rasterschrift auf ein Punktraster
     gesetzt (Liniennummer links in einem Rahmen, Ziel daneben). Rückgabe RGB-Bild (schwarzer Grund)."""
     line, _, ziel = text.partition(" ")
     # Rasterschrift: TTF in Zielhöhe rendern und auf Punkte abtasten
     f = _font(FONT_BOLD, 64)
-    def raster(s, h_dots):
+    def raster(s, h_dots, w_max=None):
+        if not s:
+            return np.zeros((h_dots, 0), bool)
         d0 = ImageDraw.Draw(Image.new("L", (10, 10)))
         w = int(d0.textlength(s, font=f)) + 4
-        im = Image.new("L", (w, 80), 0)
+        im = Image.new("L", (w, 90), 0)
         ImageDraw.Draw(im).text((2, 0), s, font=f, fill=255)
         bb = im.getbbox() or (0, 0, 1, 1)
         im = im.crop((bb[0], bb[1], bb[2], bb[3]))
         sc = h_dots / im.height
-        im = im.resize((max(1, int(round(im.width * sc))), h_dots), Image.BILINEAR)
+        wd = max(1, int(round(im.width * sc)))
+        if w_max and wd > w_max:
+            wd = w_max                       # lange Ziele schmaler setzen (wie die echte Anzeige)
+        im = im.resize((wd, h_dots), Image.BILINEAR)
         return (np.asarray(im) > 110)
     h_txt = 11
     a_line = raster(line, h_txt)
-    a_ziel = raster(ziel, h_txt) if ziel else np.zeros((h_txt, 0), bool)
     pad = 3
-    w_line = a_line.shape[1] + 2 * pad + 2
+    w_line = a_line.shape[1] + 2 * pad + 2 if line else 0
+    a_ziel = raster(ziel, h_txt, (cols - w_line - 6) if cols else None) if ziel else np.zeros((h_txt, 0), bool)
     total = w_line + 3 + a_ziel.shape[1] + 2
     cols = cols or max(total, 96)
     M = np.zeros((rows, cols), bool)
     y0 = (rows - h_txt) // 2
     x = 1
-    if line_box:
+    if line_box and line:
         M[y0 - pad + 1, x:x + w_line] = True
         M[y0 + h_txt + pad - 2, x:x + w_line] = True
         M[y0 - pad + 1:y0 + h_txt + pad - 1, x] = True

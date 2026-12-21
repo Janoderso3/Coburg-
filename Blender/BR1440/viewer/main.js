@@ -8,10 +8,11 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 const VARIANTEN = {
+  hlb3: "HLB ET 352, 3-teilig",
+  hlb4: "HLB, 4-teilig",
   sbahn4: "S-Bahn Nürnberg, 4-teilig",
   regio3: "DB Regio, 3-teilig",
   regio5: "DB Regio, 5-teilig (RE 8)",
-  hlb4: "HLB, 4-teilig",
 };
 
 const el = (id) => document.getElementById(id);
@@ -110,7 +111,9 @@ const GLEIS_LAENGE = L1 + LB + 220;
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 let zug = null, mixer = null, clips = {}, wagen = [], dgs = [], dgS = [], radsaetze = [];
-let zustand = { tuerenL: false, tuerenR: false, pant: false, tf: false, licht: true, richtung: 1, innen: true, fahrt: false };
+let zustand = { tuerenL: false, tuerenR: false, pant: false, tf: false, licht: true, richtung: 1, innen: true, fahrt: false,
+                fern: false, taster: false, signal: false, fs: true, ziel: true };
+let lichter = {}, zugziele = [];
 let S = 0, startS = 0;
 
 function quelle(key, aussen) {
@@ -146,6 +149,12 @@ function lade(key, aussen) {
       d.traverse((o) => { if (/Radsatz\d$/.test(o.name)) { o.userData.rot0 = o.quaternion.clone(); radsaetze.push({ o, d }); } });
     }
     const wurzel = zug.getObjectByName("BR1440_" + key) || zug;
+    lichter = wurzel.userData.lichter || {};
+    zugziele = wurzel.userData.zugziele || [];
+    const sel = el("ziel");
+    sel.innerHTML = "";
+    zugziele.forEach((z, j) => { const o = document.createElement("option"); o.value = j; o.textContent = z || "(dunkel)"; sel.appendChild(o); });
+    sel.value = "0";
     const len = wurzel.userData.laenge || 73.3;
     el("info").textContent = `${wurzel.userData.titel || VARIANTEN[key]} · ${len.toFixed(1)} m · ${wagen.length} Wagen`;
     startS = L1 - 5;
@@ -187,13 +196,42 @@ function setzeAufGleis(Sv) {
   }
 }
 
+// Schaltbare Lichter: Einschaltwerte stehen in den Extras des Zugs ("lichter": Material -> farbe, staerke)
+function schalte(mat, an) {
+  const L = lichter[mat.name];
+  if (!L) return;
+  if (Array.isArray(L.farbe)) mat.emissive.setRGB(L.farbe[0], L.farbe[1], L.farbe[2], THREE.LinearSRGBColorSpace);
+  else mat.emissive.setRGB(1, 1, 1);
+  mat.emissiveIntensity = an ? L.staerke : 0;
+}
+
 function setzeLicht() {
   if (!zug) return;
   const vorn = zustand.richtung > 0 ? wagen[0] : wagen[wagen.length - 1];
+  const an = {
+    Licht_Spitze: zustand.licht, Licht_Schluss: zustand.licht, Licht_Fern: zustand.fern, Innenlicht: zustand.innen,
+    Licht_Tuertaster: zustand.taster, Licht_Tuersignal: zustand.signal, Licht_Fuehrerstand: zustand.fs, Zugziel: zustand.ziel,
+  };
   zug.traverse((o) => {
     if (/_Licht_Spitze$/.test(o.name)) o.visible = zustand.licht && o.parent === vorn;
     if (/_Licht_Schluss$/.test(o.name)) o.visible = zustand.licht && o.parent !== vorn;
-    if (o.isMesh && o.material && o.material.name === "Innenlicht") o.material.emissiveIntensity = zustand.innen ? 4 : 0;
+    if (/_Licht_Fern$/.test(o.name)) o.visible = zustand.fern && o.parent === vorn;
+    if (o.isMesh && o.material) {
+      const n = o.material.name;
+      if (n in an) schalte(o.material, an[n]);
+      else if (n.startsWith("Licht_Anzeige")) schalte(o.material, zustand.fs);
+    }
+  });
+}
+
+// Zugziel: alle Ziele stehen untereinander in der Textur, Zeile 0 = Ziel der Variante (Extras "zugziele")
+function setzeZiel(j) {
+  if (!zug || !zugziele.length) return;
+  const n = zugziele.length;
+  zug.traverse((o) => {
+    if (o.isMesh && o.material && o.material.name === "Zugziel") {
+      for (const t of [o.material.map, o.material.emissiveMap]) if (t) { t.offset.set(0, j / n); t.needsUpdate = true; }
+    }
   });
 }
 
@@ -218,6 +256,12 @@ function aktualisiereKnoepfe() {
   el("b-tf").classList.toggle("an", zustand.tf);
   el("b-licht").classList.toggle("an", zustand.licht);
   el("b-innen").classList.toggle("an", zustand.innen);
+  el("b-fern").classList.toggle("an", zustand.fern);
+  el("b-taster").classList.toggle("an", zustand.taster);
+  el("b-signal").classList.toggle("an", zustand.signal);
+  el("b-fs").classList.toggle("an", zustand.fs);
+  el("b-ziel").classList.toggle("an", zustand.ziel);
+  el("b-ziel").textContent = zustand.ziel ? "Zugziel an" : "Zugziel aus";
   el("b-fahrt").classList.toggle("an", zustand.fahrt);
 }
 
@@ -229,6 +273,10 @@ el("b-wisch").onclick = () => { const c = clips["Wischer"]; if (c) { const a = m
 el("b-licht").onclick = () => { zustand.licht = !zustand.licht; setzeLicht(); aktualisiereKnoepfe(); };
 el("b-richt").onclick = () => { zustand.richtung *= -1; setzeLicht(); };
 el("b-innen").onclick = () => { zustand.innen = !zustand.innen; setzeLicht(); aktualisiereKnoepfe(); };
+for (const [id, k] of [["b-fern", "fern"], ["b-taster", "taster"], ["b-signal", "signal"], ["b-fs", "fs"], ["b-ziel", "ziel"]]) {
+  el(id).onclick = () => { zustand[k] = !zustand[k]; setzeLicht(); aktualisiereKnoepfe(); };
+}
+el("ziel").onchange = () => setzeZiel(parseInt(el("ziel").value, 10));
 el("b-fahrt").onclick = () => {
   zustand.fahrt = !zustand.fahrt;
   if (zustand.fahrt && (zustand.tuerenL || zustand.tuerenR)) {
@@ -239,49 +287,6 @@ el("b-fahrt").onclick = () => {
 };
 el("variante").onchange = () => lade(el("variante").value, el("aussen").checked);
 el("aussen").onchange = () => lade(el("variante").value, el("aussen").checked);
-
-// Zugzielanzeige: Text als LED-Punktmatrix auf eine Canvas-Textur zeichnen
-function ledTextur(text) {
-  const cols = 160, rows = 19, dp = 8;
-  const c = document.createElement("canvas");
-  c.width = cols * dp; c.height = rows * dp;
-  const g = c.getContext("2d");
-  const off = document.createElement("canvas");
-  off.width = cols; off.height = rows;
-  const og = off.getContext("2d");
-  og.fillStyle = "#000"; og.fillRect(0, 0, cols, rows);
-  og.fillStyle = "#fff";
-  og.font = "bold 12px sans-serif";
-  og.textBaseline = "middle";
-  const [linie, ...rest] = text.split(" ");
-  og.strokeStyle = "#fff"; og.lineWidth = 1;
-  const wl = og.measureText(linie).width + 6;
-  og.strokeRect(1.5, 2.5, wl, rows - 5);
-  og.fillText(linie, 4.5, rows / 2 + 0.5);
-  og.fillText(rest.join(" "), wl + 6, rows / 2 + 0.5);
-  const px = og.getImageData(0, 0, cols, rows).data;
-  g.fillStyle = "#060504"; g.fillRect(0, 0, c.width, c.height);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const on = px[(j * cols + i) * 4] > 110;
-    g.fillStyle = on ? "#ff9614" : "#0f0904";
-    g.beginPath(); g.arc((i + 0.5) * dp, (j + 0.5) * dp, dp * 0.38, 0, Math.PI * 2); g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.flipY = false;
-  return t;
-}
-el("ziel").onchange = () => {
-  if (!zug) return;
-  const tex = ledTextur(el("ziel").value);
-  zug.traverse((o) => {
-    if (o.isMesh && o.material && o.material.name === "Zugziel") {
-      const alt = o.material.map;
-      if (alt) { tex.offset.copy(alt.offset); tex.repeat.copy(alt.repeat); tex.rotation = alt.rotation; tex.center.copy(alt.center); }
-      o.material.map = tex; o.material.emissiveMap = tex; o.material.needsUpdate = true;
-    }
-  });
-};
 
 // Kamera-Vorgaben
 const KAMERAS = {
@@ -326,6 +331,8 @@ window.addEventListener("resize", () => {
 });
 const sel = el("variante");
 for (const [k, v] of Object.entries(VARIANTEN)) { const o = document.createElement("option"); o.value = k; o.textContent = v; sel.appendChild(o); }
-window.__br1440 = { camera, controls, gleisPunkt, get zug() { return zug; }, get S() { return S; }, set S(v) { S = v; setzeAufGleis(S); } };
-lade("sbahn4", false);
+window.__br1440 = { camera, controls, gleisPunkt, zustand, setzeZiel, setzeLicht, get zug() { return zug; },
+                    get zugziele() { return zugziele; }, get S() { return S; }, set S(v) { S = v; setzeAufGleis(S); } };
+sel.value = "hlb3";
+lade("hlb3", false);
 schleife();

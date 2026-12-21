@@ -23,6 +23,17 @@ KAMERAS = {
     # 1920 x 1361; gelöst aus Fenster- und Türecken von Wagen 1 und 2 (mittlerer Fehler 1,4 px)
     "forst": dict(pos=(49.795, 9.939, 1.869), yaw=6.682, pitch=1.008, roll=-0.029, f_px=7362.6, w=1920, h=1361,
                   seite=+1),
+    # 440.3DB 1440 (1440 352 A W).jpg (HLB ET 352 auf der Kaiserbrücke Mainz), 1280 x 721;
+    # gelöst aus Tf-Tür, Fenstern, Fahrgasttür von Wagen 1 und vier Frontpunkten (mittlerer Fehler 3,9 px)
+    "et352": dict(pos=(20.64, 9.24, 0.749), yaw=12.236, pitch=5.553, roll=-2.499, f_px=2165.9, w=1280, h=721,
+                  seite=+1),
+    # Bahnhof Bad Vilbel - Coradia Continental der HLB.jpg (HLB-Vierteiler fast von der Seite), 1280 x 958;
+    # gelöst aus acht Fenstern und der Fahrgasttür des Endwagens (mittlerer Fehler 0,7 px). Die Lage entlang
+    # des Zuges ist aus Punkten einer Ebene schwach bestimmt; die Unterkante der Fahrgasttür (0,76 m) bestätigt
+    # diese Lösung. Die Nase am linken Bildrand liegt im Foto rund 15 px weiter rechts (Verzeichnung des
+    # Weitwinkels am Bildrand).
+    "badvilbel": dict(pos=(4.045, 28.368, 0.883), yaw=49.485, pitch=0.84, roll=-0.421, f_px=1095.72, w=1280,
+                      h=958, seite=+1),
 }
 
 

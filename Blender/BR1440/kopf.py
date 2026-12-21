@@ -33,12 +33,14 @@ AUGE = [(1.00, 2.098), (0.90, 2.041), (0.80, 2.006), (0.70, 1.957), (0.665, 1.90
         (0.657, 1.52), (0.678, 1.506), (0.729, 1.576), (0.786, 1.661), (0.858, 1.774), (0.930, 1.908), (0.988, 2.02)]
 LAMPE = (0.775, 1.83)
 LAMPE_R = 0.068
+FERNLICHT = (0.862, 1.972)      # zweite, kleinere Linse oben außen im Auge
 GESICHT_BOGEN = [(0.605, 1.478), (0.445, 1.438), (0.235, 1.413), (0.0, 1.407)]
 NISCHE_Y = 0.605
 BAND_FRONT = (0.93, 1.17)
 BAND_SEITE = (0.95, 1.18)
 HAUBE_KANTE_Z = 3.66
 HAUBE_ECKE = (1.36, 3.66)
+HLB_KANTE_Z = 3.36              # HLB: Oberkante des roten Bands seitlich am Kopf (Foto Bad Vilbel)
 OBERLICHT = (0.15, 3.57, 3.80)        # halbe Breite, z unten, z oben
 GITTER = [(-0.165, 3.822), (0.165, 3.822), (0.152, 3.975), (-0.152, 3.975)]
 
@@ -155,11 +157,21 @@ def baue_kopf(mbs, x_k, M, L):
     rest = full.difference(loecher)
     flaechen = [(kappe, M["haube"]), (kinn, M["haube"]), (band, M["band"]), (schuerze, M["schuerze"])]
     if L.get("hlb"):
-        # rotes Gesicht zwischen den Charakterlinien (ab 1,38 m), sonst gelb; Schürze dunkel
+        # HLB: rotes Gesicht und A-Säulen innerhalb der Charakterlinien, rotes Band oben ab 3,085 m
+        # (Oberkante Gelb, Foto Bad Vilbel), gelbe Kopfseiten, dunkle Haube und Kinn, Schürze bis 1,06 m
+        from wagen import HLB_GELB_O, HLB_SCHUERZE
         rot = H.front_zone().intersection(box(-H.L, 1.38, H.L, H.z_top + 1))
-        nische_rand = yz_poly_to_uz(H, box(-0.62, 1.0, 0.62, 1.45))
-        flaechen = [(kappe, M["haube"]), (kinn, M["haube"]), (schuerze.union(box(-H.L, 0, H.L, 0.95)), M["schuerze"]),
-                    (rot.union(nische_rand), M["hlb_rot"]), (full, M["hlb_gelb"])]
+        oben = box(-H.L, HLB_GELB_O, H.L, H.z_top + 1)
+        nische_rand = yz_poly_to_uz(H, box(-0.62, 0.95, 0.62, 1.45))
+        # dunkle Dachkante seitlich am Kopf ab 3,36 m (Foto Bad Vilbel: über dem roten Band dunkel,
+        # Foto ET 350: dunkle Verkleidung hinter der Haube)
+        u_e = abs(float(H.uz_front(HAUBE_ECKE[0], HLB_KANTE_Z)[0]))
+        seitlich = unary_union([box(u_e, HLB_KANTE_Z, H.L + 0.1, H.z_top + 1),
+                                box(-H.L - 0.1, HLB_KANTE_Z, -u_e, H.z_top + 1)])
+        kappe = unary_union([kappe, seitlich.difference(scheibe)])
+        flaechen = [(kappe, M["haube"]), (kinn, M["haube"]), (nische_rand, M["hlb_rot"]),
+                    (box(-H.L, 0, H.L, HLB_SCHUERZE), M["schuerze"]),
+                    (unary_union([rot, oben]), M["hlb_rot"]), (full, M["hlb_gelb"])]
     for g, mat in flaechen:
         gg = rest.intersection(g)
         region(mb, H, gg, mat, gu, gz)
@@ -224,6 +236,13 @@ def baue_kopf(mbs, x_k, M, L):
         add_lathe(mbs["licht_weiss"], M["licht_spitze"], [(0.0, 0.012), (0.040, 0.010), (0.044, 0.006)], 24, T)
         add_lathe(mbs["licht_rot"], M["licht_schluss"], [(0.046, 0.006), (0.064, 0.004), (0.068, 0.0)], 24, T)
         add_lathe(mb, M["leuchte_reflektor"], [(0.068, 0.0), (0.075, -0.004)], 24, T)
+        # Fernlicht: kleinere Linse oben außen im Auge (schaltbar: Objekt Wk_Licht_Fern, Material "Licht_Fern")
+        yf, zf = FERNLICHT[0] * s, FERNLICHT[1]
+        uf = float(H.uz_front(yf, zf)[0])
+        Pf = H.place(np.array([uf]), np.array([zf]), -0.06 + 0.004)[0]
+        Tf = mat4(bau.frame_from_axis(H.normal(np.array([uf]), np.array([zf]))[0]), Pf)
+        add_lathe(mbs["licht_fern"], M["licht_fern"], [(0.0, 0.010), (0.034, 0.008), (0.038, 0.004)], 20, Tf)
+        add_lathe(mb, M["leuchte_reflektor"], [(0.038, 0.004), (0.044, -0.002)], 20, Tf)
     # Oberlicht: runde Linse
     u = float(H.uz_front(0.0, 3.685)[0])
     P0 = H.place(np.array([u]), np.array([3.685]), -0.05 + 0.004)[0]
