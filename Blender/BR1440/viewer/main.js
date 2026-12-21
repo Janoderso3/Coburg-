@@ -113,7 +113,7 @@ loader.setMeshoptDecoder(MeshoptDecoder);
 let zug = null, mixer = null, clips = {}, wagen = [], dgs = [], dgS = [], radsaetze = [];
 let zustand = { tuerenL: false, tuerenR: false, pant: false, tf: false, licht: true, richtung: 1, innen: true, fahrt: false,
                 fern: false, taster: false, signal: false, fs: true, ziel: true };
-let lichter = {}, zugziele = [];
+let lichter = {}, zugziele = [], ersteLadung = true;
 let S = 0, startS = 0;
 
 function quelle(key, aussen) {
@@ -161,6 +161,11 @@ function lade(key, aussen) {
     S = startS;
     setzeAufGleis(S);
     setzeLicht();
+    if (ersteLadung) {            // beim ersten Laden den Zug ins Bild holen
+      ersteLadung = false;
+      const [p, t] = KAMERAS.aussen();
+      camera.position.copy(p); controls.target.copy(t); controls.update();
+    }
     el("status").textContent = "";
     zustand.tuerenL = zustand.tuerenR = zustand.pant = zustand.tf = false;
     aktualisiereKnoepfe();
