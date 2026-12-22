@@ -10,6 +10,7 @@ import math
 import numpy as np
 import bau
 from bau import MeshBuilder, add_box, cylinder, tube, add_lathe, mat4, rot_z, rot_x, rot_y, fillet_path, sweep
+from fuehrerstand import _bildflaeche
 import kasten as K
 
 Z_BODEN = 0.80                 # Niederflur
@@ -88,6 +89,11 @@ def materialien_innen(M, lack):
     M["heizung"] = bau.principled("Heizungsverkleidung", (0.88, 0.88, 0.86), rough=0.4)
     M["lamellen"] = bau.principled("Lüftungslamellen", (0.30, 0.31, 0.33), rough=0.5)
     M["haken"] = bau.principled("Garderobenhaken", (0.25, 0.26, 0.28), rough=0.35, metal=0.5)
+    # 1. Klasse (angenommen, kein Foto): dunkelgrauer Stoff mit feinen Linien, helle Kopfschoner
+    img1 = bau.image_from_array("Sitzstoff_erste", stoff_bild((0.035, 0.038, 0.045), (0.09, 0.095, 0.11), seed=11))
+    M["stoff_erste"] = bau.image_material("Sitzstoff 1. Klasse", img1, rough=0.9)
+    M["kopfschoner"] = bau.principled("Kopfschoner", (0.62, 0.63, 0.64), rough=0.8)
+    M["glas_innen"] = bau.principled("Glas Trennwand", (0.85, 0.9, 0.92), rough=0.05, alpha=0.25)
     M["decke"] = bau.principled("Decke", (0.80, 0.80, 0.78), rough=0.6)
     M["boden"] = bau.image_material("Fussboden", bau.image_from_array("Bodenbelag", _boden_bild()), rough=0.8)
     M["boden_einstieg"] = bau.principled("Boden Einstieg", (0.30, 0.31, 0.33), rough=0.7)
@@ -141,6 +147,31 @@ def doppelsitz(M):
     return mb
 
 
+def sitz_erste(M, plaetze=2):
+    """Sitzbank der 1. Klasse (2+1, angenommen): Plätze 0,58 m breit, dickere Polster, Lehne mit
+    Kopfpolster und hellem Kopfschoner, Armlehnen an jedem Platz, silberne Rahmen.
+    Blickrichtung +x, Gang-Ende auf y=0, Breite plaetze * 0,60 m; Ursprung Fußpunkt, Boden z = 0."""
+    mb = MeshBuilder()
+    R = rot_y(math.radians(-14))
+    b = 0.60
+    for k in range(plaetze):
+        yc = 0.03 + b / 2 + k * b
+        add_box(mb, M["stoff_erste"], (0.50, 0.54, 0.14), (0.03, yc, 0.45), r=0.05, uv_scale=0.6, seg=1)
+        add_box(mb, M["stoff_erste"], (0.11, 0.54, 0.62), (-0.22, yc, 0.83), r=0.05, rot=R, uv_scale=0.6, seg=1)
+        add_box(mb, M["stoff_erste"], (0.12, 0.40, 0.20), (-0.30, yc, 1.20), r=0.06, rot=R, seg=1)
+        add_box(mb, M["kopfschoner"], (0.02, 0.34, 0.18), (-0.235, yc, 1.21), r=0.0, rot=R)
+        add_box(mb, M["sitzschale"], (0.035, 0.56, 0.86), (-0.30, yc, 0.83), r=0.0, rot=R)
+    for k in range(plaetze + 1):
+        yy = 0.015 + k * b
+        add_box(mb, M["stoff_erste"], (0.42, 0.06, 0.07), (-0.02, yy + (0.02 if k == 0 else -0.02 if k == plaetze else 0.0),
+                0.66), r=0.025, uv_scale=0.6, seg=1)
+        add_box(mb, M["rahmen"], (0.08, 0.024, 0.80), (-0.23, yy, 0.86), r=0.0, rot=R)
+        add_box(mb, M["rahmen"], (0.54, 0.024, 0.09), (-0.01, yy, 0.40), r=0.0)
+    add_box(mb, M["sitzschale"], (0.30, b * plaetze, 0.05), (-0.02, b * plaetze / 2, 0.34), r=0.0)
+    add_box(mb, M["kopfteil"], (0.08, 0.10, 0.34), (-0.02, 0.12, 0.17), r=0.0)
+    return mb
+
+
 def klappsitz(M):
     mb = MeshBuilder()
     add_box(mb, M["sitzstoff"], (0.40, 0.42, 0.08), (0.0, 0.0, 0.48), r=0.03, uv_scale=0.3, seg=1)
@@ -159,6 +190,16 @@ def tisch(M):
 
 
 # --------------------------------------------------------------------- Raum
+def trennwand(mb, M, x, zb):
+    """Trennwand zwischen 1. und 2. Klasse: unten Wandfeld, oben Glas, in der Mitte 0,90 m Durchgang."""
+    for sg in (-1, 1):
+        y0, y1 = sg * 0.45, sg * WAND_Y
+        yc, by = (y0 + y1) / 2, abs(y1 - y0)
+        add_box(mb, M["wand_innen"], (0.04, by, 1.00), (x, yc, zb + 0.50), r=0.0)
+        add_box(mb, M["glas_innen"], (0.012, by, 1.00), (x, yc, zb + 1.50), r=0.0)
+        add_box(mb, M["rahmen"], (0.05, 0.04, 2.00), (x, y0, zb + 1.00), r=0.0)
+
+
 def fensterrahmen(mb, M, xc, b, side):
     """Weiße Fensterblende (Innenwand) mit runden Ecken und Laibung bis kurz vor das Glas."""
     from shapely.geometry import box as sbox
@@ -194,6 +235,11 @@ def bodenhoehe(x, G):
 def baue_innen(wg, G, M, L, name, parent, objs):
     lack = "hlb" if L.get("hlb") else "db"
     materialien_innen(M, lack)
+    if "_ziele" in M and "fahrgastinfo" not in M:
+        import beschriftung as BS
+        img = bau.image_from_pil("Fahrgastinfo_" + lack, BS.fahrgastinfo_atlas(M["_ziele"]))
+        M["fahrgastinfo"] = bau.image_material("Licht_Fahrgastinfo", img, rough=0.15, emit_strength=1.0)
+        M["_n_ziele"] = len(M["_ziele"])
     x0, x1 = G["x_hinten"] + 0.15, G["x_vorn"] - 0.15
     if wg.art == "end":
         x1 = G["x_k"] - 3.95                    # Führerstandsrückwand
@@ -263,6 +309,11 @@ def baue_innen(wg, G, M, L, name, parent, objs):
     # Sitze
     sitze = MeshBuilder()
     ds = doppelsitz(M)
+    e2, e1 = sitz_erste(M, 2), sitz_erste(M, 1)
+    # 1. Klasse: vorderer Teil der Endwagen bis zur Trennwand am Schild "1" (2,40 m hinter Fenster 2)
+    x_erste = G["x_k"] - 7.90 if wg.art == "end" else None
+    if x_erste is not None:
+        trennwand(raum, M, x_erste, float(bodenhoehe(np.array([x_erste]), G)[0]))
     for (a, b) in _sitzbereiche(wg, G, x0, x1):
         n = int((b - a + 0.05) // SITZ_TEILUNG)
         if n < 1:
@@ -271,6 +322,15 @@ def baue_innen(wg, G, M, L, name, parent, objs):
         for k in range(n):
             xg = off + (k + 0.5) * SITZ_TEILUNG
             z = float(bodenhoehe(np.array([xg]), G)[0])
+            if x_erste is not None and xg > x_erste + 0.6:
+                # 2+1: Zweierbank rechts, Einzelsitz links, je vis-à-vis
+                for face in (-1, 1):
+                    xs_ = xg - face * 0.55
+                    sitze.extend(e2, mat4(np.diag([float(face), -1.0, 1.0]), (xs_, -0.13, z)))
+                    sitze.extend(e1, mat4(np.diag([float(face), 1.0, 1.0]), (xs_, WAND_Y - 0.66, z)))
+                for side in (-1, 1):
+                    sitze.extend(tisch(M), mat4(np.diag([1.0, float(side), 1.0]), (xg, side * (WAND_Y - 0.21), z)))
+                continue
             for side in (-1, 1):
                 for face in (-1, 1):
                     xs_ = xg - face * 0.52
@@ -294,9 +354,16 @@ def baue_innen(wg, G, M, L, name, parent, objs):
         # Gelbe Bodenkante am Einstieg
         for side in (-1, 1):
             add_box(st, M["kante_gelb"], (1.30, 0.05, 0.006), (t.x, side * (K.HB - 0.10), Z_BODEN + 0.003), r=0.0)
-        # Fahrgastinfo-Bildschirm über der Tür (innen)
+        # Fahrgastinfo-Bildschirm über der Tür (innen): Linie, Ziel, nächster Halt (Material
+        # "Licht_Fahrgastinfo", Zeile je Ziel wie bei der Zugzielanzeige)
         for side in (-1, 1):
-            add_box(st, M["bildschirm"], (0.55, 0.02, 0.18), (t.x, side * (WAND_Y - 0.02), 2.70), r=0.01)
+            add_box(st, M["kopfteil"], (0.60, 0.03, 0.23), (t.x, side * (WAND_Y - 0.015), 2.70), r=0.012, seg=1)
+            if "fahrgastinfo" in M:
+                n_z = M["_n_ziele"]
+                _bildflaeche(st, M["fahrgastinfo"], (t.x, side * (WAND_Y - 0.032), 2.70), (float(side), 0.0, 0.0),
+                             (0.0, 0.0, 1.0), 0.56, 0.187, (0.0, 1.0 - 1.0 / n_z, 1.0, 1.0))
+            else:
+                add_box(st, M["bildschirm"], (0.55, 0.02, 0.18), (t.x, side * (WAND_Y - 0.02), 2.70), r=0.01)
     # Toilette im ersten Mittelwagen (Universal-WC) – als Modul an einer Wagenseite
     if wg.art == "mitte" and wg.stromabnehmer:
         xw = -6.6

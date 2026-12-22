@@ -647,6 +647,54 @@ def zugziel_atlas(ziele, cols=160, rows=19, dot_px=4):
     return out
 
 
+NAECHSTER_HALT_HBF = {"Darmstadt", "Mainz", "Erlangen", "Krefeld", "Mönchengladbach", "Köln"}
+
+
+def fahrgastinfo_atlas(ziele, w=480, h=160):
+    """Fahrgastinformation im Innenraum: je Ziel eine Zeile (Bild w x h, Zeile 0 oben) mit dunkelblauer
+    Kopfzeile (Liniennummer im weißen Feld, Ziel, Uhrzeit) und darunter "Nächster Halt" mit dem ersten
+    Zwischenhalt. Sonderanzeigen nur in der Kopfzeile, '' als dunkler Bildschirm."""
+    fb = _font("/usr/share/fonts/opentype/inter/Inter-Bold.otf", 30)
+    fk = _font("/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", 17)
+    fg = _font("/usr/share/fonts/opentype/inter/Inter-Bold.otf", 40)
+    out = Image.new("RGB", (w, h * len(ziele)), (8, 9, 12))
+    for k, eintrag in enumerate(ziele):
+        ziel, ueber = eintrag if isinstance(eintrag, tuple) else (eintrag, "")
+        if not ziel:
+            continue
+        im = Image.new("RGB", (w, h), (244, 246, 249))
+        d = ImageDraw.Draw(im)
+        d.rectangle((0, 0, w, 56), fill=(14, 42, 96))
+        erstes, _, rest = ziel.partition(" ")
+        mit_linie = any(c.isdigit() for c in erstes) and len(erstes) <= 5
+        x = 12
+        if mit_linie:
+            tw = d.textlength(erstes, font=fb)
+            d.rounded_rectangle((x, 9, x + tw + 18, 47), radius=6, fill=(255, 255, 255))
+            d.text((x + 9, 11), erstes, font=fb, fill=(14, 42, 96))
+            x += tw + 32
+            titel = rest
+        else:
+            titel = ziel
+        ft = fb
+        if d.textlength(titel, font=ft) > w - x - 92:
+            ft = _font("/usr/share/fonts/opentype/inter/Inter-Bold.otf", 25)
+        while d.textlength(titel, font=ft) > w - x - 92 and len(titel) > 4:
+            titel = titel[:-2] + "…"
+        d.text((x, 11 + (30 - ft.size) // 2), titel, font=ft, fill=(255, 255, 255))
+        d.text((w - 70, 17), "12:34", font=fk, fill=(220, 228, 240))
+        if ueber and mit_linie:
+            halt = ueber.replace("über ", "").split(",")[0].strip()
+            if halt in NAECHSTER_HALT_HBF:
+                halt += " Hbf"
+            d.text((14, 66), "Nächster Halt", font=fk, fill=(90, 96, 108))
+            while d.textlength(halt, font=fg) > w - 28 and len(halt) > 4:
+                halt = halt[:-2] + "…"
+            d.text((14, 92), halt, font=fg, fill=(20, 24, 32))
+        out.paste(im, (0, k * h))
+    return out
+
+
 def led_text_image(text, cols=None, rows=19, dot_px=8, color=(255, 150, 20), line_box=True):
     """Zugzielanzeige als LED-Punktmatrix. Der Text wird mit einer Rasterschrift auf ein Punktraster
     gesetzt (Liniennummer links in einem Rahmen, Ziel daneben). Rückgabe RGB-Bild (schwarzer Grund)."""

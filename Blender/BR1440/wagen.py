@@ -384,8 +384,8 @@ def tuerfluegel(M, x0, x1, side, fenster=True, taster_x=None):
     gb = np.arange(TUER_U - 0.05, TUER_O + 0.05, 0.08)
     blatt = geom.difference(fen) if fenster else geom
     region(mb, S, blatt, M["tuer"], ga, gb, off=0.0)
-    # Rückseite und Kanten (Dicke 4 cm)
-    region(mb, S, blatt, M["tuer"], ga, gb, off=-0.04)
+    # Rückseite (innen hellgrau) und Kanten (Dicke 4 cm)
+    region(mb, S, blatt, M.get("tuer_innenseite", M["tuer"]), ga, gb, off=-0.04)
     laibung(mb, S, geom, 0.04, M["gummi"])
     if fenster:
         laibung(mb, S, fen, 0.03, M["schwarz_glanz"])
@@ -418,7 +418,8 @@ def baue_wagen(wg, M, L, name, SC=None, nummer=None, coll=None, parent=None):
         wagenende(mbs, G, M, G["x_vorn"], +1, K.Z_KASTEN_U)
     else:
         H = KF.baue_kopf(mbs, G["x_k"], M, L)
-        KF.baue_kupplung(mbs["kupplung"], G["x_k"], M)
+        mbs["ekontakt"] = MeshBuilder()
+        KF.baue_kupplung(mbs["kupplung"], G["x_k"], M, mbs["ekontakt"])
     if SC is not None:
         schilder.wagen_schilder(mbs["schilder"], wg, G, SC, L, nummer or wg.name, H)
     objs = {}
@@ -427,6 +428,14 @@ def baue_wagen(wg, M, L, name, SC=None, nummer=None, coll=None, parent=None):
                        ("schilder", "Schilder"), ("kupplung", "Kupplung")):
         if len(mbs[key]):
             objs[key] = mbs[key].build(f"{name}_{oname}", coll, parent)
+    if "ekontakt" in mbs and len(mbs["ekontakt"]):
+        # E-Kontakte der Kupplung als eigenes Objekt (fahren beim Kuppeln 0,10 m vor)
+        ce = np.array([G["x_k"] - 0.27, 0.0, 1.07])
+        mbs["ekontakt"].localize(ce)
+        ob = mbs["ekontakt"].build(f"{name}_Kupplung_EKontakt", coll, parent)
+        set_frame(ob, ce)
+        ob["kuppeln_vor"] = [0.10, 0.0, 0.0]
+        objs["ekontakt"] = ob
     if H is not None:
         mbw, Pp, nn = KF.baue_wischer(H, M)
         mbw.localize(Pp)

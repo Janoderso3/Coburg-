@@ -169,7 +169,7 @@ function lade(key, aussen) {
       camera.position.copy(p); controls.target.copy(t); controls.update();
     }
     el("status").textContent = "";
-    zustand.tuerenL = zustand.tuerenR = zustand.pant = zustand.tf = false;
+    zustand.tuerenL = zustand.tuerenR = zustand.pant = zustand.tf = zustand.kuppeln = false;
     aktualisiereKnoepfe();
   }, (e) => {
     const mb = (x) => (x / 1048576).toFixed(1);
@@ -218,6 +218,7 @@ function setzeLicht() {
   const an = {
     Licht_Spitze: zustand.licht, Licht_Schluss: zustand.licht, Licht_Fern: zustand.fern, Innenlicht: zustand.innen,
     Licht_Tuertaster: zustand.taster, Licht_Tuersignal: zustand.signal, Licht_Fuehrerstand: zustand.fs, Zugziel: zustand.ziel,
+    Licht_Fahrgastinfo: zustand.innen,
   };
   zug.traverse((o) => {
     if (/_Licht_Spitze$/.test(o.name)) o.visible = zustand.licht && o.parent === vorn;
@@ -243,7 +244,16 @@ function zeigeZeile(r) {
     }
   });
 }
-function setzeZiel(j) { zielJ = j; zielPhase = 0; zeigeZeile(2 * j); }
+function setzeZiel(j) {
+  if (!zug) return;
+  zielJ = j; zielPhase = 0; zeigeZeile(2 * j);
+  // Fahrgastinfo innen: eine Zeile je Ziel
+  zug.traverse((o) => {
+    if (o.isMesh && o.material && o.material.name === "Licht_Fahrgastinfo") {
+      for (const t of [o.material.map, o.material.emissiveMap]) if (t) { t.offset.set(0, j / zugziele.length); t.needsUpdate = true; }
+    }
+  });
+}
 setInterval(() => {
   if (!zug || !(zugziel_ueber[zielJ] || "")) return;
   zielPhase = 1 - zielPhase;
@@ -269,6 +279,7 @@ function aktualisiereKnoepfe() {
   el("b-tr").classList.toggle("an", zustand.tuerenR);
   el("b-pant").classList.toggle("an", zustand.pant);
   el("b-tf").classList.toggle("an", zustand.tf);
+  el("b-kuppeln").classList.toggle("an", !!zustand.kuppeln);
   el("b-licht").classList.toggle("an", zustand.licht);
   el("b-innen").classList.toggle("an", zustand.innen);
   el("b-fern").classList.toggle("an", zustand.fern);
@@ -284,6 +295,11 @@ el("b-tl").onclick = () => { zustand.tuerenL = !zustand.tuerenL; spiele("Tueren_
 el("b-tr").onclick = () => { zustand.tuerenR = !zustand.tuerenR; spiele("Tueren_rechts_auf", zustand.tuerenR); aktualisiereKnoepfe(); };
 el("b-pant").onclick = () => { zustand.pant = !zustand.pant; spiele("Stromabnehmer_heben", zustand.pant); aktualisiereKnoepfe(); };
 el("b-tf").onclick = () => { zustand.tf = !zustand.tf; spiele("TfTueren_auf", zustand.tf); aktualisiereKnoepfe(); };
+el("b-kuppeln").onclick = () => {
+  zustand.kuppeln = !zustand.kuppeln;
+  spiele("Kupplung_vorn", zustand.kuppeln); spiele("Kupplung_hinten", zustand.kuppeln);
+  aktualisiereKnoepfe();
+};
 el("b-wisch").onclick = () => { const c = clips["Wischer"]; if (c) { const a = mixer.clipAction(c); a.reset(); a.setLoop(THREE.LoopRepeat, 3); a.play(); } };
 el("b-licht").onclick = () => { zustand.licht = !zustand.licht; setzeLicht(); aktualisiereKnoepfe(); };
 el("b-richt").onclick = () => { zustand.richtung *= -1; setzeLicht(); };

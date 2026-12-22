@@ -55,7 +55,8 @@ def lichter_liste():
     out = {"Licht_Spitze": dict(farbe=[1.0, 0.97, 0.90], staerke=8.0, an=True),
            "Licht_Schluss": dict(farbe=[1.0, 0.02, 0.01], staerke=6.0, an=True),
            "Innenlicht": dict(farbe=[1.0, 0.97, 0.92], staerke=4.0, an=True),
-           "Zugziel": dict(farbe="Textur", staerke=2.5, an=True)}
+           "Zugziel": dict(farbe="Textur", staerke=2.5, an=True),
+           "Licht_Fahrgastinfo": dict(farbe="Textur", staerke=1.0, an=True)}
     for name, basis, farbe, staerke, an in LICHTER.values():
         out[name] = dict(farbe=list(farbe), staerke=staerke, an=an)
     for name, st in ANZEIGEN.items():
@@ -86,6 +87,7 @@ def materialien(lack="db_sbahn"):
     M["innen_schwarz"] = principled("Nische innen", (0.006, 0.006, 0.007), rough=0.9)
     M["wand_innen"] = principled("Innenwand", (0.72, 0.70, 0.66), rough=0.5)
     M["metall"] = principled("Metall grau", (0.30, 0.31, 0.32), rough=0.45, metal=0.8)
+    M["tuer_innenseite"] = principled("Tuer Innenseite", (0.55, 0.56, 0.58), rough=0.4)
     M["stahl"] = principled("Stahl blank", (0.55, 0.56, 0.57), rough=0.25, metal=1.0)
     # Radscheiben dunkel (Bremsstaub, Fotos), nur die Lauffläche blank
     M["rad"] = principled("Rad", (0.075, 0.064, 0.058), rough=0.68, metal=0.45)

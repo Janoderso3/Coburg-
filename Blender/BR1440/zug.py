@@ -21,7 +21,9 @@ Knotenbaum im glTF (y oben, x in Fahrtrichtung, Meter):
     DG1 .. DGm                         Drehgestelle (Ursprung Drehzapfen auf SO)
       DGk_Radsatz1/2                   Radsätze (drehen um die lokale y-Achse; Radius 0,425 m)
 Animationen: Tueren_links_auf, Tueren_rechts_auf, TfTueren_auf, Stromabnehmer_heben, Wischer, dazu jede Tür
-einzeln: Wk_Tuer<n>_<L|R>_auf (beide Flügel einer Fahrgasttür) und Wk_TfTuer_<L|R>_auf.
+einzeln: Wk_Tuer<n>_<L|R>_auf (beide Flügel einer Fahrgasttür) und Wk_TfTuer_<L|R>_auf; Kupplung_vorn und
+Kupplung_hinten (E-Kontakte fahren zum Kuppeln vor).
+Kuppelpunkte: leere Knoten Kupplung_vorn / Kupplung_hinten an den Kupplungsköpfen (Extras "kupplung").
 
 Extras am Wurzelknoten:
   lichter   {Materialname: {farbe, staerke, an}}: alle schaltbaren Lichter (Licht_Spitze, Licht_Schluss,
@@ -84,6 +86,7 @@ def lagen(V):
 def baue_zug(key, innen=True):
     V = MA.variante(key)
     M, L = MT.materialien(V.lackierung)
+    M["_ziele"] = MA.zugziele(V.ziel)          # für Zugziel- und Fahrgastinfo-Texturen
     SC = SH.Schilder(V, L)
     root = bau.empty("BR1440_" + key, size=1.0)
     root["variante"] = key
@@ -95,7 +98,8 @@ def baue_zug(key, innen=True):
     root["zugziele"] = [z for z, u in zz]
     root["zugziel_ueber"] = [u for z, u in zz]
     xs, piv = lagen(V)
-    teile = {"wagen": [], "drehgestelle": [], "stromabnehmer": [], "tueren": [], "tf_tueren": [], "wischer": []}
+    teile = {"wagen": [], "drehgestelle": [], "stromabnehmer": [], "tueren": [], "tf_tueren": [], "wischer": [],
+             "ekontakt": []}
     for i, (w, xc) in enumerate(zip(V.wagen, xs)):
         name = f"W{i + 1}"
         we = bau.empty(name, parent=root, loc=(xc, 0, 0), size=0.5)
@@ -132,7 +136,17 @@ def baue_zug(key, innen=True):
             (teile["tf_tueren"] if "TfTuer" in t.name else teile["tueren"]).append((t, we))
         if "wischer" in objs:
             teile["wischer"].append(objs["wischer"])
+        if "ekontakt" in objs:
+            teile["ekontakt"].append(objs["ekontakt"])
         teile["wagen"].append(we)
+    # Kuppelpunkte: leere Knoten an den Stirnflächen der Kupplungsköpfe (0,15 m hinter der rechnerischen
+    # Kupplungsebene, 1,07 m über SO); "hinten" zeigt nach hinten. Zum Kuppeln Punkt auf Punkt legen.
+    L_ = V.laenge
+    for nm, x, rz in (("Kupplung_vorn", L_ / 2 - 0.15, 0.0), ("Kupplung_hinten", -(L_ / 2 - 0.15), math.pi)):
+        e = bau.empty(nm, parent=root, loc=(x, 0.0, 1.07), size=0.2)
+        e.rotation_euler = (0, 0, rz)
+    root["kupplung"] = {"vorn": [L_ / 2 - 0.15, 1.07, 0.0], "hinten": [-(L_ / 2 - 0.15), 1.07, 0.0],
+                        "laenge_ueber_kupplung": L_ - 0.30}
     # Drehgestelle an den Drehzapfen
     for k, (art, xp) in enumerate(piv):
         ach = K.ACHS_END if art == "end" else K.ACHS_JAK
@@ -192,6 +206,15 @@ def animationen(teile, fps=24):
         _nla(t, "TfTueren_auf", act)
         _nla(t, t.name + "_auf", act)                   # einzeln, z. B. "W1_TfTuer_L_auf"
         t.rotation_euler = r0
+    # Kuppeln: E-Kontakte fahren in 1,5 s 0,10 m vor (vorderer und hinterer Endwagen getrennt)
+    for k, e in enumerate(teile["ekontakt"]):
+        p0 = tuple(e.location)
+        d = e["kuppeln_vor"]
+        p1 = (p0[0] + d[0], p0[1] + d[1], p0[2] + d[2])
+        clip = "Kupplung_vorn" if k == 0 else "Kupplung_hinten"
+        act = _key(e, "location", [(1, p0), (int(1.5 * fps) + 1, p1)], f"{clip}_{e.name}")
+        _nla(e, clip, act)
+        e.location = p0
     # Stromabnehmer heben (4 s)
     for pa in teile["stromabnehmer"]:
         frames = []

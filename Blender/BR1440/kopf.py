@@ -257,7 +257,7 @@ def add_box_world(mb, mat, lo, hi):
 
 
 # ====================================================================== Kupplung, Wischer
-def baue_kupplung(mb, x_k, M):
+def baue_kupplung(mb, x_k, M, mb_e=None):
     """Scharfenberg-Kupplung (Typ 10) vereinfacht: Kopf mit Kegel und Trichter, E-Kontaktkästen, Schaft,
     Federtöpfe. Kupplungsebene bei x_k, Mitte 1,07 m über SO (Foto 1440 038)."""
     zc = 1.07
@@ -270,10 +270,15 @@ def baue_kupplung(mb, x_k, M):
     T2 = mat4(bau.rot_y(math.pi / 2), (x_k + 0.001, 0.075, zc))
     add_lathe(mb, M["schwarz"], [(0.0, -0.06), (0.03, -0.06), (0.06, 0.0)], 20, T2)
     add_lathe(mb, M["stahl"], [(0.06, 0.0), (0.075, 0.0)], 20, T2)
-    # E-Kontaktkästen links und rechts (mit gelben Warnschildern)
+    # E-Kontaktkästen links und rechts (mit gelben Warnschildern); eigenes Netz mb_e, damit sie beim
+    # Kuppeln nach vorn fahren können (Animation Kupplung_vorn / Kupplung_hinten)
+    me = mb_e if mb_e is not None else mb
     for s in (-1, 1):
-        bau.add_box(mb, M["kupplung"], (0.20, 0.10, 0.22), (x_k - 0.12, s * 0.23, zc + 0.01), r=0.015)
-        bau.add_box(mb, M["gelb"], (0.002, 0.04, 0.035), (x_k - 0.019, s * 0.23, zc - 0.07), r=0.0)
+        bau.add_box(me, M["kupplung"], (0.20, 0.10, 0.22), (x_k - 0.12, s * 0.23, zc + 0.01), r=0.015)
+        bau.add_box(me, M["gelb"], (0.002, 0.04, 0.035), (x_k - 0.019, s * 0.23, zc - 0.07), r=0.0)
+        # Kontaktleiste vorn (dunkel, mit Stiften)
+        bau.add_box(me, M["schwarz"], (0.012, 0.08, 0.16), (x_k - 0.016, s * 0.23, zc + 0.02), r=0.0)
+    for s in (-1, 1):
         # Federtöpfe hinter dem Kopf
         bau.cylinder(mb, M["schwarz"], (x_k - 0.25, s * 0.18, zc - 0.02), (x_k - 0.55, s * 0.18, zc - 0.02), 0.06, 16)
     # Schaft in die Nische

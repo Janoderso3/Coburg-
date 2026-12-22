@@ -157,7 +157,10 @@ Ausstattung:
   - breiter Holztisch (0,66 m) mit weißem Fuß und Abfallbehälter, weiße Fensterblenden mit Laibung,
     Heizungsverkleidung mit Lüftungsschlitzen, Garderobenhaken, cremeweiße Wände (HLB)
   - Gepäckablagen über den Fenstern, Lichtbänder, Mehrzweckbereiche mit Klappsitzen und Haltestangen
-  - gelbe Einstiegskanten, Fahrgastinfo-Bildschirme, Universal-WC im ersten Mittelwagen
+  - gelbe Einstiegskanten, Fahrgastinfo-Bildschirme mit Linie, Ziel und nächstem Halt,
+    Universal-WC im ersten Mittelwagen
+  - 1. Klasse vorn in den Endwagen bis zur Glastrennwand: Sitze 2+1 mit dunkelgrauem Stoff,
+    Kopfpolster und hellen Kopfschonern (angenommen, ohne Foto)
 - **Führerstand** nach dem Foto aus Leipzig:
   - königsblaues, glänzendes Pult um den mittigen Fahrerplatz
   - vom Fahrer aus links der Diagnosebildschirm mit gelben Softkeys, dann Tacho, Feld mit farbigen
@@ -197,6 +200,8 @@ BR1440_<variante>                       Zugmitte, Extras: variante, titel, laeng
     Wk_Licht_Spitze / Wk_Licht_Schluss  weiße bzw. rote Leuchten (Sichtbarkeit schalten)
     Wk_Licht_Fern                       Fernlicht (nur Endwagen)
     Wk_Licht_Tuersignal                 Signalleuchten über den Fahrgasttüren
+    Wk_Kupplung_EKontakt                E-Kontakte der Kupplung (nur Endwagen, Animation Kupplung_…)
+  Kupplung_vorn, Kupplung_hinten        Kuppelpunkte (leere Knoten)
     Wk_Stromabnehmer_Grund > _Unterarm > _Oberarm > _Wippe
   DG1 … DGm                             Drehgestelle von vorn nach hinten; Ursprung im Drehzapfen auf SO
     DGk_Radsatz1, DGk_Radsatz2          Radsätze, Ursprung in der Achsmitte (0,425 m), drehen um lokal z
@@ -220,6 +225,13 @@ Der Betrachter (`viewer/main.js`, Funktion `setzeAufGleis`) zeigt das vollständ
 - `TfTueren_auf`, `Stromabnehmer_heben` (4 s, Wippe bleibt waagerecht), `Wischer`
 - jede Tür einzeln: `Wk_Tuer<n>_<L|R>_auf` (beide Flügel einer Fahrgasttür, gleiche Bewegung wie oben)
   und `Wk_TfTuer_<L|R>_auf`. Im Betrachter öffnet ein Klick auf eine Tür genau diese Tür.
+- `Kupplung_vorn`, `Kupplung_hinten`: die E-Kontakte der Scharfenbergkupplung fahren in 1,5 s 0,10 m vor.
+
+**Kuppeln (Doppeltraktion):** Die leeren Knoten `Kupplung_vorn` und `Kupplung_hinten` liegen an den
+Stirnflächen der Kupplungsköpfe (1,07 m über SO, `hinten` zeigt nach hinten). Zum Kuppeln den Knoten
+`Kupplung_vorn` der einen Einheit auf `Kupplung_hinten` der anderen legen, beide Achsen gegenläufig;
+danach die Animationen `Kupplung_…` beider Einheiten abspielen. Die Extras `kupplung` nennen dieselben
+Punkte (glTF-Koordinaten) und die Länge zwischen den Kupplungsköpfen.
 
 **Lichter:** Jedes Licht hat ein eigenes Material mit festem Namen. Die Extras des Wurzelknotens
 (`lichter`) nennen für jedes Material die Leuchtfarbe, die Stärke im eingeschalteten Zustand und ob
@@ -235,6 +247,7 @@ es beim Export an ist. Ausgeschaltete Lichter haben im glTF keine Leuchtfarbe; d
 | `Licht_Fuehrerstand` | Deckenleuchte im Führerstand | an |
 | `Licht_Anzeige_ETCS`, `_Tacho`, `_Mitte`, `_rechts` | Bildschirme im Führerstand | an |
 | `Innenlicht` | Lichtbänder im Fahrgastraum | an |
+| `Licht_Fahrgastinfo` | Fahrgastinfo-Bildschirme über den Türen (Linie, Ziel, nächster Halt) | an |
 | `Zugziel` | LED-Zugzielanzeigen (aus: dunkle Anzeige) | an |
 
 **Zugziele:** Die Textur des Materials `Zugziel` enthält alle Ziele untereinander (je Zeile 160 × 19
@@ -242,6 +255,8 @@ LED-Punkte), zu jedem Ziel zwei Zeilen: `2j` das Ziel, `2j+1` die Liniennummer m
 Listen stehen in den Extras `zugziele` und `zugziel_ueber`; Ziel 0 ist das Ziel der Variante. Zeile `r`
 anzeigen: Texturversatz in v um `r / (2 · Anzahl)` (glTF-UV, v nach unten), für `map` und
 `emissiveMap`. Wie im Betrieb wechselt der Betrachter alle 3 s zwischen Ziel und Zwischenhalten.
+Die Fahrgastinfo-Bildschirme im Innenraum (Material `Licht_Fahrgastinfo`) haben eine Zeile je Ziel in
+derselben Reihenfolge (Linie, Ziel, „Nächster Halt“); Ziel `j` anzeigen: Versatz `j / Anzahl`.
 Enthalten sind RB75 und RB11 (HLB), S1 bis S4 (S-Bahn Nürnberg), RE8, RB27 und RB33 (NRW),
 „Nicht einsteigen“, „Sonderfahrt“ und eine dunkle Zeile. Der Betrachter zeigt das mit der Zielauswahl.
 
