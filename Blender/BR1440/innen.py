@@ -26,6 +26,31 @@ def stoffe(lack):
     return (0.03, 0.06, 0.16), (0.10, 0.18, 0.40)
 
 
+def stoff_hlb(n=512, seed=7):
+    """HLB-Bezug nach dem Innenfoto (Vierteiler, 2. Klasse): orange-roter Grund mit kurzen, schrägen
+    Pinselstrichen in Gelborange, Rot, Dunkelrot und Grau; nahtlos kachelbar (sRGB-Bild)."""
+    from PIL import Image, ImageDraw, ImageFilter
+    rng = np.random.default_rng(seed)
+    img = Image.new("RGB", (n, n), (214, 72, 34))
+    d = ImageDraw.Draw(img)
+    farben = [(238, 160, 40), (246, 186, 60), (190, 38, 30), (120, 28, 30), (150, 140, 150), (226, 96, 40)]
+    gewichte = np.array([0.30, 0.14, 0.22, 0.10, 0.12, 0.12])
+    for _ in range(420):
+        f = farben[rng.choice(len(farben), p=gewichte / gewichte.sum())]
+        x, y = rng.uniform(0, n, 2)
+        a = rng.normal(math.radians(-55), 0.45)
+        L_ = rng.uniform(40, 150)
+        w = int(rng.uniform(6, 18))
+        dx, dy = math.cos(a) * L_ / 2, math.sin(a) * L_ / 2
+        for ox in (-n, 0, n):
+            for oy in (-n, 0, n):
+                d.line([(x - dx + ox, y - dy + oy), (x + dx + ox, y + dy + oy)], fill=f, width=w)
+    img = img.filter(ImageFilter.GaussianBlur(0.6))
+    a = np.asarray(img).astype(float)
+    a += rng.normal(0, 4, a.shape)
+    return np.clip(a, 0, 255).astype(np.uint8)
+
+
 def stoff_bild(base, akzent, n=256, seed=3):
     rng = np.random.default_rng(seed)
     img = np.zeros((n, n, 3))
@@ -44,13 +69,25 @@ def stoff_bild(base, akzent, n=256, seed=3):
 
 
 def materialien_innen(M, lack):
-    base, akz = stoffe(lack)
-    img = bau.image_from_array("Sitzstoff_" + lack, stoff_bild(base, akz))
-    M["sitzstoff"] = bau.image_material("Sitzstoff", img, rough=0.95)
+    if lack == "hlb":
+        img = bau.image_from_array("Sitzstoff_hlb", stoff_hlb())
+        M["sitzstoff"] = bau.image_material("Sitzstoff HLB", img, rough=0.95)
+    else:
+        base, akz = stoffe(lack)
+        img = bau.image_from_array("Sitzstoff_" + lack, stoff_bild(base, akz))
+        M["sitzstoff"] = bau.image_material("Sitzstoff", img, rough=0.95)
     M["sitzschale"] = bau.principled("Sitzschale", (0.55, 0.57, 0.6), rough=0.4)
-    M["kopfteil"] = bau.principled("Sitz Kopfteil", (0.07, 0.075, 0.08), rough=0.5)
-    M["armlehne"] = bau.principled("Armlehne Holz", (0.45, 0.30, 0.16), rough=0.45)
-    M["wand_innen"] = bau.principled("Innenwand", (0.72, 0.70, 0.66), rough=0.5)
+    M["rahmen"] = bau.principled("Sitzrahmen silber", (0.70, 0.71, 0.73), rough=0.28, metal=0.6)
+    M["kopfteil"] = bau.principled("Sitz Kopfteil", (0.045, 0.048, 0.052), rough=0.45)
+    # Holz (Buche) für Tischplatte und Armlehnen (Foto: helles Holz)
+    M["armlehne"] = bau.principled("Holz Buche", (0.62, 0.38, 0.17), rough=0.4)
+    # Wände: HLB cremeweiß (Innenfoto), DB hellgrau
+    farbe = (0.80, 0.76, 0.68) if lack == "hlb" else (0.72, 0.70, 0.66)
+    M["wand_innen"] = bau.principled("Innenwand", farbe, rough=0.5)
+    M["fensterrahmen"] = bau.principled("Fensterrahmen innen", (0.86, 0.86, 0.84), rough=0.35)
+    M["heizung"] = bau.principled("Heizungsverkleidung", (0.88, 0.88, 0.86), rough=0.4)
+    M["lamellen"] = bau.principled("Lüftungslamellen", (0.30, 0.31, 0.33), rough=0.5)
+    M["haken"] = bau.principled("Garderobenhaken", (0.25, 0.26, 0.28), rough=0.35, metal=0.5)
     M["decke"] = bau.principled("Decke", (0.80, 0.80, 0.78), rough=0.6)
     M["boden"] = bau.image_material("Fussboden", bau.image_from_array("Bodenbelag", _boden_bild()), rough=0.8)
     M["boden_einstieg"] = bau.principled("Boden Einstieg", (0.30, 0.31, 0.33), rough=0.7)
@@ -75,24 +112,27 @@ def _boden_bild(n=256, seed=5):
 
 # --------------------------------------------------------------------- Sitze
 def doppelsitz(M):
-    """Doppelsitz (zwei Plätze), Blickrichtung +x, Mitte am Gang-Ende auf y=0; Plätze bei y = 0.25 / 0.72.
-    Ursprung: Fußpunkt an der Gangseite, Boden z = 0."""
+    """Doppelsitz (zwei Plätze) nach dem HLB-Innenfoto: dickes Sitzkissen, Lehnenpolster, dunkelgraue
+    Kopfschale über dem oberen Drittel, helle Rückschale, silberne Seitenrahmen mit runder Gelenkkappe,
+    Armlehnen als silberner Bügel mit Holzauflage (Gang und Fenster), Haltegriff am Gang.
+    Blickrichtung +x, Gang-Ende auf y=0, Plätze bei y = 0,255 / 0,735; Ursprung Fußpunkt, Boden z = 0."""
     mb = MeshBuilder()
+    R = rot_y(math.radians(-12))
     for yc in (0.255, 0.735):
-        # Sitzkissen
-        add_box(mb, M["sitzstoff"], (0.46, 0.44, 0.10), (0.02, yc, 0.44), r=0.035, uv_scale=0.3, seg=1)
-        # Lehne (leicht geneigt)
-        R = rot_y(math.radians(-12))
-        add_box(mb, M["sitzstoff"], (0.10, 0.44, 0.52), (-0.21, yc, 0.76), r=0.04, rot=R, uv_scale=0.3, seg=1)
-        # Kopfteil grau
-        add_box(mb, M["kopfteil"], (0.11, 0.42, 0.20), (-0.28, yc, 1.12), r=0.05, rot=R, seg=1)
-        # Schale hinten
-        add_box(mb, M["sitzschale"], (0.04, 0.46, 0.78), (-0.28, yc, 0.78), r=0.02, rot=R, seg=1)
-    # Seitenwangen und Armlehne am Gang
-    for yy in (0.02, 0.98):
-        add_box(mb, M["sitzschale"], (0.52, 0.03, 0.10), (-0.02, yy, 0.40), r=0.012, seg=1)
-    add_box(mb, M["armlehne"], (0.30, 0.05, 0.03), (0.0, 0.03, 0.64), r=0.012, seg=1)
-    cylinder(mb, M["sitzschale"], (0.12, 0.03, 0.42), (0.12, 0.03, 0.62), 0.015, 6)
+        add_box(mb, M["sitzstoff"], (0.47, 0.45, 0.12), (0.03, yc, 0.45), r=0.05, uv_scale=0.6, seg=1)
+        add_box(mb, M["sitzstoff"], (0.09, 0.44, 0.50), (-0.205, yc, 0.78), r=0.04, rot=R, uv_scale=0.6, seg=1)
+        add_box(mb, M["kopfteil"], (0.15, 0.46, 0.30), (-0.288, yc, 1.15), r=0.06, rot=R, seg=2)
+        add_box(mb, M["sitzschale"], (0.035, 0.46, 0.70), (-0.292, yc, 0.76), r=0.015, rot=R, seg=1)
+    # silberne Seitenrahmen an beiden Enden: Lehnenholm, Sitzholm, Gelenkkappe
+    for yy in (0.012, 0.988):
+        add_box(mb, M["rahmen"], (0.08, 0.024, 0.74), (-0.22, yy, 0.83), r=0.012, rot=R, seg=1)
+        add_box(mb, M["rahmen"], (0.52, 0.024, 0.09), (-0.01, yy, 0.40), r=0.012, seg=1)
+        cylinder(mb, M["rahmen"], (-0.20, yy - 0.022, 0.47), (-0.20, yy + 0.022, 0.47), 0.042, 12)
+    # Armlehnen: Bügel mit Holzauflage
+    for yy in (0.035, 0.965):
+        add_box(mb, M["armlehne"], (0.30, 0.055, 0.028), (0.0, yy, 0.668), r=0.012, seg=1)
+        tube(mb, M["rahmen"], fillet_path(np.array([(-0.16, yy, 0.50), (-0.15, yy, 0.652), (0.13, yy, 0.652),
+                                                    (0.15, yy, 0.56)]), 0.04, 3), 0.011, 6)
     # Haltegriff am Kopfteil (Gang)
     tube(mb, M["stange"], fillet_path(np.array([(-0.30, 0.0, 1.0), (-0.30, -0.02, 1.22), (-0.30, 0.15, 1.24)]), 0.05, 3), 0.012, 6)
     # Fuß (Kragträger zur Wand) und Sockel
@@ -109,13 +149,38 @@ def klappsitz(M):
 
 
 def tisch(M):
+    """Tisch am Fenster (Foto): helle Holzplatte mit runden Ecken, weißer Fuß an der Wand, grauer
+    Abfallbehälter darunter. Ursprung: Tischmitte an der Wand-Innenkante (y nach innen), Boden z = 0."""
     mb = MeshBuilder()
-    add_box(mb, M["armlehne"], (0.30, 0.42, 0.03), (0.0, 0.0, 0.74), r=0.01, seg=1)
-    add_box(mb, M["sitzschale"], (0.16, 0.10, 0.36), (0.0, 0.16, 0.55), r=0.01, seg=1)
+    add_box(mb, M["armlehne"], (0.66, 0.38, 0.03), (0.0, 0.03, 0.745), r=0.05, seg=1)
+    add_box(mb, M["heizung"], (0.20, 0.12, 0.40), (0.0, 0.16, 0.53), r=0.012, seg=1)
+    add_box(mb, M["sitzschale"], (0.26, 0.10, 0.24), (0.0, 0.07, 0.56), r=0.02, seg=1)
     return mb
 
 
 # --------------------------------------------------------------------- Raum
+def fensterrahmen(mb, M, xc, b, side):
+    """Weiße Fensterblende (Innenwand) mit runden Ecken und Laibung bis kurz vor das Glas."""
+    from shapely.geometry import box as sbox
+    from bau import rrect, triangulate_2d, densify_ring
+    innen = rrect(xc - b / 2 + 0.005, 1.745, xc + b / 2 - 0.005, 2.59, 0.075, n=4)
+    rahmen = sbox(xc - b / 2 - 0.07, 1.66, xc + b / 2 + 0.07, 2.68).difference(innen)
+    P2, T2 = triangulate_2d(rahmen)
+    y1 = side * (WAND_Y - 0.004)
+    P3 = np.column_stack([P2[:, 0], np.full(len(P2), y1), P2[:, 1]])
+    mb.add(P3, T2.tolist(), M["fensterrahmen"], flip_to=np.tile([0.0, -float(side), 0.0], (len(P3), 1)))
+    ring = densify_ring(np.asarray(innen.exterior.coords), 0.05)
+    y2 = side * (K.HB - 0.03)
+    n = len(ring)
+    P = np.concatenate([np.column_stack([ring[:, 0], np.full(n, y1), ring[:, 1]]),
+                        np.column_stack([ring[:, 0], np.full(n, y2), ring[:, 1]])])
+    c = np.array([xc, 0.0, (1.745 + 2.59) / 2])
+    W = c - P
+    W[:, 1] = 0
+    F = [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)]
+    mb.add(P, F, M["fensterrahmen"], flip_to=W)
+
+
 def bodenhoehe(x, G):
     """Fußbodenhöhe (wagenlokal x): über den Drehgestellen erhöht, Rampen 0,7 m."""
     z = np.full_like(np.asarray(x, float), Z_BODEN)
@@ -127,12 +192,8 @@ def bodenhoehe(x, G):
 
 
 def baue_innen(wg, G, M, L, name, parent, objs):
-    materialien_innen(M, L.get("lack", ""))
-    lack = "hlb" if L["kasten"][0] > 0.8 and L["kasten"][1] > 0.8 else "db"
-    if lack == "hlb":
-        base, akz = stoffe("hlb")
-        img = bau.image_from_array("Sitzstoff_hlb", stoff_bild(base, akz))
-        M["sitzstoff"] = bau.image_material("Sitzstoff HLB", img, rough=0.95)
+    lack = "hlb" if L.get("hlb") else "db"
+    materialien_innen(M, lack)
     x0, x1 = G["x_hinten"] + 0.15, G["x_vorn"] - 0.15
     if wg.art == "end":
         x1 = G["x_k"] - 3.95                    # Führerstandsrückwand
@@ -172,10 +233,24 @@ def baue_innen(wg, G, M, L, name, parent, objs):
             pos = max(pos, b)
         if pos < x1:
             _wandstreifen(raum, M["wand_innen"], pos, x1, y, 1.70, 2.64, side)
+        # Fensterrahmen innen: weiße Blende und tiefe Laibung bis zum Glas (Innenfoto HLB)
+        for f in wg.fenster:
+            fensterrahmen(raum, M, f.x, f.breite, side)
+        # Heizungsverkleidung unter den Fenstern (weiß, unten Lüftungsschlitze) und Garderobenhaken
+        for f in wg.fenster:
+            zf = float(bodenhoehe(np.array([f.x]), G)[0])
+            yv = side * (WAND_Y - 0.03)
+            add_box(raum, M["heizung"], (1.56, 0.06, 0.50), (f.x, yv, zf + 0.31), r=0.01, seg=1)
+            add_box(raum, M["lamellen"], (1.50, 0.064, 0.07), (f.x, yv, zf + 0.12), r=0.004, seg=1)
+        for fa, fb in zip(sorted(f.x for f in wg.fenster)[:-1], sorted(f.x for f in wg.fenster)[1:]):
+            if fb - fa < 2.2:
+                xh = (fa + fb) / 2
+                add_box(raum, M["haken"], (0.025, 0.035, 0.07), (xh, side * (WAND_Y - 0.02), 2.58), r=0.006, seg=1)
+                add_box(raum, M["haken"], (0.025, 0.06, 0.02), (xh, side * (WAND_Y - 0.05), 2.555), r=0.006, seg=1)
         # Gepäckablage (Glas/Metall) über den Sitzen
         for a, b in _sitzbereiche(wg, G, x0, x1):
-            add_box(raum, M["ablage"], (b - a, 0.34, 0.025), ((a + b) / 2, side * (WAND_Y - 0.20), 2.30), r=0.008)
-            add_box(raum, M["ablage"], (b - a, 0.025, 0.05), ((a + b) / 2, side * (WAND_Y - 0.36), 2.29), r=0.008)
+            add_box(raum, M["ablage"], (b - a, 0.34, 0.025), ((a + b) / 2, side * (WAND_Y - 0.20), 2.71), r=0.008)
+            add_box(raum, M["ablage"], (b - a, 0.025, 0.05), ((a + b) / 2, side * (WAND_Y - 0.36), 2.70), r=0.008)
     # Decke mit Lichtbändern (Material Innenlicht: im Spiel schaltbar)
     _decke(raum, M, x0, x1)
     # Stirnwände
@@ -203,7 +278,7 @@ def baue_innen(wg, G, M, L, name, parent, objs):
                     Mx = np.diag([float(face), float(side), 1.0])
                     sitze.extend(ds, mat4(Mx, (xs_, side * 0.27, z)))
                 # Tisch am Fenster
-                sitze.extend(tisch(M), mat4(None, (xg, side * (WAND_Y - 0.21), z)))
+                sitze.extend(tisch(M), mat4(np.diag([1.0, float(side), 1.0]), (xg, side * (WAND_Y - 0.21), z)))
     # Mehrzweckbereiche an den Türen: Klappsitze und Haltestangen
     st = MeshBuilder()
     for t in wg.tueren:
