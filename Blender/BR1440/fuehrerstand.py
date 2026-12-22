@@ -16,48 +16,86 @@ FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 Z_BODEN_FS = 1.18              # Führerstandsboden
 
 
-def _tacho_bild(n=256):
-    img = Image.new("RGB", (n, n), (16, 40, 110))
+def _tacho_bild(n=320):
+    """Geschwindigkeitsanzeige wie im Foto: blauer Grund, weiße Skala 0–160 km/h, Zeiger, Textband."""
+    img = Image.new("RGB", (n, int(n * 1.25)), (14, 48, 160))
     d = ImageDraw.Draw(img)
-    c = n / 2
+    c, cy = n / 2, n * 0.50
     r = n * 0.40
-    for k in range(0, 17):
-        a = math.radians(225 - k * 270 / 16)
-        r0 = r * (0.86 if k % 2 else 0.78)
-        d.line([(c + r0 * math.cos(a), c - r0 * math.sin(a)), (c + r * math.cos(a), c - r * math.sin(a))], fill=(230, 235, 245), width=3)
-    d.arc((c - r, c - r, c + r, c + r), -225 + 90 + 180 - 180, 45, fill=(230, 235, 245), width=2)
-    a = math.radians(200)
-    d.line([(c, c), (c + r * 0.7 * math.cos(a), c - r * 0.7 * math.sin(a))], fill=(255, 255, 255), width=5)
-    d.ellipse((c - 8, c - 8, c + 8, c + 8), fill=(240, 240, 240))
-    f = ImageFont.truetype(FONT, 20)
-    d.text((c - 20, c + r * 0.45), "0 km/h", font=f, fill=(255, 255, 255))
+    f = ImageFont.truetype(FONT, int(n * 0.055))
+    for k in range(0, 33):
+        a = math.radians(225 - k * 270 / 32)
+        lang = k % 4 == 0
+        r0 = r * (0.80 if lang else 0.88)
+        d.line([(c + r0 * math.cos(a), cy - r0 * math.sin(a)), (c + r * math.cos(a), cy - r * math.sin(a))],
+               fill=(235, 240, 250), width=3 if lang else 2)
+        if lang:
+            t = str(k * 5)
+            rt = r * 0.66
+            d.text((c + rt * math.cos(a) - n * 0.03, cy - rt * math.sin(a) - n * 0.03), t, font=f, fill=(235, 240, 250))
+    a = math.radians(225 - 80 * 270 / 160)
+    d.line([(c, cy), (c + r * 0.78 * math.cos(a), cy - r * 0.78 * math.sin(a))], fill=(255, 255, 255), width=6)
+    d.ellipse((c - 12, cy - 12, c + 12, cy + 12), fill=(240, 240, 240))
+    for k in range(4):
+        y = n * 0.98 + k * n * 0.05
+        d.line([(n * 0.12, y), (n * 0.88, y)], fill=(200, 210, 240), width=2)
+    d.text((c - n * 0.12, cy + r * 0.38), "80 km/h", font=f, fill=(255, 255, 255))
     return img
 
 
-def _etcs_bild(w=320, h=256):
-    img = Image.new("RGB", (w, h), (20, 22, 26))
+def _etcs_bild(w=400, h=320):
+    """Großer Diagnosebildschirm links (Foto): schwarz, gelb umrandete Softkeys links und rechts,
+    farbige Statusleiste oben, graue Balken, gelbes Band unten."""
+    img = Image.new("RGB", (w, h), (12, 13, 16))
     d = ImageDraw.Draw(img)
-    for k in range(8):
-        d.rectangle((4, 8 + k * 30, 26, 30 + k * 30), outline=(240, 170, 20), width=2)
-        d.rectangle((w - 26, 8 + k * 30, w - 4, 30 + k * 30), outline=(240, 170, 20), width=2)
-    d.rectangle((40, 30, w - 40, 70), fill=(50, 70, 100))
-    for k in range(12):
-        x = 50 + k * 18
-        d.rectangle((x, 120, x + 8, 200 - (k % 5) * 10), fill=(200, 200, 205))
-    d.rectangle((40, 205, w - 40, 225), fill=(230, 190, 40))
+    for k in range(9):
+        for x0 in (6, w - 34):
+            d.rectangle((x0, 10 + k * 33, x0 + 28, 36 + k * 33), outline=(240, 175, 20), width=3)
+    farben = [(240, 240, 240), (240, 150, 30), (70, 140, 230), (240, 240, 240), (60, 180, 90)]
+    for k, fc in enumerate(farben):
+        d.rectangle((50 + k * 58, 18, 100 + k * 58, 40), fill=fc)
+    d.rectangle((50, 50, w - 50, 70), fill=(60, 80, 110))
+    for k in range(18):
+        x = 60 + k * 16
+        d.rectangle((x, 130 + (k % 4) * 8, x + 8, 230), fill=(205, 205, 210))
+    d.rectangle((50, 250, w - 50, 272), fill=(235, 200, 40))
+    d.rectangle((50, 280, w - 150, 296), fill=(70, 75, 85))
     return img
 
 
-def _anzeige_bild(w=256, h=192, farbe=(60, 90, 140)):
-    img = Image.new("RGB", (w, h), (235, 238, 242))
+def _anzeige_bild(w=320, h=240, farbe=(60, 90, 140)):
+    """Mittlerer Bildschirm (Foto: hellblau mit Kopfzeile und Text)."""
+    img = Image.new("RGB", (w, h), (200, 215, 232))
     d = ImageDraw.Draw(img)
-    d.rectangle((0, 0, w, 26), fill=farbe)
+    d.rectangle((0, 0, w, 30), fill=farbe)
+    f = ImageFont.truetype(FONT, 16)
+    d.text((10, 6), "Willkommen", font=f, fill=(255, 255, 255))
     for k in range(5):
-        d.rectangle((12, 40 + k * 28, w - 12, 60 + k * 28), outline=(120, 125, 135), width=1)
+        d.rectangle((14, 46 + k * 34, w - 14 - (k % 3) * 40, 60 + k * 34), fill=(120, 135, 160))
     return img
 
 
-def _bild_mat(name, img, emit=1.2):
+def _tastatur_bild(w=320, h=240):
+    """Rechter Bildschirm (Foto: Eingabe der Zugdaten mit Zifferntastatur)."""
+    img = Image.new("RGB", (w, h), (226, 230, 236))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, w, 28), fill=(40, 45, 55))
+    f = ImageFont.truetype(FONT, 15)
+    d.text((10, 5), "Zugdaten", font=f, fill=(255, 255, 255))
+    d.rectangle((12, 40, w - 12, 64), fill=(255, 255, 255), outline=(120, 120, 130))
+    ziffern = "789456123 0 "
+    for k in range(12):
+        x = 70 + (k % 3) * 62
+        y = 76 + (k // 3) * 38
+        d.rectangle((x, y, x + 54, y + 32), fill=(250, 250, 252), outline=(110, 115, 125), width=2)
+        if ziffern[k].strip():
+            d.text((x + 21, y + 7), ziffern[k], font=f, fill=(20, 20, 30))
+    for k in range(5):
+        d.rectangle((w - 44, 76 + k * 30, w - 14, 100 + k * 30), fill=(60, 150, 80) if k == 4 else (90, 95, 110))
+    return img
+
+
+def _bild_mat(name, img, emit=0.6):
     im = bau.image_from_pil(name, img)
     return bau.image_material(name, im, rough=0.15, emit_strength=emit)
 
@@ -74,9 +112,11 @@ def _bildflaeche(mb, mat, c, ex, ey, w, h, uv=(0.0, 0.0, 1.0, 1.0)):
 def baue(G, M, name, parent):
     xk = G["x_k"]
     mb = MeshBuilder()
-    pult = bau.principled("Fuehrerpult blau", (0.02, 0.05, 0.32), rough=0.35, coat=0.4)
-    tafel = bau.principled("Instrumententafel", (0.03, 0.035, 0.045), rough=0.45)
-    stoff = bau.principled("Tf-Sitz Stoff", (0.20, 0.21, 0.24), rough=0.95)
+    # Farben nach dem Führerstandsfoto: königsblaues, glänzendes Pult, dunkelblaue Instrumententafel,
+    # blaugrauer Sitzstoff
+    pult = bau.principled("Fuehrerpult blau", (0.018, 0.045, 0.55), rough=0.22, coat=0.6, coat_rough=0.05)
+    tafel = bau.principled("Instrumententafel", (0.022, 0.028, 0.065), rough=0.4)
+    stoff = bau.principled("Tf-Sitz Stoff", (0.10, 0.12, 0.18), rough=0.95)
     riffel = bau.principled("Riffelblech", (0.45, 0.46, 0.47), rough=0.35, metal=0.9)
     wand = M.get("wand_innen") or bau.principled("Innenwand", (0.72, 0.70, 0.66), rough=0.5)
     zb = Z_BODEN_FS
@@ -134,9 +174,11 @@ def baue(G, M, name, parent):
     def tafelpunkt(a, f):
         r = R0 + 0.22 * f
         return np.array([cx + r * math.cos(a), r * math.sin(a) * 1.2, top + 0.40 * f])
-    bilder = [(-0.80, "Licht_Anzeige_ETCS", _etcs_bild(), 0.34, 0.27), (-0.38, "Licht_Anzeige_Tacho", _tacho_bild(), 0.20, 0.20),
+    # Anordnung wie im Foto (vom Fahrer aus): links der große Diagnosebildschirm, dann Tacho, Tastenfeld,
+    # Mittelbildschirm, rechts die Zugdateneingabe, ganz rechts Druckmesser und Notaus (a > 0 = links)
+    bilder = [(0.80, "Licht_Anzeige_ETCS", _etcs_bild(), 0.34, 0.27), (0.38, "Licht_Anzeige_Tacho", _tacho_bild(), 0.20, 0.25),
               (0.0, "Licht_Anzeige_Mitte", _anzeige_bild(), 0.26, 0.19),
-              (0.42, "Licht_Anzeige_rechts", _anzeige_bild(farbe=(40, 40, 50)), 0.22, 0.17)]
+              (-0.42, "Licht_Anzeige_rechts", _tastatur_bild(), 0.24, 0.18)]
     for a, nm, img, w, h in bilder:
         c = tafelpunkt(a, 0.55)
         t = tafelpunkt(a - 0.01, 0.55) - tafelpunkt(a + 0.01, 0.55)     # für den Fahrer nach rechts
@@ -145,33 +187,54 @@ def baue(G, M, name, parent):
         ey /= np.linalg.norm(ey)
         n = np.cross(ex, ey)
         _bildflaeche(mb, _bild_mat(nm, img), c + n * 0.005, ex, ey, w, h)
+    # Reihe farbiger Leuchttasten oben in der Mitte und Tastenfeld zwischen Tacho und Mittelbildschirm (Foto)
+    farben = [(0.85, 0.85, 0.85), (0.8, 0.05, 0.03), (0.85, 0.35, 0.02), (0.85, 0.35, 0.02), (0.05, 0.3, 0.8),
+              (0.85, 0.85, 0.85), (0.05, 0.5, 0.1), (0.85, 0.6, 0.02)]
+    for k, fc in enumerate(farben):
+        a = 0.16 - 0.045 * k
+        p = np.array([cx + (R0 + 0.25) * math.cos(a), (R0 + 0.25) * math.sin(a) * 1.2, top + 0.40])
+        add_box(mb, bau.principled(f"Leuchttaste {k}", fc, rough=0.3, emit=fc, emit_strength=0.8), (0.024, 0.024, 0.012),
+                p, r=0.003)
+    for k in range(12):
+        a = 0.22 - 0.035 * (k % 3)
+        f = 0.50 + 0.09 * (k // 3)
+        c = tafelpunkt(a, f)
+        nrm = np.cross(tafelpunkt(a - 0.01, f) - tafelpunkt(a + 0.01, f), tafelpunkt(a, f + 0.1) - tafelpunkt(a, f - 0.1))
+        nrm /= np.linalg.norm(nrm)
+        fc = [(0.05, 0.3, 0.8), (0.85, 0.35, 0.02), (0.8, 0.05, 0.03), (0.85, 0.85, 0.85)][k % 4]
+        add_box(mb, bau.principled(f"Taste {k % 4}", fc, rough=0.35), (0.022, 0.022, 0.012), c + nrm * 0.006,
+                r=0.003, rot=bau.frame_from_axis(nrm))
+    # Einlegeplatten auf der Pultfläche (dunkler, mit Schaltern), wie im Foto links und rechts
+    for a in (0.62, -0.30):
+        pp = np.array([cx + 0.61 * math.cos(a), 0.61 * math.sin(a) * 1.2, top + 0.006])
+        add_box(mb, tafel, (0.30, 0.26, 0.012), pp, r=0.02, rot=rot_z(a))
     # Druckmesser und Notaus rechts
-    for a, f in ((0.78, 0.65), (0.78, 0.35)):
+    for a, f in ((-0.78, 0.65), (-0.78, 0.35)):
         c = tafelpunkt(a, f)
         nrm = np.cross(tafelpunkt(a - 0.01, f) - tafelpunkt(a + 0.01, f), tafelpunkt(a, f + 0.1) - tafelpunkt(a, f - 0.1))
         nrm /= np.linalg.norm(nrm)
         add_lathe(mb, bau.principled("Druckmesser", (0.9, 0.9, 0.88), rough=0.2), [(0.0, 0.0), (0.045, 0.0), (0.05, 0.01)], 20,
                   mat4(bau.frame_from_axis(nrm), c))
-    c = tafelpunkt(0.98, 0.6)
+    c = tafelpunkt(-0.98, 0.6)
     add_lathe(mb, bau.principled("Notaus", (0.6, 0.02, 0.02), rough=0.3), [(0.0, 0.035), (0.045, 0.03), (0.05, 0.0), (0.03, -0.03)], 20,
               mat4(None, c + np.array([0, 0, 0.0])))
     # Fahr-/Bremshebel links der Mitte, Schalter
-    hp = np.array([cx + 0.62 * math.cos(-0.45), 0.62 * math.sin(-0.45) * 1.2, top])
+    hp = np.array([cx + 0.62 * math.cos(0.45), 0.62 * math.sin(0.45) * 1.2, top])
     add_box(mb, tafel, (0.24, 0.16, 0.02), hp + [0, 0, 0.01], r=0.01)
     cylinder(mb, tafel, hp + [0, 0, 0.01], hp + [0.0, 0.0, 0.16], 0.012, 8)
     add_lathe(mb, tafel, [(0.0, -0.03), (0.035, -0.02), (0.035, 0.02), (0.0, 0.035)], 16, mat4(None, hp + [0, 0, 0.19]))
     for k in range(8):
-        a = -0.1 + 0.08 * k
+        a = -0.1 - 0.06 * k
         p = np.array([cx + 0.66 * math.cos(a), 0.66 * math.sin(a) * 1.2, top + 0.005])
         add_lathe(mb, bau.principled("Taster", (0.85, 0.85, 0.82) if k % 3 else (0.7, 0.1, 0.05), rough=0.3),
                   [(0.0, 0.012), (0.014, 0.01), (0.016, 0.0)], 12, mat4(None, p))
     # Joystick mit gelbem Knopf (links)
-    jp = np.array([cx + 0.62 * math.cos(-0.85), 0.62 * math.sin(-0.85) * 1.2, top])
+    jp = np.array([cx + 0.62 * math.cos(0.85), 0.62 * math.sin(0.85) * 1.2, top])
     cylinder(mb, tafel, jp, jp + [0, 0, 0.08], 0.008, 8)
     add_lathe(mb, bau.principled("Knopf gelb", (0.9, 0.7, 0.02), rough=0.3), [(0.0, -0.015), (0.018, 0.0), (0.0, 0.016)], 12,
               mat4(None, jp + [0, 0, 0.09]))
     # Mikrofon (Schwanenhals)
-    mp = tafelpunkt(0.18, 1.0)
+    mp = tafelpunkt(-0.18, 1.0)
     tube(mb, tafel, fillet_path(np.array([mp, mp + [-0.05, 0, 0.18], mp + [-0.18, -0.02, 0.26]]), 0.08), 0.008, 8)
     # Tf-Sitz (Mitte)
     xs = cx - 0.30

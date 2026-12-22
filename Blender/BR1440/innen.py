@@ -121,23 +121,23 @@ def doppelsitz(M):
     for yc in (0.255, 0.735):
         add_box(mb, M["sitzstoff"], (0.47, 0.45, 0.12), (0.03, yc, 0.45), r=0.05, uv_scale=0.6, seg=1)
         add_box(mb, M["sitzstoff"], (0.09, 0.44, 0.50), (-0.205, yc, 0.78), r=0.04, rot=R, uv_scale=0.6, seg=1)
-        add_box(mb, M["kopfteil"], (0.15, 0.46, 0.30), (-0.288, yc, 1.15), r=0.06, rot=R, seg=2)
-        add_box(mb, M["sitzschale"], (0.035, 0.46, 0.70), (-0.292, yc, 0.76), r=0.015, rot=R, seg=1)
+        add_box(mb, M["kopfteil"], (0.15, 0.46, 0.30), (-0.288, yc, 1.15), r=0.06, rot=R, seg=1)
+        add_box(mb, M["sitzschale"], (0.035, 0.46, 0.70), (-0.292, yc, 0.76), r=0.0, rot=R)
     # silberne Seitenrahmen an beiden Enden: Lehnenholm, Sitzholm, Gelenkkappe
     for yy in (0.012, 0.988):
-        add_box(mb, M["rahmen"], (0.08, 0.024, 0.74), (-0.22, yy, 0.83), r=0.012, rot=R, seg=1)
-        add_box(mb, M["rahmen"], (0.52, 0.024, 0.09), (-0.01, yy, 0.40), r=0.012, seg=1)
-        cylinder(mb, M["rahmen"], (-0.20, yy - 0.022, 0.47), (-0.20, yy + 0.022, 0.47), 0.042, 12)
+        add_box(mb, M["rahmen"], (0.08, 0.024, 0.74), (-0.22, yy, 0.83), r=0.0, rot=R)
+        add_box(mb, M["rahmen"], (0.52, 0.024, 0.09), (-0.01, yy, 0.40), r=0.0)
+        cylinder(mb, M["rahmen"], (-0.20, yy - 0.022, 0.47), (-0.20, yy + 0.022, 0.47), 0.042, 8)
     # Armlehnen: Bügel mit Holzauflage
     for yy in (0.035, 0.965):
-        add_box(mb, M["armlehne"], (0.30, 0.055, 0.028), (0.0, yy, 0.668), r=0.012, seg=1)
+        add_box(mb, M["armlehne"], (0.30, 0.055, 0.028), (0.0, yy, 0.668), r=0.0)
         tube(mb, M["rahmen"], fillet_path(np.array([(-0.16, yy, 0.50), (-0.15, yy, 0.652), (0.13, yy, 0.652),
-                                                    (0.15, yy, 0.56)]), 0.04, 3), 0.011, 6)
+                                                    (0.15, yy, 0.56)]), 0.04, 2), 0.011, 5)
     # Haltegriff am Kopfteil (Gang)
-    tube(mb, M["stange"], fillet_path(np.array([(-0.30, 0.0, 1.0), (-0.30, -0.02, 1.22), (-0.30, 0.15, 1.24)]), 0.05, 3), 0.012, 6)
-    # Fuß (Kragträger zur Wand) und Sockel
-    add_box(mb, M["sitzschale"], (0.30, 0.90, 0.05), (-0.02, 0.50, 0.34), r=0.01, seg=1)
-    add_box(mb, M["kopfteil"], (0.08, 0.10, 0.34), (-0.02, 0.12, 0.17), r=0.01, seg=1)
+    tube(mb, M["stange"], fillet_path(np.array([(-0.30, 0.0, 1.0), (-0.30, -0.02, 1.22), (-0.30, 0.15, 1.24)]), 0.05, 2), 0.012, 5)
+    # Fuß (Kragträger zur Wand) und Sockel (unter dem Sitz, kantig)
+    add_box(mb, M["sitzschale"], (0.30, 0.90, 0.05), (-0.02, 0.50, 0.34), r=0.0)
+    add_box(mb, M["kopfteil"], (0.08, 0.10, 0.34), (-0.02, 0.12, 0.17), r=0.0)
     return mb
 
 

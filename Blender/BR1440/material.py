@@ -20,11 +20,11 @@ LACKIERUNGEN = {
     # hellgraues Band unten, dunkelgraue Schürze, lichtgraue Türen, dünner lichtgrauer Streifen oben
     "db_sbahn": dict(kasten=srgb(204, 16, 20), haube=srgb(122, 126, 131), band=srgb(203, 207, 205),
                      schuerze=srgb(74, 78, 82), tuer=srgb(196, 200, 200), tuer_rahmen=srgb(150, 154, 156),
-                     streifen=srgb(203, 207, 205), dach=srgb(176, 180, 182), dachgeraet=srgb(132, 136, 140),
+                     streifen=srgb(203, 207, 205), dach=srgb(176, 180, 182), dachgeraet=srgb(96, 100, 106),
                      uebergang=srgb(204, 16, 20), streifen_oben=True, sbahn=True),
     "db_regio": dict(kasten=srgb(204, 16, 20), haube=srgb(122, 126, 131), band=srgb(203, 207, 205),
                      schuerze=srgb(74, 78, 82), tuer=srgb(196, 200, 200), tuer_rahmen=srgb(150, 154, 156),
-                     streifen=srgb(203, 207, 205), dach=srgb(176, 180, 182), dachgeraet=srgb(132, 136, 140),
+                     streifen=srgb(203, 207, 205), dach=srgb(176, 180, 182), dachgeraet=srgb(96, 100, 106),
                      uebergang=srgb(204, 16, 20), streifen_oben=True, sbahn=False, erste_klasse=True),
     # HLB (Fotos ET 348, ET 350, ET 352, Vierteiler in Bad Vilbel): dunkle Haube und Kinn, rotes Gesicht,
     # gelbe Kopfseiten, roter Schrägstreifen hinter der Tf-Tür, silbergrauer Kasten mit rotem Dachband,
@@ -46,8 +46,8 @@ LICHTER = {
     "licht_fuehrerstand": ("Licht_Fuehrerstand", (0.92, 0.92, 0.90), (1.0, 0.96, 0.90), 3.0, True),
 }
 # Bildschirme im Führerstand (Name -> Stärke eingeschaltet), Textur bleibt
-ANZEIGEN = {"Licht_Anzeige_ETCS": 1.2, "Licht_Anzeige_Tacho": 1.2, "Licht_Anzeige_Mitte": 1.2,
-            "Licht_Anzeige_rechts": 1.2}
+ANZEIGEN = {"Licht_Anzeige_ETCS": 0.6, "Licht_Anzeige_Tacho": 0.6, "Licht_Anzeige_Mitte": 0.6,
+            "Licht_Anzeige_rechts": 0.6}
 
 
 def lichter_liste():
@@ -87,10 +87,11 @@ def materialien(lack="db_sbahn"):
     M["wand_innen"] = principled("Innenwand", (0.72, 0.70, 0.66), rough=0.5)
     M["metall"] = principled("Metall grau", (0.30, 0.31, 0.32), rough=0.45, metal=0.8)
     M["stahl"] = principled("Stahl blank", (0.55, 0.56, 0.57), rough=0.25, metal=1.0)
-    M["rad"] = principled("Rad", (0.22, 0.2, 0.19), rough=0.5, metal=0.85)
+    # Radscheiben dunkel (Bremsstaub, Fotos), nur die Lauffläche blank
+    M["rad"] = principled("Rad", (0.075, 0.064, 0.058), rough=0.68, metal=0.45)
     M["lauf"] = principled("Radlauffläche", (0.62, 0.62, 0.63), rough=0.18, metal=1.0)
     M["drehgestell"] = principled("Drehgestell", (0.028, 0.029, 0.031), rough=0.6, metal=0.2)
-    M["drehgestell_grau"] = principled("Drehgestell grau", (0.09, 0.093, 0.1), rough=0.55, metal=0.3)
+    M["drehgestell_grau"] = principled("Drehgestell grau", (0.05, 0.052, 0.056), rough=0.6, metal=0.15)
     M["feder"] = principled("Feder", (0.035, 0.035, 0.038), rough=0.5, metal=0.5)
     M["rost"] = principled("Bremse", (0.12, 0.07, 0.045), rough=0.8, metal=0.5)
     M["gelb"] = principled("Warnfarbe gelb", srgb(240, 190, 0), rough=0.4)

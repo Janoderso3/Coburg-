@@ -27,8 +27,10 @@ Zu jeder Variante gibt es eine leichte Fassung ohne Fahrgastraum und Führerstan
 | ![HLB ET 352](bilder/hlb3_front.jpg) | ![HLB-Vierteiler](bilder/hlb4_seite.jpg) |
 | RE 8 (5-teilig) | |
 | ![RE 8](bilder/regio5_front.jpg) | |
-| Fahrgastraum | Führerstand |
+| Fahrgastraum (HLB) | Führerstand |
 | ![Fahrgastraum](bilder/fahrgastraum.jpg) | ![Führerstand](bilder/fuehrerstand.jpg) |
+| Dach (S-Bahn Nürnberg) | |
+| ![Dach](bilder/dach.jpg) | |
 
 Im Betrachter fährt der Zug durch einen Bogen; Wagen und Jakobs-Drehgestelle folgen dem Gleis:
 
@@ -140,20 +142,30 @@ Ausstattung:
   oberen Türrahmen.
 - **Drehgestelle:** Enddrehgestell mit Fahrmotoren und Sandrohren, Jakobs-Drehgestell mit
   Wellenbremsscheiben. Beide haben Primärfedern, Luftfedern, Dämpfer und Radsätze mit Spurkranz.
-- **Dach:**
-  - Stromrichter-Verkleidung mit Lüftungsgittern, Bremswiderstand mit Gitterdeckel, Klimageräte
-  - Silikon-Isolatoren, Dachleitung, Hauptschalter
-  - Einholm-Stromabnehmer (DB-Wippe 1950 mm) als Gelenkkette
-- **Fahrgastraum:**
+- **Dach** (Draufsicht 1440 011 in Trier, Seitenansicht 1440 020):
+  - Gerätekästen mit schrägen, gelamellten Seiten in Anthrazit: hinter der Haube ein flaches
+    Gerätebündel mit Rohr, dann das große Klimagerät mit Lüftern, Lüfterklappe, Bremswiderstand mit
+    Gitterdeckel und flache Kästen bis zum Übergang
+  - Silikon-Isolatoren, Dachleitung, schwarze Kabelschlaufen an den Übergängen, Hauptschalter
+  - Einholm-Stromabnehmer (DB-Wippe 1950 mm) als Gelenkkette; beim HLB-Vierteiler am hinteren Ende
+    von Wagen 2
+- **Fahrgastraum** (HLB nach dem Innenfoto des Vierteilers, 2. Klasse):
   - Niederflur 0,80 m, über den Drehgestellen 1,18 m mit Rampen
-  - Sitzgruppen 2+2 vis-à-vis in der Fensterteilung, Kopfteile, Armlehnen, Tische, Haltegriffe
-  - Gepäckablagen, Lichtbänder, Mehrzweckbereiche mit Klappsitzen und Haltestangen
+  - Sitzgruppen 2+2 vis-à-vis in der Fensterteilung: dunkle Kopfschale, silberne Seitenrahmen mit
+    runder Gelenkkappe, Armlehnen als Bügel mit Holzauflage, Haltegriff am Gang
+  - Bezüge: HLB orange-rot mit Pinselstrichen in Gelb, Rot und Grau; DB blau gemustert
+  - breiter Holztisch (0,66 m) mit weißem Fuß und Abfallbehälter, weiße Fensterblenden mit Laibung,
+    Heizungsverkleidung mit Lüftungsschlitzen, Garderobenhaken, cremeweiße Wände (HLB)
+  - Gepäckablagen über den Fenstern, Lichtbänder, Mehrzweckbereiche mit Klappsitzen und Haltestangen
   - gelbe Einstiegskanten, Fahrgastinfo-Bildschirme, Universal-WC im ersten Mittelwagen
-  - Die Sitzbezüge sind blau gemustert (DB) bzw. rot-orange (HLB) wie im Innenfoto.
 - **Führerstand** nach dem Foto aus Leipzig:
-  - blaues, um den Fahrer gezogenes Pult mit Bildschirmen (Tacho, ETCS, Anzeigen)
-  - Druckmesser, Notaus, Fahr-/Bremshebel, Mikrofon, Tf-Sitz, Riffelblechboden
+  - königsblaues, glänzendes Pult um den mittigen Fahrerplatz
+  - vom Fahrer aus links der Diagnosebildschirm mit gelben Softkeys, dann Tacho, Feld mit farbigen
+    Tasten, Mittelbildschirm, rechts Zugdateneingabe mit Zifferntastatur, Druckmesser und Notaus
+  - Reihe farbiger Leuchttasten oben, Fahr-/Bremshebel, gelber Knopf, Schwanenhalsmikrofon,
+    Tf-Sitz mit blaugrauem Stoff, Riffelblechboden, Deckenleuchte
   - Zugzielanzeige als LED-Punktmatrix hinter der Scheibe
+- **Drehgestelle:** dunkle Radscheiben mit blanker Lauffläche, dunkle Achslagerdeckel
 - **Beschriftung:** alle Schilder in einem Atlas mit einem Material (`beschriftung.py`):
   - Original-Logos von Wikimedia Commons (Ordner `logos/`, Quellen in `logos/QUELLEN.md`):
     DB-Keks, S-Bahn-Zeichen und Schriftzug „S-Bahn Nürnberg“, Bahnland Bayern, Alstom, HLB, RMV
@@ -234,7 +246,8 @@ Enthalten sind RB75 und RB11 (HLB), S1 bis S4 (S-Bahn Nürnberg), RE8, RB27 und 
 „Nicht einsteigen“, „Sonderfahrt“ und eine dunkle Zeile. Der Betrachter zeigt das mit der Zielauswahl.
 
 **Draw-Calls:** Sitze, Raum und Ausstattung sind je Wagen zu wenigen Netzen zusammengefasst. Die
-volle 4-teilige Fassung hat rund 590 000 Dreiecke, die Außenfassung etwa die Hälfte.
+volle 4-teilige Fassung hat rund 720 000 Dreiecke (davon gut 200 000 in den Sitzen), die
+Außenfassung rund 415 000. Für Züge, in die der Spieler nicht einsteigt, ist die Außenfassung gedacht.
 
 ## Dateien
 
@@ -265,8 +278,8 @@ python -m venv bvenv
 bvenv/bin/pip install bpy shapely mapbox-earcut numpy pillow
 bvenv/bin/python zug.py --variante sbahn4 --blend br1440_sbahn4.blend --glb roh_sbahn4.glb
 bvenv/bin/python zug.py --variante sbahn4 --ohne-innen --glb roh_sbahn4_aussen.glb
-npx gltfpack -i roh_sbahn4.glb -o modelle/br1440_sbahn4.glb -cc -kn -km -ke
-npx gltfpack -i roh_sbahn4.glb -o modelle/spiel/br1440_sbahn4.glb -kn -km -ke
+npx gltfpack -i roh_sbahn4.glb -o modelle/br1440_sbahn4.glb -cc -kn -km -ke -vp 16
+npx gltfpack -i roh_sbahn4.glb -o modelle/spiel/br1440_sbahn4.glb -kn -km -ke -vp 16
 bvenv/bin/python ansichten.py --blend br1440_sbahn4.blend --out renders --views front34,seite,innen,fuehrerstand
 ```
 

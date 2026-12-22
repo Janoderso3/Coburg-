@@ -25,17 +25,18 @@ H_GELENK = 0.42                # Gelenkpunkt des Unterarms über der Dachmitte
 WIPPE_B = 1.95                 # Wippenbreite (DB-Regelwippe 1950 mm)
 
 
-def gehaeuse(mb, M, x0, x1, h, breite=2.10, schraeg=0.45, gitter=False, mat=None, z0=None):
-    """Geräteverkleidung als Prisma mit schrägen Stirnseiten und abgerundeten Längskanten.
+def gehaeuse(mb, M, x0, x1, h, breite=2.10, schraeg=0.45, gitter=False, mat=None, z0=None, einzug=0.22):
+    """Geräteverkleidung: Querschnitt ein Trapez (Seiten um `einzug` nach innen geneigt, oben flach mit
+    gerundeten Kanten, Fotos 1440 011 von oben und 1440 020 von der Seite), Stirnseiten schräg.
     x0 < x1 (wagenlokal), h über der Dachmitte."""
     mat = mat or M["dachgeraet"]
     z0 = Z_DACH - 0.06 if z0 is None else z0
     b = breite / 2
-    # Querschnitt (y, z) mit gerundeten oberen Kanten
-    r = 0.10
-    prof = [(-b, 0.0), (b, 0.0), (b, h - r), (b - r * 0.3, h - r * 0.3), (b - r, h), (-b + r, h), (-b + r * 0.3, h - r * 0.3), (-b, h - r)]
-    # Längs: Schrägen vorn/hinten (Skalierung der Höhe)
-    xs = [x0, x0 + schraeg, x1 - schraeg, x1]
+    e = min(einzug, b * 0.4)
+    r = 0.08
+    bt = b - e                                   # halbe Breite oben
+    prof = [(-b, 0.0), (b, 0.0), (bt + r * 0.2, h - r), (bt - r * 0.3, h - r * 0.2), (bt - r, h),
+            (-bt + r, h), (-bt + r * 0.3, h - r * 0.2), (-bt - r * 0.2, h - r)]
     for xa, xb, fa, fb in ((x0, x0 + schraeg, 0.15, 1.0), (x0 + schraeg, x1 - schraeg, 1.0, 1.0), (x1 - schraeg, x1, 1.0, 0.15)):
         if xb - xa < 1e-3:
             continue
@@ -46,36 +47,49 @@ def gehaeuse(mb, M, x0, x1, h, breite=2.10, schraeg=0.45, gitter=False, mat=None
         F = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
         W = np.concatenate([np.column_stack([np.zeros(n), np.array(prof)[:, 0], np.array(prof)[:, 1] - h * 0.3])] * 2)
         mb.add(P, F, mat, flip_to=W)
-    # Stirnflächen
     for xe, sg in ((x0, -1), (x1, 1)):
         P2, T2 = bau.triangulate_2d(bau.poly([(y, z * 0.15) for y, z in prof]))
         P3 = np.column_stack([np.full(len(P2), xe), P2[:, 0], z0 + P2[:, 1]])
         mb.add(P3, T2.tolist(), mat, flip_to=np.tile([sg, 0, 0], (len(P3), 1)))
-    # Lüftungsgitter an den Seiten (dunkle Felder mit Lamellen)
+    # Lüftungsgitter auf den schrägen Seiten: dunkles Feld mit hellen Lamellen
+    th = math.atan2(e, h)                        # Neigung der Seite gegen die Senkrechte
     n_g = max(1, int((x1 - x0 - 2 * schraeg) / 1.1))
     for k in range(n_g):
         xc = x0 + schraeg + (k + 0.5) * (x1 - x0 - 2 * schraeg) / n_g
-        for s in (-1, 1):
-            add_box(mb, M["schwarz"], (0.75, 0.01, h * 0.45), (xc, s * (b + 0.003), z0 + h * 0.45), r=0.0)
-            for j in range(3):
-                add_box(mb, M["dachgeraet_hell"], (0.75, 0.012, 0.012), (xc, s * (b + 0.008), z0 + h * (0.30 + 0.10 * j)), r=0.0)
+        for sgn in (-1, 1):
+            Rg = rot_x(sgn * th)
+            yc = sgn * (b - e * 0.45 + 0.004)
+            zc = z0 + h * 0.45
+            add_box(mb, M["schwarz"], (0.75, 0.01, h * 0.55), (xc, yc, zc), r=0.0, rot=Rg)
+            for jj in range(4):
+                dz = h * (-0.18 + 0.12 * jj)
+                add_box(mb, M["dachgeraet_hell"], (0.75, 0.012, 0.014),
+                        (xc, yc + sgn * 0.006 - sgn * dz * math.tan(th), zc + dz), r=0.0, rot=Rg)
     if gitter:
-        add_box(mb, M["dachgeraet_hell"], (x1 - x0 - 2 * schraeg - 0.1, breite - 0.4, 0.02), ((x0 + x1) / 2, 0.0, z0 + h + 0.01), r=0.0)
-        for j in range(int((x1 - x0) / 0.25)):
-            xg = x0 + schraeg + 0.06 + j * 0.25
+        add_box(mb, M["dachgeraet_hell"], (x1 - x0 - 2 * schraeg - 0.1, 2 * bt - 0.2, 0.02), ((x0 + x1) / 2, 0.0, z0 + h + 0.01), r=0.0)
+        for jj in range(int((x1 - x0) / 0.25)):
+            xg = x0 + schraeg + 0.06 + jj * 0.25
             if xg > x1 - schraeg - 0.06:
                 break
-            add_box(mb, M["schwarz"], (0.04, breite - 0.45, 0.01), (xg, 0.0, z0 + h + 0.021), r=0.0)
+            add_box(mb, M["schwarz"], (0.04, 2 * bt - 0.25, 0.01), (xg, 0.0, z0 + h + 0.021), r=0.0)
 
 
-def klimageraet(mb, M, xc, laenge=2.6):
-    gehaeuse(mb, M, xc - laenge / 2, xc + laenge / 2, 0.34, 2.0, 0.35, gitter=False)
+def schlaufen(mb, M, x, richtung):
+    """Schwarze Kabelschlaufen der Dachleitung am Wagenübergang (Fotos Bad Vilbel, 1440 020)."""
+    for yy in (-0.28, 0.28):
+        pts = [(x, yy, Z_DACH - 0.02), (x + richtung * 0.05, yy, Z_DACH + 0.30), (x + richtung * 0.32, yy, Z_DACH + 0.36),
+               (x + richtung * 0.48, yy, Z_DACH + 0.12), (x + richtung * 0.40, yy, Z_DACH - 0.02)]
+        tube(mb, M["schwarz"], fillet_path(np.array(pts), 0.12, 6), 0.035, 10)
+
+
+def klimageraet(mb, M, xc, laenge=2.6, h=0.34, breite=2.0):
+    gehaeuse(mb, M, xc - laenge / 2, xc + laenge / 2, h, breite, 0.35, gitter=False)
     # Ansauggitter oben
     for s in (-1, 1):
-        add_box(mb, M["schwarz"], (laenge - 0.9, 0.55, 0.012), (xc, s * 0.45, Z_DACH - 0.06 + 0.345), r=0.0)
+        add_box(mb, M["schwarz"], (laenge - 0.9, 0.42, 0.012), (xc, s * 0.32, Z_DACH - 0.06 + h + 0.005), r=0.0)
     # Lüfterkreise
     for dx in (-0.55, 0.55):
-        add_lathe(mb, M["schwarz"], [(0.0, 0.0), (0.26, 0.0), (0.27, 0.01)], 24, mat4(None, (xc + dx, 0.0, Z_DACH - 0.06 + 0.342)))
+        add_lathe(mb, M["schwarz"], [(0.0, 0.0), (0.24, 0.0), (0.25, 0.01)], 24, mat4(None, (xc + dx, 0.0, Z_DACH - 0.06 + h + 0.002)))
 
 
 def isolator(mb, M, p0, p1, r=0.10, schirme=6):
@@ -97,19 +111,31 @@ def ausstattung(art, M, wagen_laenge, x_hinten, x_vorn, kopf_x=None):
     """Dachgeräte eines Wagens (ohne Stromabnehmer-Gelenkkette). Rückgabe MeshBuilder."""
     mb = MeshBuilder()
     if art == "end":
+        # Aufteilung nach der Draufsicht von 1440 011 (Trier) und der Seitenansicht von 1440 020:
+        # hinter der Haube ein flaches Gerätebündel mit Rohr, dann das große Klimagerät mit schrägen,
+        # gelamellten Seiten, danach flache Kästen bis zum Übergang
         xs = kopf_x - 0.05                       # Beginn hinter der Kopfnaht
-        gehaeuse(mb, M, xs - 6.6, xs, 0.48, 2.20, 0.55)                 # Stromrichter
-        gehaeuse(mb, M, xs - 11.4, xs - 6.9, 0.36, 2.0, 0.30, gitter=True)   # Bremswiderstand
-        klimageraet(mb, M, xs - 13.4)
+        gehaeuse(mb, M, xs - 2.6, xs - 0.1, 0.30, 1.90, 0.30)                     # Gerätebündel
+        tube(mb, M["stahl"], fillet_path(np.array([(xs - 0.4, 0.55, Z_DACH + 0.30), (xs - 1.2, 0.20, Z_DACH + 0.36),
+                                                    (xs - 2.2, -0.45, Z_DACH + 0.33)]), 0.2, 4), 0.035, 8)
+        add_box(mb, M["dachgeraet_hell"], (0.6, 0.5, 0.12), (xs - 1.6, -0.45, Z_DACH + 0.30), r=0.02)
+        klimageraet(mb, M, xs - 4.3, laenge=3.0, h=0.50, breite=2.2)               # Klimagerät
+        gehaeuse(mb, M, xs - 7.9, xs - 6.0, 0.38, 2.1, 0.25)
+        gehaeuse(mb, M, xs - 9.8, xs - 8.0, 0.36, 2.1, 0.25)
+        add_box(mb, M["schwarz"], (0.55, 0.55, 0.10), (xs - 8.9, 0.15, Z_DACH + 0.33), r=0.02)  # schwarzer Lüfter
+        gehaeuse(mb, M, xs - 11.8, xs - 10.0, 0.45, 2.1, 0.40, gitter=True)      # Bremswiderstand
+        gehaeuse(mb, M, xs - 14.6, xs - 12.0, 0.25, 1.9, 0.25)
         # Isolatoren und Dachleitung zum Nachbarwagen
         xe = x_hinten + 0.55
         for s in (-0.35, 0.35):
             isolator(mb, M, (xe + 0.55, s, Z_DACH + 0.05), (xe + 0.05, s, Z_DACH + 0.05), 0.17, 7)
             add_box(mb, M["dachgeraet"], (0.7, 0.16, 0.08), (xe + 0.3, s, Z_DACH - 0.01), r=0.01)
         dachleitung(mb, M, [(xe + 0.6, 0.0, Z_DACH + 0.20), (xe - 0.2, 0.0, Z_DACH + 0.20), (x_hinten - 0.19, 0.0, Z_DACH + 0.25)])
+        schlaufen(mb, M, x_hinten + 0.05, +1)
     elif art == "pant":
         xa, xb = x_hinten, x_vorn
         dachleitung(mb, M, [(xb + 0.19, 0.0, Z_DACH + 0.25), (xb - 0.6, 0.0, Z_DACH + 0.20), (xb - 1.4, 0.0, Z_DACH + 0.20)])
+        schlaufen(mb, M, xb - 0.05, -1)
         gehaeuse(mb, M, xb - 2.3, xb - 0.15, 0.22, 2.0, 0.6)                # flache Verkleidung
         for s in (-0.35, 0.35):
             isolator(mb, M, (xb - 1.5, s, Z_DACH + 0.08), (xb - 2.0, s, Z_DACH + 0.08), 0.17, 7)

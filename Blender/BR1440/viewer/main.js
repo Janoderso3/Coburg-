@@ -321,7 +321,10 @@ renderer.domElement.addEventListener("pointerup", (e) => {
       const clip = m[1] + "_auf";
       offen[clip] = !offen[clip];
       spiele(clip, offen[clip]);
-      el("status").textContent = (offen[clip] ? "öffne " : "schließe ") + m[1].replace("_", " ");
+      const t = /^W(\d+)_(?:Tuer(\d+)|TfTuer)_([LR])$/.exec(m[1]);
+      const seite = t[3] === "L" ? "links" : "rechts";
+      const was = t[2] ? `Tür ${t[2]} ${seite}` : `Führerstandstür ${seite}`;
+      el("status").textContent = `${offen[clip] ? "öffne" : "schließe"} Wagen ${t[1]}, ${was}`;
       setTimeout(() => { el("status").textContent = ""; }, 1500);
       break;
     }
