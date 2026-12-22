@@ -20,6 +20,14 @@ Zu jeder Variante gibt es eine leichte Fassung ohne Fahrgastraum und Führerstan
 - `modelle/spiel/` – für Unity, Godot und andere Engines: ohne meshopt, nur mit
   `KHR_mesh_quantization` (ganzzahlige Vertexdaten, ohne Decoder lesbar)
 
+**HLB komplett in einer Datei:** `modelle/br1440_hlb_voll.glb` (33 MB) enthält beide HLB-Züge,
+ET 352 (dreiteilig) und den Vierteiler, jeweils mit Fahrgastraum, Führerstand, allen Animationen und
+Extras. Die Daten haben volle Genauigkeit (Gleitkomma) und brauchen keine Erweiterung; die Datei öffnet
+in Blender, Unity, Godot, three.js und einfachen glTF-Betrachtern (Khronos-Validator: 0 Fehler,
+0 Warnungen). Der Vierteiler steht 6 m daneben auf einem Parallelgleis. Alle Knoten unter den Wurzeln
+und alle Animationen tragen die Variante als Vorsilbe (`hlb3_W1_Tuer1_La`, `hlb4_Tueren_links_auf`),
+damit die Namen eindeutig sind; die Materialnamen (Lichter, Anzeigen) bleiben gleich.
+
 ![S-Bahn Nürnberg](bilder/sbahn4_front.jpg)
 
 | HLB ET 352 (3-teilig) | HLB-Vierteiler, Kopfseite |
@@ -297,6 +305,7 @@ Außenfassung rund 415 000. Für Züge, in die der Spieler nicht einsteigt, ist 
 | `material.py` | Materialien und Lackierungen (DB S-Bahn, DB Regio, HLB) |
 | `masse.py` | Maße, Fenster-/Türlagen, Varianten |
 | `zug.py` | Zusammenbau, Animationen, Export |
+| `paket.py` | mehrere GLB zu einer Datei zusammenfassen (HLB komplett) |
 | `abgleich.py` | Kameras aus den Fotos, Überlagerung Modell/Foto |
 | `ansichten.py` | Renderansichten (Cycles) |
 | `viewer/` | 3D-Betrachter (`index.html`, `main.js`, gebündelt in `br1440-viewer.js`) |
@@ -312,6 +321,10 @@ bvenv/bin/python zug.py --variante sbahn4 --blend br1440_sbahn4.blend --glb roh_
 bvenv/bin/python zug.py --variante sbahn4 --ohne-innen --glb roh_sbahn4_aussen.glb
 npx gltfpack -i roh_sbahn4.glb -o modelle/br1440_sbahn4.glb -cc -kn -km -ke -vp 16
 npx gltfpack -i roh_sbahn4.glb -o modelle/spiel/br1440_sbahn4.glb -kn -km -ke -vp 16
+# HLB in einer Datei: beide Züge ohne Quantisierung, dann zusammenfassen
+npx gltfpack -i roh_hlb3.glb -o voll_hlb3.glb -noq -kn -km -ke
+npx gltfpack -i roh_hlb4.glb -o voll_hlb4.glb -noq -kn -km -ke
+python paket.py -o modelle/br1440_hlb_voll.glb voll_hlb3.glb voll_hlb4.glb --abstand 6
 bvenv/bin/python ansichten.py --blend br1440_sbahn4.blend --out renders --views front34,seite,innen,fuehrerstand
 ```
 
