@@ -232,14 +232,59 @@ def bodenhoehe(x, G):
     return z
 
 
+def tft_monitor(mb, M, x, y, z_boden, richtung):
+    """TFT-Monitor 19 Zoll (Bild 0,376 x 0,282 m) im hellgrauen Gehäuse 0,43 x 0,34 x 0,07 m mit Lüftungsschlitzen
+    links und Sensor oben rechts, auf einer Säule vom Boden; Bildmitte 1,50 m über dem Boden. richtung: +1/-1
+    = Bildschirm schaut nach +x/-x. UV: Rasterfeld 0 des Fahrgastinfo-Atlas (links oben)."""
+    sp, ze = M["_fgi_raster"]
+    zc = z_boden + 1.50
+    add_box(mb, M["monitor_gehaeuse"], (0.07, 0.43, 0.34), (x, y, zc), r=0.018)
+    n = np.array([float(richtung), 0.0, 0.0])
+    ex = np.array([0.0, float(richtung), 0.0])             # für den Betrachter nach rechts (ex x ey = n)
+    ey = np.array([0.0, 0.0, 1.0])
+    vorn = np.array([x, y, zc]) + n * 0.036
+    # Bildschirm (schwarzer Rand) und Bild
+    _bildflaeche(mb, M["anzeige_innen_geh"], vorn, ex, ey, 0.39, 0.295)
+    _bildflaeche(mb, M["fahrgastinfo"], vorn + n * 0.001, ex, ey, 0.376, 0.282, (0.0, 1.0 - 1.0 / ze, 1.0 / sp, 1.0))
+    # Lüftungsschlitze links im Rahmen, Sensor oben rechts
+    for k in range(7):
+        _bildflaeche(mb, M["anzeige_innen_geh"], vorn - ex * 0.2 + ey * (-0.06 + 0.02 * k), ex, ey, 0.004, 0.012)
+    _bildflaeche(mb, M["anzeige_innen_geh"], vorn + ex * 0.195 + ey * 0.155, ex, ey, 0.008, 0.008)
+    # Säule vom Boden bis unter das Gehäuse (hinter dem Bildschirm)
+    add_box(mb, M["monitor_gehaeuse"], (0.05, 0.08, zc - 0.17 - z_boden), (x - n[0] * 0.01, y, (zc - 0.17 + z_boden) / 2), r=0.01)
+
+
+def led_innenanzeige(mb, M, x, richtung):
+    """LED-Innenanzeige (orange, 160 x 19 Punkte) quer unter der Decke in Gangmitte, an zwei Stangen
+    abgehängt; richtung +1/-1 = Anzeige schaut nach +x/-x. UV: Zeile 0 des Innenanzeige-Atlas."""
+    zeilen = 2 * M["_n_ziele"]
+    zc = DECKE - 0.15
+    w, h = 0.88, 0.88 * 19 / 160
+    add_box(mb, M["anzeige_innen_geh"], (0.07, w + 0.08, h + 0.07), (x, 0.0, zc), r=0.012)
+    n = np.array([float(richtung), 0.0, 0.0])
+    ex = np.array([0.0, float(richtung), 0.0])
+    ey = np.array([0.0, 0.0, 1.0])
+    _bildflaeche(mb, M["innenanzeige"], np.array([x, 0.0, zc]) + n * 0.036, ex, ey, w, h, (0.0, 1.0 - 1.0 / zeilen, 1.0, 1.0))
+    for yy in (-0.32, 0.32):
+        cylinder(mb, M["stange"], (x, yy, zc + h / 2 + 0.03), (x, yy, DECKE + 0.02), 0.008, 8)
+
+
 def baue_innen(wg, G, M, L, name, parent, objs):
     lack = "hlb" if L.get("hlb") else "db"
     materialien_innen(M, lack)
     if "_ziele" in M and "fahrgastinfo" not in M:
+        # Fahrgastinformation: TFT-Seiten je Ziel als Raster (Material "Licht_Fahrgastinfo") und
+        # LED-Innenanzeige mit zwei Zeilen je Ziel (Material "Licht_Innenanzeige")
         import beschriftung as BS
-        img = bau.image_from_pil("Fahrgastinfo_" + lack, BS.fahrgastinfo_atlas(M["_ziele"]))
+        atlas, sp, ze = BS.fahrgastinfo_seiten(M["_ziele"], lack)
+        img = bau.image_from_pil("Fahrgastinfo_" + lack, atlas)
         M["fahrgastinfo"] = bau.image_material("Licht_Fahrgastinfo", img, rough=0.15, emit_strength=1.0)
+        M["_fgi_raster"] = (sp, ze)
+        led = bau.image_from_pil("Innenanzeige_" + lack, BS.innenanzeige_atlas(M["_ziele"]))
+        M["innenanzeige"] = bau.image_material("Licht_Innenanzeige", led, rough=0.2, emit_strength=2.0)
         M["_n_ziele"] = len(M["_ziele"])
+        M["monitor_gehaeuse"] = bau.principled("Monitorgehaeuse", (0.60, 0.61, 0.63), rough=0.45)
+        M["anzeige_innen_geh"] = bau.principled("Innenanzeige Gehaeuse", (0.035, 0.035, 0.04), rough=0.5)
     x0, x1 = G["x_hinten"] + 0.15, G["x_vorn"] - 0.15
     if wg.art == "end":
         x1 = G["x_k"] - 3.95                    # Führerstandsrückwand
@@ -299,6 +344,10 @@ def baue_innen(wg, G, M, L, name, parent, objs):
             add_box(raum, M["ablage"], (b - a, 0.025, 0.05), ((a + b) / 2, side * (WAND_Y - 0.36), 2.70), r=0.008)
     # Decke mit Lichtbändern (Material Innenlicht: im Spiel schaltbar)
     _decke(raum, M, x0, x1)
+    # LED-Innenanzeigen über den Übergängen bzw. der Führerstandstür, zum Abteil gewandt
+    if "innenanzeige" in M:
+        led_innenanzeige(raum, M, x0 + 0.10, 1)
+        led_innenanzeige(raum, M, x1 - 0.10, -1)
     # Stirnwände
     for xe, sg in ((x0, -1), (x1, 1)):
         add_box(raum, M["wand_innen"], (0.04, 2 * WAND_Y, 0.15), (xe, 0.0, 2.88), r=0.0)
@@ -354,16 +403,13 @@ def baue_innen(wg, G, M, L, name, parent, objs):
         # Gelbe Bodenkante am Einstieg
         for side in (-1, 1):
             add_box(st, M["kante_gelb"], (1.30, 0.05, 0.006), (t.x, side * (K.HB - 0.10), Z_BODEN + 0.003), r=0.0)
-        # Fahrgastinfo-Bildschirm über der Tür (innen): Linie, Ziel, nächster Halt (Material
-        # "Licht_Fahrgastinfo", Zeile je Ziel wie bei der Zugzielanzeige)
-        for side in (-1, 1):
-            add_box(st, M["kopfteil"], (0.60, 0.03, 0.23), (t.x, side * (WAND_Y - 0.015), 2.70), r=0.012, seg=1)
-            if "fahrgastinfo" in M:
-                n_z = M["_n_ziele"]
-                _bildflaeche(st, M["fahrgastinfo"], (t.x, side * (WAND_Y - 0.032), 2.70), (float(side), 0.0, 0.0),
-                             (0.0, 0.0, 1.0), 0.56, 0.187, (0.0, 1.0 - 1.0 / n_z, 1.0, 1.0))
-            else:
-                add_box(st, M["bildschirm"], (0.55, 0.02, 0.18), (t.x, side * (WAND_Y - 0.02), 2.70), r=0.01)
+        # Fahrgastinformation (Foto 1440, Leipzig Hbf): je Abteilseite ein TFT-Monitor (19 Zoll, 4:3) im
+        # hellgrauen Gehäuse auf einer Säule, rechts vom Durchgang (vom Einstieg aus gesehen), zum Einstieg
+        # gewandt; darüber unter der Decke die orange LED-Innenanzeige, zum Abteil gewandt.
+        if "fahrgastinfo" in M:
+            for sg in (-1, 1):
+                tft_monitor(st, M, t.x + sg * 0.90, -sg * (WAND_Y - 0.27), Z_BODEN, -sg)
+                led_innenanzeige(st, M, t.x + sg * 0.93, sg)
     # Toilette im ersten Mittelwagen (Universal-WC) – als Modul an einer Wagenseite
     if wg.art == "mitte" and wg.stromabnehmer:
         xw = -6.6

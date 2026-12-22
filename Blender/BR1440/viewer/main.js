@@ -112,8 +112,8 @@ const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 let zug = null, mixer = null, clips = {}, wagen = [], dgs = [], dgS = [], radsaetze = [];
 let zustand = { tuerenL: false, tuerenR: false, pant: false, tf: false, licht: true, richtung: 1, innen: true, fahrt: false,
-                fern: false, taster: false, signal: false, fs: true, ziel: true };
-let lichter = {}, zugziele = [], zugziel_ueber = [], ersteLadung = true;
+                fern: false, taster: false, signal: false, fs: false, ziel: true };
+let lichter = {}, zugziele = [], zugziel_ueber = [], fgiRaster = [1, 1], fgiHalte = [], ersteLadung = true;
 let S = 0, startS = 0;
 
 function quelle(key, aussen) {
@@ -152,6 +152,8 @@ function lade(key, aussen) {
     lichter = wurzel.userData.lichter || {};
     zugziele = wurzel.userData.zugziele || [];
     zugziel_ueber = wurzel.userData.zugziel_ueber || [];
+    fgiRaster = wurzel.userData.fahrgastinfo_raster || [1, 1];
+    fgiHalte = wurzel.userData.fahrgastinfo_halte || [];
     zielJ = 0; zielPhase = 0;
     const sel = el("ziel");
     sel.innerHTML = "";
@@ -209,25 +211,26 @@ function schalte(mat, an) {
   if (!L) return;
   if (Array.isArray(L.farbe)) mat.emissive.setRGB(L.farbe[0], L.farbe[1], L.farbe[2], THREE.LinearSRGBColorSpace);
   else mat.emissive.setRGB(1, 1, 1);
-  mat.emissiveIntensity = an ? L.staerke : 0;
+  // Fernlicht: dieselbe weiße Leuchte heller
+  const st = mat.name === "Licht_Spitze" && zustand.fern && L.staerke_fern ? L.staerke_fern : L.staerke;
+  mat.emissiveIntensity = an ? st : 0;
 }
 
 function setzeLicht() {
   if (!zug) return;
   const vorn = zustand.richtung > 0 ? wagen[0] : wagen[wagen.length - 1];
   const an = {
-    Licht_Spitze: zustand.licht, Licht_Schluss: zustand.licht, Licht_Fern: zustand.fern, Innenlicht: zustand.innen,
+    Licht_Spitze: zustand.licht, Licht_Schluss: zustand.licht, Innenlicht: zustand.innen, Licht_Innenanzeige: zustand.innen,
     Licht_Tuertaster: zustand.taster, Licht_Tuersignal: zustand.signal, Licht_Fuehrerstand: zustand.fs, Zugziel: zustand.ziel,
     Licht_Fahrgastinfo: zustand.innen,
   };
   zug.traverse((o) => {
     if (/_Licht_Spitze$/.test(o.name)) o.visible = zustand.licht && o.parent === vorn;
     if (/_Licht_Schluss$/.test(o.name)) o.visible = zustand.licht && o.parent !== vorn;
-    if (/_Licht_Fern$/.test(o.name)) o.visible = zustand.fern && o.parent === vorn;
     if (o.isMesh && o.material) {
       const n = o.material.name;
       if (n in an) schalte(o.material, an[n]);
-      else if (n.startsWith("Licht_Anzeige")) schalte(o.material, zustand.fs);
+      else if (n.startsWith("Licht_Anzeige")) schalte(o.material, zustand.licht);   // Pultbildschirme laufen im Betrieb
     }
   });
 }
@@ -239,7 +242,8 @@ function zeigeZeile(r) {
   if (!zug || !zugziele.length) return;
   const n = 2 * zugziele.length;
   zug.traverse((o) => {
-    if (o.isMesh && o.material && o.material.name === "Zugziel") {
+    // Zugziel außen und LED-Innenanzeige: gleiche Zeilenordnung (2j Ziel, 2j+1 "über …" bzw. "Nächster Halt")
+    if (o.isMesh && o.material && (o.material.name === "Zugziel" || o.material.name === "Licht_Innenanzeige")) {
       for (const t of [o.material.map, o.material.emissiveMap]) if (t) { t.offset.set(0, r / n); t.needsUpdate = true; }
     }
   });
@@ -247,15 +251,16 @@ function zeigeZeile(r) {
 function setzeZiel(j) {
   if (!zug) return;
   zielJ = j; zielPhase = 0; zeigeZeile(2 * j);
-  // Fahrgastinfo innen: eine Zeile je Ziel
+  // TFT-Fahrgastinfo: Ziel j im Rasterfeld (j % Spalten, j // Spalten)
+  const [sp, ze] = fgiRaster;
   zug.traverse((o) => {
     if (o.isMesh && o.material && o.material.name === "Licht_Fahrgastinfo") {
-      for (const t of [o.material.map, o.material.emissiveMap]) if (t) { t.offset.set(0, j / zugziele.length); t.needsUpdate = true; }
+      for (const t of [o.material.map, o.material.emissiveMap]) if (t) { t.offset.set((j % sp) / sp, Math.floor(j / sp) / ze); t.needsUpdate = true; }
     }
   });
 }
 setInterval(() => {
-  if (!zug || !(zugziel_ueber[zielJ] || "")) return;
+  if (!zug || !((zugziel_ueber[zielJ] || "") || (fgiHalte[zielJ] || []).length)) return;
   zielPhase = 1 - zielPhase;
   zeigeZeile(2 * zielJ + zielPhase);
 }, 3000);

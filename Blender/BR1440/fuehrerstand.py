@@ -7,6 +7,7 @@ Sonnenblende und die Zugzielanzeige hinter der Frontscheibe.
 """
 import math
 import numpy as np
+from shapely.geometry import Polygon
 from PIL import Image, ImageDraw, ImageFont
 import bau
 from bau import MeshBuilder, add_box, cylinder, tube, add_lathe, mat4, rot_x, rot_y, rot_z, fillet_path, sweep
@@ -109,6 +110,33 @@ def _bildflaeche(mb, mat, c, ex, ey, w, h, uv=(0.0, 0.0, 1.0, 1.0)):
     mb.add(P, [(0, 1, 2, 3)], mat, uvs=np.array([(u0, v0), (u1, v0), (u1, v1), (u0, v1)]), flip_to=np.tile(n, (4, 1)))
 
 
+def _halbbreite_innen(xk, x, z, rand=0.08):
+    """Halbe Innenbreite unter der Kopfhaut (Kopfmodul) bzw. Seitenwand (dahinter) bei (x, z)."""
+    import kasten as K
+    H = _kopf_cache.get(xk)
+    if H is None:
+        H = _kopf_cache[xk] = K.Kopf(xk)
+    if x >= H.x_naht:
+        u = H.uz_side(np.array([x]), np.array([z]), 1)
+        y = float(H.place(u, np.array([z]), 0.0)[0][1])
+    else:
+        y = float(K.w_side(np.array([z]))[0])
+    return y - rand
+
+
+_kopf_cache = {}
+
+
+def _haut_x(xk, y, z):
+    """x der Kopfhaut (Front) bei (y, z) in der Frontansicht."""
+    import kasten as K
+    H = _kopf_cache.get(xk)
+    if H is None:
+        H = _kopf_cache[xk] = K.Kopf(xk)
+    u = H.uz_front(np.array([y]), np.array([z]))
+    return float(H.place(u, np.array([z]), 0.0)[0][0])
+
+
 def baue(G, M, name, parent):
     xk = G["x_k"]
     mb = MeshBuilder()
@@ -122,13 +150,22 @@ def baue(G, M, name, parent):
     zb = Z_BODEN_FS
     x_rueck = xk - 3.95
     x_pult = xk - 1.50                         # Vorderkante Pult (unter der Scheibe)
-    # Boden und Rückwand
-    add_box(mb, riffel, (x_pult + 0.25 - x_rueck, 2.6, 0.04), ((x_pult + 0.25 + x_rueck) / 2, 0, zb - 0.02), r=0.0)
+    # Boden (endet hinter der Kupplungsnische, Rückwand der Nische bei x_k - 1,75; Umriss 6 cm innerhalb der
+    # Kopfhaut) und Rückwand
+    x_boden = min(x_pult + 0.25, xk - 1.78)
+    xs_b = np.linspace(x_rueck, x_boden, 10)
+    ys_b = np.minimum(1.30, np.array([_halbbreite_innen(xk, x, zb, rand=0.06) for x in xs_b]))
+    boden = Polygon(np.vstack([np.stack([xs_b, -ys_b], 1), np.stack([xs_b[::-1], ys_b[::-1]], 1)])).buffer(0)
+    bau.extrude_2d(mb, riffel, boden, 0.04, bau.plane_map((0, 0, zb - 0.04), (1, 0, 0), (0, 1, 0), (0, 0, 1)))
     add_box(mb, wand, (0.05, 2.7, 2.2), (x_rueck, 0, zb + 1.1), r=0.0)
     add_box(mb, M["tuer_innen"] if "tuer_innen" in M else wand, (0.03, 0.75, 1.95), (x_rueck + 0.03, 0.0, zb + 0.98), r=0.01)
-    # Decke (endet hinter der Frontscheibe; die Scheibe liegt auf 3,4 m bei rund 1,9 m hinter der Kupplung)
+    # Decke (endet hinter der Frontscheibe; die Scheibe liegt auf 3,4 m bei rund 1,9 m hinter der Kupplung).
+    # Umriss folgt der Kopfhaut 8 cm innen, damit die Ecken nicht durch die Haut stoßen.
     x_decke = xk - 2.10
-    add_box(mb, wand, (x_decke - x_rueck, 2.5, 0.04), ((x_decke + x_rueck) / 2, 0, 3.45), r=0.0)
+    xs = np.linspace(x_rueck, x_decke, 14)
+    ys = np.minimum(1.25, np.array([_halbbreite_innen(xk, x, 3.47) for x in xs]))
+    decke = Polygon(np.vstack([np.stack([xs, -ys], 1), np.stack([xs[::-1], ys[::-1]], 1)])).buffer(0)
+    bau.extrude_2d(mb, wand, decke, 0.04, bau.plane_map((0, 0, 3.43), (1, 0, 0), (0, 1, 0), (0, 0, 1)))
     # Deckenleuchte (schaltbar: Material "Licht_Fuehrerstand")
     if "licht_fuehrerstand" in M:
         add_box(mb, M["licht_fuehrerstand"], (0.62, 0.30, 0.014), ((x_decke + x_rueck) / 2 - 0.05, 0, 3.43 - 0.007), r=0.004)
@@ -157,22 +194,31 @@ def baue(G, M, name, parent):
         P2.append((cx + 0.42 * math.cos(a), 0.42 * math.sin(a) * 1.2, zb + 0.05))
     F2 = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n - 1)]
     mb.add(np.array(P2), F2, pult, flip_to=np.array([(-math.cos(a), -math.sin(a), 0) for a in ang for _ in (0, 1)]))
-    # Instrumententafel: schräg ansteigend hinter der Pultoberfläche
+    # Instrumententafel: schräg ansteigend hinter der Pultoberfläche. Tiefe je Winkel so begrenzt, dass die
+    # blaue Abdeckung mindestens 7 cm hinter der Kopfhaut bleibt (Scheibe endet unten an den Kinnecken).
+    def tiefe(a):
+        for k in np.linspace(1.0, 0.2, 33):
+            r = R0 + 0.30 * k
+            y = r * math.sin(a) * 1.2
+            if cx + r * math.cos(a) < _haut_x(xk, y, top + 0.38) - 0.07:
+                return k
+        return 0.2
+    kk = [tiefe(a) for a in ang]
     P3 = []
-    for a in ang:
+    for a, k in zip(ang, kk):
         P3.append((cx + R0 * math.cos(a), R0 * math.sin(a) * 1.2, top))
-        P3.append((cx + (R0 + 0.22) * math.cos(a), (R0 + 0.22) * math.sin(a) * 1.2, top + 0.40))
+        P3.append((cx + (R0 + 0.22 * k) * math.cos(a), (R0 + 0.22 * k) * math.sin(a) * 1.2, top + 0.40))
     F3 = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n - 1)]
     mb.add(np.array(P3), F3, tafel, flip_to=np.array([(-math.cos(a), -math.sin(a), 0.6) for a in ang for _ in (0, 1)]))
     # Abdeckung oben (blau) bis zur Scheibe
     P4 = []
-    for a in ang:
-        P4.append((cx + (R0 + 0.22) * math.cos(a), (R0 + 0.22) * math.sin(a) * 1.2, top + 0.40))
-        P4.append((cx + (R0 + 0.30) * math.cos(a), (R0 + 0.30) * math.sin(a) * 1.2, top + 0.38))
+    for a, k in zip(ang, kk):
+        P4.append((cx + (R0 + 0.22 * k) * math.cos(a), (R0 + 0.22 * k) * math.sin(a) * 1.2, top + 0.40))
+        P4.append((cx + (R0 + 0.30 * k) * math.cos(a), (R0 + 0.30 * k) * math.sin(a) * 1.2, top + 0.38))
     mb.add(np.array(P4), F3, pult, flip_to=np.tile([0, 0, 1.0], (len(P4), 1)))
     # Bildschirme auf der Tafel
     def tafelpunkt(a, f):
-        r = R0 + 0.22 * f
+        r = R0 + 0.22 * f * float(np.interp(a, ang, kk))
         return np.array([cx + r * math.cos(a), r * math.sin(a) * 1.2, top + 0.40 * f])
     # Anordnung wie im Foto (vom Fahrer aus): links der große Diagnosebildschirm, dann Tacho, Tastenfeld,
     # Mittelbildschirm, rechts die Zugdateneingabe, ganz rechts Druckmesser und Notaus (a > 0 = links)
@@ -302,6 +348,10 @@ def zugziel(text, name, xk, parent, H=None, seite_x=None):
     # Gehäuse
     gehaeuse = bau.principled("Anzeigegehaeuse", (0.02, 0.02, 0.02), rough=0.6)
     add_box(mb, gehaeuse, (0.04, w + 0.03, h + 0.03), P - n * 0.03, r=0.0, rot=np.column_stack([n, ex, ey]))
+    # helle Leiste darüber (Unterkante der Rollokassette; auf allen Fotos als heller Strich über der Anzeige)
+    leiste = bau.principled("Rolloleiste", (0.70, 0.71, 0.73), rough=0.3, metal=0.6)
+    add_box(mb, leiste, (0.025, w + 0.12, 0.012), P + ey * (h / 2 + 0.032) - n * 0.02, r=0.0,
+            rot=np.column_stack([n, ex, ey]))
     if seite_x is not None:
         from wagen import SeiteXZ, FENSTER_O
         ws = 0.90

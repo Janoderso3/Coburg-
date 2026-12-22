@@ -406,7 +406,7 @@ def baue_wagen(wg, M, L, name, SC=None, nummer=None, coll=None, parent=None):
     G = wagen_geometrie(wg)
     if wg.art == "end":
         G["streifen_x1"] = G["x_k"] - 4.845
-    mbs = {k: MeshBuilder() for k in ("kasten", "glas", "balg", "licht_weiss", "licht_rot", "licht_fern",
+    mbs = {k: MeshBuilder() for k in ("kasten", "glas", "balg", "licht_weiss", "licht_rot",
                                        "licht_tuer", "schilder", "kupplung")}
     for side in (-1, 1):
         oe = oeffnungen_fuer(wg, G, side)
@@ -424,7 +424,7 @@ def baue_wagen(wg, M, L, name, SC=None, nummer=None, coll=None, parent=None):
         schilder.wagen_schilder(mbs["schilder"], wg, G, SC, L, nummer or wg.name, H)
     objs = {}
     for key, oname in (("kasten", "Kasten"), ("glas", "Glas"), ("balg", "Balg"), ("licht_weiss", "Licht_Spitze"),
-                       ("licht_rot", "Licht_Schluss"), ("licht_fern", "Licht_Fern"), ("licht_tuer", "Licht_Tuersignal"),
+                       ("licht_rot", "Licht_Schluss"), ("licht_tuer", "Licht_Tuersignal"),
                        ("schilder", "Schilder"), ("kupplung", "Kupplung")):
         if len(mbs[key]):
             objs[key] = mbs[key].build(f"{name}_{oname}", coll, parent)
@@ -437,11 +437,13 @@ def baue_wagen(wg, M, L, name, SC=None, nummer=None, coll=None, parent=None):
         ob["kuppeln_vor"] = [0.10, 0.0, 0.0]
         objs["ekontakt"] = ob
     if H is not None:
-        mbw, Pp, nn = KF.baue_wischer(H, M)
+        hlb = bool(L.get("hlb"))
+        mbw, Pp, nn = KF.baue_wischer(H, M, nach_aussen=hlb)
         mbw.localize(Pp)
         ob = mbw.build(f"{name}_Wischer", coll, parent)
         set_frame(ob, Pp)
         ob["dreh_achse"] = [float(v) for v in nn]
+        ob["wisch_winkel"] = 75.0 if hlb else -75.0         # Wischrichtung: zur Scheibenmitte
         objs["wischer"] = ob
     # Türflügel (eigene Objekte, Ursprung an der Flügelmitte in Wagenkoordinaten)
     tueren = []

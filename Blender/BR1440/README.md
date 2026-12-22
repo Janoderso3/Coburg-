@@ -55,9 +55,9 @@ Im Betrachter fährt der Zug durch einen Bogen; Wagen und Jakobs-Drehgestelle fo
 | Kopf: Gesicht hinter der Kupplungsebene | 0,95 m | Foto Überführungsfahrt |
 | DB-Keks Mitte | 1,74 m, 0,40 × 0,28 m | beide Fotos (1,73 / 1,74 m) |
 | Leuchten | y ±0,78 m, 1,83 m | Foto |
-| Frontscheibe | 2,22 … 3,47 m, ~33° geneigt, oben ±1,0 m breit | Foto |
+| Frontscheibe | 2,275 … 3,47 m, ~33° geneigt, oben ±1,0 m breit, unten bis an die Kinnecken (±0,505 m) | Fotos ET 270, ET 348, 1440 534 |
 | Spitzenlicht oben / Lüftungsgitter | 3,57–3,80 m / 3,82–3,98 m | Foto |
-| Kupplungsnische | ±0,605 m, bis 1,41 m (Mitte) | Foto |
+| Kupplungsnische | ±0,62 m (bündig mit der Innenkante der Augen), bis 1,39 m (Mitte) | Fotos ET 270, ET 348 |
 | Kopfnaht (Ende Kopfmodul) | 2,95 m hinter der Kupplungsebene | Foto |
 | Führerstandstür | 0,63 m breit, 1,30 … 2,92 m; Fenster 0,42 m breit (2,16–2,79 / 1,70–2,08 m) | Fotos Bad Vilbel, Forstbrücke |
 | Griffstangen neben der Tf-Tür | ±0,47 m neben der Türmitte, 1,32 … 2,58 m | Foto Bad Vilbel |
@@ -93,6 +93,10 @@ ersten Klasse (gelber Streifen oben); der 5-Teiler hat einen eintürigen Mittelw
   RMV-Zeichen 1,52 … 2,18 m, 1,22 … 1,36 m hoch. Klassenziffern 0,26 m hoch in den Fensterpfeilern,
   großes rotes Fahrrad (1,1 × 0,55 m) unter dem Fenster neben der Tür.
 - Zugzielanzeige zusätzlich seitlich oben im fünften Fenster des Endwagens.
+- Front (Fotos ET 270 frontal, ET 348, ET 350): rot zwischen den Charakterlinien und zwischen den
+  Augen bis zum Bogen über der Kupplungsnische; unter den Augen und neben der Nische gelb; dunkle
+  Haube und Kinn; „ET“-Nummer 0,32 m breit zwischen Auge und Lackfuge; „HLBahn“ mit Grundlinie 1,575 m.
+  Der Wischer steht bei der HLB leicht nach außen, bei der DB nach innen.
 
 ## So wurde gemessen
 
@@ -135,9 +139,13 @@ Der **Kopf** (GFK-Kopfmodul bis zur Kopfnaht) ist eine Fläche über (u, z):
 
 Ausstattung:
 
-- **Front:** Scharfenbergkupplung, Wischer, Führerstandstür mit zwei Fenstern und Griffstangen,
-  Spitzen- und Schlusslicht, Fernlicht (zweite Linse im Auge), oberes Spitzenlicht, Lüftungsgitter,
-  Umriss der Wartungsklappe.
+- **Front:** Scheibe und Kinn als durchgehendes dunkles Schild, schwarzer Siebdruckrand (unten breiter),
+  Lackfuge von den Kinnecken nach außen, eine runde LED-Leuchte je Auge (weiß oder rot, Fernlicht als
+  hellere Stufe derselben Leuchte), oberes Spitzenlicht hinter einer grauen Abdeckscheibe,
+  Lüftungsgitter, Umriss der Wartungsklappe, Führerstandstür mit zwei Fenstern und Griffstangen.
+- **Kupplung:** Scharfenberg Typ 10 mit dunklem Kopf, Kegel mit Haken und Trichter (0,24 m Abstand),
+  E-Kontaktkästen mit gelben Warndreiecken, hellem Abdeckblech, Entkupplungshebel und rotem
+  Schlauchgriff, rund 0,85 m breit.
 - **Türen:** Türtaster mit Leuchtring auf dem (vom Bahnsteig aus) linken Flügel, Signalleuchte im
   oberen Türrahmen.
 - **Drehgestelle:** Enddrehgestell mit Fahrmotoren und Sandrohren, Jakobs-Drehgestell mit
@@ -157,8 +165,13 @@ Ausstattung:
   - breiter Holztisch (0,66 m) mit weißem Fuß und Abfallbehälter, weiße Fensterblenden mit Laibung,
     Heizungsverkleidung mit Lüftungsschlitzen, Garderobenhaken, cremeweiße Wände (HLB)
   - Gepäckablagen über den Fenstern, Lichtbänder, Mehrzweckbereiche mit Klappsitzen und Haltestangen
-  - gelbe Einstiegskanten, Fahrgastinfo-Bildschirme mit Linie, Ziel und nächstem Halt,
-    Universal-WC im ersten Mittelwagen
+  - gelbe Einstiegskanten, Universal-WC im ersten Mittelwagen
+  - Fahrgastinformation nach dem Innenfoto eines 1440 (Leipzig Hbf): im Einstieg je Abteilseite
+    ein TFT-Monitor 19 Zoll (4:3) im hellgrauen Gehäuse auf einer Säule, rechts vom Durchgang;
+    unter der Decke über den Durchgängen orange LED-Innenanzeigen (Ziel und „Nächster Halt“).
+    Die TFT-Seite zeigt Linie, Ziel, Uhr, nächsten Halt, Ausstiegsseite und die folgenden Halte mit
+    Ankunftszeiten, unten Betreiber- und Verbundzeichen; HLB im Hausblau mit gelber Kante, DB weiß
+    mit roter Kante (S-Bahn mit grünem Linienzeichen)
   - 1. Klasse vorn in den Endwagen bis zur Glastrennwand: Sitze 2+1 mit dunkelgrauem Stoff,
     Kopfpolster und hellen Kopfschonern (angenommen, ohne Foto)
 - **Führerstand** nach dem Foto aus Leipzig:
@@ -197,8 +210,7 @@ BR1440_<variante>                       Zugmitte, Extras: variante, titel, laeng
     Wk_Tuer<n>_<L|R><a|b>               Türflügel (Schwenkschiebetür), Extras: oeffnen_aus, oeffnen_schieben
     Wk_TfTuer_<L|R>                     Führerstandstür (Drehtür), Extras: dreh_achse, dreh_winkel
     Wk_Wischer                          Scheibenwischer
-    Wk_Licht_Spitze / Wk_Licht_Schluss  weiße bzw. rote Leuchten (Sichtbarkeit schalten)
-    Wk_Licht_Fern                       Fernlicht (nur Endwagen)
+    Wk_Licht_Spitze / Wk_Licht_Schluss  weiße bzw. rote Scheibe der Leuchten; je Fahrtrichtung eine einblenden
     Wk_Licht_Tuersignal                 Signalleuchten über den Fahrgasttüren
     Wk_Kupplung_EKontakt                E-Kontakte der Kupplung (nur Endwagen, Animation Kupplung_…)
   Kupplung_vorn, Kupplung_hinten        Kuppelpunkte (leere Knoten)
@@ -240,14 +252,14 @@ es beim Export an ist. Ausgeschaltete Lichter haben im glTF keine Leuchtfarbe; d
 
 | Material | Licht | beim Export |
 | --- | --- | --- |
-| `Licht_Spitze`, `Licht_Schluss` | Spitzen- und Schlusslicht (dazu `Wk_Licht_…` je Fahrtrichtung einblenden) | an |
-| `Licht_Fern` | Fernlicht | aus |
+| `Licht_Spitze`, `Licht_Schluss` | Spitzen- und Schlusslicht (dazu `Wk_Licht_…` je Fahrtrichtung einblenden); Fernlicht: `Licht_Spitze` mit `staerke_fern` statt `staerke` | an |
 | `Licht_Tuertaster` | grüner Leuchtring der Türtaster (Türfreigabe) | aus |
 | `Licht_Tuersignal` | orange Signalleuchte über der Tür (beim Schließen) | aus |
-| `Licht_Fuehrerstand` | Deckenleuchte im Führerstand | an |
+| `Licht_Fuehrerstand` | Deckenleuchte im Führerstand (im Betrieb aus, wie auf den Fotos) | aus |
 | `Licht_Anzeige_ETCS`, `_Tacho`, `_Mitte`, `_rechts` | Bildschirme im Führerstand | an |
 | `Innenlicht` | Lichtbänder im Fahrgastraum | an |
-| `Licht_Fahrgastinfo` | Fahrgastinfo-Bildschirme über den Türen (Linie, Ziel, nächster Halt) | an |
+| `Licht_Fahrgastinfo` | TFT-Monitore im Einstieg (Linie, Ziel, nächster Halt, folgende Halte) | an |
+| `Licht_Innenanzeige` | orange LED-Innenanzeigen über den Durchgängen | an |
 | `Zugziel` | LED-Zugzielanzeigen (aus: dunkle Anzeige) | an |
 
 **Zugziele:** Die Textur des Materials `Zugziel` enthält alle Ziele untereinander (je Zeile 160 × 19
@@ -255,8 +267,13 @@ LED-Punkte), zu jedem Ziel zwei Zeilen: `2j` das Ziel, `2j+1` die Liniennummer m
 Listen stehen in den Extras `zugziele` und `zugziel_ueber`; Ziel 0 ist das Ziel der Variante. Zeile `r`
 anzeigen: Texturversatz in v um `r / (2 · Anzahl)` (glTF-UV, v nach unten), für `map` und
 `emissiveMap`. Wie im Betrieb wechselt der Betrachter alle 3 s zwischen Ziel und Zwischenhalten.
-Die Fahrgastinfo-Bildschirme im Innenraum (Material `Licht_Fahrgastinfo`) haben eine Zeile je Ziel in
-derselben Reihenfolge (Linie, Ziel, „Nächster Halt“); Ziel `j` anzeigen: Versatz `j / Anzahl`.
+**Fahrgastinformation innen:** Die TFT-Seiten (Material `Licht_Fahrgastinfo`) liegen als Raster in einer
+Textur, Ziel `j` im Feld (`j % Spalten`, `j // Spalten`); die Extras `fahrgastinfo_raster` nennen
+[Spalten, Zeilen], der Versatz ist (`Spalte / Spalten`, `Zeile / Zeilen`). Die LED-Innenanzeigen
+(Material `Licht_Innenanzeige`) haben die Zeilenordnung der Zugzielanzeige: `2j` Ziel, `2j+1`
+„Nächster Halt: …“ (Extras `innenanzeige_zeilen`). Die Halte stehen in den Extras
+`fahrgastinfo_halte` und in `masse.py` (`HALTE`): S-Bahn Nürnberg nach den Linienfahrplänen des VGN
+(Jahresfahrplan 2027), HLB und NRW nur sichere Halte, Lücken mit „…“.
 Enthalten sind RB75 und RB11 (HLB), S1 bis S4 (S-Bahn Nürnberg), RE8, RB27 und RB33 (NRW),
 „Nicht einsteigen“, „Sonderfahrt“ und eine dunkle Zeile. Der Betrachter zeigt das mit der Zielauswahl.
 
@@ -322,12 +339,15 @@ Alle Texturen (Schilder, Stoffe, Bodenbelag, Anzeigen) werden im Code erzeugt.
 | DB Class 1440 011 train in Trier | Cobatfor | CC BY-SA 3.0 | Draufsicht, Haube |
 | L08 857 Bf Leipzig Hbf, Führerstand 1440 4xx | Falk2 | CC BY-SA 4.0 | Führerstand |
 | 2019-10 HLB 1440 4er 2. Kl. | Jannis Raabe | CC BY 4.0 | Sitze |
-| DarmstadtHBF RB75 1440348HLB | Bh116k | CC BY-SA 4.0 | HLB-Lackierung |
+| DarmstadtHBF RB75 1440348HLB | Bh116k | CC BY-SA 4.0 | HLB-Lackierung, Kamera der Front (ET 348), Wischer, Kupplung |
 | DB 1440 234 RE8 Mönchengladbach | Rob Dammers | CC BY 2.0 | RE-8-Ausführung |
 | 1440 019 als RB 70 in Kaiserslautern | Firolei | CC0 | RE/RB-Endwagen |
 | Bahnhof Bad Vilbel – Coradia Continental der HLB | ManuelB701 | CC0 | Kamera, HLB-Vierteiler, Lackierung, Türen |
 | 440.3DB 1440 (1440 352 A W) | Joachim Lutz | CC BY-SA 4.0 | Kamera, HLB-Front, ET 352 |
-| CoradiaContinHLB11, CoradiaContinentalRB11 | Tfran71 | CC BY-SA 4.0 | HLB-Logo, RMV-Zeichen, Haube |
+| CoradiaContinHLB11, CoradiaContinentalRB11 | Tfran71 | CC BY-SA 4.0 | HLB-Logo, RMV-Zeichen, Haube, Front |
+| Rame Hessische Landesbahn, Francfort-sur-le-Main, 2025-11-29 – 1 (ET 270) | Chabe01 | CC BY-SA 4.0 | HLB-Front frontal: Scheibe, Augen, Fuge, Nische, Nummer |
+| Bahnhof Ansbach S4 1440034DB (1440 534) | Bh116k | CC BY-SA 4.0 | Scheibe und Kinnecken (DB) |
+| L08 858 Bf Leipzig Hbf, Fahrgastraum 1440 4xx | Falk2 | CC BY-SA 4.0 | TFT-Monitor und LED-Innenanzeige |
 
 **Logos:** Die Logos sind die Originalzeichen (Dateien von Wikimedia Commons, siehe
 `logos/QUELLEN.md`). Laut Auftraggeber liegt die Lizenz für die Nutzung der Logos von DB, HLB und

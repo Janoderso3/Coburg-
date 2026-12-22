@@ -13,8 +13,8 @@ Knotenbaum im glTF (y oben, x in Fahrtrichtung, Meter):
       Wk_Kasten, Wk_Glas, Wk_Innen ... feste Teile
       Wk_Tuer<n>_<L|R><a|b>            Türflügel (Schwenkschiebetür)
       Wk_TfTuer_<L|R>                  Führerstandstür
-      Wk_Licht_Spitze / _Schluss       Leuchten (ein-/ausblenden)
-      Wk_Licht_Fern                    Fernlicht (zweite Linse im Auge)
+      Wk_Licht_Spitze / _Schluss       weiße bzw. rote Scheibe der Leuchten (je Fahrtrichtung eine einblenden);
+                                       Fernlicht = Licht_Spitze mit staerke_fern
       Wk_Licht_Tuersignal              Signalleuchten über den Fahrgasttüren
       Wk_Zugziel                       LED-Zugzielanzeigen (Front, bei der HLB auch seitlich im Fenster)
       Wk_Stromabnehmer_Grund > _Unterarm > _Oberarm > _Wippe
@@ -26,13 +26,19 @@ Kupplung_hinten (E-Kontakte fahren zum Kuppeln vor).
 Kuppelpunkte: leere Knoten Kupplung_vorn / Kupplung_hinten an den Kupplungsköpfen (Extras "kupplung").
 
 Extras am Wurzelknoten:
-  lichter   {Materialname: {farbe, staerke, an}}: alle schaltbaren Lichter (Licht_Spitze, Licht_Schluss,
-            Licht_Fern, Licht_Tuertaster, Licht_Tuersignal, Licht_Fuehrerstand, Licht_Anzeige_*, Innenlicht,
-            Zugziel). Ausgeschaltete Lichter haben im glTF keine Leuchtfarbe; das Spiel setzt farbe x staerke.
+  lichter   {Materialname: {farbe, staerke, an}}: alle schaltbaren Lichter (Licht_Spitze mit staerke_fern
+            fürs Fernlicht, Licht_Schluss, Licht_Tuertaster, Licht_Tuersignal, Licht_Fuehrerstand,
+            Licht_Anzeige_*, Innenlicht, Zugziel, Licht_Fahrgastinfo, Licht_Innenanzeige). Ausgeschaltete
+            Lichter haben im glTF keine Leuchtfarbe; das Spiel setzt farbe x staerke.
   zugziele  Liste der Ziele in der Textur des Materials "Zugziel" (Ziel 0 = Ziel der Variante);
   zugziel_ueber  die zugehörigen Zwischenhalte ("über …", leer = keine).
             Die Textur hat je Ziel zwei Zeilen: 2j = Ziel, 2j+1 = "über …". Zeile r anzeigen:
             Texturversatz in v um r / (2 * len(zugziele)) (glTF-UV, v nach unten).
+  innenanzeige_zeilen  Zeilen der LED-Innenanzeige (Material "Licht_Innenanzeige", gleiche Ordnung wie
+            Zugziel: 2j = Ziel, 2j+1 = "Nächster Halt: …").
+  fahrgastinfo_raster  [Spalten, Zeilen] der TFT-Seiten (Material "Licht_Fahrgastinfo"): Ziel j liegt im
+            Rasterfeld (j % Spalten, j // Spalten); Versatz (u, v) = (Spalte / Spalten, Zeile / Zeilen).
+  fahrgastinfo_halte  je Ziel die Halte der Fahrgastinformation (nächster Halt zuerst).
 """
 import os
 import sys
@@ -155,6 +161,15 @@ def baue_zug(key, innen=True):
         if art == "end" and k > 0:
             ob.rotation_euler = (0, 0, math.pi)
         teile["drehgestelle"].append((ob, rs))
+    if "_fgi_raster" in M:
+        root["fahrgastinfo_raster"] = list(M["_fgi_raster"])
+        root["innenanzeige_zeilen"] = 2 * len(zz)
+        root["fahrgastinfo_halte"] = [MA.halte(z) for z, u in zz]
+    # Standbilder (Blender): vorn weiß, hinten rot; im glTF sind beide Scheiben vorhanden
+    leuchten = [o for o in root.children_recursive if o.name.endswith(("_Licht_Spitze", "_Licht_Schluss"))]
+    for o in leuchten:
+        vorn = o.parent is not None and o.parent.name == "W1"
+        o.hide_render = o.name.endswith("_Licht_Schluss") if vorn else o.name.endswith("_Licht_Spitze")
     return root, teile, V
 
 
@@ -237,7 +252,8 @@ def animationen(teile, fps=24):
         r0 = tuple(w.rotation_euler)
         ax = np.array(w["dreh_achse"])
         # Drehung um die Flächennormale: als Euler-Näherung um die Hauptachse x (Normale zeigt nach vorn)
-        act = _key(w, "rotation_euler", [(1, r0), (int(1.0 * fps) + 1, (r0[0] + math.radians(-75) * np.sign(ax[0] or 1), r0[1], r0[2])),
+        wink = math.radians(float(w.get("wisch_winkel", -75.0)))
+        act = _key(w, "rotation_euler", [(1, r0), (int(1.0 * fps) + 1, (r0[0] + wink * np.sign(ax[0] or 1), r0[1], r0[2])),
                                           (int(2.0 * fps) + 1, r0)], f"Wischer_{w.name}")
         _nla(w, "Wischer", act)
         w.rotation_euler = r0

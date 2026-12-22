@@ -647,51 +647,165 @@ def zugziel_atlas(ziele, cols=160, rows=19, dot_px=4):
     return out
 
 
-NAECHSTER_HALT_HBF = {"Darmstadt", "Mainz", "Erlangen", "Krefeld", "Mönchengladbach", "Köln"}
+INTER = "/usr/share/fonts/opentype/inter/Inter-"
 
 
-def fahrgastinfo_atlas(ziele, w=480, h=160):
-    """Fahrgastinformation im Innenraum: je Ziel eine Zeile (Bild w x h, Zeile 0 oben) mit dunkelblauer
-    Kopfzeile (Liniennummer im weißen Feld, Ziel, Uhrzeit) und darunter "Nächster Halt" mit dem ersten
-    Zwischenhalt. Sonderanzeigen nur in der Kopfzeile, '' als dunkler Bildschirm."""
-    fb = _font("/usr/share/fonts/opentype/inter/Inter-Bold.otf", 30)
-    fk = _font("/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", 17)
-    fg = _font("/usr/share/fonts/opentype/inter/Inter-Bold.otf", 40)
-    out = Image.new("RGB", (w, h * len(ziele)), (8, 9, 12))
+def _passend(d, text, font_pfad, groesse, breite, minimum=14):
+    """Schrift so weit verkleinern, dass text in breite passt."""
+    g = groesse
+    while g > minimum:
+        f = _font(font_pfad, g)
+        if d.textlength(text, font=f) <= breite:
+            return f
+        g -= 2
+    return _font(font_pfad, minimum)
+
+
+def fahrgastinfo_seiten(ziele, betreiber="hlb", w=512, h=384, spalten=5):
+    """TFT-Fahrgastinformation (4:3) für alle Zugziele als Raster-Atlas (Zeile für Zeile, links oben Ziel 0).
+    Je Seite: Kopfzeile mit Linie, Ziel und Uhr; "Nächster Halt" groß; darunter die folgenden Halte mit
+    Ankunftszeiten am Linienband; Fußzeile mit Betreiberzeichen. HLB im Hausblau mit gelber Kante, DB weiß mit
+    roter Kante (S-Bahn mit grünem Linienzeichen). Rückgabe (Bild, spalten, zeilen)."""
+    import masse as MA
+    zeilen = (len(ziele) + spalten - 1) // spalten
+    atlas = Image.new("RGB", (w * spalten, h * zeilen), (6, 7, 9))
+    hlb = betreiber == "hlb"
+    blau, gelb, rot = (4, 28, 104), (250, 198, 0), (214, 34, 36)
+    db_rot, dunkel, grau = (236, 0, 22), (24, 28, 36), (96, 102, 112)
+    fuss_logo = None
+    if hlb:
+        logo, _ = hlb_logo(60)
+        fuss_logo = logo.resize((int(logo.width * 30 / logo.height), 30), Image.LANCZOS)
+        rmv = rmv_logo(26)
+    else:
+        fuss_logo = db_logo_bild(26)
+        rmv = None
     for k, eintrag in enumerate(ziele):
-        ziel, ueber = eintrag if isinstance(eintrag, tuple) else (eintrag, "")
+        ziel, _ = eintrag if isinstance(eintrag, tuple) else (eintrag, "")
+        x0, y0 = (k % spalten) * w, (k // spalten) * h
         if not ziel:
-            continue
-        im = Image.new("RGB", (w, h), (244, 246, 249))
+            continue                                     # dunkler Bildschirm
+        im = Image.new("RGB", (w, h), (246, 247, 249))
         d = ImageDraw.Draw(im)
-        d.rectangle((0, 0, w, 56), fill=(14, 42, 96))
         erstes, _, rest = ziel.partition(" ")
         mit_linie = any(c.isdigit() for c in erstes) and len(erstes) <= 5
-        x = 12
+        s_bahn = mit_linie and erstes.startswith("S")
+        linienfarbe = rot if hlb else (GRUEN_S if s_bahn else db_rot)
+        # Kopfzeile
+        if hlb:
+            d.rectangle((0, 0, w, 70), fill=blau)
+            d.rectangle((0, 70, w, 76), fill=gelb)
+            kopf_txt, uhr_txt = (255, 255, 255), (220, 228, 245)
+        else:
+            d.rectangle((0, 0, w, 76), fill=(255, 255, 255))
+            d.rectangle((0, 0, w, 6), fill=db_rot)
+            d.line((0, 76, w, 76), fill=(210, 214, 220), width=2)
+            kopf_txt, uhr_txt = dunkel, grau
+        fu = _font(INTER + "SemiBold.otf", 24)
+        d.text((w - 16 - d.textlength("12:34", font=fu), 22), "12:34", font=fu, fill=uhr_txt)
+        x = 16
         if mit_linie:
-            tw = d.textlength(erstes, font=fb)
-            d.rounded_rectangle((x, 9, x + tw + 18, 47), radius=6, fill=(255, 255, 255))
-            d.text((x + 9, 11), erstes, font=fb, fill=(14, 42, 96))
-            x += tw + 32
+            fl = _font(INTER + "Bold.otf", 28)
+            tw = d.textlength(erstes, font=fl)
+            if hlb:
+                d.rounded_rectangle((x, 15, x + tw + 20, 57), radius=7, fill=(255, 255, 255))
+                d.text((x + 10, 18), erstes, font=fl, fill=blau)
+            elif s_bahn:
+                d.rounded_rectangle((x, 15, x + tw + 24, 57), radius=21, fill=GRUEN_S)
+                d.text((x + 12, 18), erstes, font=fl, fill=(255, 255, 255))
+            else:
+                d.rounded_rectangle((x, 15, x + tw + 20, 57), radius=5, fill=(70, 76, 86))
+                d.text((x + 10, 18), erstes, font=fl, fill=(255, 255, 255))
+            x += tw + 36
             titel = rest
         else:
             titel = ziel
-        ft = fb
-        if d.textlength(titel, font=ft) > w - x - 92:
-            ft = _font("/usr/share/fonts/opentype/inter/Inter-Bold.otf", 25)
-        while d.textlength(titel, font=ft) > w - x - 92 and len(titel) > 4:
-            titel = titel[:-2] + "…"
-        d.text((x, 11 + (30 - ft.size) // 2), titel, font=ft, fill=(255, 255, 255))
-        d.text((w - 70, 17), "12:34", font=fk, fill=(220, 228, 240))
-        if ueber and mit_linie:
-            halt = ueber.replace("über ", "").split(",")[0].strip()
-            if halt in NAECHSTER_HALT_HBF:
-                halt += " Hbf"
-            d.text((14, 66), "Nächster Halt", font=fk, fill=(90, 96, 108))
-            while d.textlength(halt, font=fg) > w - 28 and len(halt) > 4:
-                halt = halt[:-2] + "…"
-            d.text((14, 92), halt, font=fg, fill=(20, 24, 32))
-        out.paste(im, (0, k * h))
+        ft = _passend(d, titel, INTER + "Bold.otf", 30, w - x - 100)
+        d.text((x, 36 - ft.size * 0.62), titel, font=ft, fill=kopf_txt)
+        halte = MA.halte(ziel)
+        if not halte:
+            # Sonderanzeige
+            fb = _passend(d, ziel, INTER + "Bold.otf", 42, w - 60)
+            tw = d.textlength(ziel, font=fb)
+            d.text(((w - tw) / 2, 170), ziel, font=fb, fill=dunkel)
+        else:
+            # Nächster Halt
+            d.text((22, 92), "Nächster Halt", font=_font(INTER + "SemiBold.otf", 19), fill=blau if hlb else db_rot)
+            fn = _passend(d, halte[0], INTER + "Bold.otf", 42, w - 44, 22)
+            d.text((20, 116), halte[0], font=fn, fill=dunkel)
+            # Ausstiegsseite (Tür mit Pfeil)
+            rechts = k % 2 == 0
+            ax, ay = 22, 172
+            d.rounded_rectangle((ax, ay, ax + 16, ay + 22), radius=2, outline=grau, width=2)
+            pf = [(ax + 22, ay + 11), (ax + 32, ay + 4), (ax + 32, ay + 18)] if not rechts else \
+                 [(ax + 36, ay + 11), (ax + 26, ay + 4), (ax + 26, ay + 18)]
+            d.polygon(pf, fill=grau)
+            d.text((ax + 44, ay + 1), "Ausstieg " + ("rechts" if rechts else "links"),
+                   font=_font(INTER + "Medium.otf", 17), fill=grau)
+            # folgende Halte (höchstens vier Zeilen, sonst gekürzt mit "…")
+            folge = halte[1:]
+            if len(folge) > 4:
+                folge = folge[:2] + ["…", folge[-1]]
+            ty = 214
+            zeile_h = 31
+            minute = 36
+            zeiten = []
+            for nm in [halte[0]] + folge:
+                if nm == "…":
+                    zeiten.append(None)
+                    minute += 6
+                else:
+                    zeiten.append(minute)
+                    minute += 3
+            if folge:
+                lx = 92
+                d.line((lx, ty + 6, lx, ty + (len(folge) - 1) * zeile_h + 12), fill=linienfarbe, width=6)
+                for i, (nm, mi) in enumerate(zip(folge, zeiten[1:])):
+                    yy = ty + i * zeile_h
+                    letzter = i == len(folge) - 1
+                    if nm == "…":
+                        for q in range(3):
+                            d.ellipse((lx - 2, yy + 4 + q * 7, lx + 2, yy + 8 + q * 7), fill=(255, 255, 255))
+                        continue
+                    r = 9 if letzter else 7
+                    d.ellipse((lx - r, yy + 9 - r, lx + r, yy + 9 + r), fill=linienfarbe if letzter else (255, 255, 255),
+                              outline=linienfarbe, width=3)
+                    d.text((22, yy - 2), f"12:{mi:02d}", font=_font(INTER + "SemiBold.otf", 18), fill=grau)
+                    fnm = _passend(d, nm, INTER + ("Bold.otf" if letzter else "Medium.otf"), 21, w - 130, 14)
+                    d.text((112, yy - 3), nm, font=fnm, fill=dunkel)
+        # Fußzeile
+        d.rectangle((0, h - 40, w, h), fill=(232, 235, 240))
+        if fuss_logo is not None:
+            im.paste(fuss_logo, (14, h - 35), fuss_logo if fuss_logo.mode == "RGBA" else None)
+        if rmv is not None:
+            im.paste(rmv, (w - rmv.width - 14, h - 33), rmv)
+        elif s_bahn:
+            d.text((w - 14 - d.textlength("S-Bahn Nürnberg", font=_font(INTER + "SemiBold.otf", 16)), h - 30),
+                   "S-Bahn Nürnberg", font=_font(INTER + "SemiBold.otf", 16), fill=grau)
+        atlas.paste(im, (x0, y0))
+    return atlas, spalten, zeilen
+
+
+def innenanzeige_atlas(ziele, cols=160, rows=19, dot_px=4):
+    """LED-Innenanzeige (orange) über den Durchgängen: je Ziel zwei Zeilen wie die Zugzielanzeige außen
+    (Zeile 2j: Linie und Ziel, Zeile 2j+1: "Nächster Halt: …")."""
+    import masse as MA
+
+    def zeile(txt, box_=True):
+        if not txt:
+            return Image.new("RGB", (cols * dot_px, rows * dot_px), (6, 5, 4))
+        erstes = txt.split(" ", 1)[0]
+        mit_linie = box_ and any(c.isdigit() for c in erstes) and len(erstes) <= 5
+        return led_text_image(txt if mit_linie else " " + txt, cols=cols, rows=rows, dot_px=dot_px, line_box=mit_linie)
+    bilder = []
+    for eintrag in ziele:
+        ziel, _ = eintrag if isinstance(eintrag, tuple) else (eintrag, "")
+        hl = MA.halte(ziel)
+        bilder.append(zeile(ziel))
+        bilder.append(zeile("Nächster Halt: " + hl[0], box_=False) if hl else zeile(ziel))
+    out = Image.new("RGB", (cols * dot_px, rows * dot_px * len(bilder)), (6, 5, 4))
+    for k, b in enumerate(bilder):
+        out.paste(b, (0, k * rows * dot_px))
     return out
 
 

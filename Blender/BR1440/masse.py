@@ -192,6 +192,41 @@ ZUGZIELE = [
 ]
 
 
+# Fahrgastinformation innen: nächster Halt und folgende Halte bis zum Ziel ("…" = weitere Halte dazwischen).
+# S-Bahn Nürnberg nach den Linienfahrplänen des VGN (Jahresfahrplan 2027); HLB und DB Regio NRW nur
+# sichere Halte, Lücken mit "…" (bitte bei Bedarf ergänzen).
+HALTE = {
+    "RB75 Wiesbaden Hbf": ["Klein-Gerau", "Groß-Gerau", "Nauheim", "Mainz-Bischofsheim", "…", "Wiesbaden Hbf"],
+    "RB75 Aschaffenburg Hbf": ["Darmstadt Hbf", "Darmstadt Nord", "Darmstadt-Kranichstein", "Messel", "…",
+                               "Aschaffenburg Hbf"],
+    "RB75 Darmstadt Hbf": ["Groß-Gerau", "Klein-Gerau", "Weiterstadt", "Darmstadt Hbf"],
+    "RB75 Mainz Hbf": ["Nauheim", "Mainz-Bischofsheim", "…", "Mainz Hbf"],
+    "RB11 Bad Soden": ["Frankfurt-Unterliederbach", "Sulzbach (Taunus)", "…", "Bad Soden (Taunus)"],
+    "RB11 Frankfurt-Höchst": ["Frankfurt-Unterliederbach", "Frankfurt-Höchst"],
+    "S1 Bamberg": ["Fürth Hbf", "Fürth Klinikum", "Vach", "Erlangen-Eltersdorf", "…", "Bamberg"],
+    "S1 Hartmannshof": ["Nürnberg Dürrenhof", "Nürnberg Ostring", "Nürnberg-Mögeldorf", "Nürnberg Rehhof", "…",
+                        "Hartmannshof"],
+    "S2 Roth": ["Nürnberg-Steinbühl", "Nürnberg Sandreuth", "Nürnberg-Eibach", "Nürnberg-Reichelsdorf", "…", "Roth"],
+    "S2 Altdorf": ["Nürnberg Dürrenhof", "Nürnberg-Gleißhammer", "Nürnberg-Dutzendteich", "Nürnberg Frankenstadion",
+                   "…", "Altdorf"],
+    "S3 Neumarkt (Opf)": ["Feucht", "Feucht Ost", "Ochenbruck", "Mimberg", "…", "Neumarkt (Opf)"],
+    "S3 Nürnberg Hbf": ["Nürnberg-Fischbach", "Nürnberg Frankenstadion", "Nürnberg-Dutzendteich",
+                        "Nürnberg-Gleißhammer", "Nürnberg Dürrenhof", "Nürnberg Hbf"],
+    "S4 Ansbach": ["Nürnberg-Schweinau", "Nürnberg-Stein", "Unterasbach", "Oberasbach", "…", "Ansbach"],
+    "S4 Nürnberg Hbf": ["Roßtal", "Anwanden", "Oberasbach", "Unterasbach", "…", "Nürnberg Hbf"],
+    "RE8 Mönchengladbach Hbf": ["Köln Hbf", "…", "Grevenbroich", "…", "Mönchengladbach Hbf"],
+    "RE8 Koblenz Hbf": ["Köln Hbf", "…", "Troisdorf", "…", "Koblenz Hbf"],
+    "RB27 Koblenz Hbf": ["Köln Hbf", "…", "Troisdorf", "…", "Koblenz Hbf"],
+    "RB33 Aachen Hbf": ["Mönchengladbach Hbf", "…", "Aachen Hbf"],
+    "RB33 Duisburg Hbf": ["Krefeld Hbf", "…", "Duisburg Hbf"],
+}
+
+
+def halte(ziel):
+    """Halte für die Fahrgastinformation zu einem Zugziel (nächster Halt zuerst); [] bei Sonderanzeigen."""
+    return list(HALTE.get(ziel, []))
+
+
 def zugziele(standard):
     """Zielliste einer Variante als [(Ziel, über …)]: ihr Ziel zuerst, dann alle anderen."""
     paare = dict(ZUGZIELE)

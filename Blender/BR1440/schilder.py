@@ -103,8 +103,9 @@ def wagen_schilder(mb, wg, G, SC, L, nummer, H=None):
             # Nummer "ET 352" links neben dem Alstom-Feld
             hf, mf = HLB_FRONT
             Cf = 0.09
-            kopf(mb, H, SC, "hlb_front", 0.0, 1.62 - mf["grund"] * Cf + mf["hoehe"] * Cf / 2, mf["hoehe"] * Cf, n=(12, 6))
-            kopf(mb, H, SC, "et_" + SC.einheit, -0.50, 2.09, 0.085)
+            # Grundlinie 1,575 m, Nummer zwischen Auge und Fuge, 0,32 m breit (Fotos ET 270, ET 348)
+            kopf(mb, H, SC, "hlb_front", 0.0, 1.575 - mf["grund"] * Cf + mf["hoehe"] * Cf / 2, mf["hoehe"] * Cf, n=(12, 6))
+            kopf(mb, H, SC, "et_" + SC.einheit, -0.69, 2.095, 0.095)
         else:
             kopf(mb, H, SC, "db_logo", 0.0, 1.74, 0.28)
             kopf(mb, H, SC, "nr_" + nummer, 0.0, 1.497, 0.085)

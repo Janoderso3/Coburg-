@@ -40,10 +40,9 @@ LACKIERUNGEN = {
 
 # Schaltbare Lichter: Schlüssel -> (Materialname, Grundfarbe, Leuchtfarbe, Stärke eingeschaltet, an beim Export)
 LICHTER = {
-    "licht_fern": ("Licht_Fern", (0.85, 0.86, 0.86), (1.0, 0.98, 0.95), 14.0, False),
     "licht_tuertaster": ("Licht_Tuertaster", (0.08, 0.30, 0.12), (0.20, 1.0, 0.30), 4.0, False),
     "licht_tuersignal": ("Licht_Tuersignal", (0.35, 0.12, 0.02), (1.0, 0.42, 0.02), 5.0, False),
-    "licht_fuehrerstand": ("Licht_Fuehrerstand", (0.92, 0.92, 0.90), (1.0, 0.96, 0.90), 3.0, True),
+    "licht_fuehrerstand": ("Licht_Fuehrerstand", (0.92, 0.92, 0.90), (1.0, 0.96, 0.90), 3.0, False),
 }
 # Bildschirme im Führerstand (Name -> Stärke eingeschaltet), Textur bleibt
 ANZEIGEN = {"Licht_Anzeige_ETCS": 0.6, "Licht_Anzeige_Tacho": 0.6, "Licht_Anzeige_Mitte": 0.6,
@@ -52,11 +51,13 @@ ANZEIGEN = {"Licht_Anzeige_ETCS": 0.6, "Licht_Anzeige_Tacho": 0.6, "Licht_Anzeig
 
 def lichter_liste():
     """Für die Extras des Zugs: alle schaltbaren Lichtmaterialien mit Einschaltwerten."""
-    out = {"Licht_Spitze": dict(farbe=[1.0, 0.97, 0.90], staerke=8.0, an=True),
+    # Fernlicht: dieselbe weiße Leuchte heller (staerke_fern statt staerke)
+    out = {"Licht_Spitze": dict(farbe=[1.0, 0.97, 0.90], staerke=8.0, staerke_fern=16.0, an=True),
            "Licht_Schluss": dict(farbe=[1.0, 0.02, 0.01], staerke=6.0, an=True),
            "Innenlicht": dict(farbe=[1.0, 0.97, 0.92], staerke=4.0, an=True),
            "Zugziel": dict(farbe="Textur", staerke=2.5, an=True),
-           "Licht_Fahrgastinfo": dict(farbe="Textur", staerke=1.0, an=True)}
+           "Licht_Fahrgastinfo": dict(farbe="Textur", staerke=1.0, an=True),
+           "Licht_Innenanzeige": dict(farbe="Textur", staerke=2.0, an=True)}
     for name, basis, farbe, staerke, an in LICHTER.values():
         out[name] = dict(farbe=list(farbe), staerke=staerke, an=an)
     for name, st in ANZEIGEN.items():
@@ -81,9 +82,11 @@ def materialien(lack="db_sbahn"):
     M["schwarz_glanz"] = principled("Schwarz glanz", (0.006, 0.0065, 0.007), rough=0.15, coat=0.8, coat_rough=0.02)
     M["gummi"] = principled("Gummi", (0.015, 0.015, 0.016), rough=0.85, spec=0.3)
     M["glas"] = principled("Glas Seite", (0.010, 0.012, 0.013), rough=0.02, alpha=0.55, spec=1.0, coat=1.0, coat_rough=0.0)
-    M["glas_front"] = principled("Glas Front", (0.02, 0.025, 0.03), rough=0.01, alpha=0.25, spec=0.8, coat=1.0, coat_rough=0.0)
+    M["glas_front"] = principled("Glas Front", (0.02, 0.025, 0.03), rough=0.01, alpha=0.38, spec=0.8, coat=1.0, coat_rough=0.0)
     M["glas_tuer"] = principled("Glas Tuer", (0.010, 0.012, 0.013), rough=0.02, alpha=0.55, spec=1.0, coat=1.0, coat_rough=0.0)
     M["siebdruck"] = principled("Glas Siebdruck", (0.006, 0.0065, 0.007), rough=0.08, coat=1.0, coat_rough=0.0)
+    M["glas_oberlicht"] = principled("Glas Oberlicht", (0.42, 0.45, 0.48), rough=0.12, alpha=0.62, spec=0.8, coat=1.0,
+                                     coat_rough=0.0)
     M["innen_schwarz"] = principled("Nische innen", (0.006, 0.006, 0.007), rough=0.9)
     M["wand_innen"] = principled("Innenwand", (0.72, 0.70, 0.66), rough=0.5)
     M["metall"] = principled("Metall grau", (0.30, 0.31, 0.32), rough=0.45, metal=0.8)
@@ -97,7 +100,9 @@ def materialien(lack="db_sbahn"):
     M["feder"] = principled("Feder", (0.035, 0.035, 0.038), rough=0.5, metal=0.5)
     M["rost"] = principled("Bremse", (0.12, 0.07, 0.045), rough=0.8, metal=0.5)
     M["gelb"] = principled("Warnfarbe gelb", srgb(240, 190, 0), rough=0.4)
-    M["kupplung"] = principled("Kupplung", (0.30, 0.31, 0.32), rough=0.5, metal=0.6)
+    M["kupplung"] = principled("Kupplung", (0.075, 0.078, 0.082), rough=0.5, metal=0.5)
+    M["kupplung_blech"] = principled("Kupplung Abdeckblech", (0.52, 0.53, 0.55), rough=0.35, metal=0.7)
+    M["griff_rot"] = principled("Schlauchgriff rot", (0.55, 0.03, 0.03), rough=0.5)
     M["balg"] = principled("Faltenbalg", (0.018, 0.018, 0.02), rough=0.9)
     M["isolator"] = principled("Isolator", (0.02, 0.02, 0.022), rough=0.35, coat=0.3)
     M["kupfer"] = principled("Kupfer", (0.75, 0.42, 0.25), rough=0.3, metal=1.0)
@@ -114,6 +119,7 @@ def materialien(lack="db_sbahn"):
     M["licht_schluss"] = principled("Licht_Schluss", (0.6, 0.0, 0.0), rough=0.1, emit=(1.0, 0.02, 0.01), emit_strength=6.0)
     M["leuchte_glas"] = principled("Leuchte Glas", (0.7, 0.72, 0.75), rough=0.0, alpha=0.15, spec=1.0, coat=1.0)
     M["leuchte_reflektor"] = principled("Leuchte Reflektor", (0.55, 0.56, 0.58), rough=0.15, metal=1.0)
+    M["leuchte_glas"] = principled("Leuchte Glas", (0.025, 0.026, 0.03), rough=0.08, coat=1.0, coat_rough=0.02)
     M["innenlicht"] = principled("Innenlicht", (1.0, 1.0, 1.0), rough=0.3, emit=(1.0, 0.97, 0.92), emit_strength=4.0)
     # zusätzliche schaltbare Lichter (Name fest, Anfangszustand und Einschaltwerte in LICHTER)
     for key, (name, basis, farbe, staerke, an) in LICHTER.items():
