@@ -113,7 +113,7 @@ loader.setMeshoptDecoder(MeshoptDecoder);
 let zug = null, mixer = null, clips = {}, wagen = [], dgs = [], dgS = [], radsaetze = [];
 let zustand = { tuerenL: false, tuerenR: false, pant: false, tf: false, licht: true, richtung: 1, innen: true, fahrt: false,
                 fern: false, taster: false, signal: false, fs: true, ziel: true };
-let lichter = {}, zugziele = [], ersteLadung = true;
+let lichter = {}, zugziele = [], zugziel_ueber = [], ersteLadung = true;
 let S = 0, startS = 0;
 
 function quelle(key, aussen) {
@@ -151,6 +151,8 @@ function lade(key, aussen) {
     const wurzel = zug.getObjectByName("BR1440_" + key) || zug;
     lichter = wurzel.userData.lichter || {};
     zugziele = wurzel.userData.zugziele || [];
+    zugziel_ueber = wurzel.userData.zugziel_ueber || [];
+    zielJ = 0; zielPhase = 0;
     const sel = el("ziel");
     sel.innerHTML = "";
     zugziele.forEach((z, j) => { const o = document.createElement("option"); o.value = j; o.textContent = z || "(dunkel)"; sel.appendChild(o); });
@@ -229,16 +231,24 @@ function setzeLicht() {
   });
 }
 
-// Zugziel: alle Ziele stehen untereinander in der Textur, Zeile 0 = Ziel der Variante (Extras "zugziele")
-function setzeZiel(j) {
+// Zugziel: je Ziel zwei Zeilen in der Textur (2j Ziel, 2j+1 "über …"), Ziel 0 = Ziel der Variante.
+// Die Anzeige wechselt alle 3 s zwischen beiden Zeilen, wenn es Zwischenhalte gibt.
+let zielJ = 0, zielPhase = 0;
+function zeigeZeile(r) {
   if (!zug || !zugziele.length) return;
-  const n = zugziele.length;
+  const n = 2 * zugziele.length;
   zug.traverse((o) => {
     if (o.isMesh && o.material && o.material.name === "Zugziel") {
-      for (const t of [o.material.map, o.material.emissiveMap]) if (t) { t.offset.set(0, j / n); t.needsUpdate = true; }
+      for (const t of [o.material.map, o.material.emissiveMap]) if (t) { t.offset.set(0, r / n); t.needsUpdate = true; }
     }
   });
 }
+function setzeZiel(j) { zielJ = j; zielPhase = 0; zeigeZeile(2 * j); }
+setInterval(() => {
+  if (!zug || !(zugziel_ueber[zielJ] || "")) return;
+  zielPhase = 1 - zielPhase;
+  zeigeZeile(2 * zielJ + zielPhase);
+}, 3000);
 
 function spiele(name, vor) {
   const c = clips[name];
@@ -292,6 +302,31 @@ el("b-fahrt").onclick = () => {
 };
 el("variante").onchange = () => lade(el("variante").value, el("aussen").checked);
 el("aussen").onchange = () => lade(el("variante").value, el("aussen").checked);
+
+// Einzelne Tür per Klick öffnen/schließen (Clip "<Tür>_auf"); Ziehen dreht weiter die Kamera
+const strahl = new THREE.Raycaster(), maus = new THREE.Vector2();
+const offen = {};
+let druck = null;
+renderer.domElement.addEventListener("pointerdown", (e) => { druck = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!zug || !druck || Math.hypot(e.clientX - druck[0], e.clientY - druck[1]) > 5) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  maus.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  strahl.setFromCamera(maus, camera);
+  const treffer = strahl.intersectObject(zug, true)[0];
+  if (!treffer) return;
+  for (let o = treffer.object; o; o = o.parent) {
+    const m = /^(W\d+_(?:Tuer\d+_[LR]|TfTuer_[LR]))[ab]?$/.exec(o.name);
+    if (m) {
+      const clip = m[1] + "_auf";
+      offen[clip] = !offen[clip];
+      spiele(clip, offen[clip]);
+      el("status").textContent = (offen[clip] ? "öffne " : "schließe ") + m[1].replace("_", " ");
+      setTimeout(() => { el("status").textContent = ""; }, 1500);
+      break;
+    }
+  }
+});
 
 // Kamera-Vorgaben
 const KAMERAS = {

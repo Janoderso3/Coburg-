@@ -218,7 +218,8 @@ def zugziel(text, name, xk, parent, H=None, seite_x=None):
     im = bau.image_from_pil("Zugziel_" + name, img)
     mat = bau.image_material("Zugziel", im, rough=0.2, emit_strength=2.5)
     _dunkler_grund(mat, 0.08)                   # ausgeschaltet: dunkle Anzeige statt oranger Schrift
-    zeile = (0.0, 1.0 - 1.0 / len(ziele), 1.0, 1.0)      # Zeile 0 (oben im Bild)
+    zeilen = 2 * len(ziele)                             # je Ziel: Ziel und "über …"
+    zeile = (0.0, 1.0 - 1.0 / zeilen, 1.0, 1.0)         # Zeile 0 (oben im Bild)
     mb = MeshBuilder()
     # Lage: oberer Rand der Frontscheibe, Mitte (Foto: "S4 Ansbach" über ~60 % der Breite)
     w, h = 1.10, 0.13
@@ -253,6 +254,7 @@ def zugziel(text, name, xk, parent, H=None, seite_x=None):
             add_box(mb, gehaeuse, (ws + 0.04, 0.03, hs + 0.05), Ps - ns * 0.017, r=0.0)
     ob = mb.build(name + "_Zugziel", None, parent)
     ob["zugziel_text"] = text
-    ob["zugziel_liste"] = ziele
-    ob["zugziel_zeilen"] = len(ziele)
+    ob["zugziel_liste"] = [z for z, u in ziele]
+    ob["zugziel_ueber"] = [u for z, u in ziele]
+    ob["zugziel_zeilen"] = zeilen
     return ob

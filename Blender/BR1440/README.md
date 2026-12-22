@@ -206,6 +206,8 @@ Der Betrachter (`viewer/main.js`, Funktion `setzeAufGleis`) zeigt das vollständ
 - `Tueren_links_auf`, `Tueren_rechts_auf`: Die Flügel stellen in 0,4 s 5,5 cm aus und schieben bis
   2,6 s je 0,70 m zur Seite. Rückwärts abspielen schließt sie wieder.
 - `TfTueren_auf`, `Stromabnehmer_heben` (4 s, Wippe bleibt waagerecht), `Wischer`
+- jede Tür einzeln: `Wk_Tuer<n>_<L|R>_auf` (beide Flügel einer Fahrgasttür, gleiche Bewegung wie oben)
+  und `Wk_TfTuer_<L|R>_auf`. Im Betrachter öffnet ein Klick auf eine Tür genau diese Tür.
 
 **Lichter:** Jedes Licht hat ein eigenes Material mit festem Namen. Die Extras des Wurzelknotens
 (`lichter`) nennen für jedes Material die Leuchtfarbe, die Stärke im eingeschalteten Zustand und ob
@@ -223,9 +225,11 @@ es beim Export an ist. Ausgeschaltete Lichter haben im glTF keine Leuchtfarbe; d
 | `Innenlicht` | Lichtbänder im Fahrgastraum | an |
 | `Zugziel` | LED-Zugzielanzeigen (aus: dunkle Anzeige) | an |
 
-**Zugziele:** Die Textur des Materials `Zugziel` enthält alle Ziele untereinander (je 160 × 19
-LED-Punkte); die Liste steht in den Extras `zugziele`, Zeile 0 ist das Ziel der Variante. Ziel `j`
-anzeigen: Texturversatz in v um `j / Anzahl` (glTF-UV, v nach unten), für `map` und `emissiveMap`.
+**Zugziele:** Die Textur des Materials `Zugziel` enthält alle Ziele untereinander (je Zeile 160 × 19
+LED-Punkte), zu jedem Ziel zwei Zeilen: `2j` das Ziel, `2j+1` die Liniennummer mit „über …“. Die
+Listen stehen in den Extras `zugziele` und `zugziel_ueber`; Ziel 0 ist das Ziel der Variante. Zeile `r`
+anzeigen: Texturversatz in v um `r / (2 · Anzahl)` (glTF-UV, v nach unten), für `map` und
+`emissiveMap`. Wie im Betrieb wechselt der Betrachter alle 3 s zwischen Ziel und Zwischenhalten.
 Enthalten sind RB75 und RB11 (HLB), S1 bis S4 (S-Bahn Nürnberg), RE8, RB27 und RB33 (NRW),
 „Nicht einsteigen“, „Sonderfahrt“ und eine dunkle Zeile. Der Betrachter zeigt das mit der Zielauswahl.
 

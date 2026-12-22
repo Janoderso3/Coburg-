@@ -623,17 +623,24 @@ def klappe_bild(px_h=120, spiegeln=False):
 # ------------------------------------------------------------------ Zugzielanzeige
 # 5x7-Punktschrift für Ziffern und Buchstaben (ASCII-Kunst, '#' = LED an)
 def zugziel_atlas(ziele, cols=160, rows=19, dot_px=4):
-    """Alle Zugziele untereinander in einer Textur (Zeile 0 oben). Ziele ohne Liniennummer (z. B.
-    'Nicht einsteigen') stehen ohne Rahmen; '' ist eine dunkle Anzeige."""
-    bilder = []
-    for z in ziele:
-        if not z:
-            bilder.append(Image.new("RGB", (cols * dot_px, rows * dot_px), (6, 5, 4)))
-            continue
-        erstes = z.split(" ", 1)[0]
+    """Alle Zugziele in einer Textur, je Ziel zwei Zeilen untereinander (Zeile 2j: Ziel, Zeile 2j+1:
+    Liniennummer und "über …"; ohne Zwischenhalte steht dort noch einmal das Ziel). Ziele ohne
+    Liniennummer (z. B. 'Nicht einsteigen') stehen ohne Rahmen; '' ist eine dunkle Anzeige."""
+    def zeile(txt):
+        if not txt:
+            return Image.new("RGB", (cols * dot_px, rows * dot_px), (6, 5, 4))
+        erstes = txt.split(" ", 1)[0]
         mit_linie = any(c.isdigit() for c in erstes) and len(erstes) <= 5
-        txt = z if mit_linie else " " + z
-        bilder.append(led_text_image(txt, cols=cols, rows=rows, dot_px=dot_px, line_box=mit_linie))
+        return led_text_image(txt if mit_linie else " " + txt, cols=cols, rows=rows, dot_px=dot_px,
+                              line_box=mit_linie)
+    bilder = []
+    for eintrag in ziele:
+        ziel, ueber = eintrag if isinstance(eintrag, tuple) else (eintrag, "")
+        bilder.append(zeile(ziel))
+        if ueber and ziel:
+            bilder.append(zeile(ziel.split(" ", 1)[0] + " " + ueber))
+        else:
+            bilder.append(zeile(ziel))
     out = Image.new("RGB", (cols * dot_px, rows * dot_px * len(bilder)), (6, 5, 4))
     for k, b in enumerate(bilder):
         out.paste(b, (0, k * rows * dot_px))

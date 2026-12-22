@@ -170,22 +170,29 @@ def variante(key):
 
 VARIANTEN = ["hlb3", "sbahn4", "regio3", "regio5", "hlb4"]
 
-# Zugziele der LED-Anzeigen (umschaltbar im Spiel; die Textur enthält alle Ziele untereinander,
-# das Ziel der Variante steht in Zeile 0)
+# Zugziele der LED-Anzeigen (umschaltbar im Spiel): (Ziel, Zwischenhalte). Die Textur enthält je Ziel zwei
+# Zeilen untereinander, das Ziel und "über …"; die Anzeige wechselt im Betrieb zwischen beiden. Das Ziel der
+# Variante steht ganz oben.
 ZUGZIELE = [
-    # HLB
-    "RB75 Wiesbaden Hbf", "RB75 Aschaffenburg Hbf", "RB75 Darmstadt Hbf", "RB75 Mainz Hbf",
-    "RB11 Bad Soden", "RB11 Frankfurt-Höchst",
+    # HLB: RB 75 Wiesbaden – Mainz – Darmstadt – Aschaffenburg, RB 11 Frankfurt-Höchst – Bad Soden
+    ("RB75 Wiesbaden Hbf", "über Darmstadt, Mainz"), ("RB75 Aschaffenburg Hbf", "über Mainz, Darmstadt"),
+    ("RB75 Darmstadt Hbf", "über Mainz, Groß-Gerau"), ("RB75 Mainz Hbf", "über Darmstadt, Groß-Gerau"),
+    ("RB11 Bad Soden", "über Sulzbach (Taunus)"), ("RB11 Frankfurt-Höchst", "über Sulzbach (Taunus)"),
     # S-Bahn Nürnberg
-    "S1 Bamberg", "S1 Hartmannshof", "S2 Roth", "S2 Altdorf", "S3 Neumarkt (Opf)", "S3 Nürnberg Hbf",
-    "S4 Ansbach", "S4 Nürnberg Hbf",
+    ("S1 Bamberg", "über Nürnberg Hbf, Erlangen"), ("S1 Hartmannshof", "über Nürnberg Hbf, Lauf"),
+    ("S2 Roth", "über Nürnberg Hbf, Schwabach"), ("S2 Altdorf", "über Nürnberg Hbf, Feucht"),
+    ("S3 Neumarkt (Opf)", "über Feucht"), ("S3 Nürnberg Hbf", "über Feucht"),
+    ("S4 Ansbach", "über Stein, Roßtal"), ("S4 Nürnberg Hbf", "über Roßtal, Stein"),
     # DB Regio NRW
-    "RE8 Mönchengladbach Hbf", "RE8 Koblenz Hbf", "RB27 Koblenz Hbf", "RB33 Aachen Hbf", "RB33 Duisburg Hbf",
+    ("RE8 Mönchengladbach Hbf", "über Köln Hbf, Grevenbroich"), ("RE8 Koblenz Hbf", "über Köln Hbf, Troisdorf"),
+    ("RB27 Koblenz Hbf", "über Köln Hbf, Troisdorf"), ("RB33 Aachen Hbf", "über Mönchengladbach Hbf"),
+    ("RB33 Duisburg Hbf", "über Mönchengladbach, Krefeld"),
     # Sonderanzeigen
-    "Nicht einsteigen", "Sonderfahrt", "",
+    ("Nicht einsteigen", ""), ("Sonderfahrt", ""), ("", ""),
 ]
 
 
 def zugziele(standard):
-    """Zielliste einer Variante: ihr Ziel zuerst, dann alle anderen."""
-    return [standard] + [z for z in ZUGZIELE if z != standard]
+    """Zielliste einer Variante als [(Ziel, über …)]: ihr Ziel zuerst, dann alle anderen."""
+    paare = dict(ZUGZIELE)
+    return [(standard, paare.get(standard, ""))] + [(z, u) for z, u in ZUGZIELE if z != standard]

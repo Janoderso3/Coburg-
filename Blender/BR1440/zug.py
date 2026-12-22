@@ -20,14 +20,17 @@ Knotenbaum im glTF (y oben, x in Fahrtrichtung, Meter):
       Wk_Stromabnehmer_Grund > _Unterarm > _Oberarm > _Wippe
     DG1 .. DGm                         Drehgestelle (Ursprung Drehzapfen auf SO)
       DGk_Radsatz1/2                   Radsätze (drehen um die lokale y-Achse; Radius 0,425 m)
-Animationen: Tueren_links_auf, Tueren_rechts_auf, TfTueren_auf, Stromabnehmer_heben, Wischer.
+Animationen: Tueren_links_auf, Tueren_rechts_auf, TfTueren_auf, Stromabnehmer_heben, Wischer, dazu jede Tür
+einzeln: Wk_Tuer<n>_<L|R>_auf (beide Flügel einer Fahrgasttür) und Wk_TfTuer_<L|R>_auf.
 
 Extras am Wurzelknoten:
   lichter   {Materialname: {farbe, staerke, an}}: alle schaltbaren Lichter (Licht_Spitze, Licht_Schluss,
             Licht_Fern, Licht_Tuertaster, Licht_Tuersignal, Licht_Fuehrerstand, Licht_Anzeige_*, Innenlicht,
             Zugziel). Ausgeschaltete Lichter haben im glTF keine Leuchtfarbe; das Spiel setzt farbe x staerke.
-  zugziele  Liste der Ziele in der Textur des Materials "Zugziel" (Zeile 0 oben = aktuelles Ziel).
-            Ziel j anzeigen: Texturversatz in v um j / len(zugziele) (glTF-UV, v nach unten).
+  zugziele  Liste der Ziele in der Textur des Materials "Zugziel" (Ziel 0 = Ziel der Variante);
+  zugziel_ueber  die zugehörigen Zwischenhalte ("über …", leer = keine).
+            Die Textur hat je Ziel zwei Zeilen: 2j = Ziel, 2j+1 = "über …". Zeile r anzeigen:
+            Texturversatz in v um r / (2 * len(zugziele)) (glTF-UV, v nach unten).
 """
 import os
 import sys
@@ -88,7 +91,9 @@ def baue_zug(key, innen=True):
     root["laenge"] = V.laenge
     # für das Spiel: schaltbare Lichter (Materialname -> Einschaltwerte) und Zugziele (Zeilen der Textur)
     root["lichter"] = MT.lichter_liste()
-    root["zugziele"] = MA.zugziele(V.ziel)
+    zz = MA.zugziele(V.ziel)
+    root["zugziele"] = [z for z, u in zz]
+    root["zugziel_ueber"] = [u for z, u in zz]
     xs, piv = lagen(V)
     teile = {"wagen": [], "drehgestelle": [], "stromabnehmer": [], "tueren": [], "tf_tueren": [], "wischer": []}
     for i, (w, xc) in enumerate(zip(V.wagen, xs)):
@@ -177,12 +182,15 @@ def animationen(teile, fps=24):
             p2 = (p1[0] + sch[0], p1[1] + sch[1], p1[2] + sch[2])
             act = _key(t, "location", [(1, p0), (int(0.4 * fps) + 1, p1), (int(2.6 * fps) + 1, p2)], f"{clip}_{t.name}")
             _nla(t, clip, act)
+            # dieselbe Bewegung als eigener Clip je Tür (beide Flügel): z. B. "W1_Tuer1_L_auf"
+            _nla(t, t.name[:-1] + "_auf", act)
             t.location = p0
     for t, we in teile["tf_tueren"]:
         r0 = tuple(t.rotation_euler)
         ang = math.radians(t["dreh_winkel"])
         act = _key(t, "rotation_euler", [(1, r0), (int(1.5 * fps) + 1, (r0[0], r0[1], r0[2] + ang))], f"TfTueren_auf_{t.name}")
         _nla(t, "TfTueren_auf", act)
+        _nla(t, t.name + "_auf", act)                   # einzeln, z. B. "W1_TfTuer_L_auf"
         t.rotation_euler = r0
     # Stromabnehmer heben (4 s)
     for pa in teile["stromabnehmer"]:
