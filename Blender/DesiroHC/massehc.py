@@ -15,8 +15,9 @@ X_KUPPLUNG = 13.836; Z_KUPPLUNG = 0.998
 X_ME = 12.600                                         # Mittelwagen: Kastenende (beidseitig)
 R_RAD = 0.460; ACHSE_T, ACHSE_L = 2.600, 2.500        # Radstand Trieb- / Laufdrehgestell
 SPUR = 1.435
-Z_HF, Z_NF, Z_OBEN = 1.230, 0.780, 2.470              # Fußboden: über den Drehgestellen, Niederflur (EW), Oberdeck
-Z_UNTEN = 0.400                                       # Unterdeck Doppelstockwagen
+Z_HF, Z_NF = 1.200, 0.800                             # Fußboden Endwagen: über den Drehgestellen, Niederflur (Einstieg 800 mm)
+Z_ZW, Z_EIN, Z_UNTEN = 1.190, 0.730, 0.475            # Mittelwagen: Zwischenebene, Einstieg (730 mm), Unterdeck
+Z_OBEN, Z_PODEST = 2.550, 2.650                       # Oberdeck und Podest an den Treppen
 Z_DECKE_EW = 3.430
 
 xe = lambda xd: X_V - xd

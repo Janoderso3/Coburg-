@@ -10,6 +10,7 @@ import bau
 from bau import MeshBuilder
 import beschriftunghc as BH
 import flaechenhc as FL
+import innenbilder as IB
 import kopfhc as KF
 import massehc as MA
 import materialhc as MT
@@ -22,15 +23,24 @@ class Schilder:
     def __init__(self, M, wagen):
         self.M = M; self.wagen = wagen; A, self.masse = BH.baue_atlas(wagen); self.F = A.felder; self.mat = bau.image_material("Schilder", bau.image_from_pil("Schilder", A.img), rough=0.36, alpha_mode="CLIP", coat=0.35); L = MT.LICHTER
         self.ziel = bau.image_material("Zugziel", bau.image_from_pil("Zugziel", BH.zugziel_bild(MA.ZIELE)), rough=0.35, emit_strength=L["Zugziel"][1]); self.zeilen = 2 * len(MA.ZIELE)
+        t, self.sp, self.ze = IB.fahrgastinfo(MA.ZIELE); self.tft = bau.image_material("Licht_Fahrgastinfo", bau.image_from_pil("Fahrgastinfo", t), rough=0.25, emit_strength=L["Licht_Fahrgastinfo"][1]); B, self.masse_i = IB.baue_innenatlas(); self.F_i = B.felder; self.mat_i = bau.image_material("Schilder innen", bau.image_from_pil("Schilder_innen", B.img), rough=0.4, alpha_mode="CLIP")
 
     def extras(self):
-        return dict(zugziele=[f"{l} {z}".strip() for l, z, _, _ in MA.ZIELE], zugziel_ueber=[u for _, _, u, _ in MA.ZIELE], fahrgastinfo_halte=[[h for h, _ in hs] for _, _, _, hs in MA.ZIELE])
+        return dict(zugziele=[f"{l} {z}".strip() for l, z, _, _ in MA.ZIELE], zugziel_ueber=[u for _, _, u, _ in MA.ZIELE], fahrgastinfo_raster=[self.sp, self.ze], fahrgastinfo_halte=[[h for h, _ in hs] for _, _, _, hs in MA.ZIELE])
 
     # ------------------------------------------------------------------ Flächen
     def flach(self, mb, name, o, u, v, n, w=None, h=None, mat=None, feld=None):
         """Ebenes Schild: Mitte o, u nach rechts und v nach oben (Einheitsvektoren aus Sicht des Betrachters)."""
         W, H = (w, h) if w else self.masse[name]; o, u, v, n = (np.asarray(q, float) for q in (o, u, v, n)); f = feld or self.F[name]; P = np.array([o - u * W / 2 - v * H / 2, o + u * W / 2 - v * H / 2, o + u * W / 2 + v * H / 2, o - u * W / 2 + v * H / 2])
         mb.add(P, [(0, 1, 2, 3)], mat or self.mat, normals=np.tile(n, (4, 1)), uvs=np.array([[f[0], f[1]], [f[2], f[1]], [f[2], f[3]], [f[0], f[3]]]), flip_to=np.tile(n, (4, 1)))
+
+    def innen(self, mb, name, o, u, v, n, k=1.0):
+        """Schild aus dem Innenatlas, Größe mal k."""
+        w, h = self.masse_i[name]; self.flach(mb, None, o, u, v, n, w * k, h * k, self.mat_i, self.F_i[name])
+
+    def bildschirm(self, mb, o, u, v, n, w, h):
+        """Fahrgastinfo, Seite des ersten Ziels."""
+        self.flach(mb, None, o, u, v, n, w, h, self.tft, (0.0008, 1 - 1 / self.ze + 0.0012, 1 / self.sp - 0.0008, 1 - 0.0012))
 
     @staticmethod
     def _raster(W, H, dx, dz):

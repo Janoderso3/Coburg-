@@ -198,6 +198,10 @@ def uebergang(M):
     for s in (1, -1):          # Dämpfer zwischen den Kästen, Dachleitungen
         bau.cylinder(mb, M["daempfer_dunkel"], (-0.40, s * 0.98, 1.02), (0.06, s * 0.98, 1.02), 0.036, 12); bau.cylinder(mb, M["schraube"], (0.05, s * 0.98, 1.02), (0.40, s * 0.98, 1.02), 0.018, 10)
         bau.tube(mb, M["kabel"], bau.fillet_path([(-L / 2 - 0.05, s * 0.60, 3.80), (-0.18, s * 0.60, 3.92), (0.18, s * 0.60, 3.92), (L / 2 + 0.05, s * 0.60, 3.80)], 0.10), 0.018, 8)
+    # Innenverkleidung mit flachen Falten und Trittbleche
+    q = np.asarray(shapely.geometry.polygon.orient(rrect(-0.500, 1.200, 0.500, 3.200, 0.10, 4), 1.0).exterior.coords)[:-1]; m = len(q); c = np.array([0, 2.2]); xs = np.concatenate([[-L / 2 - 0.045], np.linspace(-L / 2 + 0.01, L / 2 - 0.01, 17), [L / 2 + 0.045]]); f = np.array([0.0] + [0.0 if i % 2 == 0 else 0.022 for i in range(17)] + [0.0]); r = np.array([.50, 1.0])
+    P = np.array([np.column_stack([np.full(m, x), q - np.sign(q - c) * h * (np.abs(q - c) > r - .02)]) for x, h in zip(xs, f)]); F = [(i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j) for i in range(len(xs) - 1) for j in range(m)]; mb.add(P.reshape(-1, 3), F, M["innen_grau"], flip_to=np.tile(np.column_stack([np.zeros(m), c - q]), (len(xs), 1)))
+    for a, b, z in ((-L / 2 - 0.10, 0.05, 1.200), (-0.05, L / 2 + 0.10, 1.207)): add_box(mb, M["riffelblech"], (b - a, 0.94, 0.006), ((a + b) / 2, 0, z + 0.003))
     return mb
 
 
