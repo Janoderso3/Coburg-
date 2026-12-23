@@ -7,7 +7,6 @@ import flaechen442          # setzt die Suchpfade
 import bau
 from material import srgb
 
-_alt = sys.modules.get("innenbilder"); sys.modules["innenbilder"] = None          # Bilder des Desiro-Innenraums nicht laden
 import materialhc as MH
 from materialhc import neu, LICHTER, lichter_liste
 _FERTIG = []
@@ -16,8 +15,12 @@ RAL7035 = srgb(203, 208, 204)
 
 def materialien():
     if bpy.data.materials.get("Lack Verkehrsrot") and _FERTIG: return _FERTIG[0]
-    M, L = MH.materialien(); P = neu
-    if _alt is None: sys.modules.pop("innenbilder", None)
+    alt = sys.modules.get("innenbilder"); sys.modules["innenbilder"] = None          # Bilder des Desiro-Innenraums nicht laden
+    try: M, L = MH.materialien()
+    finally:
+        if alt is None: sys.modules.pop("innenbilder", None)
+        else: sys.modules["innenbilder"] = alt
+    P = neu
     M["maske"] = P("Lack Maske grau", srgb(98, 99, 101), rough=0.52, coat=0.12, coat_rough=0.35)
     M["siebdruck"] = P("Scheibe Rand anthrazit", srgb(58, 58, 60), rough=0.12, coat=1.0, coat_rough=0.0)
     M["band"] = P("Lack Fensterband dunkelgrau", srgb(58, 60, 62), rough=0.22, coat=1.0, coat_rough=0.02)

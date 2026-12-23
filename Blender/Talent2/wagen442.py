@@ -121,10 +121,24 @@ def _wcfeld(mb, gl, M, S, q, p):
 def _tuerumfeld(mb, w, M, S, side):
     c = tuer_mitte(w); L = MA.RINNE_L; xs = np.linspace(c - L / 2, c + L / 2, 3); rinne(mb, M, S, xs, MA.RINNE_Z); at = lambda x, z, o=0.0: S.place(np.array([x]), np.array([z]), o)[0]
     zt = w.tuer_u; add_box(mb, M["riffelblech"], (1.44, 0.135, 0.014), (c, side * (float(W(zt)) - 0.080), zt - 0.004), r=0.004); add_box(mb, M["schraube_dunkel"], (1.46, 0.020, 0.030), (c, side * (float(W(zt)) + 0.004), zt - 0.018), r=0.005)
-    for z, h in ((zt - 0.075, 0.034), (zt - 0.270, 0.034)) if not w.wc else ((zt - 0.100, 0.034),):          # ausfahrbare Tritte hinter schmalen Klappen
-        g = rrect(c - 0.755, z - h / 2, c + 0.755, z + h / 2, 0.008, 3); region(mb, S, g, M["fuge"], KEIN, GB, off=0.0008); add_box(mb, M["riffelblech"], (1.46, 0.014, h - 0.012), at(c, z, 0.001), r=0.003, rot=neigung(S, z))
+    for z, h in tritt_lagen(w):          # ausfahrbare Tritte hinter schmalen Klappen
+        g = rrect(c - 0.755, z - h / 2, c + 0.755, z + h / 2, 0.008, 3); region(mb, S, g, M["fuge"], KEIN, GB, off=0.0008)
     if side != (-1 if w.gedreht else 1): return          # Notentriegelung außen nur auf einer Zugseite (Einsatzmerkblatt 442)
     x = MA.xe(MA.KLAPPE_NOT["end"]) if w.end else MA.xm(MA.KLAPPE_NOT[w.name]); p = at(x, 0.930, 0.001); add_box(mb, M["griff_rot"], (0.200, 0.008, 0.078), p, r=0.003, rot=neigung(S, 0.93)); region(mb, S, rand_innen(rrect(x - 0.112, 0.880, x + 0.112, 0.980, 0.010, 3), 0.005), M["fuge_rot"], KEIN, GB, off=0.0012)          # Notentriegelung
+
+
+def tritt_lagen(w): return ((w.tuer_u - 0.075, 0.034), (w.tuer_u - 0.270, 0.034)) if not w.wc else ((w.tuer_u - 0.100, 0.034),)
+
+
+def baue_tritte(M, w, name, parent, coll=None):
+    """Ausfahrbare Trittstufen unter den Türen (Franken-Thüringen-Express: zwei je Tür, am niedrigen Einstieg eine), eingefahren."""
+    out = []; c = tuer_mitte(w)
+    for side in (1, -1):
+        mb = MeshBuilder(); S = FL.Seite(side)
+        for z, h in tritt_lagen(w):
+            y = float(W(z)); p = S.place(np.array([c]), np.array([z]), 0.001)[0]; add_box(mb, M["riffelblech"], (1.46, 0.014, h - 0.012), p, r=0.003, rot=neigung(S, z)); add_box(mb, M["riffelblech"], (1.44, 0.300, 0.018), (c, side * (y - 0.155), z), r=0.003); add_box(mb, M["gelb"], (1.44, 0.030, 0.0015), (c, side * (y - 0.030), z + 0.0096))
+        o = mb.build(f"{name}_Tritt_{'L' if side > 0 else 'R'}", coll, parent); o["ausfahren"] = [0.0, side * 0.240, 0.0]; out.append(o)
+    return out
 
 
 def neigung(S, z):
