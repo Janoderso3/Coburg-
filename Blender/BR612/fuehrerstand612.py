@@ -208,6 +208,17 @@ def raum(mb, li, M, x_k):
     pk, n = V0.place(np.array([.72]), np.array([2.487]), -.012)[0], V0.normal(np.array([.72]), np.array([2.487]))[0]; T = mat4(bau.frame_from_axis(n), pk); add_lathe(mb, M["punkt_gruen"], [(.062, 0.0), (.0, .0)], 32, T, smooth=False); add_lathe(mb, M["weiss"], [(.055, .0006), (.052, .0006)], 32, T, smooth=False)
 
 
+def eigene_stoffe(M):
+    """Stoffe, die auch im Fahrgastraum vorkommen, als eigene Kopien: So lassen sich beide Räume getrennt beleuchten."""
+    E = dict(M)
+    for k in ("alu", "boden", "boden_noppen", "innen_decke", "edelstahl", "innen_dunkel", "innen_grau", "silber", "sitz_grau"):
+        n = M[k].name + " Fst"; m = bau.bpy.data.materials.get(n)
+        if m is None: m = M[k].copy(); m.name = n
+        E[k] = m
+    return E
+
+
 def baue_fuehrerstand(wg, M, name, ka, sch):
-    L = MT.LICHTER; B = lambda n, im: bau.image_material(n, bau.image_from_pil(n, im), rough=0.18, emit_strength=L[n][1]); bi = dict(tacho=B("Licht_Anzeige_Tacho", tachobild()), ebula=B("Licht_Anzeige_EBuLa", ebulabild(MA.ZIELE[0])), technik=B("Licht_Anzeige_Technik", technikbild(MA.wagen()[0].nummer if wg is None else wg.nummer if wg.name == "A" else wg.nummer)), funk=B("Licht_Anzeige_Zugfunk", funkbild()))
+    M = eigene_stoffe(M)
+    L = MT.LICHTER; B = lambda n, im: bau.image_material(n, bau.image_from_pil(n, im), rough=0.18, emit_strength=L[n][1]); bi = dict(tacho=B("Licht_Anzeige_Tacho", tachobild()), ebula=B("Licht_Anzeige_EBuLa", ebulabild(MA.ZIELE[0])), technik=B("Licht_Anzeige_Technik", technikbild(wg.nummer)), funk=B("Licht_Anzeige_Zugfunk", funkbild()))
     mb, li = MeshBuilder(), MeshBuilder(); pult(mb, bi, M, wg); sitz(mb, M); raum(mb, li, M, MA.X_K); mb.build(name + "_Fuehrerstand", None, ka); li.build(name + "_Licht_Fuehrerstand", None, ka); print(f"  Führerstand {wg.name}: {len(mb)} Flächen", flush=True)

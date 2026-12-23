@@ -83,7 +83,7 @@ def fensterring(mb, M, side, s):
 
 
 def loch(s):
-    a = FENSTERRING[-1][0]; f = MA.FENSTER_RAHMEN; b, h = MA.FENSTER_B / 2 - f + a, (MA.FENSTER_O - MA.FENSTER_U) / 2 - f; c, z = x(s), (MA.FENSTER_U + MA.FENSTER_O) / 2; return rrect(c - b, z - h - a, c + b, z + h + a * 0.45, MA.FENSTER_R - f + a, n=6)
+    a = FENSTERRING[-1][0] - 0.012; f = MA.FENSTER_RAHMEN; b, h = MA.FENSTER_B / 2 - f + a, (MA.FENSTER_O - MA.FENSTER_U) / 2 - f; c, z = x(s), (MA.FENSTER_U + MA.FENSTER_O) / 2; return rrect(c - b, z - h - a, c + b, z + h + a * 0.45, MA.FENSTER_R - f + a, n=6)
 
 
 def seite(mb, M, wg, side):

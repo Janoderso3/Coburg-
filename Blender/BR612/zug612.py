@@ -25,6 +25,7 @@ einzeln Wk_Glastuer<n>_auf, Wischer, Kupplung_vorn, Kupplung_hinten.
 Extras am Wurzelknoten: siehe README.
 """
 import os
+import re
 import sys
 import math
 import argparse
@@ -86,7 +87,19 @@ def baue_zug(nummer=112, teile=ALLES, titel="BR 612 DB Regio"):
     T["neigen"].append((ue, 1))
     for nm, s in (("Kupplung_vorn", 1), ("Kupplung_hinten", -1)): e = bau.empty(nm, parent=root, loc=(s * MA.L_WAGEN, 0, KF.Z_KUPPLUNG), size=0.2); e.rotation_euler = (0, 0, 0 if s > 0 else math.pi)
     root["kupplung"] = {"vorn": [MA.L_WAGEN, KF.Z_KUPPLUNG, 0.0], "hinten": [-MA.L_WAGEN, KF.Z_KUPPLUNG, 0.0], "laenge_ueber_kupplung": MA.L_ZUG}
+    root["stoffe_fahrgastraum"], root["stoffe_fuehrerstand"] = stoffgruppen()
     return root, T
+
+
+def stoffgruppen():
+    """Materialien, die nur im Fahrgastraum oder nur im Führerstand vorkommen (zum Aufhellen bei Nacht)."""
+    G = {"innen": set(), "fst": set(), "aussen": set(), "tuer": set()}
+    for o in bpy.data.objects:
+        if o.type != "MESH": continue
+        n = re.sub(r"^W\d_", "", o.name); g = "fst" if n.startswith(("Fuehrerstand", "Licht_Fuehrerstand")) else "innen" if re.match(r"Innen|Decke|Sitze|Ausstattung|Anzeigen_innen|Glastuer", n) else "tuer" if re.match(r"Tuer|FstTuer", n) else "aussen"
+        G[g] |= {o.data.materials[i].name for i in {q.material_index for q in o.data.polygons}}
+    ok = lambda s: sorted(n for n in s if not n.startswith(("Licht_", "Innenlicht", "Glas")))
+    return ok((G["innen"] | {"Tuer Innenseite 612"}) - G["aussen"] - G["fst"]), ok(G["fst"] - G["aussen"] - G["innen"] - G["tuer"])
 
 
 # ======================================================================= Animationen
