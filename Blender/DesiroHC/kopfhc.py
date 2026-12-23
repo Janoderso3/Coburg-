@@ -191,10 +191,15 @@ def _seite(mbs, M, w, s):
     a, b, c, d = GITTER_SEITE; g = box(XV - c + 0.035, b + 0.035, XV - a - 0.035, d - 0.035); laibung(mb, S, g, 0.05, M["lack_innen"], step=0.08); region(mb, S, g, M["nische"], ga, gb, off=-0.045)
     lamellen(mb, M["lack"], S, g.bounds[0], g.bounds[2], g.bounds[1], g.bounds[3], 9)
     # Platten vor der Tür: Anschlussdose und Klappe (Zeichnung), Griffmulde
-    p = S.place(np.array([XV - 1.943]), np.array([1.436]), 0.0)[0]; add_box(mb, M["band"], (0.150, 0.012, 0.215), p, r=0.005)
-    for dz in (-0.045, 0.045): add_lathe(mb, M["fuge"], [(0.0, 0.0082), (0.028, 0.0082)], 14, mat4(bau.frame_from_axis([0, s, 0]), p + [0, 0, dz]), smooth=False)
-    region(mb, S, rand_innen(rrect(XV - 1.574, 1.357, XV - 1.320, 1.548, 0.012), 0.005), M["fuge_rot"], ga, gb, off=0.0012)
-    region(mb, S, Point(XV - 1.46, 0.89).buffer(0.045), M["fuge"], ga, gb, off=0.0012)          # Öffnung in der Schürze
+    n = np.array([0.0, s, 0.0]); at = lambda xd, z, o=0.0: S.place(np.array([XV - xd]), np.array([z]), o)[0]; p = at(1.943, 1.436)          # graue Platte mit vier Schrauben und Vierkantöffnung (Foto 4462 505)
+    add_box(mb, M["schuerze"], (0.150, 0.024, 0.250), p + n * 0.006, r=0.006); add_box(mb, M["fuge"], (0.054, 0.003, 0.054), p + n * 0.0185, r=0.0)
+    for dx in (-0.034, 0.034):
+        for dz in (-0.096, 0.096): schraube(mb, M["schraube"], p + n * 0.018 + [dx, 0, dz], n, r=0.013, h=0.006)
+    g = rrect(XV - 1.574, 1.340, XV - 1.320, 1.560, 0.014); region(mb, S, rand_innen(g, 0.010), M["fuge"], ga, gb, off=0.0012); region(mb, S, box(XV - 1.560, 1.412, XV - 1.538, 1.480), M["fuge"], ga, gb, off=0.0014)          # Klappe mit Dichtung und Griffmulde
+    p = at(1.735, 1.440); add_box(mb, M["lack"], (0.112, 0.022, 0.140), p + n * 0.004, r=0.008); add_lathe(mb, M["fuge"], [(0.0, 0.0155), (0.031, 0.0155), (0.034, 0.0150)], 18, mat4(bau.frame_from_axis(n), p), smooth=False)          # Steckdose
+    for dx in (-0.045, 0.045):
+        for dz in (-0.058, 0.058): schraube(mb, M["schraube_dunkel"], p + n * 0.015 + [dx, 0, dz], n, r=0.006, h=0.003)
+    region(mb, S, Point(XV - 1.480, 0.832).buffer(0.047), M["fuge"], ga, gb, off=0.0012)          # Öffnung in der Schürze
     # Umkantung unten
     k = [q for q in MA.UNTEN_EW if q[0] < MA.X_KOPF] ; xs = XV - np.array([q[0] for q in k]); zs = np.array([q[1] for q in k]); P = S.surface(xs, zs); Q = P.copy(); Q[:, 1] -= s * 0.045; n = len(k); R = np.concatenate([P, Q]); mb.add(R, [(j, j + 1, n + j + 1, n + j) for j in range(n - 1)], M["schuerze"], flip_to=np.tile([0, 0, -1.0], (2 * n, 1)))
     th = np.linspace(0.16, 1.42, 24); y = np.sin(th) * 0.0; xs = np.linspace(0.12, 1.328, 30); yk = FL.y_wange(xs, np.full(30, 0.561)); zu = np.interp(yk, [q[0] for q in UNTEN_V], [q[1] for q in UNTEN_V]); P = np.stack([XV - xs, s * yk, zu], 1); N = FL.n_wange(P); Q = P - N * 0.05; Q[:, 2] = zu; m = P[:, 1] * s > 0.770; P, Q = P[m], Q[m]; n = len(P); mb.add(np.concatenate([P, Q]), [(j, j + 1, n + j + 1, n + j) for j in range(n - 1)], M["schuerze"], flip_to=np.tile([0, 0, -1.0], (2 * n, 1)))

@@ -73,6 +73,9 @@ RINNE = (1.993, 3.087)                                # Regenrinne über jeder T
 # ------------------------------------------------------------------ Kleinteile der Seitenwand (Zeichnung; xd bzw. xm der Mitte, z)
 KAMERA = {"A": [(9.520, 2.936), (17.238, 2.936)], "B": [(9.546, 2.888), (17.181, 2.888)], "mitte": [(9.022, 2.706), (16.184, 2.706)]}
 KLAPPE = {"end": [(9.649, 1.197, 1), (17.188, 1.197, -1)], "mitte": [(8.820, 0.957, 1), (16.379, 0.957, -1)]}          # Notentriegelung 0,322 x 0,129; Richtung der Griffmulde
+WC_SEITE = {1462: 1, 4462: -1}                        # Seite des barrierefreien WC im Endwagen B
+WC_GITTER = {1462: (14.660, 15.000), 4462: (12.060, 12.400)}          # rotes Lüftungsgitter der WC-Zelle (xd), z 2,74 bis 3,085
+WC_KLAPPE = {1462: (14.050, 14.760), 4462: (12.130, 12.840)}          # Doppelklappe Ver- und Entsorgung (xd), z 0,985 bis 1,290
 DACHFUGEN = [6.066, 8.515, 10.963, 13.412, 15.861, 18.309, 20.758, 23.207]          # Stöße der Dachschulterbleche am Endwagen (xd)
 SCHLITZE_MW = (2.067, 2.539, 3.672, 3.936)            # Lüftungsschlitze 3 x 4 in der Schulter an beiden Enden des Mittelwagens (xm, z)
 TRITTE = {"end": [(7.096, 8.749), (18.001, 19.655)], "mitte": [(5.953, 7.350), (17.850, 19.247)]}          # Schiebetritte
@@ -86,8 +89,7 @@ FST_FENSTER = (2.202, 2.386, 2.748, 3.030)            # Seitenfenster des Führe
 def fenster_end(name, typ, side):
     """Fenster eines Endwagens als (x0, x1, z0, z1) wagenlokal."""
     hoch = [(4.156, 6.300), (20.491, 22.635), (23.036, 25.180)]; nieder = [(9.390, 10.636), (11.035, 13.180), (13.578, 15.724), (16.124, 17.371)]
-    if name == "B" and typ == 1462 and side > 0: nieder = [(9.390, 10.636), (15.450, 17.371)]          # WC-Seite: Fenster hinter dem WC breiter (Foto p289/p296)
-    if name == "B" and typ == 4462 and side < 0: nieder = [(9.390, 10.636), (15.450, 17.371)]
+    if name == "B" and side == WC_SEITE[typ]: nieder = [(9.390, 10.636), (15.450, 17.371)] if typ == 1462 else [(9.390, 11.311), (16.124, 17.371)]          # WC-Seite (Fotos 1462 031 und 4462 003)
     return [(xe(b), xe(a), *Z_FH) for a, b in hoch] + [(xe(b), xe(a), *Z_FN) for a, b in nieder]
 
 
@@ -101,8 +103,9 @@ def fenster_mitte(typ, side):
 
 
 # ------------------------------------------------------------------ Anzeigen an der Seite (schwarzes Feld; LED-Feld 0,27 m kürzer)
-def anzeigen(art, name, side):
-    if art == "end": return [(xe(15.357), xe(13.944), 2.640, 2.863)] if name == "B" else [(xe(15.357), xe(13.944), 2.514, 2.737)]
+def anzeigen(art, name, side, typ=1462):
+    if art == "end":
+        a, b = (15.560, 16.973) if name == "B" and typ == 1462 and side > 0 else (13.944, 15.357); return [(xe(b), xe(a), 2.640, 2.863)] if name == "B" else [(xe(b), xe(a), 2.514, 2.737)]
     return [(xm(10.017), xm(8.605), 2.170, 2.393), (xm(16.606), xm(15.193), 2.170, 2.393)]
 
 
@@ -128,7 +131,27 @@ HAUBE_U = [0.0, 0.60, 0.70, 0.80, 0.87, 0.90, 0.95, 1.0]; HAUBE_G = [0.0, 0.008,
 X_HAUBE = 3.050
 
 # ------------------------------------------------------------------ Linien des Franken-Thüringen-Express: (Linie, Ziel, über, [(Halt, Minute)…])
-ZIELE = []
+# Fahrzeiten: VGN-Fahrplantabelle RE 14/RE 19/RE 28/RE 29, März bis Juni 2025 (RE 20 ab Bamberg: gerundete Annahme)
+_NB = [("Fürth (Bay) Hbf", 5), ("Erlangen", 15), ("Forchheim (Oberfr)", 24), ("Hirschaid", 36), ("Bamberg", 43)]
+_BN = [("Bamberg", 0), ("Hirschaid", 9), ("Forchheim (Oberfr)", 18), ("Erlangen", 26), ("Fürth (Bay) Hbf", 39), ("Nürnberg Hbf", 47)]
+_CS = [("Coburg Nord", 2), ("Dörfles-Esbach", 5), ("Rödental", 8), ("Rödental Mitte", 10), ("Mönchröden", 12), ("Neustadt (b Coburg)", 17), ("Sonneberg (Thür) Hbf", 21)]
+_BL = [("Breitengüßbach", 7), ("Zapfendorf", 12), ("Ebensfeld", 17), ("Bad Staffelstein", 21), ("Lichtenfels", 25)]
+_ab = lambda hs, m: [(h, z + m) for h, z in hs]
+_ohne = lambda hs, *n: [q for q in hs if q[0] not in n]
+ZIELE = [
+    ("RE 19", "Sonneberg (Thür)", "Bamberg - Coburg", _NB + [("Coburg", 71)] + _ab(_CS, 84)),
+    ("RE 29", "Erfurt Hbf", "Bamberg - Coburg", _ohne(_NB, "Hirschaid") + [("Coburg", 71), ("Erfurt Hbf", 113)]),
+    ("RE 14", "Saalfeld (Saale)", "Lichtenfels - Kronach", _NB + _ab(_BL, 42) + [("Küps", 78), ("Kronach", 82), ("Stockheim (Oberfr)", 90), ("Pressig-Rothenkirchen", 94), ("Steinbach am Wald", 104), ("Ludwigsstadt", 116), ("Probstzella", 123), ("Saalfeld (Saale)", 149)]),
+    ("RE 28", "Sonneberg (Thür)", "Lichtenfels - Coburg", _NB + _ab(_BL, 44) + [("Coburg", 101)] + _ab(_CS, 102)),
+    ("RE 20", "Würzburg Hbf", "Bamberg - Schweinfurt", _NB + [("Haßfurt", 68), ("Schweinfurt Hbf", 85), ("Würzburg Hbf", 111)]),
+    ("RE 19", "Nürnberg Hbf", "Coburg - Bamberg", [("Neustadt (b Coburg)", 4), ("Mönchröden", 9), ("Rödental Mitte", 11), ("Rödental", 13), ("Dörfles-Esbach", 16), ("Coburg Nord", 19), ("Coburg", 21)] + _ab(_BN, 54)),
+    ("RE 29", "Nürnberg Hbf", "Coburg - Bamberg", [("Coburg", 36)] + _ab(_BN, 69)),
+    ("RE 14", "Nürnberg Hbf", "Lichtenfels - Bamberg", [("Probstzella", 21), ("Ludwigsstadt", 28), ("Steinbach am Wald", 34), ("Pressig-Rothenkirchen", 44), ("Stockheim (Oberfr)", 48), ("Kronach", 55), ("Küps", 59), ("Lichtenfels", 69), ("Bad Staffelstein", 77)] + _ab(_BN, 95)),
+    ("RE 20", "Nürnberg Hbf", "Schweinfurt - Bamberg", [("Schweinfurt Hbf", 26), ("Haßfurt", 43)] + _ab(_BN, 68)),
+    ("RE 19", "Coburg", "Erlangen - Bamberg", _NB + [("Coburg", 71)]),
+    ("RE 14", "Lichtenfels", "Erlangen - Bamberg", _NB + _ab(_BL, 42)),
+    ("", "Pressefahrt", "", []), ("", "Sonderzug", "", []), ("", "Nicht einsteigen", "", []), ("", "", "", []),
+]
 
 
 class Wagen:
@@ -141,7 +164,7 @@ class Wagen:
 
     def fenster(self, side): return fenster_end(self.name, self.typ, side) if self.art == "end" else fenster_mitte(self.typ, side)
 
-    def anzeigen(self, side): return anzeigen(self.art, self.name, side)
+    def anzeigen(self, side): return anzeigen(self.art, self.name, side, self.typ)
 
 
 def wagen(typ, nr):

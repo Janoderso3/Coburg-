@@ -106,7 +106,7 @@ def _anzeige(mb, gl, M, S, p, q):
 def lochfelder(w, side):
     f = w.f; out = []
     if w.art == "end":
-        if w.name == "B" and side > 0: out.append(rrect(f(13.235), 2.710, f(12.775), 3.080, 0.03, 4))          # senkrechte Lamellen neben der Anzeige (Foto 1462 031)
+        if w.name == "B" and side == MA.WC_SEITE[w.typ]: a, b = MA.WC_GITTER[w.typ]; out.append(rrect(f(b), 2.740, f(a), 3.085, 0.03, 4))          # senkrechte Lamellen neben der Anzeige (Foto 1462 031)
         out += [box(a, b, c, d) for a, b, c, d in _schlitze(w, side)]
     else: out += [box(a, b, c, d) for a, b, c, d in _schlitze(w, side)]
     return out
@@ -126,9 +126,9 @@ def _lochfelder_fuellen(mb, w, M, S, side):
     for a, b, c, d in _schlitze(w, side): p = box(a, b, c, d); laibung(mb, S, p, 0.03, M["lack_innen"], step=0.3); region(mb, S, p, M["nische"], GA, GB, off=-0.028)
     if w.art == "mitte":
         for s in (1, -1): x0, x1 = sorted((s * (MA.X_ME - 2.016), s * (MA.X_ME - 2.591))); region(mb, S, rand_innen(rrect(x0, 3.631, x1, 3.976, 0.016, 3), 0.005), M["fuge_rot"], GA, GB, off=0.0012)
-    if w.art == "end" and w.name == "B" and side > 0:
-        g = rrect(f(13.235), 2.710, f(12.775), 3.080, 0.03, 4); laibung(mb, S, g, 0.03, M["lack_innen"], step=0.1); region(mb, S, g, M["fuge_rot"], GA, GB, off=-0.028); region(mb, S, rand_innen(g, 0.035), M["lack"], GA, GB, off=0.002)
-        for x in np.linspace(f(13.235) + 0.055, f(12.775) - 0.055, 10): p = S.place(np.array([x]), np.array([2.895]), -0.006)[0]; add_box(mb, M["lack"], (0.026, 0.010, 0.30), p, r=0.004, rot=bau.rot_z(math.radians(20)))
+    if w.name == "B" and side == MA.WC_SEITE[w.typ]:          # Lüftungsgitter der WC-Zelle mit schrägen Lamellen
+        a, b = MA.WC_GITTER[w.typ]; g = rrect(f(b), 2.740, f(a), 3.085, 0.03, 4); laibung(mb, S, g, 0.03, M["lack_innen"], step=0.1); region(mb, S, g, M["fuge_rot"], GA, GB, off=-0.028); region(mb, S, rand_innen(g, 0.024), M["lack"], GA, GB, off=0.002)
+        for x in np.linspace(f(b) + 0.045, f(a) - 0.045, 9): p = S.place(np.array([x]), np.array([2.9125]), -0.006)[0]; add_box(mb, M["lack"], (0.022, 0.010, 0.300), p, r=0.004, rot=bau.rot_z(math.radians(20)))
 
 
 # ------------------------------------------------------------------ Kleinteile
@@ -138,10 +138,12 @@ def _kleinteile(mbs, w, M, S, side):
         p = at(f(a), z); add_box(mb, M["rahmen"], (0.097, 0.020, 0.097), p, r=0.006); add_lathe(mb, M["siebdruck"], [(0.0, 0.019), (0.020, 0.017), (0.030, 0.010), (0.034, 0.008)], 18, mat4(bau.frame_from_axis(n), p))
     for a, z, d in MA.KLAPPE[w.art]:          # Notentriegelung außen: rote Klappe mit dunkler Griffmulde
         g = rrect(f(a) - 0.161, z - 0.0645, f(a) + 0.161, z + 0.0645, 0.010, 3); region(mb, S, rand_innen(g, 0.006), M["fuge_rot"], GA, GB, off=0.0012); x = f(a) - d * 0.097; region(mb, S, box(x - 0.024, z - 0.034, x + 0.024, z + 0.034), M["fuge"], GA, GB, off=0.0014); add_box(mb, M["lack"], (0.15, 0.006, 0.095), at(f(a) + d * 0.045, z, 0.001), r=0.003)
-    if w.art == "end" and w.name == "B":          # Ver- und Entsorgung des WC: Doppelklappe mit gelbem Hinweis
-        for a, b in ((12.13, 12.52), (12.53, 12.92)): region(mb, S, rand_innen(rrect(f(b), 1.075, f(a), 1.345, 0.012, 3), 0.006), M["fuge_rot"], GA, GB, off=0.0012)
-        region(mb, S, box(f(12.29), 1.180, f(12.22), 1.255), M["gelb"], GA, GB, off=0.0016)
-        for a in (12.18, 12.58): KF.schraube(mb, M["schraube"], at(f(a), 1.115, 0.001), n, 0.016, 0.003)
+    if w.name == "B" and side == MA.WC_SEITE[w.typ]:          # Ver- und Entsorgung des WC: Doppelklappe im Rahmen, gelber Hinweis, Vierkantschlösser (Foto 1462 031)
+        a, b = MA.WC_KLAPPE[w.typ]; m = (a + b) / 2; region(mb, S, rand_innen(rrect(f(b), 0.985, f(a), 1.290, 0.035, 4), 0.008), M["fuge_rot"], GA, GB, off=0.0012)
+        for q0, q1 in ((a + 0.045, m - 0.002), (m + 0.002, b - 0.035)): region(mb, S, rand_innen(box(f(q1), 1.030, f(q0), 1.245), 0.005), M["fuge_rot"], GA, GB, off=0.0014); x = f(q0 + 0.095); region(mb, S, box(x - 0.030, 1.043, x + 0.030, 1.078), M["fuge"], GA, GB, off=0.0016); KF.schraube(mb, M["schraube"], at(x + 0.012, 1.060, 0.002), n, 0.013, 0.006)
+        x = f(m + 0.150); region(mb, S, box(x - 0.035, 1.125, x + 0.035, 1.185), M["gelb"], GA, GB, off=0.0018)
+    if w.name == "B" and w.typ == 4462:          # Ruftaster neben den Türen (Foto 4462 003 und 005)
+        for a, z in ((8.93, 1.440), (17.83, 1.790), (17.83, 1.440)): add_box(mb, M["lack"], (0.115, 0.034, 0.165), at(f(a), z, 0.008), r=0.012); add_box(mb, M["rahmen"], (0.085, 0.012, 0.085), at(f(a), z - 0.018, 0.026), r=0.010); add_lathe(mb, M["schraube"], [(0.0, 0.010), (0.026, 0.009), (0.031, 0.004), (0.032, 0.0)], 18, mat4(bau.frame_from_axis(n), at(f(a), z - 0.018, 0.032)))
     # Türschwelle und Schiebetritt
     for t in w.tueren: c = (t[0] + t[1]) / 2; add_box(mb, M["schraube_dunkel"], (1.665, 0.030, 0.054), (c, side * 1.405, 0.731), r=0.006); add_box(mb, M["riffelblech"], (1.60, 0.12, 0.012), (c, side * 1.335, 0.752), r=0.003)
     for a, b in MA.TRITTE[w.art]:
@@ -206,6 +208,7 @@ def boden(mbs, w, M):
     if w.art == "end": prof = [(MA.xe(1.42), 0.62), (MA.xe(2.02), 0.62), (MA.xe(2.10), 1.06), (MA.xe(6.05), 1.06), (MA.xe(6.35), 0.62), (MA.xe(20.45), 0.62), (MA.xe(20.75), 1.06), (MA.xe(24.45), 1.06), (MA.xe(24.75), 0.60), (MA.X_H + 0.03, 0.60)]
     else: q = [(12.57, 0.60), (11.70, 0.60), (11.35, 1.00), (8.30, 1.00), (7.90, 0.80), (7.43, 0.262)]; prof = q + [(-a, b) for a, b in q[::-1]]
     P = np.array([(x, y, z) for x, z in prof for y in (-1.36, 1.36)]); F = [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(prof) - 1)]; mb.add(P, F, M["trog_dunkel"], flip_to=np.tile([0, 0, -1.0], (len(P), 1)))
+    for a, b, z in (((2.12, 6.02, 1.055), (20.78, 24.42, 1.055)) if w.art == "end" else ((1.30, 4.25, 0.995), (20.95, 23.90, 0.995))): x0, x1 = sorted((w.f(a), w.f(b))); add_box(mb, M["trog_dunkel"], (x1 - x0, 0.62, z - 0.775), ((x0 + x1) / 2, 0, (z + 0.775) / 2), r=0.02)          # Leitungskanal über dem Drehgestell
 
 
 # ------------------------------------------------------------------ Türen
