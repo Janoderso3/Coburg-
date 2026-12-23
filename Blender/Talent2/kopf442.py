@@ -84,11 +84,11 @@ def _scheibe(mb, gl, M):
     flaeche(mb, KV, SCHEIBE.buffer(0.04).difference(SICHT.buffer(0.006)), M["fuge"], GA, GB, off=-0.052, innen=True)          # Rahmen von innen
 
 
-def led_feld(mbs, M, mitte, n, r, rot=True, teilung=0.0245, tiefe=0.030, ring=True):
+def led_feld(mbs, M, mitte, n, r, rot=True, teilung=0.0245, tiefe=0.030, ring=True, rand=0.42):
     """Runder LED-Strahler: Trichter, Platine, weiße und dazwischen rote Leuchtdioden. n = Achse nach vorn."""
     mb = mbs["kasten"]; T = mat4(bau.frame_from_axis(n), mitte); add_lathe(mb, M["leuchte_dunkel"], [(0.0, -tiefe), (r, -tiefe)], 26, T, smooth=False); add_lathe(mb, M["leuchte_platte"], [(r, -tiefe), (r * 1.03, 0.0)], 26, T)
     if ring: add_lathe(mb, M["schraube"], [(r * 1.03, 0.0), (r * 1.05, 0.004), (r * 1.10, 0.004), (r * 1.13, -0.004)], 26, T)
-    R = bau.frame_from_axis(n); P = [(i * teilung + (j % 2) * teilung / 2, j * teilung * 0.866) for i in range(-8, 9) for j in range(-8, 9)]; W1 = [p for p in P if math.hypot(*p) < r - teilung * 0.42]; q = r * 2
+    R = bau.frame_from_axis(n); P = [(i * teilung + (j % 2) * teilung / 2, j * teilung * 0.866) for i in range(-8, 9) for j in range(-8, 9)]; W1 = [p for p in P if math.hypot(*p) < r - teilung * rand]
     for a, b in W1: p = mitte + R @ np.array([a, b, -tiefe]); add_lathe(mbs["licht_spitze"], M["licht_spitze"], [(0.0, 0.0085), (0.0060, 0.0062), (0.0088, 0.0)], 8, mat4(R, p))
     if rot:
         for a, b in [(a + teilung / 2, b + teilung * 0.289) for a, b in P]:
@@ -96,9 +96,9 @@ def led_feld(mbs, M, mitte, n, r, rot=True, teilung=0.0245, tiefe=0.030, ring=Tr
 
 
 def _spitzenlicht(mbs, M):
-    """Oberes Spitzenlicht über der Scheibe: schwarzer Bogenkasten mit rundem LED-Strahler hinter bündigem Glas."""
-    mb = mbs["kasten"]; laibung(mb, KV, KASTEN, 0.006, M["fuge"], step=0.04); i = KASTEN.buffer(-0.012, join_style=1); z, r = MA.SPITZE_LAMPE; r = r - 0.004; loch = Point(0, z - 0.004).buffer(1).intersection(Polygon([(r * 1.04 * math.cos(a), z - 0.006 + r * 0.98 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 40)[:-1]]))
-    flaeche(mb, KV, KASTEN.difference(loch), M["leuchte_dunkel"], GA, GB, off=-0.005); n = np.array([math.cos(math.radians(43)), 0.0, math.sin(math.radians(43))]); p, _ = _px(KV, 0.0, z - 0.006); c = p - n * 0.022; laibung(mb, KV, loch, 0.055, M["leuchte_dunkel"], step=0.03, off0=-0.005); led_feld(mbs, M, c, n, r - 0.002, rot=False, tiefe=0.012, ring=False); flaeche(mbs["glas"], KV, loch, M["glas_leuchte"], GA, GB, off=-0.004)
+    """Oberes Spitzenlicht über der Scheibe: schwarzer Bogenkasten mit rundem LED-Strahler hinter bündigem Glas (Achse 40 Grad nach oben, Foto 442 270)."""
+    mb = mbs["kasten"]; laibung(mb, KV, KASTEN, 0.006, M["fuge"], step=0.04); z, r = MA.SPITZE_LAMPE; w = math.radians(40); n = np.array([math.cos(w), 0.0, math.sin(w)]); loch = Polygon([(r * 1.05 * math.cos(a), z + (r * math.cos(w) * 1.12 + 0.002) * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 44)[:-1]]).buffer(0)
+    flaeche(mb, KV, KASTEN.difference(loch), M["leuchte_dunkel"], GA, GB, off=-0.005); p, _ = _px(KV, 0.0, z); c = p - n * 0.026; laibung(mb, KV, loch, 0.075, M["leuchte_platte"], step=0.03, off0=-0.005); led_feld(mbs, M, c, n, r, rot=False, teilung=0.0225, tiefe=0.006, ring=False, rand=0.36); flaeche(mbs["glas"], KV, loch, M["glas_leuchte"], GA, GB, off=-0.004)
 
 
 def _scheinwerfer(mbs, M, s):

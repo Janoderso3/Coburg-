@@ -67,7 +67,7 @@ SCHEIBE_L = [(0.655, 2.226), (0.856, 3.504)]; SCHEIBE_ZM = (2.196, 3.567)
 ANZEIGE_FELD = [(0.757, 3.237), (0.777, 3.460)]; SICHT = [(0.608, 2.305), (0.756, 3.193)]
 MASKE_L = [(0.655, 2.226), (0.700, 2.236), (0.771, 2.261), (0.850, 2.309), (0.910, 2.370), (0.955, 2.435), (1.000, 2.560), (1.034, 2.700), (1.067, 2.870), (1.096, 3.040), (1.121, 3.220), (1.147, 3.390), (1.172, 3.560)]
 SPITZE_KASTEN = [(-0.152, 3.570), (-0.140, 3.640), (-0.124, 3.695), (-0.100, 3.745), (-0.063, 3.780), (0.0, 3.797), (0.063, 3.780), (0.100, 3.745), (0.124, 3.695), (0.140, 3.640), (0.152, 3.570)]
-SPITZE_LAMPE = (3.681, 0.099)
+SPITZE_LAMPE = (3.683, 0.106)
 LICHT = [(0.645, 2.200), (0.540, 1.730), (0.600, 1.732), (0.660, 1.743), (0.706, 1.760), (0.752, 1.787), (0.797, 1.829), (0.831, 1.883), (0.855, 1.943), (0.875, 2.012), (0.892, 2.075), (0.897, 2.138), (0.880, 2.180), (0.855, 2.203), (0.800, 2.212), (0.720, 2.207)]
 LAMPE_O, LAMPE_U = (0.757, 2.089, 0.064), (0.712, 1.878, 0.082)
 KLAPPE = [(0.652, 2.222), (0.528, 1.690), (0.505, 1.658), (0.470, 1.648), (0.0, 1.640)]
@@ -81,15 +81,18 @@ KLEMM = (0.708, 1.055, 0.774, 1.120); S_KLEMM = 0.575   # Aufkletterschutz: y, z
 Z_ROT_V, Z_NUT, Z_LEISTE = 0.784, 0.733, 0.600        # helle Stoßleiste: Oberkante, Nut, Unterkante (442 270; bei 442 769 reichte sie 2012 bis 0,49 m)
 PFLUG_O, PFLUG_U = (1.255, 0.555), (1.030, 0.215)
 
-# ------------------------------------------------------------------ Dach (s): Geräte nach den Zeichnungen 442 und 8442
+# ------------------------------------------------------------------ Dach (s): Lage nach den Zeichnungen 442 / 3442 / 8442, Querschnitt nach Foto 442 270
 VERKLEIDUNG = (2.800, 4.880)                           # hellgraue Dachverkleidung neben der Führerstandsklimaanlage
-KLIMA_FST = (2.900, 4.820)
-STROMRICHTER = {"W1": (4.950, 8.780), "W4": (4.950, 8.780), "W2": (11.550, 15.400)}          # im Endwagen ab Kupplung, im W2 ab Übergang vorn
-KLIMA = {"W1": (11.250, 15.300), "W4": (11.250, 15.300), "W2": (7.000, 11.080), "W3": (8.950, 13.050)}
-STROMABNEHMER = 19.120                                 # W1: Mitte des Stromabnehmers
-HOCHSPANNUNG = (15.500, 18.050)
+KLIMA_FST = (2.855, 4.850)
+GERAET_B, GERAET_ZS, GERAET_BO = 0.880, 3.955, 0.560   # halbe Breite an der Schulter, Schulterhöhe, halbe Breite der Oberseite
+STROMRICHTER = {"W1": (4.920, 8.700), "W4": (4.920, 8.700), "W2": (11.550, 15.400)}          # im Endwagen ab Kupplung, im W2 ab Übergang vorn
+ZUSATZ = (9.720, 11.020)                               # dunkler Kasten vor dem Klimagerät (Foto 442 270)
+KLIMA = {"W1": (11.240, 15.280, 1), "W4": (11.240, 15.280, 1), "W2": (7.000, 11.040, 1), "W3": (13.050, 9.010, -1)}          # glatter Teil zuerst, Lamellenteil zuletzt
+STROMABNEHMER = (19.280, 4.000)                        # W1: Fußgelenk (s, z); Knie nach vorn (Zeichnung 8442)
+SA_ARME = (1.680, 1.962, 0.290)                        # Unterarm, Oberarm, Wippe hinter dem Fußgelenk
+SA_HUB = (0.130, 1.370)                                # Wippenlager über dem Fußgelenk: gesenkt, gehoben (Fahrdraht 5,50 m)
 LUFT = (3.150, 4.600)                                  # W3: Drucklufterzeugung
-ANTENNEN = {"W4": [17.350], "W2": [2.170], "W3": [2.170, 15.000]}
+ANTENNEN = {"W4": [17.350], "W2": [2.250], "W3": [2.250, 13.850]}
 
 # ------------------------------------------------------------------ Linien im Netz des Franken-Thüringen-Express: (Linie, Ziel, über, [(Halt, Minute) …])
 _NB = [("Fürth (Bay) Hbf", 7), ("Erlangen", 17), ("Forchheim (Oberfr)", 26), ("Hirschaid", 36), ("Bamberg", 44)]

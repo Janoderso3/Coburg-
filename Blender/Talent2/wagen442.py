@@ -123,6 +123,7 @@ def _tuerumfeld(mb, w, M, S, side):
     zt = w.tuer_u; add_box(mb, M["riffelblech"], (1.44, 0.135, 0.014), (c, side * (float(W(zt)) - 0.080), zt - 0.004), r=0.004); add_box(mb, M["schraube_dunkel"], (1.46, 0.020, 0.030), (c, side * (float(W(zt)) + 0.004), zt - 0.018), r=0.005)
     for z, h in ((zt - 0.075, 0.034), (zt - 0.270, 0.034)) if not w.wc else ((zt - 0.100, 0.034),):          # ausfahrbare Tritte hinter schmalen Klappen
         g = rrect(c - 0.755, z - h / 2, c + 0.755, z + h / 2, 0.008, 3); region(mb, S, g, M["fuge"], KEIN, GB, off=0.0008); add_box(mb, M["riffelblech"], (1.46, 0.014, h - 0.012), at(c, z, 0.001), r=0.003, rot=neigung(S, z))
+    if side != (-1 if w.gedreht else 1): return          # Notentriegelung außen nur auf einer Zugseite (Einsatzmerkblatt 442)
     x = MA.xe(MA.KLAPPE_NOT["end"]) if w.end else MA.xm(MA.KLAPPE_NOT[w.name]); p = at(x, 0.930, 0.001); add_box(mb, M["griff_rot"], (0.200, 0.008, 0.078), p, r=0.003, rot=neigung(S, 0.93)); region(mb, S, rand_innen(rrect(x - 0.112, 0.880, x + 0.112, 0.980, 0.010, 3), 0.005), M["fuge_rot"], KEIN, GB, off=0.0012)          # Notentriegelung
 
 
