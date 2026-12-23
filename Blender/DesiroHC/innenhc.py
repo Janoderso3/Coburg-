@@ -87,8 +87,8 @@ def _frei(x0, x1, weg):
 
 def fuehrerstandswand(hu, au, dm, sm, M, sch, name, parent, B):
     """Rückwand des Führerstands mit Drehtür (dunkles Fenster) und Bildschirm; Tür als eigenes Objekt."""
-    q = [(W, HO), (W, 2.900)] + R.DECKE + [(.57, 3.404)]; voll = Polygon(q + [(-a, b) for a, b in q[::-1]]).buffer(.03); t = box(-.355, HO, .355, HO + 2.03); ebene_x(hu, M["innen_wand"], voll.difference(t), XK, -1); ebene_x(hu, M["tf_wand"], voll.difference(t), XK + .040, 1)
-    rahmen = t.buffer(.022, join_style=2).difference(t).intersection(box(-9, HO, 9, 9)); platte_x(hu, M["innen_grau"], rahmen, XK - .004, .050)
+    q = [(W, HO), (W, 2.900)] + R.DECKE + [(.57, 3.404)]; voll = Polygon(q + [(-a, b) for a, b in q[::-1]]).buffer(.03); t = box(-.355, HO, .355, HO + 2.03); ebene_x(hu, M["innen_wand"], voll.difference(t), XK, -1); ebene_x(hu, M["tf_wand"], Polygon([(1.36, 1.15), (1.36, 2.90), (1.325, 3.20), (1.290, 3.46), (-1.290, 3.46), (-1.325, 3.20), (-1.36, 2.90), (-1.36, 1.15)]).difference(t), XK + .040, 1)
+    rahmen = t.buffer(.022, join_style=2).difference(t).intersection(box(-9, HO, 9, 9)); platte_x(hu, M["innen_grau"], rahmen, XK - .004, .050); platte_x(hu, M["tf_wand"], t.buffer(.024, join_style=2).difference(t.buffer(-.016, join_style=2)).intersection(box(-9, HO, 9, 9)), XK + .041, .012)
     mb = MeshBuilder(); f = rrect(-.20, HO + 1.18, .20, HO + 1.84, .03, 3); b = box(-.350, HO + .012, .350, HO + 2.025); platte_x(mb, M["innen_wand"], b.difference(f), XK + .002, .034); [ebene_x(mb, M["innen_dunkel"], f, XK + x, n) for x, n in ((.010, -1), (.028, 1))]
     for d, xs in ((-1, XK + .002), (1, XK + .036)): quader(mb, M["edelstahl"], (xs, xs + d * .010), (-.310, -.265), (HO + .92, HO + 1.10), r=.004); tube(mb, M["edelstahl"], np.array([(xs + d * .008, -.288, HO + 1.03), (xs + d * .045, -.288, HO + 1.03), (xs + d * .045, -.175, HO + 1.03)]), .0085, 6)
     c = np.array([XK + .020, .350, HO]); mb.localize(c); o = mb.build(name + "_Fst_Tuer", None, parent); set_frame(o, c); o["oeffnen_drehen"] = 82.0; sch.innen(sm, "nichtraucher", (XK - .002, -.52, HO + 1.86), (0, -1, 0), Z_, (-1, 0, 0), .9)
