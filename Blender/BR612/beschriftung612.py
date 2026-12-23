@@ -1,6 +1,6 @@
 """Beschriftungen und Anzeigen der BR 612 als Texturen, im Code gezeichnet nach Fotos (siehe README):
 Schilderatlas (DB-Zeichen, Nummern, Klassenschilder, Anschriftentafel, Türaufkleber …), Zugzielanzeigen als
-Punktmatrix (gelbgrüne Punkte auf Schwarz) und die Bildschirme innen.
+weiße LED-Punktmatrix und die Bildschirme innen.
 
 Alle Schilder werden in Metern gezeichnet (x nach rechts, y nach unten); MASSE hält Breite und Höhe.
 """
@@ -225,6 +225,13 @@ def typschild():
     return B
 
 
+def _beschneiden(A):
+    """Atlas unten auf die nächste Zweierpotenz beschneiden und Felder umrechnen."""
+    h = 256
+    while h < A.y + A.row_h + 8: h *= 2
+    if h < A.size: A.img = A.img.crop((0, 0, A.size, h)); f = A.size / h; A.felder = {k: (u0, 1 - (1 - v0) * f, u1, 1 - (1 - v1) * f, a) for k, (u0, v0, u1, v1, a) in A.felder.items()}
+
+
 def baue_atlas(wagen):
     """Schilderatlas eines Triebzugs. Rückgabe (Atlas, Maße in Metern)."""
     G = (74, 80, 84); S = {"db": db_zeichen(0.211, 1300), "regio_db": regio_db(), "bahnland": bahnland(), "klasse1": klasse("1"), "klasse2": klasse("2"), "wlan": wlan(), "rad": rad(), "g1": g1(), "hbl": leitung("HBL"), "hll": leitung("HLL"), "rolli": rollstuhl(), "tuer_warnung": tuer_warnung(), "tuer_taste": tuer_taste(), "wc": text_schild(["WC"], 0.043, SCHWARZ), "hebemarke": hebemarke(), "achsstand": achsstand(),
@@ -233,11 +240,123 @@ def baue_atlas(wagen):
         n = w.nummer.replace(" ", ""); B = Blatt(0.375, 0.106, 1300); b = B.text(0.004, 0.0965, "612", 0.0875, WEISS, DIN, breite=0.162); B.text(0.185, 0.0965, n[3:], 0.0875, WEISS, DIN, breite=0.180); S["nr_" + w.name] = B; S["klein_" + w.name] = text_schild([w.nummer], 0.046, G); S["tafel_" + w.name] = anschriftentafel(w.nummer, "Bpd" if w.name == "B" else "ABpd", w.name == "B")
     A = BS.Atlas(4096, 8)
     for n, b in sorted(S.items(), key=lambda q: -q[1].px[1]): A.add(n, b.fertig())
-    h = 256
-    while h < A.y + A.row_h + 8: h *= 2
-    if h < A.size:          # Atlas unten beschneiden und Felder umrechnen
-        A.img = A.img.crop((0, 0, A.size, h)); f = A.size / h; A.felder = {k: (u0, 1 - (1 - v0) * f, u1, 1 - (1 - v1) * f, a) for k, (u0, v0, u1, v1, a) in A.felder.items()}
+    _beschneiden(A)
     A.bleed(); return A, {n: (b.w, b.h) for n, b in S.items()}
+
+
+# ======================================================================= Schilder innen (Foto „Raucherabteil 612“, übrige nach üblichen Zeichen)
+ROT_I, GRUEN_I, BLAU_I = (212, 46, 30), (0, 112, 74), (22, 28, 76)
+
+
+def _tafel_i(w, h, farbe, rand=None, ppm=1500):
+    B = Blatt(w, h, ppm, farbe)
+    if rand: B.rechteck(0.0015, 0.0015, w - 0.0015, h - 0.0015, None, rand=rand, b=0.0022)
+    return B, (lambda u, v: (w * u, h * v))
+
+
+def pfeil_rot(g=0.060):
+    B, p = _tafel_i(g, g, ROT_I); B.flaeche([p(.50, .12), p(.86, .50), p(.66, .50), p(.66, .86), p(.34, .86), p(.34, .50), p(.14, .50)], WEISS); return B
+
+
+def loescher_rot(g=0.060):
+    B, p = _tafel_i(g, g, ROT_I); W = WEISS; B.rechteck(*p(.30, .38), *p(.58, .90), W, r=g * .07); B.rechteck(*p(.38, .27), *p(.50, .40), W); B.linie([p(.26, .22), p(.62, .30)], W, g * .055); B.linie([p(.30, .33), p(.18, .27)], W, g * .04)
+    B.bogen(*p(.52, .52), g * .27, -78, 62, W, g * .055); B.flaeche([p(.60, .72), p(.72, .72), p(.78, .90), p(.56, .90)], W); return B
+
+
+def klasse_glas(z, g=0.068):
+    B, p = _tafel_i(g, g, BLAU_I, WEISS); B.text(g * .5, g * .80, z, g * .60, WEISS, BS.FONT_BOLD, anker="m"); return B
+
+
+def nichtraucher_glas(g=0.068):
+    B, p = _tafel_i(g, g, (20, 22, 40), WEISS); W = WEISS; B.rechteck(*p(.12, .62), *p(.86, .74), W); B.rechteck(*p(.12, .62), *p(.24, .74), (120, 124, 140))
+    for u in (.16, .26): B.linie([p(u, .56), p(u - .04, .47), p(u + .03, .38), p(u - .02, .28)], W, g * .030)
+    B.linie([p(.12, .88), p(.88, .12)], (214, 30, 36), g * .085); return B
+
+
+def notausstieg(w=0.120, h=0.056):
+    """Notausstieg durch das Fenster: Mensch läuft zum offenen Fenster."""
+    B, p = _tafel_i(w, h, GRUEN_I); W = WEISS; a = h / w; q = lambda u, v: p(.60 + u * a, v); B.kreis(*q(.10, .20), h * .085, W); B.linie([q(.06, .34), q(-.06, .60)], W, h * .15); B.linie([q(-.05, .58), q(.16, .70), q(.12, .92)], W, h * .085); B.linie([q(-.06, .60), q(-.18, .78), q(-.42, .82)], W, h * .085)
+    B.linie([q(.05, .36), q(.26, .48), q(.38, .38)], W, h * .065); B.linie([q(.02, .36), q(-.22, .40), q(-.28, .56)], W, h * .065); B.rechteck(*p(.84, .12), *p(.955, .88), None, rand=W, b=h * .06); B.flaeche([p(.06, .50), p(.20, .22), p(.20, .40), p(.36, .40), p(.36, .60), p(.20, .60), p(.20, .78)], W); return B
+
+
+def hammer(g=0.056):
+    B, p = _tafel_i(g, g, GRUEN_I); W = WEISS; B.linie([p(.24, .84), p(.62, .34)], W, g * .10); B.flaeche([p(.36, .22), p(.50, .12), p(.90, .42), p(.78, .54), p(.60, .40), p(.50, .36)], W); B.linie([p(.72, .78), p(.86, .66)], W, g * .05); B.linie([p(.78, .90), p(.92, .80)], W, g * .05); return B
+
+
+def nicht_oeffnen(w=0.090, h=0.056):
+    B, p = _tafel_i(w, h, (188, 28, 34))
+    for i, s in enumerate(("Notfenster: erst einschlagen,", "wenn der Zug hält.", "Break glass only when", "the train has stopped.")): B.text(0.006, 0.0145 + 0.0112 * i, s, 0.0050, WEISS, DIN)
+    return B
+
+
+def wc_innen(g=0.110):
+    B, p = _tafel_i(g, g, BLAU_I, WEISS); W = WEISS; B.text(g * .5, g * .90, "WC", g * .20, W, BS.FONT_BOLD, anker="m")
+    for u, rock in ((.30, False), (.70, True)):
+        B.kreis(*p(u, .16), g * .062, W)
+        if rock: B.flaeche([p(u - .06, .25), p(u + .06, .25), p(u + .15, .50), p(u - .15, .50)], W); B.linie([p(u - .04, .48), p(u - .04, .64)], W, g * .055); B.linie([p(u + .04, .48), p(u + .04, .64)], W, g * .055)
+        else: B.rechteck(*p(u - .085, .25), *p(u + .085, .46), W, r=g * .03); B.linie([p(u - .04, .44), p(u - .04, .64)], W, g * .065); B.linie([p(u + .04, .44), p(u + .04, .64)], W, g * .065)
+    B.linie([p(.50, .10), p(.50, .64)], W, g * .018); return B
+
+
+def rad_innen(g=0.150):
+    B, p = _tafel_i(g, g, BLAU_I, WEISS, 1100); r = rad(); w = g * .78; B.bild(r.fertig(), g * .11, g * .28, w, w * r.h / r.w); return B
+
+
+def rolli_innen(g=0.150):
+    B, p = _tafel_i(g, g, BLAU_I, WEISS, 1100); W = WEISS; B.kreis(*p(.44, .17), g * .062, W); B.linie([p(.45, .27), p(.47, .52), p(.68, .52), p(.78, .76), p(.86, .73)], W, g * .062); B.linie([p(.46, .38), p(.64, .38)], W, g * .045); B.bogen(*p(.46, .63), g * .215, 25, 238, W, g * .050); return B
+
+
+def notbremse():
+    B, p = _tafel_i(0.170, 0.052, (206, 22, 26)); B.text(0.085, 0.0245, "NOTBREMSE", 0.0150, WEISS, DIN_FETT, anker="m", sperr=0.0012); B.text(0.085, 0.0410, "Missbrauch wird bestraft", 0.0078, WEISS, DIN, anker="m"); return B
+
+
+def sprechstelle():
+    B, p = _tafel_i(0.150, 0.034, (24, 60, 134)); B.text(0.075, 0.0230, "Notsprechstelle", 0.0125, WEISS, DIN_FETT, anker="m"); return B
+
+
+def tuer_auf():
+    B, p = _tafel_i(0.070, 0.034, (24, 26, 28))
+    for s in (-1, 1): B.flaeche([p(.5 + s * .10, .5 - .28), p(.5 + s * .34, .5), p(.5 + s * .10, .5 + .28)], WEISS)
+    B.linie([p(.5, .16), p(.5, .84)], WEISS, 0.003); return B
+
+
+def mehrzweck_innen():
+    B, p = _tafel_i(0.40, 0.066, (238, 239, 236)); B.text(0.012, 0.0285, "Mehrzweckabteil", 0.0165, (24, 26, 30), DIN_FETT); B.text(0.012, 0.0500, "Bitte Plätze freigeben für Rollstühle, Kinderwagen und Fahrräder", 0.0085, (24, 26, 30), DIN); return B
+
+
+# Lage der Bahnhöfe im schematischen Netzplan (Meter auf dem Blatt, x rechts, y unten) und Seite der Beschriftung
+_NETZ = {"Bamberg": (.070, .330, "l"), "Lichtenfels": (.105, .225, "l"), "Coburg": (.080, .150, "l"), "Burgkunstadt": (.150, .205, "o"), "Kulmbach": (.196, .225, "u"), "Neuenmarkt-Wirsberg": (.236, .205, "r"), "Marktschorgast": (.262, .175, "r"), "Münchberg": (.292, .140, "r"), "Hof Hbf": (.325, .100, "r"), "Bayreuth Hbf": (.216, .300, "l"),
+         "Kirchenlaibach": (.262, .345, "r"), "Marktredwitz": (.318, .300, "r"), "Cheb": (.375, .270, "o"), "Pegnitz": (.206, .410, "l"), "Hersbruck": (.170, .465, "l"), "Nürnberg Hbf": (.110, .515, "l")}
+_LINIEN = [("RE 30", (226, 0, 26), ["Nürnberg Hbf", "Hersbruck", "Pegnitz", "Bayreuth Hbf", "Neuenmarkt-Wirsberg", "Marktschorgast", "Münchberg", "Hof Hbf"]), ("RE 31", (0, 126, 198), ["Nürnberg Hbf", "Hersbruck", "Pegnitz", "Kirchenlaibach", "Marktredwitz", "Hof Hbf"]), ("RE 32", (0, 148, 72), ["Nürnberg Hbf", "Hersbruck", "Pegnitz", "Bayreuth Hbf", "Neuenmarkt-Wirsberg", "Kulmbach", "Burgkunstadt", "Lichtenfels"]),
+           ("RE 33", (240, 142, 0), ["Nürnberg Hbf", "Hersbruck", "Pegnitz", "Kirchenlaibach", "Marktredwitz", "Cheb"]), ("RE 35", (126, 60, 146), ["Bamberg", "Lichtenfels", "Burgkunstadt", "Kulmbach", "Neuenmarkt-Wirsberg", "Marktschorgast", "Münchberg", "Hof Hbf"]), ("RE 38", (120, 88, 48), ["Bamberg", "Lichtenfels", "Burgkunstadt", "Kulmbach", "Neuenmarkt-Wirsberg", "Bayreuth Hbf", "Pegnitz", "Hersbruck", "Nürnberg Hbf"])]
+
+
+def netzplan():
+    """Schematischer Plan der Linien aus der Zielliste (eigene Zeichnung)."""
+    B = Blatt(0.42, 0.594, 1150, (246, 247, 246)); S = (28, 30, 34); B.rechteck(0, 0, 0.42, 0.058, (226, 0, 26)); B.text(0.020, 0.039, "Unterwegs in Oberfranken", 0.0190, WEISS, SANS)
+    for i, (n, f, h) in enumerate(_LINIEN):
+        o = (i - 2.5) * 0.0036; B.linie([(_NETZ[q][0] + o * .7, _NETZ[q][1] + o * .7) for q in h], f, 0.0030); B.rechteck(0.262, 0.408 + i * 0.0225, 0.292, 0.424 + i * 0.0225, f, r=0.003); B.text(0.277, 0.4197 + i * 0.0225, n, 0.0070, WEISS, DIN_FETT, anker="m"); B.text(0.298, 0.4197 + i * 0.0225, h[0].replace(" Hbf", "") + " – " + h[-1].replace(" Hbf", ""), 0.0070, S, DIN)
+    B.linie([_NETZ["Lichtenfels"][:2], _NETZ["Coburg"][:2]], (150, 154, 158), 0.0024)
+    for n, (x, y, k) in _NETZ.items():
+        B.kreis(x, y, 0.0088, WEISS, S, 0.0020); d = {"l": (-0.013, 0.003, "r"), "r": (0.013, 0.003, "l"), "o": (0, -0.014, "m"), "u": (0, 0.022, "m")}[k]; B.text(x + d[0], y + d[1], n, 0.0078, S, DIN_FETT, anker=d[2])
+    B.linie([(0.020, 0.560), (0.400, 0.560)], (150, 154, 158), 0.0008); B.text(0.020, 0.578, "Schematische Darstellung, nicht alle Halte", 0.0062, (90, 94, 98), DIN); L = db_zeichen(0.022, 1150); B.bild(L.im, 0.400 - L.w, 0.5655, L.w, 0.022); return B
+
+
+def plakat():
+    """Hinweisplakat im Rahmen."""
+    B = Blatt(0.42, 0.594, 900, (226, 0, 26)); W = WEISS; B.text(0.034, 0.100, "Schön, dass", 0.034, W, SANS); B.text(0.034, 0.156, "Sie da sind.", 0.034, W, SANS); B.text(0.034, 0.212, "Bitte halten Sie Ihre", 0.0150, W, SANS); B.text(0.034, 0.238, "Fahrkarte bereit.", 0.0150, W, SANS); B.rechteck(0, 0.300, 0.42, 0.594, (240, 241, 239))
+    x0, y0, k = 0.040, 0.400, 0.34 / 20; R, G = (206, 14, 16), (70, 76, 80); B.flaeche([(x0, y0 + 0.078), (x0, y0 + 0.012), (x0 + 0.026, y0), (x0 + 0.314, y0), (x0 + 0.340, y0 + 0.012), (x0 + 0.340, y0 + 0.078)], R); B.rechteck(x0, y0 + 0.070, x0 + 0.340, y0 + 0.080, (206, 210, 208)); B.rechteck(x0 + 0.010, y0 + 0.080, x0 + 0.330, y0 + 0.092, G)
+    for i in range(14): B.rechteck(x0 + 0.036 + i * 0.0194, y0 + 0.022, x0 + 0.050 + i * 0.0194, y0 + 0.046, (40, 46, 52), r=0.0015)
+    for q in (0.045, 0.075, 0.265, 0.295): B.kreis(x0 + q, y0 + 0.096, 0.0085, (44, 46, 48))
+    L = db_zeichen(0.036, 900); B.bild(L.im, 0.386 - L.w, 0.538, L.w, 0.036); B.text(0.034, 0.566, "Regio Bayern", 0.0150, (40, 44, 48), SANS); return B
+
+
+def baue_innenatlas():
+    """Zeichen und Aushänge im Fahrgastraum. Rückgabe (Atlas, Maße in Metern)."""
+    S = dict(pfeil=pfeil_rot(), loescher=loescher_rot(), glas1=klasse_glas("1"), glas2=klasse_glas("2"), glas_nr=nichtraucher_glas(), notausstieg=notausstieg(), hammer=hammer(), nicht_oeffnen=nicht_oeffnen(), wc=wc_innen(), rad=rad_innen(), rolli=rolli_innen(), notbremse=notbremse(), sprechstelle=sprechstelle(), tuer_auf=tuer_auf(), mehrzweck=mehrzweck_innen(), netzplan=netzplan(), plakat=plakat(), tuer_warnung=tuer_warnung(0.090))
+    A = BS.Atlas(2048, 6)
+    for n, b in sorted(S.items(), key=lambda q: -q[1].px[1]): A.add(n, b.fertig())
+    _beschneiden(A); A.bleed(); return A, {n: (b.w, b.h) for n, b in S.items()}
 
 
 # ======================================================================= Zugziel (Punktmatrix 160 x 19)
@@ -264,18 +383,20 @@ def zielzeile(linie, text):
     lk = min(18, frei) if linie else 0; x = (SPALTEN - a.shape[1] - lk - b.shape[1]) // 2; M[:, x:x + a.shape[1]] = a; x += a.shape[1] + lk; M[:, x:x + b.shape[1]] = b; return M
 
 
-def matrixbild(M, an, aus, grund, p=PUNKT):
-    """Punktfeld als Bild: quadratische Punkte mit feinem Steg."""
-    h, w = M.shape; K = np.zeros((p, p), bool); K[:p - 1, :p - 1] = True; F = np.where(np.kron(M, np.ones((p, p), bool))[..., None], np.array(an), np.array(aus)); return Image.fromarray(np.where(np.tile(K, (h, w))[..., None], F, np.array(grund)).astype(np.uint8), "RGB")
+def matrixbild(M, p=PUNKT, an=(250, 252, 255), aus=(20, 21, 24), grund=(7, 7, 8)):
+    """Punktfeld als Bild: runde weiße Leuchtdioden auf Schwarz, dunkle Punkte gerade noch sichtbar."""
+    q = 8; a = (np.arange(p * q) + 0.5) / q - p / 2; K = (np.hypot(a[:, None], a[None]) < 0.46 * p).astype(float).reshape(p, q, p, q).mean((1, 3)); h, w = M.shape
+    F = np.kron(M, np.ones((p, p)))[..., None]; K = np.tile(K, (h, w))[..., None]; an, aus, grund = (np.array(c, float) for c in (an, aus, grund))
+    return Image.fromarray(np.clip(np.where(F > 0, an * np.maximum(K, 0.22), aus * K + grund * (1 - K)), 0, 255).astype(np.uint8), "RGB")
 
 
 def zugziel_bild(ziele):
-    """Zugzieltextur für Front und Seite: gelbgrüne Punkte auf Schwarz, Zeile 2j Ziel, Zeile 2j+1 „über …“."""
-    Z = np.concatenate([zielzeile(l, t) for l0, z, u, _ in ziele for l, t in ((l0, z), ("", "über " + u) if u else (l0, z))]); return matrixbild(Z, (226, 238, 132), (30, 36, 34), (22, 27, 27))
+    """Zugzieltextur für Front und Seite in weißer LED-Schrift: Zeile 2j Ziel, Zeile 2j+1 „über …“."""
+    return matrixbild(np.concatenate([zielzeile(l, t) for l0, z, u, _ in ziele for l, t in ((l0, z), ("", "über " + u) if u else (l0, z))]))
 
 
 # ======================================================================= Bildschirme innen (Foto Kempten)
-TFT = (640, 400)
+TFT = (640, 360)
 
 
 def fahrgastinfo(ziele, spalten=4):
@@ -283,25 +404,27 @@ def fahrgastinfo(ziele, spalten=4):
     w, h = TFT; I = BS.INTER; f = lambda n, g: font(I + n + ".otf", g); zeilen = (len(ziele) + spalten - 1) // spalten; A = Image.new("RGB", (w * spalten, h * zeilen), (6, 7, 9)); GE, W, R, G = (255, 204, 0), (245, 246, 248), (236, 60, 50), (178, 184, 192)
     for k, (linie, ziel, ueber, halte) in enumerate(ziele):
         if not ziel: continue
-        im = Image.new("RGB", (w, h), (17, 20, 26)); d = ImageDraw.Draw(im); d.text((w - 24, 14), "14:32", font=f("SemiBold", 26), fill=W, anchor="ra"); d.text((w - 118, 14), "Mi 23.12.2026", font=f("Regular", 22), fill=G, anchor="ra")
-        d.ellipse((22, 54, 66, 98), fill=GE); d.rounded_rectangle((35, 63, 53, 85), 4, fill=(17, 20, 26)); d.rectangle((38, 67, 50, 75), fill=GE); d.line((36, 91, 40, 85), fill=(17, 20, 26), width=3); d.line((52, 91, 48, 85), fill=(17, 20, 26), width=3)
+        im = Image.new("RGB", (w, h), (17, 20, 26)); d = ImageDraw.Draw(im); d.text((w - 24, 8), "14:32", font=f("SemiBold", 26), fill=W, anchor="ra"); d.text((w - 118, 10), "Mi 23.12.2026", font=f("Regular", 22), fill=G, anchor="ra")
+        d.ellipse((22, 42, 66, 86), fill=GE); d.rounded_rectangle((35, 51, 53, 73), 4, fill=(17, 20, 26)); d.rectangle((38, 55, 50, 63), fill=GE); d.line((36, 79, 40, 73), fill=(17, 20, 26), width=3); d.line((52, 79, 48, 73), fill=(17, 20, 26), width=3)
         x = 80
-        if linie: d.text((x, 76), linie, font=f("SemiBold", 30), fill=W, anchor="lm"); x += d.textlength(linie, font=f("SemiBold", 30)) + 14; d.polygon([(x, 66), (x + 14, 76), (x, 86)], fill=GE); x += 26
-        t = BS._passend(d, ziel, I + "SemiBold.otf", 30, w - x - 20); d.text((x, 76), ziel, font=t, fill=W, anchor="lm"); d.rectangle((22, 110, w - 22, 113), fill=GE)
+        if linie: d.text((x, 64), linie, font=f("SemiBold", 30), fill=W, anchor="lm"); x += d.textlength(linie, font=f("SemiBold", 30)) + 14; d.polygon([(x, 54), (x + 14, 64), (x, 74)], fill=GE); x += 26
+        t = BS._passend(d, ziel, I + "SemiBold.otf", 30, w - x - 20); d.text((x, 64), ziel, font=t, fill=W, anchor="lm"); d.rectangle((22, 95, w - 22, 98), fill=GE)
         if halte:
-            d.text((22, 126), "Nächste Station / Next stop", font=f("Regular", 20), fill=G); d.text((w - 22, 126), "Geplant / Scheduled", font=f("Regular", 20), fill=G, anchor="ra"); z0 = 14 * 60 + 36
-            zeit = lambda m: f"{(z0 + m) // 60 % 24}:{(z0 + m) % 60:02d}"; t = BS._passend(d, halte[0][0], I + "Bold.otf", 40, w - 170); d.text((22, 178), halte[0][0], font=t, fill=W, anchor="lm"); d.text((w - 22, 178), zeit(halte[0][1]), font=f("Bold", 38), fill=W, anchor="rm")
-            folge = halte[1:]; folge = folge if len(folge) <= 4 else folge[:3] + [folge[-1]]; n = len(folge); y0 = 226
+            d.text((22, 106), "Nächste Station / Next stop", font=f("Regular", 20), fill=G); d.text((w - 22, 106), "Geplant / Scheduled", font=f("Regular", 20), fill=G, anchor="ra"); z0 = 14 * 60 + 36
+            zeit = lambda m: f"{(z0 + m) // 60 % 24}:{(z0 + m) % 60:02d}"; t = BS._passend(d, halte[0][0], I + "Bold.otf", 40, w - 170); d.text((22, 154), halte[0][0], font=t, fill=W, anchor="lm"); d.text((w - 22, 154), zeit(halte[0][1]), font=f("Bold", 38), fill=W, anchor="rm")
+            folge = halte[1:]; folge = folge if len(folge) <= 4 else folge[:3] + [folge[-1]]; n = len(folge); y0 = 192
             if n: d.line((36, y0 + 6, 36, y0 + (n - 1) * 34 + 6), fill=R, width=5); d.polygon([(28, y0 + (n - 1) * 34 + 2), (44, y0 + (n - 1) * 34 + 2), (36, y0 + (n - 1) * 34 + 14)], fill=R)
             for i, (nm, m) in enumerate(folge):
                 y = y0 + i * 34 + 6; end = i == n - 1
                 if not end: d.ellipse((29, y - 7, 43, y + 7), fill=(17, 20, 26), outline=W, width=3)
                 d.text((62, y), nm, font=f("Bold" if end else "Medium", 24), fill=W, anchor="lm"); d.text((w - 22, y), zeit(m), font=f("Medium", 24), fill=W if end else G, anchor="rm")
-        else: d.text((w / 2, 230), ziel, font=f("Bold", 46), fill=W, anchor="mm")
+        else: d.text((w / 2, 210), ziel, font=f("Bold", 46), fill=W, anchor="mm")
         d.rectangle((22, h - 24, w - 22, h - 21), fill=GE); A.paste(im, ((k % spalten) * w, (k // spalten) * h))
     return A, spalten, zeilen
 
 
 def innenanzeige(ziele):
-    """LED-Zeile innen (gelbe Punkte): Zeile 2j Linie und Ziel, 2j+1 „Nächster Halt: …“."""
-    Z = np.concatenate([zielzeile(l, z) if i == 0 else zielzeile("", ("Nächster Halt: " + h[0][0]) if h else z) for l, z, _, h in ziele for i in (0, 1)]); return matrixbild(Z, (255, 172, 26), (26, 19, 10), (10, 9, 8), 4)
+    """Zweizeilige weiße LED-Anzeige über den Glastüren: Seite 2j „Linie Ziel / über …“, Seite 2j+1 „Nächster Halt: / Name“."""
+    S = []
+    for l, z, u, h in ziele: S += [zielzeile(l, z), zielzeile("", "über " + u if u else ""), zielzeile("", "Nächster Halt:" if h else z), zielzeile("", h[0][0] if h else "")]
+    return matrixbild(np.concatenate(S), 3)

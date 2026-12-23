@@ -9,6 +9,7 @@ Knotenbaum im glTF (y oben, x in Fahrtrichtung, Meter):
         Wk_Kasten                      Wagenkoordinaten; darunter alle Teile des Kastens:
           Wk_Huelle, Wk_Glas, Wk_Innen ...  feste Teile
           Wk_Tuer<n>_<L|R>             Türblätter (1 = vordere Tür, 2 = Endtür)
+          Wk_Glastuer1/2               Glasschiebetüren im Fahrgastraum
           Wk_FstTuer                   Tür zum Führerstand
           Wk_Wischer, Wk_EKontakt
           Wk_Licht_Spitze / _Schluss / _Fern   Scheiben der Leuchten (je Fahrtrichtung weiß oder rot einblenden)
@@ -19,7 +20,8 @@ Knotenbaum im glTF (y oben, x in Fahrtrichtung, Meter):
     Kupplung_vorn / Kupplung_hinten    Kuppelpunkte
 
 Animationen: Neigen_links, Neigen_rechts (0 bis 8° in 3 s), Tueren_links_auf, Tueren_rechts_auf (in Fahrtrichtung),
-jede Tür einzeln Wk_Tuer<n>_<L|R>_auf, W1/W2_FstTuer_auf, Wischer, Kupplung_vorn, Kupplung_hinten.
+jede Tür einzeln Wk_Tuer<n>_<L|R>_auf, W1/W2_FstTuer_auf, Glastueren_auf und
+einzeln Wk_Glastuer<n>_auf, Wischer, Kupplung_vorn, Kupplung_hinten.
 Extras am Wurzelknoten: siehe README.
 """
 import os
@@ -51,7 +53,7 @@ def _optional(name):
 
 
 def baue_zug(nummer=112, teile=ALLES, titel="BR 612 DB Regio"):
-    M, L = MT.materialien(); wa = MA.wagen(nummer); root = bau.empty("BR612_db", size=1.0); T = {"tueren": [], "fst_tueren": [], "wischer": [], "ekontakt": [], "neigen": [], "wagen": [], "dg": []}
+    M, L = MT.materialien(); wa = MA.wagen(nummer); root = bau.empty("BR612_db", size=1.0); T = {"tueren": [], "fst_tueren": [], "glastueren": [], "wischer": [], "ekontakt": [], "neigen": [], "wagen": [], "dg": []}
     root["titel"] = f"{titel} {wa[0].nummer} / {wa[1].nummer}"; root["laenge"] = MA.L_ZUG; root["lichter"] = MT.lichter_liste(); root["neigung"] = dict(grad=MA.NEIGE_GRAD, drehpunkt_hoehe=MA.Z_NEIGE); root["drehgestelle_je_wagen"] = [[0, 1], [2, 3]]; root["radius_rad"] = MA.R_RAD
     SC = _optional("schilder612") if "schilder" in teile else None; IN = _optional("innen612") if "innen" in teile else None; FS = _optional("fuehrerstand612") if "fst" in teile else None
     sch = SC.Schilder(M, wa) if SC else None; netze = {}
@@ -75,7 +77,7 @@ def baue_zug(nummer=112, teile=ALLES, titel="BR 612 DB Regio"):
             if k == "ekontakt": o["kuppeln_vor"] = [0.10, 0.0, 0.0]; T["ekontakt"].append(o)
             if k in ("licht_spitze", "licht_schluss"): o.hide_render = (k == "licht_schluss") == (i == 0)
         if sch: sch.wagen(w, n, ka)
-        if IN: T["fst_tueren"] += IN.baue_innen(w, M, n, ka, sch) or []
+        if IN: q = IN.baue_innen(w, M, n, ka, sch); T["fst_tueren"] += q["fst"]; T["glastueren"] += q["glas"]
         if FS: FS.baue_fuehrerstand(w, M, n, ka, sch)
         if "dg" in teile: T["dg"] += DG.baue_drehgestelle(M, we, (1, 2) if i == 0 else (4, 3), None, netze, sch)
         T["neigen"].append((ng, 1 if i == 0 else -1)); T["wagen"].append(we)
@@ -98,6 +100,8 @@ def animationen(T):
         act = _key(t, "location", [(1, p0), (f(0.5), p1), (f(2.8), p2)], t.name + "_auf"); _nla(t, "Tueren_links_auf" if links else "Tueren_rechts_auf", act); _nla(t, t.name + "_auf", act); t.location = p0
     for t in T["fst_tueren"]:
         r0 = tuple(t.rotation_euler); act = _key(t, "rotation_euler", [(1, r0), (f(1.4), (r0[0], r0[1], r0[2] + math.radians(t["dreh_winkel"])))], t.name + "_auf"); _nla(t, t.name + "_auf", act); t.rotation_euler = r0
+    for t in T["glastueren"]:
+        p0 = tuple(t.location); act = _key(t, "location", [(1, p0), (f(1.6), tuple(p0[k] + t["oeffnen_schieben"][k] for k in range(3)))], t.name + "_auf"); _nla(t, "Glastueren_auf", act); _nla(t, t.name + "_auf", act); t.location = p0
     for e, clip in zip(T["ekontakt"], ("Kupplung_vorn", "Kupplung_hinten")):
         p0 = tuple(e.location); d = e["kuppeln_vor"]; act = _key(e, "location", [(1, p0), (f(1.5), tuple(p0[k] + d[k] for k in range(3)))], f"{clip}_{e.name}"); _nla(e, clip, act); e.location = p0
     from mathutils import Quaternion

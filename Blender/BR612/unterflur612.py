@@ -126,9 +126,11 @@ def tritt(mb, M, side):
 def boden(mb, M):
     """Unterseite des Wagenbodens zwischen den Seitenwänden mit Querträgern, über den Drehgestellen höher."""
     a, b = MA.x(MA.S_ENDE) + 0.03, MA.x(22.2); D = M["drehgestell"]
-    mb.add(np.array([[a, -1.36, 1.075], [b, -1.36, 1.075], [b, 1.36, 1.075], [a, 1.36, 1.075]]), [(0, 1, 2, 3)], D, flip_to=np.tile([0, 0, -1.0], (4, 1)))
+    troege = [(17.505, 18.70), (0.385, 1.58)]; g = box(a, -1.36, b, 1.36)          # Einstiegsstufen, siehe innen612.treppe
+    for t0, t1 in troege: g = g.difference(box(MA.x(t0), 0.81, MA.x(t1), 2)).difference(box(MA.x(t0), -2, MA.x(t1), -0.81))
+    P, T = bau.triangulate_2d(g); mb.add(np.column_stack([P, np.full(len(P), 1.075)]), T.tolist(), D, flip_to=np.tile([0, 0, -1.0], (len(P), 1)))
     for s in np.arange(1.0, 22.0, 1.25):
-        if min(abs(s - q) for q in MA.S_DZ) > 0.4: add_box(mb, D, (0.06, 2.66, 0.055), (MA.x(s), 0, 1.050))
+        if min(abs(s - q) for q in MA.S_DZ) > 0.4: add_box(mb, D, (0.06, 1.60 if any(p - 0.05 < s < q + 0.05 for p, q in troege) else 2.66, 0.055), (MA.x(s), 0, 1.050))
     for q in MA.S_DZ: add_box(mb, D, (0.62, 1.9, 0.09), (MA.x(q), 0, 1.035), r=0.01)
 
 

@@ -80,9 +80,7 @@ def _fenster(mb, gl, M, S, f, s, kipp):
     glas = i
     if kipp:
         z = MA.KIPP_Z; holm = i.intersection(box(-99, z - 0.018, 99, z + 0.030)); glas = i.difference(holm); region(mb, S, holm, M["rahmen"], ga, gb, off=0.003); ob = i.intersection(box(-99, z + 0.030, 99, 9)); fr = rand_innen(ob, 0.018); region(mb, S, fr, M["rahmen"], ga, gb, off=0.001); glas = glas.difference(fr)
-    laibung(mb, S, f.difference(glas).buffer(0).union(f).difference(glas) if False else glas, 0.012, M["rahmen"], step=0.05, off0=0.003); region(gl, S, glas, M["glas_612"], ga, gb, off=-0.006)
-    # Fensterlaibung innen (Wandstärke)
-    laibung(mb, S, f, 0.085, M["rahmen_innen"], step=0.05, off0=-0.010)
+    laibung(mb, S, glas, 0.012, M["rahmen"], step=0.05, off0=0.003); region(gl, S, glas, M["glas_612"], ga, gb, off=-0.006)
 
 
 def _leiste(mb, M, side, s):

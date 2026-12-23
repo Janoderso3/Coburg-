@@ -1,9 +1,13 @@
 """Materialien des 612 (PBR, glTF-tauglich) in DB Verkehrsrot. Grundsatz und Namen der Lichter wie beim
 Modell der BR 1440, damit ein Spiel beide Züge gleich ansteuern kann."""
 import bpy
+import numpy as np
+import bau
 import material as MT
 from bau import principled
 from material import srgb
+
+bau.KANTEN_FEIN = 0.007
 
 
 def neu(name, *a, **k):
@@ -23,7 +27,7 @@ LICHTER = {
     "Licht_Fuehrerstand": ((1.0, 0.95, 0.88), 3.0, False),
     "Licht_Tuertaster": ((0.15, 1.0, 0.30), 4.0, False),
     "Licht_Tuersignal": ((1.0, 0.30, 0.03), 5.0, False),
-    "Zugziel": ("Textur", 2.5, True),
+    "Zugziel": ("Textur", 3.0, True),
     "Licht_Fahrgastinfo": ("Textur", 1.0, True),
     "Licht_Innenanzeige": ("Textur", 2.0, True),
     "Licht_Anzeige_Tacho": ("Textur", 0.8, True),
@@ -108,4 +112,36 @@ def materialien():
     M["lamelle"] = P("Kuehler Lamelle", srgb(70, 74, 78), rough=0.45, metal=0.5)
     M["trichter"] = P("Ansaugtrichter", srgb(128, 129, 126), rough=0.7)
     M["motor"] = P("Motor", srgb(64, 70, 74), rough=0.55, metal=0.25)
-    _FERTIG[:] = [(M, L)]; return M, L
+    _innen(M); _FERTIG[:] = [(M, L)]; return M, L
+
+
+def _innen(M):
+    """Fahrgastraum und Führerstand (Farben nach dem Foto „Raucherabteil 612“, Kunstlicht herausgerechnet)."""
+    import sitze612 as SI
+    P = neu; B = lambda name, bild, **k: bau.image_material(name, bau.image_from_array(name, bild), **k)
+    M["innen_wand"] = P("Innenwand 612", srgb(226, 221, 206), rough=0.55); M["innen_lippe"] = P("Innenwand Rahmen", srgb(231, 227, 214), rough=0.45); M["innen_paneel"] = P("Innenwand Paneel", srgb(218, 213, 198), rough=0.55); M["innen_decke"] = P("Decke 612", srgb(236, 234, 226), rough=0.6)
+    M["innen_grau"] = P("Innen grau", srgb(150, 153, 150), rough=0.5); M["innen_dunkel"] = P("Innen dunkel", srgb(46, 47, 50), rough=0.6); M["lochblech"] = B("Heizung Lochblech", lochbild(), rough=0.5); M["sockel"] = P("Sockelleiste", srgb(70, 72, 76), rough=0.7)
+    M["schale"] = P("Sitzschale 612", srgb(203, 199, 187), rough=0.5); M["sitz_grau"] = P("Sitzgestell", srgb(146, 148, 146), rough=0.45, metal=0.1); M["sitz_fuss"] = P("Sitzfuss", srgb(82, 87, 97), rough=0.45, metal=0.15); M["sitz_unten"] = P("Sitz Unterseite", srgb(58, 60, 64), rough=0.7); M["blaugrau"] = P("Abfallklappe", srgb(126, 138, 156), rough=0.35, metal=0.3)
+    M["holz"] = P("Buche Armlehne", srgb(216, 160, 98), rough=0.35, coat=0.35, coat_rough=0.15); M["holz_kante"] = P("Buche Kante", srgb(232, 205, 150), rough=0.45); M["holz_tisch"] = B("Buche Tisch", SI.holzbild(), rough=0.38, coat=0.25); M["stoff"] = B("Sitzstoff 612", SI.stoffbild(), rough=0.95); M["stoff_lende"] = B("Sitzstoff Lende", SI.rippenbild(), rough=0.95)
+    M["boden"] = B("Bodenbelag 612", bodenbild(), rough=0.62); M["boden_noppen"] = B("Bodenbelag Noppen", bodenbild(True), rough=0.6); M["alu"] = P("Aluminium innen", srgb(196, 195, 188), rough=0.34, metal=0.75); M["edelstahl"] = P("Edelstahl", srgb(172, 175, 178), rough=0.3, metal=0.9)
+    M["glas_innen"] = P("Glas innen 612", (0.86, 0.92, 0.92), rough=0.02, alpha=0.10, spec=0.6); M["glas_matt"] = P("Glas geaetzt", srgb(226, 226, 218), rough=0.8, alpha=0.42); M["loescher_rot"] = P("Feuerloescher rot", srgb(206, 24, 22), rough=0.25, coat=0.6, coat_rough=0.05)
+    M["taste_orange"] = P("Taster orange", srgb(255, 170, 30), rough=0.3, emit=(1.0, 0.45, 0.04), emit_strength=3.0); M["leselampe"] = P("Licht_Leselampen", srgb(240, 226, 186), rough=0.15, emit=LICHTER["Licht_Leselampen"][0], emit_strength=0.0); M["innenlicht"] = P("Innenlicht", (1.0, 1.0, 1.0), rough=0.3, emit=LICHTER["Innenlicht"][0], emit_strength=LICHTER["Innenlicht"][1])
+    M["silber"] = P("Silber Kunststoff", srgb(186, 188, 189), rough=0.42, metal=0.25); M["stange"] = P("Haltestange 612", srgb(226, 180, 26), rough=0.35, coat=0.4)
+
+    # Führerstand
+    M["pult_blau"] = P("Fuehrerpult blau 612", srgb(42, 74, 134), rough=0.45, coat=0.2, coat_rough=0.3); M["pult_tafel"] = P("Fuehrerpult Tafel", srgb(58, 63, 72), rough=0.5); M["pult_platte"] = P("Fuehrerpult Platte", srgb(150, 157, 165), rough=0.45); M["stoff_tf"] = P("Tf-Sitz 612", srgb(38, 48, 78), rough=0.95); M["tf_wand"] = P("Fuehrerstand Wand", srgb(206, 208, 204), rough=0.55); M["rollo"] = P("Rollo", srgb(228, 220, 196), rough=0.8); M["punkt_gruen"] = P("Plakette gruen", srgb(24, 150, 78), rough=0.5)
+    M["licht_fst"] = P("Licht_Fuehrerstand", (0.90, 0.90, 0.86), rough=0.3, emit=LICHTER["Licht_Fuehrerstand"][0], emit_strength=0.0)
+
+
+def bodenbild(noppen=False, n=512, seed=6):
+    """Blaugrauer Bodenbelag mit feinen Sprenkeln, 1 m Kantenlänge; an Einstieg und Gang mit flachen Noppen."""
+    r = np.random.default_rng(seed); a = np.full((n, n, 3), (98, 101, 108.0)); a += r.normal(0, 3.5, (n, n, 1))
+    for f, k in (((38, 41, 48), 5200), ((146, 150, 156), 2600), ((70, 84, 118), 1800)): i, j = r.integers(0, n, (2, k)); a[i, j] = f; a[(i + 1) % n, j] = (a[(i + 1) % n, j] + f) / 2
+    if noppen:
+        t = 512 // 32; y, x = np.mgrid[0:n, 0:n]; d = np.minimum(np.hypot((x % (2 * t)) - t, (y % (2 * t)) - t), np.hypot(((x + t) % (2 * t)) - t, ((y + t) % (2 * t)) - t)); a += np.where(d < 7.5, 5.0, 0)[..., None]; a[(d >= 7.5) & (d < 9.0)] *= 0.86
+    return np.clip(a, 0, 255).astype(np.uint8)
+
+
+def lochbild(n=64):
+    """Heizungsabdeckung: graues Blech mit versetzten Langlöchern, Kachel 5 x 5 cm."""
+    y, x = np.mgrid[0:n, 0:n]; k = n // 4; r = (y // k) % 2; u = np.abs((x + r * k) % (2 * k) - k) - k * 0.42; v = np.abs(y % k - k / 2 + 0.5); d = np.hypot(np.maximum(u, 0), v); m = np.clip(k * 0.17 - d + 0.5, 0, 1)[..., None]; return (np.array([152, 151, 144.0]) * (1 - m) + np.array([26, 27, 28.0]) * m).astype(np.uint8)

@@ -361,6 +361,9 @@ def add_lathe(mb, mat, profile, segs=32, T=None, a0=0.0, a1=2 * math.pi, smooth=
         mb.add(P, F, mat, flip_to=N)
 
 
+KANTEN_FEIN = 0.0        # Rundungen unter diesem Radius mit einer einzigen Fase statt mehrerer Stufen (spart Flächen)
+
+
 def rounded_box(sx, sy, sz, r, seg=3):
     """Quader mit gerundeten Kanten, Mitte 0. Rückgabe Punkte, Vierecke, Normalen."""
     half = np.array([sx / 2, sy / 2, sz / 2])
@@ -370,7 +373,7 @@ def rounded_box(sx, sy, sz, r, seg=3):
 
     def axis_grid(a):
         f = 1 - rr[a] / half[a]
-        mid = [0.0] if seg > 1 else []
+        mid = [0.0] if seg > 1 and not KANTEN_FEIN else []
         return np.unique(np.round(np.concatenate([np.linspace(-1, -f, seg + 1), mid, np.linspace(f, 1, seg + 1)]), 9))
 
     grids = [axis_grid(a) for a in range(3)]
@@ -420,6 +423,24 @@ def rounded_box(sx, sy, sz, r, seg=3):
 
 def add_box(mb, mat, size, center, r=0.0, rot=None, seg=2, uv_scale=None):
     """Quader (mit gerundeten Kanten, wenn r > 0). rot 3x3."""
+    if KANTEN_FEIN and r < KANTEN_FEIN:
+        seg = 1
+    if KANTEN_FEIN and r <= 0:          # scharfer Quader: sechs Vierecke
+        h = np.asarray(size, float) / 2
+        P, N, UV = [], [], []
+        for a in range(3):
+            b, c = [i for i in range(3) if i != a]
+            for s in (-1, 1):
+                for sb, sc in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                    q, n = np.zeros(3), np.zeros(3)
+                    q[a], q[b], q[c], n[a] = s * h[a], sb * h[b], sc * h[c], s
+                    P.append(q), N.append(n), UV.append((q[b], q[c]))
+        P, N = np.array(P), np.array(N)
+        uvs = np.array(UV) / uv_scale if uv_scale else None
+        if rot is not None:
+            P, N = P @ np.asarray(rot).T, N @ np.asarray(rot).T
+        mb.add(P + np.asarray(center), [tuple(range(k, k + 4)) for k in range(0, 24, 4)], mat, uvs=uvs, flip_to=N)
+        return
     if r <= 0:
         r = 1e-4
         seg = 1

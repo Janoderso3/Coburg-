@@ -21,16 +21,29 @@ class Schilder:
         self.M = M; A, self.masse = B6.baue_atlas(wagen); self.F = A.felder; self.mat = bau.image_material("Schilder", bau.image_from_pil("Schilder", A.img), rough=0.36, alpha_mode="CLIP", coat=0.35); L = MT.LICHTER
         self.ziel = bau.image_material("Zugziel", bau.image_from_pil("Zugziel", B6.zugziel_bild(MA.ZIELE)), rough=0.3, emit_strength=L["Zugziel"][1])
         t, self.sp, self.ze = B6.fahrgastinfo(MA.ZIELE); self.tft = bau.image_material("Licht_Fahrgastinfo", bau.image_from_pil("Fahrgastinfo", t), rough=0.25, emit_strength=L["Licht_Fahrgastinfo"][1]); self.led = bau.image_material("Licht_Innenanzeige", bau.image_from_pil("Innenanzeige", B6.innenanzeige(MA.ZIELE)), rough=0.4, emit_strength=L["Licht_Innenanzeige"][1]); self.zeilen = 2 * len(MA.ZIELE)
+        B, self.masse_i = B6.baue_innenatlas(); self.F_i = B.felder; self.mat_i = bau.image_material("Schilder innen", bau.image_from_pil("Schilder_innen", B.img), rough=0.4, alpha_mode="CLIP")
 
     def extras(self):
         voll = [f"{l} {z}".strip() for l, z, _, _ in MA.ZIELE]
-        return dict(zugziele=voll, zugziel_ueber=[u for _, _, u, _ in MA.ZIELE], fahrgastinfo_raster=[self.sp, self.ze], fahrgastinfo_halte=[[h for h, _ in hs] for _, _, _, hs in MA.ZIELE])
+        return dict(zugziele=voll, zugziel_ueber=[u for _, _, u, _ in MA.ZIELE], fahrgastinfo_raster=[self.sp, self.ze], innenanzeige_zeilen=self.zeilen, fahrgastinfo_halte=[[h for h, _ in hs] for _, _, _, hs in MA.ZIELE])
 
     # ------------------------------------------------------------------ Flächen
     def flach(self, mb, name, o, u, v, n, w=None, h=None, mat=None, feld=None):
         """Ebenes Schild: Mitte o, u nach rechts und v nach oben (Einheitsvektoren aus Sicht des Betrachters)."""
         W, H = (w, h) if w else self.masse[name]; o, u, v, n = (np.asarray(q, float) for q in (o, u, v, n)); f = feld or self.F[name]; P = np.array([o - u * W / 2 - v * H / 2, o + u * W / 2 - v * H / 2, o + u * W / 2 + v * H / 2, o - u * W / 2 + v * H / 2])
         mb.add(P, [(0, 1, 2, 3)], mat or self.mat, normals=np.tile(n, (4, 1)), uvs=np.array([[f[0], f[1]], [f[2], f[1]], [f[2], f[3]], [f[0], f[3]]]), flip_to=np.tile(n, (4, 1)))
+
+    def innen(self, mb, name, o, u, v, n, k=1.0):
+        """Schild aus dem Innenatlas, Größe mal k."""
+        w, h = self.masse_i[name]; self.flach(mb, None, o, u, v, n, w * k, h * k, self.mat_i, self.F_i[name])
+
+    def bildschirm(self, mb, o, u, v, n, w, h):
+        """Fahrgastinfo, Seite des ersten Ziels."""
+        self.flach(mb, None, o, u, v, n, w, h, self.tft, (0.0008, 1 - 1 / self.ze + 0.0012, 1 / self.sp - 0.0008, 1 - 0.0012))
+
+    def laufschrift(self, mb, o, u, v, n, w, h):
+        """Zweizeilige LED-Anzeige innen, Seite 0."""
+        self.flach(mb, None, o, u, v, n, w, h, self.led, (0.001, 1 - 1 / self.zeilen + 0.0003, 0.999, 1 - 0.0003))
 
     def _netz(self, name, w, h, dx, dz, flip):
         W, H = self.masse[name]; W, H = (w or W), (h or (H if not w else H * w / W)); a = np.linspace(-W / 2, W / 2, max(2, int(W / dx) + 2)); b = np.linspace(-H / 2, H / 2, max(2, int(H / dz) + 2)); A, B = np.meshgrid(a, b, indexing="ij"); n = len(b); F = [(i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1) for i in range(len(a) - 1) for j in range(n - 1)]
