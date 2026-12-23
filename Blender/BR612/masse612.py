@@ -89,9 +89,28 @@ PILZE = {("A", 1): (13.7, 7.2, 4.5), ("A", -1): (22.3, 13.5, 12.1, 6.9), ("B", -
 PILZ_Y = 0.94
 DACHGERAET = (15.95, 18.75)
 
-# ---------------------------------------------------------------- Strecken und Zugziele (Netz Nordostbayern / Coburg-Umfeld)
-# (Linie, Ziel, über, Halte mit Minuten)
+# ---------------------------------------------------------------- Strecken und Zugziele (DB Regio Bayern, Oberfranken)
+# (Linie, Ziel, über, kommende Halte mit Minuten ab dem ersten). Halte und Fahrzeiten nach den Baufahrplänen der DB
+# (VGN, 24.08.2021, 19.02.2022 und 01.04.2022). "Sonderzug Coburg" ist keine Planlinie, sondern fürs Spiel gedacht.
+_S1 = [("Burgkunstadt", 0), ("Kulmbach", 10), ("Untersteinach", 15), ("Neuenmarkt-Wirsberg", 20)]
+_S2 = [("Neuenmarkt-Wirsberg", 0), ("Untersteinach", 5), ("Kulmbach", 10), ("Burgkunstadt", 20), ("Lichtenfels", 28), ("Bad Staffelstein", 34), ("Bamberg", 50)]
+_PEG = [("Creußen (Oberfr)", 0), ("Pegnitz", 8), ("Neuhaus (Pegnitz)", 15), ("Hersbruck (r Pegnitz)", 25), ("Nürnberg Hbf", 46)]
+_ab = lambda h, m: [(n, t + m) for n, t in h]
 ZIELE = [
-    ("RE 57", "Würzburg Hbf", "Bamberg - Schweinfurt Hbf"),
-    ("RE 38", "Bamberg", "Lichtenfels - Bad Staffelstein"),
+    ("RE 38", "Nürnberg Hbf", "Kulmbach - Bayreuth", _S1 + [("Trebgast", 25), ("Bayreuth Hbf", 44)] + _ab(_PEG, 57)),
+    ("RE 38", "Bamberg", "Kulmbach - Lichtenfels", [("Trebgast", 0)] + _ab(_S2, 5)),
+    ("RE 35", "Hof Hbf", "Kulmbach - Münchberg", _S1 + [("Marktschorgast", 28), ("Münchberg", 49), ("Schwarzenbach (Saale)", 60), ("Hof Hbf", 71)]),
+    ("RE 35", "Bamberg", "Kulmbach - Lichtenfels", [("Schwarzenbach (Saale)", 0), ("Münchberg", 9), ("Marktschorgast", 30)] + _ab(_S2, 38)),
+    ("RE 32", "Bayreuth Hbf", "Lichtenfels - Kulmbach", [("Michelau (Oberfr)", 0), ("Hochstadt-Marktzeuln", 4), ("Burgkunstadt", 9), ("Mainleus", 16), ("Kulmbach", 20), ("Neuenmarkt-Wirsberg", 32), ("Trebgast", 37), ("Bayreuth Hbf", 53)]),
+    ("RE 32", "Nürnberg Hbf", "Bayreuth - Pegnitz", list(_PEG)),
+    ("RE 30", "Hof Hbf", "Pegnitz - Bayreuth", [("Hersbruck (r Pegnitz)", 0), ("Pegnitz", 27), ("Bayreuth Hbf", 45), ("Münchberg", 79), ("Hof Hbf", 97)]),
+    ("RE 30", "Nürnberg Hbf", "Bayreuth - Pegnitz", [("Münchberg", 0), ("Bayreuth Hbf", 34), ("Pegnitz", 52), ("Hersbruck (r Pegnitz)", 79), ("Nürnberg Hbf", 94)]),
+    ("RE 31", "Hof Hbf", "Marktredwitz", [("Hersbruck (r Pegnitz)", 0), ("Neuhaus (Pegnitz)", 13), ("Pegnitz", 21), ("Kirchenlaibach", 47), ("Marktredwitz", 63), ("Hof Hbf", 87)]),
+    ("RE 31", "Nürnberg Hbf", "Marktredwitz", [("Marktredwitz", 0), ("Kirchenlaibach", 14), ("Pegnitz", 30), ("Neuhaus (Pegnitz)", 45), ("Hersbruck (r Pegnitz)", 57), ("Nürnberg Hbf", 72)]),
+    ("RE 33", "Cheb", "Marktredwitz", [("Hersbruck (r Pegnitz)", 0), ("Pegnitz", 27), ("Kirchenlaibach", 48), ("Marktredwitz", 68), ("Schirnding", 84), ("Cheb", 96)]),
+    ("RE 33", "Nürnberg Hbf", "Marktredwitz", [("Schirnding", 0), ("Marktredwitz", 16), ("Kirchenlaibach", 36), ("Pegnitz", 57), ("Hersbruck (r Pegnitz)", 84), ("Nürnberg Hbf", 99)]),
+    ("", "Sonderzug Coburg", "Lichtenfels", [("Lichtenfels", 0), ("Coburg", 20)]),
+    ("", "Sonderfahrt", "", []),
+    ("", "Nicht einsteigen", "", []),
+    ("", "", "", []),
 ]

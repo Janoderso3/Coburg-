@@ -22,8 +22,19 @@ def fenster_polygon(s):
     c = MA.x(s); return rrect(c - MA.FENSTER_B / 2, MA.FENSTER_U, c + MA.FENSTER_B / 2, MA.FENSTER_O, MA.FENSTER_R, n=6)
 
 
+def _ecke(x0, z0, x1, z1, r):
+    """Rechteck, nur die obere Ecke auf der Fensterseite (+x) gerundet."""
+    return box(x0, z0, x1, z1).difference(box(x1 - r, z1 - r, x1 + 1, z1 + 1)).union(Point(x1 - r, z1 - r).buffer(r, quad_segs=8)).buffer(0)
+
+
 def tuer_polygon(s):
-    c = MA.x(s); return rrect(c - MA.TUER_B / 2, MA.TUER_U, c + MA.TUER_B / 2, MA.TUER_O, 0.03, n=4).union(box(c - MA.TUER_B / 2, MA.TUER_U, c + MA.TUER_B / 2, MA.TUER_U + 0.2))
+    """Türöffnung in der Wand."""
+    c = MA.x(s); return _ecke(c - MA.TUER_B / 2, MA.TUER_U, c + MA.TUER_B / 2, MA.TUER_O, 0.075)
+
+
+def blatt_polygon(s):
+    """Türblatt: ringsum schwarze Dichtung, an der Fensterseite 28 mm, oben 16 mm breit (Foto 612 122)."""
+    c = MA.x(s); return _ecke(c - MA.TUER_B / 2 + 0.005, MA.TUER_U + 0.006, c + MA.TUER_B / 2 - 0.028, MA.TUER_O - 0.016, 0.052)
 
 
 def leiste_polygon(s):
@@ -49,7 +60,7 @@ def seitenwand(mbs, wg, M, side):
     region(mb, S, rest, M["lack"], ga, GB)
     for f, s in zip(fen, wg.fenster(side)): _fenster(mb, gl, M, S, f, s, s in MA.KIPP[(wg.name, side)])
     for t, l, s in zip(tue, lei, (MA.S_TUER_V, MA.S_TUER_E)):
-        laibung(mb, S, t.union(l), 0.10, M["tuer_rahmen"], step=0.10); region(mb, S, rand_innen(t, 0.010), M["fuge"], ga, GB, off=-0.030); _leiste(mb, M, side, s)
+        laibung(mb, S, t.union(l), 0.10, M["tuer_rahmen"], step=0.10); region(mb, S, t.difference(blatt_polygon(s).buffer(-0.006)), M["gummi"], ga, GB, off=-0.012); _leiste(mb, M, side, s)
         # Regenrinne über der Tür, darüber
         a, b = x(s) - 0.74, x(s) + 0.74; bau.tube(mb, M["lack"], S.place(np.linspace(a, b, 16), np.full(16, 3.555), 0.008), 0.011, 8)
     # Unterkante und hintere Stirnkante: 45 mm nach innen umgekantet
@@ -172,7 +183,7 @@ def uebergang(M):
 # ------------------------------------------------------------------ Türen
 def tuer(M, s, side):
     """Ein Türblatt (Schwenkschiebetür) in Wagenkoordinaten: außen lichtgrau, unten dunkelgrau, großes Fenster."""
-    S = FL.Seite(side); mb = MeshBuilder(); c = MA.x(s); vorn = s == MA.S_TUER_V; b, z0, z1 = MA.TUER_FEN_V if vorn else MA.TUER_FEN_E; g = tuer_polygon(s).buffer(-0.006, join_style=2); f = rrect(c - b / 2, z0, c + b / 2, z1, 0.085, n=6); ga = np.arange(c - 0.6, c + 0.61, 0.2); zu = 0.885 if vorn else 0.905
+    S = FL.Seite(side); mb = MeshBuilder(); c = MA.x(s); vorn = s == MA.S_TUER_V; b, z0, z1 = MA.TUER_FEN_V if vorn else MA.TUER_FEN_E; g = blatt_polygon(s); f = rrect(c - b / 2, z0, c + b / 2, z1, 0.085, n=6); ga = np.arange(c - 0.6, c + 0.61, 0.2); zu = 0.885 if vorn else 0.905
     blatt = g.difference(f); region(mb, S, blatt.intersection(box(-99, zu, 99, 9)), M["tuer"], ga, GB); region(mb, S, blatt.intersection(box(-99, 0, 99, zu)), M["schuerze"], ga, GB); region(mb, S, blatt, M["tuer_innenseite"], ga, GB, off=-0.045, innen=True); laibung(mb, S, Polygon(g.exterior), 0.045, M["gummi"], step=0.12)
     r = 0.040; i = f.buffer(-r, join_style=1); region(mb, S, f.difference(i), M["rahmen"], ga, GB, off=0.005); laibung(mb, S, f.buffer(0.001), 0.007, M["rahmen"], step=0.05, off0=0.005); laibung(mb, S, i, 0.05, M["rahmen"], step=0.05, off0=0.004); region(mb, S, i, M["glas_612"], ga, GB, off=-0.008); region(mb, S, f.difference(i), M["rahmen"], ga, GB, off=-0.047, innen=True)
     n = S.normal(np.array([c]), np.array([1.4]))[0]; at = lambda x, z, o=0.0: S.place(np.array([x]), np.array([z]), o)[0]; xs = c - MA.TUER_B / 2          # Schließkante

@@ -229,7 +229,7 @@ def _seite(mb, gl, M, x_k, s):
     glas = unary_union([ob, un, gv]); region(gl, S, glas, M["glas_fst"], ga, gb, off=-0.010); region(mb, S, f.difference(glas), M["rahmen"], ga, gb, off=-0.004)
     for g in bau.as_polys(glas): laibung(mb, S, g, 0.012, M["rahmen"], step=0.04, off0=-0.004)
     for xs in SCHUERZEN_SCHLITZE:
-        g = sch(rrect_c(xs, 0.746, 0.205, 0.160, 0.05)); laibung(mb, S, g, 0.06, M["schuerze"], step=0.012); region(mb, S, g, M["nische"], ga * 0 + 0, gb, off=-0.060)
+        g = sch(rrect_c(xs, 0.746, 0.205, 0.160, 0.05)); laibung(mb, S, g, 0.06, M["schuerze"], step=0.012); region(mb, S, g, M["nische"], ga * 0 + 0, gb, off=-0.060); region(mb, S, g.buffer(0.005, join_style=1).difference(g), M["trog"], np.array([]), np.array([]), off=0.0015)
     for a, c in ((-2.575, 1.525), (-2.73, 1.525), (-2.575, 1.341), (-2.73, 1.341)): schraube(mb, M["schraube_dunkel"], *_px(S, x_k + a, c, 0.0), r=0.005, h=0.0015)
     add_box(mb, M["fuge"], (0.006, 0.004, 0.05), S.place(np.array([x_k - 2.60]), np.array([1.44]), 0.0)[0])
 
@@ -244,7 +244,10 @@ def baue_wischer(M, x_k):
     for f in (0.12, 0.35, 0.62, 0.88): i = int(f * 29); bau.tube(mb, M["schwarz"], np.array([B[i], G[i]]), 0.007, 6)
     m = bahn(arm, arm + [-0.015, 0.0], 0.032, 0.026, 3); add_box(mb, M["schwarz"], (0.03, 0.028, 0.11), m[1], r=0.006, rot=bau.rot_y(math.radians(-22)))
     p, n = _px(V, *dreh, 0.0); add_lathe(mb, M["schwarz"], [(0.0, 0.066), (0.020, 0.064), (0.026, 0.050), (0.028, 0.0)], 18, mat4(bau.frame_from_axis(n), p))
-    return mb, p, n
+    mb.localize(p); return mb, p, n          # Netz um den Drehpunkt; mit set_frame(ob, p) an seinen Platz setzen
+
+
+WISCH_WINKEL = -78.0           # Ausschlag um die Scheibennormale (Grad)
 
 
 def baue_schlauch(mb, M, x_k):

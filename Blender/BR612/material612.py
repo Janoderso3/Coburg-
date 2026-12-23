@@ -1,8 +1,17 @@
 """Materialien des 612 (PBR, glTF-tauglich) in DB Verkehrsrot. Grundsatz und Namen der Lichter wie beim
 Modell der BR 1440, damit ein Spiel beide Züge gleich ansteuern kann."""
+import bpy
 import material as MT
 from bau import principled
 from material import srgb
+
+
+def neu(name, *a, **k):
+    """Wie bau.principled, aber ein gleichnamiges Material der BR 1440 wird durch die Werte des 612 ersetzt."""
+    m = bpy.data.materials.get(name)
+    if m: bpy.data.materials.remove(m)
+    return principled(name, *a, **k)
+
 
 # Schaltbare Lichter: Name -> (Leuchtfarbe oder "Textur", Stärke, an beim Export)
 LICHTER = {
@@ -24,13 +33,17 @@ LICHTER = {
 }
 
 
+_FERTIG = []
+
+
 def lichter_liste():
     return {n: dict(farbe=list(f) if not isinstance(f, str) else f, staerke=s, an=an) for n, (f, s, an) in LICHTER.items()}
 
 
 def materialien():
+    if bpy.data.materials.get("Lack Verkehrsrot") and _FERTIG: return _FERTIG[0]
     M, L = MT.materialien("db_regio")
-    P = principled
+    P = neu
     M["lack"] = P("Lack Verkehrsrot", srgb(206, 14, 16), rough=0.30, coat=0.8, coat_rough=0.05)
     M["lack_innen"] = P("Lack Leuchtengehaeuse", srgb(176, 14, 16), rough=0.42)
     M["maske"] = P("Lack Haube grau", srgb(134, 140, 147), rough=0.36, metal=0.25, coat=0.5, coat_rough=0.12)
@@ -80,4 +93,19 @@ def materialien():
     M["tuer_kante"] = P("Tuer Griffmulde", srgb(168, 173, 172), rough=0.4)
     M["griff_innen"] = P("Griffstange", srgb(232, 190, 30), rough=0.35)
     M["tuer_innenseite"] = P("Tuer Innenseite 612", srgb(214, 209, 196), rough=0.45)
-    return M, L
+    # Drehgestelle, Dach, Unterflur
+    M["drehgestell"] = P("Drehgestell 612", srgb(62, 65, 68), rough=0.62, metal=0.15)
+    M["drehgestell_grau"] = P("Drehgestell 612 hell", srgb(82, 86, 90), rough=0.58, metal=0.2)
+    M["daempfer"] = P("Daempfer", srgb(96, 108, 124), rough=0.42, metal=0.15)
+    M["feder"] = P("Feder 612", srgb(58, 60, 63), rough=0.5, metal=0.4)
+    M["bremsscheibe"] = P("Bremsscheibe", (0.30, 0.29, 0.28), rough=0.32, metal=0.9)
+    M["magnet"] = P("Magnetschienenbremse", srgb(48, 50, 53), rough=0.6, metal=0.4)
+    M["pilz"] = P("Dachluefter", srgb(52, 57, 62), rough=0.55)
+    M["trog"] = P("Geraetekasten", srgb(118, 124, 126), rough=0.5, coat=0.2, coat_rough=0.2)
+    M["trog_dunkel"] = P("Geraet Unterflur", srgb(58, 61, 64), rough=0.6)
+    M["tank"] = P("Tank", srgb(92, 95, 95), rough=0.68)
+    M["messing"] = P("Messing matt", srgb(142, 128, 88), rough=0.42, metal=0.75)
+    M["lamelle"] = P("Kuehler Lamelle", srgb(70, 74, 78), rough=0.45, metal=0.5)
+    M["trichter"] = P("Ansaugtrichter", srgb(128, 129, 126), rough=0.7)
+    M["motor"] = P("Motor", srgb(64, 70, 74), rough=0.55, metal=0.25)
+    _FERTIG[:] = [(M, L)]; return M, L
