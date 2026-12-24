@@ -20,7 +20,10 @@ KEIN = np.array([])
 D_BLATT = 0.046                                        # Dicke der Türblätter
 
 
-def ga(w): return MA.xe(np.arange(2.86, 3.30, 0.08))[::-1] if w.end else KEIN
+def ga(w, fein=1):
+    """Teilung längs: am Kopfstoß fein, sonst alle 1,25 m (kurze Dreiecke, damit in Grafikkarten keine Haarrisse entstehen)."""
+    g = np.arange(-7.5, 7.6, 1.25)
+    return np.sort(np.concatenate([g, MA.xe(np.arange(2.86, 3.30, 0.08 * fein))])) if w.end else g
 
 
 def fuge(pts, b=0.008): return LineString(pts).buffer(b / 2, cap_style=2, join_style=2)
@@ -68,7 +71,7 @@ def seitenwand(mbs, w, M, side):
     if w.end: weg += [fst_polygon(), endkappe()]
     wand = U.difference(unary_union(weg)); fg = fugen(w); region(mb, S, wand.intersection(fg), M["fuge"], A, GB, off=-0.004); rest = wand.difference(fg)
     for g, mat in farbflaechen(w): region(mb, S, rest.intersection(g), M[mat], A, GB); rest = rest.difference(g)
-    region(mb, S, rest, M["lack"], A, GB); s = lambda q: q[4]
+    region(mb, S, rest, M["lack"], A, GB); s = lambda q: q[4]; _hinterlegung(mb, w, M, S, U, fen, A)
     for q, p in zip(fen, P):
         k = w.art if w.end else w.name
         if w.wc and side < 0 and s(q) == MA.WC_BLIND: _wcfeld(mb, gl, M, S, q, p); continue
@@ -76,6 +79,14 @@ def seitenwand(mbs, w, M, side):
     laibung(mb, S, tue, 0.10, M["tuer_rahmen"], step=0.12); region(mb, S, tue.difference(tuer_polygon(w, 0.018)), M["gummi"], KEIN, GB, off=-0.016)
     _umkantung(mb, M, S, U, side, w); _tuerumfeld(mb, w, M, S, side); _kleinteile(mbs, w, M, S, side)
     if w.end: _unterflurkasten(mb, w, M, S, side); _fst_umfeld(mbs, w, M, S, side)
+
+
+def _hinterlegung(mb, w, M, S, U, fen, A):
+    """Zweite Lage 12 mm hinter der Haut in denselben Farben: verdeckt feinste Nähte, durch die sonst Innenlicht scheint."""
+    m = 0.006; r = lambda g: box(g.bounds[0] - m, g.bounds[1] - m, g.bounds[2] + m, g.bounds[3] + m); weg = [box(q[0] - m, q[2] - m, q[1] + m, q[3] + m) for q in fen] + [r(tuer_polygon(w))] + ([r(fst_polygon()), endkappe().buffer(m)] if w.end else []); rest = U.buffer(-0.004, join_style=2).difference(unary_union(weg))
+    for g, mat in farbflaechen(w) + [(U.buffer(1.0), "lack")]: region(mb, S, rest.intersection(g), M[mat], ga(w, 2), GB, off=-0.012); rest = rest.difference(g)
+    a, _, b, _ = U.bounds; y = float(W(Z_ROT)); x = np.linspace(a + 0.002, b - 0.002, 15); P = np.array([(q, S.side * v, z) for v, z in ((y - 0.012, 3.552), (y - 0.016, 3.578), (y - 0.052, 3.598)) for q in x]); k = len(x)
+    mb.add(P, [(j * k + i, j * k + i + 1, (j + 1) * k + i + 1, (j + 1) * k + i) for j in range(2) for i in range(k - 1)], M["lack"], flip_to=np.tile([0, S.side * 1.0, 0.5], (len(P), 1)))          # Streifen hinter der Dachkante
 
 
 def fugen(w):

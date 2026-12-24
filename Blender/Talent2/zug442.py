@@ -53,7 +53,7 @@ NAMEN = dict(kasten="Huelle", glas="Glas", licht_spitze="Licht_Spitze", licht_sc
 def zone(name):
     n = re.sub(r"^W\d_", "", name)
     if re.match(r"Fuehrerstand$|Licht_Fuehrerstand", n): return "Fuehrerstand"
-    return "Fahrgastraum" if re.match(r"Innen|Sitze|Ausstattung|Anzeigen_innen|WC_Tuer|Fst_Tuer", n) else "Aussen"
+    return "Fahrgastraum" if re.match(r"Innen|Sitze|Ausstattung|Anzeigen_innen|WC_Tuer|Fst_Tuer|Glastuer", n) else "Aussen"
 
 
 ZH.zone = zone          # Farbtafeln und Stoffgruppen des Desiro HC mit den Bereichen dieses Zuges

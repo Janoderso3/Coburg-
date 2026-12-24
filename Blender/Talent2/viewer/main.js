@@ -36,7 +36,7 @@ function himmel(farben) {
 }
 const TAG = { ...himmel([[0, "#4d86c0"], [0.30, "#8fb8dc"], [0.47, "#dbe7f0"], [0.50, "#e6ecef"], [0.52, "#a3a48e"], [1, "#6c6c58"]]), nebel: 0xdfe8ee, sonne: 3.0, hemi: 0.55, umg: 0.95 };
 // Räume bekommen ein eigenes, neutrales Umgebungslicht: Decke hell, Wände warm, Boden dunkel
-const RAUM = himmel([[0, "#ffffff"], [0.25, "#fff8ea"], [0.5, "#c9c3b6"], [0.72, "#8e8b85"], [1, "#77777a"]]).umgebung;
+const RAUM = himmel([[0, "#ffffff"], [0.25, "#fff8ea"], [0.5, "#cfcabf"], [0.72, "#aaa79f"], [1, "#a0a09e"]]).umgebung;
 const NACHT = { ...himmel([[0, "#050a16"], [0.35, "#0b1428"], [0.49, "#1c2740"], [0.52, "#0a0c0e"], [1, "#050606"]]), nebel: 0x121a2b, sonne: 0.22, hemi: 0.28, umg: 1.0 };
 scene.fog = new THREE.Fog(0xffffff, 250, 1500);
 const hemi = new THREE.HemisphereLight(0xe8f1fb, 0x6a6452, 0.6);
@@ -230,7 +230,7 @@ function warnen() { clearTimeout(warnzeit); zustand.warnt = true; setzeLicht(); 
 let GRUPPEN = { tl: [], tr: [], it: [], ft: [] };
 function gruppen(X) {
   const seite = (links) => X.wagen.map((w) => `${w.name}_Tuer_${links !== !!w.gedreht ? "L" : "R"}`), finde = (r) => Object.keys(clips).filter((n) => r.test(n)).map((n) => n.slice(0, -4));      // in Fahrtrichtung, der letzte Wagen ist gedreht
-  return { tl: seite(true), tr: seite(false), it: finde(/^W\d_(WC|Fst)_Tuer_auf$/), ft: finde(/^W\d_Fuehrerstandstuer_[LR]_auf$/) };
+  return { tl: seite(true), tr: seite(false), it: finde(/^W\d_(WC_Tuer|Fst_Tuer|Glastuer)_auf$/), ft: finde(/^W\d_Fuehrerstandstuer_[LR]_auf$/) };
 }
 function gruppe(k, auf) { zustand[k] = auf; for (const t of GRUPPEN[k]) if (clips[t + "_auf"]) tuer(t, auf); knoepfe(); }
 
@@ -277,7 +277,7 @@ renderer.domElement.addEventListener("pointerup", (e) => {
 // ------------------------------------------------------------------ Kameras: [Wagen (-1 = Zugmitte), Ort, Blickpunkt, innen, Bildwinkel]; Wagenkoordinaten x nach vorn, y hoch, z rechts
 const KAMERA = {
   aussen: [0, [25.8, 2.5, 10.6], [4.0, 2.15, 0]], front: [0, [21.0, 2.1, 2.2], [11.0, 2.15, 0]], heck: ["B", [24.6, 2.4, -9.8], [4.6, 2.15, 0]], seite: [-1, [0, 3.0, 1], [0, 2.2, 0]], dach: [0, [1.5, 10.8, 9.8], [-3.4, 4.0, 0]], dg: [0, [10.6, 1.0, 5.2], [7.9, 0.75, 0.8]], jakob: [0, [-6.6, 1.1, 5.6], [-7.95, 0.75, 0.6]],
-  klasse1: [0, [7.3, 2.75, 0.0], [0, 1.85, 0], 1, 66], mehrzweck: [2, [2.2, 2.35, 0.1], [-6.0, 1.45, 0], 1, 68], sitze: [1, [6.6, 2.35, 0.0], [-4, 1.45, 0], 1, 66], wc: [2, [2.5, 2.2, 0.0], [1.2, 1.4, 0.9], 1, 74], fst: [0, [8.75, 2.75, 0.0], [10.3, 2.35, 0.0], 1, 74],
+  klasse1: [0, [7.3, 2.75, 0.0], [0, 1.85, 0], 1, 66], mehrzweck: [2, [0.95, 2.45, -0.35], [-6.0, 1.35, 0.45], 1, 68], sitze: [1, [6.6, 2.35, 0.0], [-4, 1.45, 0], 1, 66], wc: [2, [2.5, 2.2, 0.0], [1.2, 1.4, 0.9], 1, 74], fst: [0, [9.36, 2.70, 0.0], [10.75, 2.32, 0.0], 1, 82],
 };
 let bezug = 0, drinnen = false;
 const flach = new THREE.Object3D(), mitte = () => { const n = wagen.length; flach.position.copy(wagen[n / 2 - 1].position).add(wagen[n / 2].position).multiplyScalar(0.5); flach.position.y = 0; const p = wagen[n / 2 - 1].position, q = wagen[n / 2].position; flach.quaternion.setFromAxisAngle(Y, Math.atan2(-(p.z - q.z), p.x - q.x)); return flach; };
@@ -321,5 +321,5 @@ function groesse() {
   camera.aspect = b / frei; camera.setViewOffset(b, frei, 0, 0, b, h); camera.updateProjectionMatrix(); zeichne(false);       // Bildmitte liegt in der freien Fläche über dem Bedienfeld
 }
 window.addEventListener("resize", dockhoehe);
-window.__t2 = { THREE, scene, camera, controls, renderer, zustand, ansicht, reiter, setzeZiel, setzeLicht, aufGleis, zeichne, tuer, gruppe, spiele, gleis, GLEIS, offen, get zug() { return zug; }, get wurzel() { return wurzel; }, get wagen() { return wagen; }, get clips() { return clips; }, get mixer() { return mixer; }, get stoffe() { return stoffe; }, get S() { return S; }, set S(v) { S = v; aufGleis(); }, get tempo() { return tempo; }, set tempo(v) { tempo = v; } };
+window.__t2 = { THREE, KAMERA, scene, camera, controls, renderer, zustand, ansicht, reiter, setzeZiel, setzeLicht, aufGleis, zeichne, tuer, gruppe, spiele, gleis, GLEIS, offen, get zug() { return zug; }, get wurzel() { return wurzel; }, get wagen() { return wagen; }, get clips() { return clips; }, get mixer() { return mixer; }, get stoffe() { return stoffe; }, get S() { return S; }, set S(v) { S = v; aufGleis(); }, get tempo() { return tempo; }, set tempo(v) { tempo = v; } };
 dockhoehe(); knoepfe(); lade(); schleife();

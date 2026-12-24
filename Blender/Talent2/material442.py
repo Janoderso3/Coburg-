@@ -47,4 +47,4 @@ def materialien():
     M["balg_innen"] = P("Faltenbalg innen", srgb(168, 171, 173), rough=0.7)
     M["tuer_innenseite"] = P("Tuer Innenseite", srgb(214, 217, 215), rough=0.42)
     M["stirnwand"] = P("Stirnwand", srgb(58, 60, 63), rough=0.65)
-    _FERTIG[:] = [(M, L)]; return M, L
+    import innenbilder442 as IB; IB.materialien(M, P); _FERTIG[:] = [(M, L)]; return M, L

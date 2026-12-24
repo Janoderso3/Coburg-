@@ -20,7 +20,7 @@ class Schilder:
         self.ziel = bau.image_material("Zugziel", bau.image_from_pil("Zugziel", BH.zugziel_bild(MA.ZIELE)), rough=0.35, emit_strength=L["Zugziel"][1]); self.zeilen = 2 * len(MA.ZIELE)
         if innen:
             import innenbilder442 as IB
-            t, self.sp, self.ze = IB.fahrgastinfo(MA.ZIELE); self.tft = bau.image_material("Licht_Fahrgastinfo", bau.image_from_pil("Fahrgastinfo", t), rough=0.25, emit_strength=L["Licht_Fahrgastinfo"][1]); B, self.masse_i = IB.baue_innenatlas(); self.F_i = B.felder; self.mat_i = bau.image_material("Schilder innen", bau.image_from_pil("Schilder_innen", B.img), rough=0.4, alpha_mode="CLIP")
+            t, self.sp, self.ze = IB.fahrgastinfo(MA.ZIELE); self.tft = bau.image_material("Licht_Fahrgastinfo", bau.image_from_pil("Fahrgastinfo", t), rough=0.25, emit_strength=L["Licht_Fahrgastinfo"][1]); B, self.masse_i = IB.baue_innenatlas(); self.F_i = B.felder; self.mat_i = bau.image_material("Schilder innen", bau.image_from_pil("Schilder_innen", B.img), rough=0.4, alpha_mode="CLIP"); self.mat_i.use_backface_culling = True          # Zeichen auf Glas nur von vorn sichtbar
 
     def extras(self):
         d = dict(zugziele=[f"{l} {z}".strip() for l, z, _, _ in MA.ZIELE], zugziel_ueber=[u for _, _, u, _ in MA.ZIELE]); return d | (dict(fahrgastinfo_raster=[self.sp, self.ze], fahrgastinfo_halte=[[h for h, _ in hs] for _, _, _, hs in MA.ZIELE]) if hasattr(self, "sp") else {})
