@@ -12,6 +12,7 @@ import beschriftung as BS
 import beschriftung612 as B6
 import beschriftunghc as BHC
 import sitze612 as S6
+import beschriftung442 as BH
 from beschriftung612 import Blatt, DIN, DIN_FETT, SANS, WEISS, font
 
 KARO = 0.031                          # Teilung der dunklen Quadrate im Sitzstoff (Pressefoto FTX: 14 mm Quadrat alle 31 mm)
@@ -168,7 +169,7 @@ def baue_innenatlas():
              weg_vorn=_leiste(("auf", "1", "2")), weg_vorn2=_leiste(("auf", "2")), weg_wc=_leiste(("auf", "WC", "rolli", "rad")), kamera=_kamera(), abfall=_abfallzeichen(), gelb=_gelb(("Bitte zurücktreten", "Tür öffnet und", "schließt selbsttätig.", "Trittstufe fährt aus.", "", "Please stand back", "Doors open and", "close automatically.")), spieltisch=spieltisch())
     A = BS.Atlas(2048, 6)
     for n, b in sorted(S.items(), key=lambda q: -q[1].px[1]): A.add(n, b.fertig())
-    B6._beschneiden(A); A.bleed(); return A, {n: (b.w, b.h) for n, b in S.items()}
+    B6._beschneiden(A); A.img = BH.fuellen(A.img); return A, {n: (b.w, b.h) for n, b in S.items()}
 
 
 # ======================================================================= Fahrgastbildschirme

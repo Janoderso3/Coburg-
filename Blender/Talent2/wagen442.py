@@ -3,6 +3,7 @@ Wagenenden, Faltenbalg, Türblätter als eigene Objekte. Maße: masse442 (Fotos 
 import math
 import numpy as np
 import shapely
+import shapely.affinity
 from shapely.geometry import Polygon, LineString, Point, box
 from shapely.ops import unary_union
 
@@ -34,7 +35,7 @@ def umriss(w):
     """Seitenwand mit Unterkante: Drehgestellausschnitt vorn, Unterflurkasten, Schürze, Ausschnitt am Jakobsdrehgestell."""
     zr, zu = MA.ROT_N, MA.Z_SCHUERZE; a, b = MA.AUSSCHNITT_J; schraeg = lambda s0, d: [(s0 + d * b, zu), (s0 + d * (b - 0.07), zu + 0.03), (s0 + d * (a + 0.10), zr - 0.06), (s0 + d * a, zr)]
     if w.end:
-        k = MA.KASTEN_UF; u = [(MA.S_KOPF, 0.896), (4.900, 0.898), (5.150, 0.950), (5.450, MA.Z_KASTEN_O), (k[0], MA.Z_KASTEN_O), (k[1], k[4]), (k[3], k[4]), (k[3], zu)] + schraeg(MA.L_EW, -1) + [(MA.L_EW - MA.L_FUGE / 2, zr)]
+        k = MA.KASTEN_UF; u = [(MA.S_KOPF, 0.896), (4.900, 0.898), (5.150, 0.950), (5.450, MA.Z_KASTEN_O), (k[0], MA.Z_KASTEN_O), (k[1], zu)] + schraeg(MA.L_EW, -1) + [(MA.L_EW - MA.L_FUGE / 2, zr)]
     else: h = MA.L_FUGE / 2; u = [(h, zr)] + schraeg(0.0, 1)[::-1] + schraeg(MA.L_MW, -1) + [(MA.L_MW - h, zr)]
     return Polygon([(w.f(u[0][0]), Z_ROT)] + [(w.f(p), q) for p, q in u] + [(w.f(u[-1][0]), Z_ROT)]).buffer(0)
 
@@ -50,8 +51,8 @@ def fst_polygon(m=0.0): a, b, c, d = MA.FST_TUER; return rrect(MA.xe(b) + m, c +
 
 
 def endkappe():
-    """Dunkle, hinten gerundete Endkappe des Unterflurkastens."""
-    k = MA.KASTEN_UF; r = 0.30; x = [(MA.xe(k[2]), k[4]), (MA.xe(k[2]), 0.872)] + [(MA.xe(k[3] - r + r * math.sin(t)), 0.872 - r + r * math.cos(t)) for t in np.linspace(0, math.pi / 2, 9)] + [(MA.xe(k[3]), k[4])]; return Polygon(x).buffer(0)
+    """Dunkle Öffnung am hinteren Ende des Unterflurkastens (nur rechte Wagenseite, Foto 442 270)."""
+    k = MA.KASTEN_UF; r, o, u = 0.090, 0.872, MA.Z_SCHUERZE; f = MA.xe; x = [(f(k[2]), u), (f(k[2]), o)] + [(f(k[3] - 0.012 - r + r * math.sin(t)), o - r + r * math.cos(t)) for t in np.linspace(0, math.pi / 2, 7)] + [(f(k[3] - 0.012), u)]; return Polygon(x).buffer(0)
 
 
 def tuer_mitte(w): return (w.tuer[0] + w.tuer[1]) / 2
@@ -68,8 +69,8 @@ def farbflaechen(w):
 # ------------------------------------------------------------------ Seitenwand
 def seitenwand(mbs, w, M, side):
     S = FL.Seite(side, w.end); mb, gl = mbs["kasten"], mbs["glas"]; U = umriss(w); A = ga(w); fen = w.fenster(side); P = [fenster_polygon(q) for q in fen]; tue = tuer_polygon(w); weg = P + [tue]
-    if w.end: weg += [fst_polygon(), endkappe()]
-    wand = U.difference(unary_union(weg)); fg = fugen(w); region(mb, S, wand.intersection(fg), M["fuge"], A, GB, off=-0.004); rest = wand.difference(fg)
+    if w.end: weg += [fst_polygon()] + ([endkappe()] if side < 0 else [])
+    wand = U.difference(unary_union(weg)); fg = fugen(w, side); region(mb, S, wand.intersection(fg), M["fuge"], A, GB, off=-0.004); rest = wand.difference(fg)
     for g, mat in farbflaechen(w): region(mb, S, rest.intersection(g), M[mat], A, GB); rest = rest.difference(g)
     region(mb, S, rest, M["lack"], A, GB); s = lambda q: q[4]; _hinterlegung(mb, w, M, S, U, fen, A)
     for q, p in zip(fen, P):
@@ -82,15 +83,17 @@ def seitenwand(mbs, w, M, side):
 
 def _hinterlegung(mb, w, M, S, U, fen, A):
     """Zweite Lage 12 mm hinter der Haut in denselben Farben: verdeckt feinste Nähte, durch die sonst Innenlicht scheint."""
-    m = 0.006; r = lambda g: box(g.bounds[0] - m, g.bounds[1] - m, g.bounds[2] + m, g.bounds[3] + m); weg = [box(q[0] - m, q[2] - m, q[1] + m, q[3] + m) for q in fen] + [r(tuer_polygon(w))] + ([r(fst_polygon()), endkappe().buffer(m)] if w.end else []); rest = U.buffer(-0.004, join_style=2).difference(unary_union(weg))
+    m = 0.006; r = lambda g: box(g.bounds[0] - m, g.bounds[1] - m, g.bounds[2] + m, g.bounds[3] + m); weg = [box(q[0] - m, q[2] - m, q[1] + m, q[3] + m) for q in fen] + [r(tuer_polygon(w))] + ([r(fst_polygon())] + ([endkappe().buffer(m)] if S.side < 0 else []) if w.end else []); rest = U.buffer(-0.004, join_style=2).difference(unary_union(weg))
     for g, mat in farbflaechen(w) + [(U.buffer(1.0), "lack")]: region(mb, S, rest.intersection(g), M[mat], ga(w, 2), GB, off=-0.012); rest = rest.difference(g)
     a, _, b, _ = U.bounds; y = float(W(Z_ROT)); x = np.linspace(a + 0.002, b - 0.002, 15); P = np.array([(q, S.side * v, z) for v, z in ((y - 0.012, 3.552), (y - 0.016, 3.578), (y - 0.052, 3.598)) for q in x]); k = len(x)
     mb.add(P, [(j * k + i, j * k + i + 1, (j + 1) * k + i + 1, (j + 1) * k + i) for j in range(2) for i in range(k - 1)], M["lack"], flip_to=np.tile([0, S.side * 1.0, 0.5], (len(P), 1)))          # Streifen hinter der Dachkante
 
 
-def fugen(w):
+def fugen(w, side):
+    """Klappen des Unterflurkastens: breite Fuge oben, senkrechte Fuge, hinten eine gerundete Ecke (Pressefoto 718912)."""
     if not w.end: return Polygon()
-    f = MA.xe; k = MA.KASTEN_UF; g = [fuge([(f(5.46), 0.968), (f(k[2]), 0.968)], 0.010), fuge([(f(6.800), 0.27), (f(6.800), 0.968)], 0.012), fuge([(f(k[2]) + 0.004, 0.27), (f(k[2]) + 0.004, 0.968)], 0.010)]; return unary_union(g)
+    f = MA.xe; k = MA.KASTEN_UF; o, r = MA.Z_KLAPPE, 0.115; e = k[3] - 0.004; bogen = [(f(e - r + r * math.sin(t)), o - r + r * math.cos(t)) for t in np.linspace(0, math.pi / 2, 9)]; s = MA.FUGE_UF[side]
+    return unary_union([fuge([(f(5.46), o), (f(e - r), o)], 0.009), fuge(bogen, 0.006), fuge([(f(e), o - r + 0.001), (f(e), 0.30)], 0.004), fuge([(f(s), 0.30), (f(s), o)], 0.006)] + ([fuge([(f(7.900), 0.30), (f(7.900), o)], 0.004)] if side < 0 else []))
 
 
 def _umkantung(mb, M, S, U, side, w):
@@ -106,33 +109,49 @@ def _umkantung(mb, M, S, U, side, w):
         if F: mb.add(np.concatenate([a, b]), F, M[mat], flip_to=V)
 
 
+def rundkante(mb, S, p, mat, r=0.0075, n=2):
+    """Gerundete Blechkante um ein Fenster; spiegelt den Himmel als feine helle Linie (Pressefoto 718134)."""
+    c = bau.densify_ring(np.asarray(shapely.geometry.polygon.orient(p, 1.0).exterior.coords), 0.28); m = len(c); d = np.roll(c, -1, 0) - np.roll(c, 1, 0); d /= np.linalg.norm(d, axis=1)[:, None]; e = np.stack([-d[:, 1], d[:, 0]], 1); N0 = S.normal(c[:, 0], c[:, 1]); q = S.surface(c[:, 0] + e[:, 0] * 1e-3, c[:, 1] + e[:, 1] * 1e-3) - S.surface(c[:, 0], c[:, 1]); q /= np.linalg.norm(q, axis=1)[:, None]; P, N = [], []
+    for t in np.linspace(math.pi / 2, 0.12, n + 1): b = r * math.cos(t); P.append(S.place(c[:, 0] + e[:, 0] * b, c[:, 1] + e[:, 1] * b, -r * (1 - math.sin(t)))); N.append(q * math.cos(t) + N0 * math.sin(t))
+    N = np.concatenate(N); mb.add(np.concatenate(P), [(k * m + i, k * m + (i + 1) % m, (k + 1) * m + (i + 1) % m, (k + 1) * m + i) for k in range(n) for i in range(m)], mat, normals=N, flip_to=N)
+
+
 def _fenster(mb, gl, M, S, q, p, kipp, anzeige):
     """Bündig geklebtes Fenster mit schwarzem Siebdruckrand; Klappflügel oben mit eigenem Rahmen; Zugzielanzeige hinter dem oberen Glasrand."""
-    r = MA.F_RAHMEN; x0, x1, z0, z1 = q[:4]; i = rrect(x0 + r, z0 + r, x1 - r, z1 - r, MA.F_R - 0.018, 5); laibung(mb, S, p, 0.004, M["gummi"], step=0.06); region(mb, S, p.difference(i), M["rahmen"], KEIN, GB, off=-0.003); glas = i
+    r = MA.F_RAHMEN; x0, x1, z0, z1 = q[:4]; i = rrect(x0 + r, z0 + r, x1 - r, z1 - r, MA.F_R - 0.018, 5); rundkante(mb, S, p, M["band"]); region(mb, S, p.buffer(-0.003).difference(i), M["rahmen"], KEIN, GB, off=-0.0045); glas = i
     if kipp:
         zt = z1 - 0.300; k0 = box(x0, zt - 0.018, x1, z1).intersection(i); k1 = rrect(x0 + r + 0.030, zt + 0.022, x1 - r - 0.030, z1 - r - 0.026, 0.030, 4); region(mb, S, k0.difference(k1), M["rahmen"], KEIN, GB, off=0.004); laibung(mb, S, k1, 0.010, M["rahmen"], step=0.3, off0=0.004)
         for g in (rand_innen(k1.buffer(0.014, join_style=1), 0.004), box(x0 + r, zt - 0.018, x1 - r, zt - 0.013)): region(mb, S, g, M["alu"], KEIN, GB, off=0.0052)
         glas = i.difference(k0).union(k1)
     region(gl, S, glas, M["glas_hc"], KEIN, GB, off=-0.0035); region(gl, S, glas, M["glas_klar"], KEIN, GB, off=-0.024, innen=True); laibung(mb, S, i, 0.050, M["rahmen"], step=0.3, off0=-0.0035)
-    if anzeige: a = anzeige_rechteck(q); g = box(a[0] - 0.035, a[2] - 0.022, a[1] + 0.035, z1 - r); region(mb, S, g.difference(box(a[0], a[2], a[1], a[3])), M["rahmen"], KEIN, GB, off=-0.030); region(mb, S, box(a[0], a[2], a[1], a[3]), M["anzeige_feld"], KEIN, GB, off=-0.036); region(mb, S, g, M["rahmen"], KEIN, GB, off=-0.095, innen=True); laibung_aussen(mb, S, g, 0.065, M["rahmen"], -0.030)
+    if anzeige: a = anzeige_rechteck(q, S.side); g = box(a[0] - 0.030, a[2] - 0.026, a[1] + 0.030, z1 - r); region(mb, S, g.difference(box(a[0], a[2], a[1], a[3])), M["rahmen"], KEIN, GB, off=-0.030); region(mb, S, box(a[0], a[2], a[1], a[3]), M["anzeige_feld"], KEIN, GB, off=-0.036); region(mb, S, g, M["rahmen"], KEIN, GB, off=-0.095, innen=True); laibung_aussen(mb, S, g, 0.065, M["rahmen"], -0.030)
 
 
-def anzeige_rechteck(q):
-    """LED-Feld der seitlichen Zugzielanzeige (x0, x1, z0, z1), 1,17 m breit."""
-    c = (q[0] + q[1]) / 2; return (c - 0.570, c + 0.570, q[3] - 0.196, q[3] - 0.056)
+def anzeige_rechteck(q, side):
+    """LED-Feld der seitlichen Zugzielanzeige (x0, x1, z0, z1), 0,80 x 0,12 m, vom Betrachter aus links im Fenster (Pressefoto 718134)."""
+    x = q[1] - 0.898 if side > 0 else q[0] + 0.098; return (x, x + 0.800, q[3] - 0.205, q[3] - 0.085)
 
 
 # ------------------------------------------------------------------ Tür: Regenrinne, Schwelle, Trittkästen
 def _tuerumfeld(mb, w, M, S, side):
-    c = tuer_mitte(w); L = MA.RINNE_L; xs = np.linspace(c - L / 2, c + L / 2, 3); rinne(mb, M, S, xs, MA.RINNE_Z); at = lambda x, z, o=0.0: S.place(np.array([x]), np.array([z]), o)[0]
-    zt = w.tuer_u; add_box(mb, M["riffelblech"], (1.44, 0.135, 0.014), (c, side * (float(W(zt)) - 0.080), zt - 0.004), r=0.004); add_box(mb, M["schraube_dunkel"], (1.46, 0.020, 0.030), (c, side * (float(W(zt)) + 0.004), zt - 0.018), r=0.005)
-    for z, h in tritt_lagen(w):          # ausfahrbare Tritte hinter schmalen Klappen
-        g = rrect(c - 0.755, z - h / 2, c + 0.755, z + h / 2, 0.008, 3); region(mb, S, g, M["fuge"], KEIN, GB, off=0.0008)
-    if side != (-1 if w.gedreht else 1): return          # Notentriegelung außen nur auf einer Zugseite (Einsatzmerkblatt 442)
-    x = MA.xe(MA.KLAPPE_NOT["end"]) if w.end else MA.xm(MA.KLAPPE_NOT[w.name]); p = at(x, 0.930, 0.001); add_box(mb, M["griff_rot"], (0.200, 0.008, 0.078), p, r=0.003, rot=neigung(S, 0.93)); region(mb, S, rand_innen(rrect(x - 0.112, 0.880, x + 0.112, 0.980, 0.010, 3), 0.005), M["fuge_rot"], KEIN, GB, off=0.0012)          # Notentriegelung
+    c = tuer_mitte(w); L = MA.RINNE_L; xs = np.linspace(c - L / 2, c + L / 2, 3); rinne(mb, M, S, xs, MA.RINNE_Z, M["lack"]); at = lambda x, z, o=0.0: S.place(np.array([x]), np.array([z]), o)[0]; zt = w.tuer_u
+    # Schwelle nach Pressefoto 718912: dunkle Dichtung unter dem Türblatt, helle Kante, darunter der Schlitz des Schiebetritts
+    add_box(mb, M["riffelblech"], (1.44, 0.135, 0.014), (c, side * (float(W(zt)) - 0.080), zt - 0.004), r=0.004); add_box(mb, M["schraube_dunkel"], (1.450, 0.012, 0.016), at(c, zt - 0.006, 0.001), r=0.003, rot=neigung(S, zt)); add_box(mb, M["alu"], (1.470, 0.010, 0.009), at(c, zt - 0.019, 0.002), r=0.002, rot=neigung(S, zt))
+    for z, h in tritt_lagen(w): region(mb, S, rrect(c - 0.755, z - h / 2, c + 0.755, z + h / 2, 0.006, 3), M["fuge"], KEIN, GB, off=0.0008)          # Schlitze der ausfahrbaren Tritte
+    if side != MA.NOT_SEITE[w.name]: return          # Notentriegelung außen je Wagen nur auf einer Seite (Einsatzmerkblatt 442, Bild 1)
+    x = MA.xe(MA.KLAPPE_NOT["end"]) if w.end else MA.xm(MA.KLAPPE_NOT[w.name]); _notklappe(mb, M, S, x, 0.906)
 
 
-def tritt_lagen(w): return ((w.tuer_u - 0.075, 0.034), (w.tuer_u - 0.270, 0.034)) if not w.wc else ((w.tuer_u - 0.100, 0.034),)
+def _notklappe(mb, M, S, x, z):
+    """Notentriegelung außen: rote Schale mit vier Schrauben, links die Klappe, rechts die Griffmulde (Bild im Einsatzmerkblatt 442)."""
+    b, h = 0.232, 0.114; n = S.normal(np.array([x]), np.array([z]))[0]; u = np.array([-S.side, 0.0, 0.0]); v = np.cross(n, u); v = v if v[2] > 0 else -v; o = S.surface(np.array([x]), np.array([z]))[0] + n * 0.0005; B = np.column_stack([u, v, n]); r = rrect(-b / 2, -h / 2, b / 2, h / 2, 0.010, 3); m = rrect(-b / 2 + 0.026, -h / 2 + 0.015, b / 2 - 0.020, h / 2 - 0.015, 0.008, 2)
+    bau.extrude_2d(mb, M["griff_rot"], r.difference(m), 0.007, bau.plane_map(o, u, v, n)); bau.extrude_2d(mb, M["rot_notruf"], m, 0.0008, bau.plane_map(o, u, v, n)); add_box(mb, M["griff_rot"], (0.128, 0.076, 0.009), o + n * 0.0060 - u * 0.022, r=0.003, seg=1, rot=B)
+    for i in (-1, 1):
+        for j in (-1, 1): schraube(mb, M["schraube"], o + u * i * (b / 2 - 0.009) + v * j * (h / 2 - 0.009) + n * 0.0065, n, 0.005, 0.0015)
+        add_box(mb, M["weiss"], (0.013, 0.007, 0.008), o - u * 0.079 + v * i * 0.0395 + n * 0.0055, r=0.002, seg=1, rot=B)
+
+
+def tritt_lagen(w): return ((w.tuer_u - 0.044, 0.034), (w.tuer_u - 0.270, 0.034)) if not w.wc else ((w.tuer_u - 0.044, 0.034),)
 
 
 def baue_tritte(M, w, name, parent, coll=None):
@@ -151,24 +170,37 @@ def neigung(S, z):
     n = S.normal(np.array([0.0]), np.array([z]))[0]; a = math.atan2(n[2], n[1] * S.side); return bau.rot_x(a * S.side)
 
 
-def rinne(mb, M, S, xs, z):
-    """Regenrinne: schwarzes Winkelprofil über der Tür."""
+def rinne(mb, M, S, xs, z, mat=None):
+    """Regenrinne: Winkelprofil über der Tür, an den Fahrgasttüren rot (Pressefoto 718912)."""
+    mat = mat or M["gummi"]
     prof = [(-0.004, 0.030), (0.004, 0.030), (0.026, 0.004), (0.030, -0.008), (0.022, -0.012), (0.004, -0.004), (-0.004, -0.004)]; n = len(prof); P = np.concatenate([S.place(np.full(n, x), np.array([z + b for _, b in prof]), np.array([a for a, _ in prof])) for x in xs]); m = P.reshape(len(xs), n, 3).mean(1); V = P - np.repeat(m, n, 0); V[:, 0] = 0
-    mb.add(P, [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(len(xs) - 1) for j in range(n)], M["gummi"], flip_to=V)
-    for i, d in ((0, -1.0), (len(xs) - 1, 1.0)): mb.add(P[i * n:(i + 1) * n], [tuple(range(n))], M["gummi"], flip_to=np.tile([d if xs[-1] > xs[0] else -d, 0, 0], (n, 1)))
+    mb.add(P, [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(len(xs) - 1) for j in range(n)], mat, flip_to=V)
+    for i, d in ((0, -1.0), (len(xs) - 1, 1.0)): mb.add(P[i * n:(i + 1) * n], [tuple(range(n))], mat, flip_to=np.tile([d if xs[-1] > xs[0] else -d, 0, 0], (n, 1)))
 
 
 # ------------------------------------------------------------------ Unterflurkasten vor der Tür
 def _unterflurkasten(mb, w, M, S, side):
-    f = MA.xe; k = MA.KASTEN_UF; g = endkappe(); laibung(mb, S, g, 0.030, M["fuge"], step=0.08); region(mb, S, g, M["nische"], KEIN, GB, off=-0.040)
-    for z in np.arange(0.300, 0.850, 0.045):          # Lamellen der Endkappe
+    f = MA.xe; k = MA.KASTEN_UF; o = MA.Z_KLAPPE
+    for s in MA.RIEGEL[side]: _riegel(mb, M, S, f(s), o - 0.006)
+    for s in (6.05, 7.05, 8.40, 9.75): schraube(mb, M["schraube_dunkel"], S.place(np.array([f(s)]), np.array([0.452]), 0.0)[0], S.normal(np.array([f(s)]), np.array([0.452]))[0], 0.014, 0.004)
+    # flache Sicke in der roten Wand vor der Tür
+    x = np.linspace(w.tuer[1] + 0.045, f(3.960), 8); prof = ((1.1505, 0.0), (1.1535, -0.0022), (1.1615, -0.0022), (1.1645, 0.0)); P = np.concatenate([S.place(x, np.full(8, z), 0.0008 + d) for z, d in prof]); mb.add(P, [(i * 8 + j, i * 8 + j + 1, i * 8 + j + 9, i * 8 + j + 8) for i in range(3) for j in range(7)], M["lack"], flip_to=np.tile([0, side, 0], (32, 1)))
+    if side > 0:          # kleines Gitter vor dem Fahrmotorlüfter (Zeichnung 442)
+        g = rrect(f(7.220), 0.600, f(6.980), 0.800, 0.015, 3); region(mb, S, g, M["nische"], KEIN, KEIN, off=0.0008)
+        for z in np.arange(0.614, 0.780, 0.028): add_box(mb, M["gitter"], (0.222, 0.006, 0.014), S.place(np.array([f(7.100)]), np.array([z + 0.007]), 0.003)[0], r=0.0, rot=neigung(S, z))
+        return
+    g = endkappe(); laibung(mb, S, g, 0.030, M["fuge"], step=0.08); region(mb, S, g, M["nische"], KEIN, GB, off=-0.040)
+    for z in np.arange(0.430, 0.850, 0.045):          # Lamellen der Öffnung
         q = box(f(k[3]) + 0.01, z, f(k[2]) - 0.01, z + 0.026).intersection(g.buffer(-0.012)); region(mb, S, q, M["gitter"], KEIN, KEIN, off=-0.012); laibung_aussen(mb, S, q, 0.022, M["gitter"], -0.012)
-    # Zwickel über der Endkappe: rot bis 0,838, darunter dunkel; Griffmulde, Scharniere, Haltebänder
-    region(mb, S, rrect(f(7.640), 0.870, f(6.960), 0.902, 0.012, 3), M["fuge"], KEIN, KEIN, off=0.0010); region(mb, S, rand_innen(rrect(f(7.660), 0.856, f(6.940), 0.916, 0.018, 3), 0.005), M["fuge_rot"], KEIN, KEIN, off=0.0012)
-    for s in (5.98, 6.60, 7.20, 7.90, 8.60, 9.30): add_box(mb, M["schraube_dunkel"], (0.070, 0.016, 0.034), S.place(np.array([f(s)]), np.array([0.968]), 0.003)[0], r=0.005, rot=neigung(S, 0.968))
-    for s in (6.05, 6.62, 7.05, 8.40, 9.75): schraube(mb, M["schraube_dunkel"], S.place(np.array([f(s)]), np.array([0.318]), 0.0)[0], S.normal(np.array([f(s)]), np.array([0.318]))[0], 0.016, 0.005)
-    region(mb, S, rand_innen(rrect(f(6.700), 0.420, f(6.120), 0.790, 0.030, 4), 0.006), M["fuge"], KEIN, GB, off=0.0008)          # Klappe
-    if side < 0: region(mb, S, rand_innen(rrect(f(9.700), 0.330, f(8.350), 0.800, 0.030, 4), 0.006), M["fuge"], KEIN, GB, off=0.0008)
+    region(mb, S, rrect(f(7.760), 0.876, f(6.870), 0.906, 0.012, 3), M["fuge"], KEIN, KEIN, off=0.0010); region(mb, S, rand_innen(rrect(f(7.780), 0.862, f(6.850), 0.920, 0.018, 3), 0.005), M["fuge_rot"], KEIN, KEIN, off=0.0012)          # Griffmulde
+
+
+def _riegel(mb, M, S, x, z):
+    """Drehriegel einer Klappe: verchromte Walze mit Vierkantschraube in dunkler Mulde unter der Klappenfuge."""
+    l = 0.062; g = Polygon([(x - l, z), (x + l, z), (x + l, z - 0.030), (x + l * 0.55, z - 0.046), (x - l, z - 0.050)]); t = -1.0 if S.side > 0 else 1.0
+    if t > 0: g = shapely.affinity.scale(g, xfact=-1, origin=(x, z))
+    region(mb, S, g, M["fuge"], KEIN, KEIN, off=0.0009); R = neigung(S, z); p = lambda dx, dz, o: S.place(np.array([x + dx]), np.array([z + dz]), o)[0]
+    bau.cylinder(mb, M["edelstahl"], p(-l + 0.008, -0.017, 0.0045), p(l - 0.012, -0.017, 0.0045), 0.0125, 12); add_box(mb, M["edelstahl"], (0.070, 0.004, 0.014), p(t * -0.012, -0.036, 0.0025), r=0.0015, rot=R); add_box(mb, M["schraube_dunkel"], (0.004, 0.012, 0.012), p(t * (l - 0.006), -0.017, 0.0045), r=0.002, rot=R)
 
 
 # ------------------------------------------------------------------ Umfeld der Führerstandstür
@@ -260,31 +292,32 @@ def uebergang(M):
 
 
 # ------------------------------------------------------------------ Türen
-def tuerblatt(M, w, side, teil):
+def tuerblatt(M, w, side, teil, sch=None):
     """Ein Türblatt (teil +1 vorn, -1 hinten) in Wagenkoordinaten: lichtgrau, großes Fenster mit schwarzem Rand. Rückgabe: Netz, Tasterlicht."""
     S = FL.Seite(side); mb = MeshBuilder(); lichter = MeshBuilder(); c = tuer_mitte(w); g = tuer_polygon(w, 0.011); g = g.intersection(box(c + 0.004, 0, 99, 9) if teil > 0 else box(-99, 0, c - 0.004, 9)); x = lambda d: c + teil * d
     a, b = sorted((x(0.150), x(0.610))); f = rrect(a, 1.318, b, 2.872, 0.075, 6); i = rrect(a + 0.030, 1.348, b - 0.030, 2.842, 0.050, 5); gummi = box(*sorted((x(0), x(0.044)))[:1], 0, sorted((x(0), x(0.044)))[1], 9).intersection(g); blatt = g.difference(f).difference(gummi)
     region(mb, S, blatt, M["tuer"], KEIN, GB, off=-0.003); region(mb, S, gummi, M["gummi"], KEIN, GB, off=-0.001); region(mb, S, g.difference(f), M["tuer_innenseite"], KEIN, GB, off=-D_BLATT, innen=True); laibung_aussen(mb, S, g, D_BLATT - 0.003, M["gummi"], -0.003)
     region(mb, S, f.difference(i), M["rahmen"], KEIN, GB, off=-0.0005); region(mb, S, f.difference(i), M["rahmen"], KEIN, GB, off=-D_BLATT - 0.001, innen=True); laibung(mb, S, i, D_BLATT, M["rahmen"], step=0.3, off0=-0.0015); region(mb, S, i, M["glas_hc"], KEIN, GB, off=-0.005); region(mb, S, i, M["glas_klar"], KEIN, GB, off=-0.034, innen=True)
+    if teil > 0: q = box(c - 0.020, 0, c + 0.008, 9).intersection(tuer_polygon(w, 0.013)); region(mb, S, q, M["gummi"], KEIN, GB, off=-0.013); region(mb, S, q, M["gummi"], KEIN, GB, off=-0.032, innen=True)          # Gummilippe greift hinter das andere Blatt
     at = lambda q, z, o=0.0: S.place(np.array([q]), np.array([z]), o)[0]; nrm = lambda z: S.normal(np.array([c]), np.array([z]))[0]
 
     def taster(q, z, innen=False):
-        s = -1 if innen else 1; n = nrm(z) * s; o = -D_BLATT if innen else -0.003; T = mat4(bau.frame_from_axis(n), at(q, z, o)); add_box(mb, M["rahmen"], (0.078, 0.012, 0.112), at(q, z, o + 0.003 * s), r=0.012, rot=neigung(S, z)); add_lathe(mb, M["schraube"], [(0.0, 0.017), (0.018, 0.016), (0.021, 0.012)], 20, T); add_lathe(mb, M["schraube"], [(0.029, 0.0125), (0.032, 0.012), (0.034, 0.006)], 20, T); add_lathe(lichter, M["licht_taster"], [(0.021, 0.0125), (0.029, 0.0125)], 20, T, smooth=False)
+        s = -1 if innen else 1; n = nrm(z) * s; o = -D_BLATT if innen else -0.003; T = mat4(bau.frame_from_axis(n), at(q, z, o)); add_box(mb, M["rahmen"], (0.090, 0.012, 0.122), at(q, z, o + 0.003 * s), r=0.012, rot=neigung(S, z)); add_lathe(mb, M["schraube"], [(0.0, 0.021), (0.021, 0.020), (0.025, 0.015)], 20, T); add_lathe(mb, M["rahmen"], [(0.036, 0.0175), (0.040, 0.016), (0.043, 0.006)], 20, T); add_lathe(lichter, M["licht_taster"], [(0.025, 0.0165), (0.031, 0.0190), (0.036, 0.0175)], 20, T)
     if teil == side:          # vom Bahnsteig aus linkes Blatt
-        for z in (1.610, 1.345): taster(x(0.098), z)
-        taster(x(0.098), 1.300, True)
+        taster(x(0.098), 1.562); taster(x(0.098), 1.300, True)          # Pressefoto 718912: ein Taster je Tür, grüner Leuchtring
+        if sch: sch.seite(mb, "db_tuer", w, side, w.s_tuer - teil * 0.415 if w.f(1.0) < w.f(0.0) else w.s_tuer + teil * 0.415, 1.040, off=-0.0015)
     else: add_lathe(mb, M["fuge"], [(0.0, 0.0012), (0.012, 0.0012)], 12, mat4(bau.frame_from_axis(nrm(1.18)), at(x(0.560), 1.180, -0.003)), smooth=False)          # Vierkant
     zs = np.linspace(1.10, 2.05, 5); P = S.place(np.full(5, x(0.105)), zs, -D_BLATT - 0.050)
     if teil != side: bau.tube(mb, M["edelstahl"], bau.fillet_path([at(x(0.105), 1.10, -D_BLATT)] + list(P) + [at(x(0.105), 2.05, -D_BLATT)], 0.03), 0.014, 8)
     return mb, lichter
 
 
-def baue_tueren(M, w, name, parent, coll=None):
+def baue_tueren(M, w, name, parent, coll=None, sch=None):
     """Alle Türblätter eines Wagens. Rückgabe [(Objekt, Tasterlicht-Objekt, Türname)]."""
     out = []; c0 = tuer_mitte(w)
     for side in (1, -1):
         for teil in (1, -1):
-            mb, li = tuerblatt(M, w, side, teil); c = np.array([c0 + teil * 0.375, side * 1.42, 1.85]); mb.localize(c); tn = f"{name}_Tuer_{'L' if side > 0 else 'R'}"; nm = tn + ("_vorn" if teil > 0 else "_hinten"); ob = mb.build(nm, coll, parent); set_frame(ob, c); ob["oeffnen_aus"] = [0.0, side * 0.080, 0.0]; ob["oeffnen_schieben"] = [teil * 0.655, 0.0, 0.0]; l = None
+            mb, li = tuerblatt(M, w, side, teil, sch); c = np.array([c0 + teil * 0.375, side * 1.42, 1.85]); mb.localize(c); tn = f"{name}_Tuer_{'L' if side > 0 else 'R'}"; nm = tn + ("_vorn" if teil > 0 else "_hinten"); ob = mb.build(nm, coll, parent); set_frame(ob, c); ob["oeffnen_aus"] = [0.0, side * 0.080, 0.0]; ob["oeffnen_schieben"] = [teil * 0.655, 0.0, 0.0]; l = None
             if len(li): li.localize(c); l = li.build(nm + "_Taster", coll, ob)
             out.append((ob, l, tn))
     return out

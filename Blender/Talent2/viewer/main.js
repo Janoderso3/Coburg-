@@ -37,6 +37,7 @@ function himmel(farben) {
 const TAG = { ...himmel([[0, "#4d86c0"], [0.30, "#8fb8dc"], [0.47, "#dbe7f0"], [0.50, "#e6ecef"], [0.52, "#a3a48e"], [1, "#6c6c58"]]), nebel: 0xdfe8ee, sonne: 3.0, hemi: 0.55, umg: 0.95 };
 // Räume bekommen ein eigenes, neutrales Umgebungslicht: Decke hell, Wände warm, Boden dunkel
 const RAUM = himmel([[0, "#ffffff"], [0.25, "#fff8ea"], [0.5, "#d6d1c6"], [0.72, "#d8d4ca"], [1, "#e2ddd2"]]).umgebung;          // unten hell: Boden und Sitze werfen Licht an die Decke zurück
+const RAUM_FS = himmel([[0, "#f2f2ee"], [0.25, "#ffffff"], [0.5, "#ffffff"], [0.72, "#f2f1ee"], [1, "#e4e3e2"]]).umgebung;          // Führerstand: große Scheibe, helles Licht von allen Seiten
 const NACHT = { ...himmel([[0, "#050a16"], [0.35, "#0b1428"], [0.49, "#1c2740"], [0.52, "#0a0c0e"], [1, "#050606"]]), nebel: 0x121a2b, sonne: 0.22, hemi: 0.28, umg: 1.0 };
 scene.fog = new THREE.Fog(0xffffff, 250, 1500);
 const hemi = new THREE.HemisphereLight(0xe8f1fb, 0x6a6452, 0.6);
@@ -142,7 +143,7 @@ function aufbauen(gltf) {
   for (const d of dgs) d.traverse((o) => { if (/Radsatz\d$/.test(o.name)) { o.userData.q0 = o.quaternion.clone(); radsaetze.push({ o, r: o.userData.radius || 0.4, vz: Math.abs(d.userData.q0.y) > 0.7 ? 1 : -1 }); } });
   el("ziel").replaceChildren(...(X.zugziele || []).map((z, j) => { const o = document.createElement("option"); o.value = j; o.textContent = z || "(dunkel)"; return o; }));
   el("info").textContent = `442 270 Franken-Thüringen-Express, ${X.laenge.toFixed(2).replace(".", ",")} m`;
-  for (const m of stoffe.values()) for (const [r, k] of [["innen", "stoffe_fahrgastraum"], ["fs", "stoffe_fuehrerstand"]]) if ((X[k] || []).includes(m.name)) { m.userData.raum = r; m.envMap = RAUM; }
+  for (const m of stoffe.values()) for (const [r, k] of [["innen", "stoffe_fahrgastraum"], ["fs", "stoffe_fuehrerstand"]]) if ((X[k] || []).includes(m.name)) { m.userData.raum = r; m.envMap = r === "fs" ? RAUM_FS : RAUM; }
   GRUPPEN = gruppen(X); const c = clips.Stromabnehmer_heben; if (c) { spiele("Stromabnehmer_heben", true); mixer.clipAction(c).time = c.duration; }
   aufGleis(); setzeZiel(0); setzeLicht(); ansicht("aussen"); knoepfe(); el("laden").hidden = true; mixer.update(0.001); zeichne(true);
 }
@@ -199,7 +200,7 @@ function setzeLicht() {
       m.emissiveIntensity = an[m.name] ? L.staerke : 0;
     } else if (m.userData.raum) {
       const innen = m.userData.raum === "innen";
-      m.envMapIntensity = Z.nacht ? (Z[m.userData.raum] ? (innen ? 1.05 : 0.6) : 0.04) : (innen ? 0.5 : 0.62) + (Z[m.userData.raum] ? (innen ? 0.45 : 0.4) : 0);
+      m.envMapIntensity = Z.nacht ? (Z[m.userData.raum] ? (innen ? 1.05 : 0.6) : 0.04) : (innen ? 0.5 : 0.74) + (Z[m.userData.raum] ? (innen ? 0.45 : 0.4) : 0);
     }
   }
   for (const s of schein) { s.visible = Z.nacht && Z.licht && (s.userData.vorn === v) !== s.userData.rot; if (!s.userData.rot) s.scale.setScalar(Z.fern ? 2.2 : 1.4); }

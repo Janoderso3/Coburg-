@@ -37,6 +37,7 @@ KV = FL.KopfVorn()
 X = lambda s: XV - s
 _f = lambda px, fett=True: IB.font(BS.INTER + ("SemiBold" if fett else "Regular") + ".otf", px)
 ZB = np.array([0.98, 2.00, 2.20, 2.30, 2.40, 2.60, 2.80, 3.00, 3.20, 3.36]); SB = np.array([1.30, 1.32, 1.36, 1.40, 1.46, 1.62, 1.78, 1.95, 2.12, 2.26])          # Stoß Front-/Seitenverkleidung
+Z_LEISTE = 3.090          # Oberkante der Seitenverkleidung
 
 
 # ======================================================================= Bildschirme
@@ -230,7 +231,7 @@ def pult(mb, bi, M, nr):
     f = L(-.955, .84); _oval(f, mb, V, 0, 0, .180, .058); f.dreh(mb, M["silber"], -.058, 0, [(.0190, 0), (.0180, .010), (0, .012)], 18); f.drehschalter(mb, M, 0, 0, .8); _leuchttaster(f, mb, M, .058, 0, "griff_rot", .0125); f = L(-1.060, .20); f.drehschalter(mb, M, 0, 0, .3)
     # Schwanenhalsmikrofon vor der EBuLa
     f = L(-.785, .97); c = [f.p(0, 0, .0), f.p(-.005, .0, .120), f.p(-.050, -.050, .235), f.p(-.110, -.150, .255)]; f.dreh(mb, D, 0, 0, [(.020, 0), (.018, .012), (.007, .018)], 16); tube(mb, D, fillet_path([tuple(q) for q in c], .07, 4), .0050, 8); e = c[-1] - c[-2]; e = e / np.linalg.norm(e); add_lathe(mb, D, [(.006, -.012), (.011, -.004), (.0135, .012), (.0135, .036), (.009, .046), (0, .049)], 14, mat4(bau.frame_from_axis(e), c[-1]))
-    notaus(mb, M, np.array([X(2.300), 1.228, 2.322])); add_box(mb, M["riffelblech"], (.34, .66, .020), (X(2.14), 0, Z_FB + .085), rot=rot_y(math.radians(-20)), r=.004); add_box(mb, D, (.24, .15, .020), (X(2.15), -.02, Z_FB + .110), rot=rot_y(math.radians(-24)), r=.006); add_box(mb, D, (.30, .64, .06), (X(2.08), 0, Z_FB + .040), r=.006); return gm, F          # Fußstütze mit Sifa-Pedal
+    add_lathe(mb, G, [(0, .004), (.085, .004), (.105, .300), (.112, .302), (.112, .310), (.100, .310), (.082, .030), (0, .030)], 20, mat4(np.eye(3), (X(2.50), .930, Z_FB))); notaus(mb, M, np.array([X(2.300), 1.228, 2.322])); add_box(mb, M["riffelblech"], (.34, .66, .020), (X(2.14), 0, Z_FB + .085), rot=rot_y(math.radians(-20)), r=.004); add_box(mb, D, (.24, .15, .020), (X(2.15), -.02, Z_FB + .110), rot=rot_y(math.radians(-24)), r=.006); add_box(mb, D, (.30, .64, .06), (X(2.08), 0, Z_FB + .040), r=.006); return gm, F          # Fußstütze mit Sifa-Pedal
 
 
 def notaus(mb, M, o):
@@ -244,24 +245,39 @@ def notaus(mb, M, o):
 def _tuer(): return WA.fst_polygon()
 
 
+def _rand_s(z): return np.interp(z, ZB, SB)
+
+
+def _verkleidung(mb, surf, geom, mat, ga, gb, off=-T, h=.13):
+    """Innenverkleidung auf der Kopfkarte. Die Normalen kommen aus weiter Schrittweite, damit sich Knick und Wulst der Außenhaut innen nicht
+    als Schatten abzeichnen; an der A-Säule wird einseitig gerechnet."""
+    uv, tr = bau.tessellate(geom, ga, gb); u, v = uv[:, 0], uv[:, 1]; seite = isinstance(surf, FL.KopfSeite)
+
+    def ort(a, b):
+        if seite: a = np.minimum(a, X(_rand_s(b)) - .004)
+        else: g = FORM.y_seite(_rand_s(b), b) - .004; a = np.clip(a, -g, g)
+        return surf.surface(a, b)
+    b0, b1 = np.maximum(v - h, .95), np.minimum(v + h, 3.36); n = np.cross(ort(u + h, v) - ort(u - h, v), ort(u, b1) - ort(u, b0)); n /= np.linalg.norm(n, axis=1)[:, None]; P = surf.surface(u, v); N = surf.normal(u, v); n *= np.sign((n * (np.array([0, surf.side, 0]) if seite else np.array([1.0, 0, 0]))).sum(1))[:, None]; mb.add(P + N * off, tr.tolist(), mat, normals=-n, flip_to=-n)
+
+
 def raum(mb, li, M, rollo, gm, F):
     """Seiten- und Frontverkleidung entlang der Kopfhaut, Decke, Boden mit Trittmulden, Schränke, Schalttafel, Rollo."""
     wd, dk, g = M["tf_wand"], M["innen_dunkel"], M["innen_grau"]; ga, gb = np.arange(7.6, 11.4, .15), np.arange(1.0, 3.4, .15)
     for s in (1, -1):
-        K = FL.KopfSeite(s); p = [(X(S_RW + .01), .98), (X(S_RW + .01), 3.030), (X(2.90), 3.030), (X(2.75), 3.130), (X(S_AN + .02), 3.200), (X(S_AN + .02), 3.360)] + [(X(a), z) for a, z in zip(SB[::-1], ZB[::-1])]; h = Polygon(p).buffer(0).difference(_tuer()); FL.flaeche(mb, K, h, wd, ga, gb, off=-T, innen=True)
-        for sf in (2.700, 3.880): FL.flaeche(mb, K, box(X(sf) - .003, 1.25, X(sf) + .003, 3.030), M["innen_fuge"], ga, gb, off=-T - .001, innen=True)          # senkrechte Fugen
+        K = FL.KopfSeite(s); p = [(X(S_RW + .01), .98), (X(S_RW + .01), Z_LEISTE), (X(S_AN + .060), Z_LEISTE), (X(S_AN + .060), 3.360)] + [(X(a), z) for a, z in zip(SB[::-1], ZB[::-1])]; h = Polygon(p).buffer(0).difference(_tuer()); _verkleidung(mb, K, h, wd, ga, gb); q = np.linspace(S_RW, S_AN, 25); tube(mb, wd, K.place(X(q), np.full(25, Z_LEISTE), -T - .002), .013, 6)          # Leiste am Übergang zur Decke
+        for sf in (2.700, 3.880): FL.flaeche(mb, K, box(X(sf) - .003, 1.25, X(sf) + .003, Z_LEISTE), M["innen_fuge"], ga, gb, off=-T - .001, innen=True)          # senkrechte Fugen
         for sf, z in ((2.780, 2.200), (2.780, 2.860), (3.800, 1.600), (3.800, 2.300), (3.800, 2.860)): q, n = K.place(np.array([X(sf)]), np.array([z]), -T)[0], -K.normal(np.array([X(sf)]), np.array([z]))[0]; add_lathe(mb, M["weiss"], [(0, .003), (.012, .0028), (.015, 0.0)], 14, mat4(bau.frame_from_axis(n), q), smooth=False)          # weiße Stopfen
         zz = np.linspace(2.27, 3.34, 20); tube(mb, wd, K.place(X(np.interp(zz, ZB, SB)), zz, -T - .003), .016, 8)          # gerundete Kante der hellen A-Säule
-        zz = np.linspace(2.300, 3.040, 12); ls = np.interp(zz, ZB, SB) + .300; FL.flaeche(mb, K, Polygon([(X(q) + .003, z) for q, z in zip(ls, zz)] + [(X(q) - .003, z) for q, z in zip(ls[::-1], zz[::-1])]), M["innen_schwarz"], ga, gb, off=-T - .0014, innen=True)          # schwarze Fuge neben der A-Säule (Pressefoto)
-        for z, d_ in ((2.42, .10), (2.42, .24), (2.86, .16), (2.86, .42), (3.02, .36)): sf = float(np.interp(z, ZB, SB)) + d_; q, n = K.place(np.array([X(sf)]), np.array([z]), -T)[0], -K.normal(np.array([X(sf)]), np.array([z]))[0]; add_lathe(mb, g, [(0, .0032), (.010, .0028), (.0125, 0.0)], 12, mat4(bau.frame_from_axis(n), q), smooth=False)          # graue Stopfen
+        zz = np.linspace(2.300, 3.300, 16); ls = np.interp(zz, ZB, SB) + .300; tube(mb, M["innen_schwarz"], K.place(X(ls), zz, -T - .0045), .0065, 5)          # schwarze Fuge neben der A-Säule (Pressefoto)
+        for z, d_ in ((2.42, .10), (2.42, .24), (2.86, .16), (2.86, .42), (3.02, .36)): sf = float(np.interp(z, ZB, SB)) + d_; q, n = K.place(np.array([X(sf)]), np.array([z]), -T - .003)[0], -K.normal(np.array([X(sf)]), np.array([z]))[0]; add_lathe(mb, g, [(0, .0032), (.010, .0028), (.0125, 0.0)], 12, mat4(bau.frame_from_axis(n), q), smooth=False)          # graue Stopfen
         if s < 0:          # Schilder an der rechten Seitenwand
             for k, z, b_, h_ in (("vmax", 2.700, .150, .044), ("raum", 2.625, .115, .029)): xs = X(2.330); q, n = K.place(np.array([xs]), np.array([z]), -T)[0], -K.normal(np.array([xs]), np.array([z]))[0]; r = np.cross(np.array([0, 0, 1.0]), n); r /= np.linalg.norm(r); _bildfeld(Feld((q, r, np.cross(n, r), n)), mb, gm, F[k], 0, 0, b_, h_, .0030)
         q = K.place(np.array([X(3.70)]), np.array([2.30]), -T)[0]; R.handlauf(mb, dict(M, edelstahl=M["edelstahl"]), [(q[0], q[1], 1.75), (q[0], q[1] - s * .06, 1.75), (q[0], q[1] - s * .10, 2.55), (q[0], q[1] - s * .035, 2.55)], .014, ecke=.03)
-    zz = np.linspace(2.27, 3.35, 23); yy = np.array([float(FORM.y_seite(np.array(np.interp(z, ZB, SB)), np.array(z))) for z in zz]) + .004; rand = Polygon([(a, z) for a, z in zip(yy, zz)] + [(-a, z) for a, z in zip(yy[::-1], zz[::-1])]).buffer(0); sch = KF.SICHT.buffer(.008); FL.flaeche(mb, KV, rand.difference(sch), wd, np.arange(-1.35, 1.36, .13), gb, off=-T, innen=True); FL.laibung(mb, KV, sch, T - .052, dk, step=.06, off0=-.052)
+    zz = np.linspace(2.27, 3.35, 23); yy = np.array([float(FORM.y_seite(np.array(np.interp(z, ZB, SB)), np.array(z))) for z in zz]) + .004; rand = Polygon([(a, z) for a, z in zip(yy, zz)] + [(-a, z) for a, z in zip(yy[::-1], zz[::-1])]).buffer(0); sch = KF.SICHT.buffer(.008); _verkleidung(mb, KV, rand.difference(sch), wd, np.arange(-1.35, 1.36, .13), gb); FL.laibung(mb, KV, sch, T - .052, dk, step=.06, off0=-.052)
     # Kasten der Zugzielanzeige über der Scheibe
-    y = np.linspace(-1.0, 1.0, 17); sv = XV - KV.place(y, np.full(17, 3.215), -T)[:, 0]; Q = np.concatenate([np.stack([X(sv), y, np.full(17, 3.215)], 1), np.stack([np.full(17, X(S_AN)), y * 1.22, np.full(17, 3.205)], 1)]); mb.add(Q, [(i, i + 1, 18 + i, 17 + i) for i in range(16)], dk, flip_to=np.tile([0, 0, -1.0], (34, 1))); ebene = RA.FST.umriss(3.200); R.ebene_x(mb, dk, ebene, X(S_AN), -1)
+    y = np.linspace(-1.0, 1.0, 17); sv = XV - KV.place(y, np.full(17, 3.215), -T)[:, 0]; Q = np.concatenate([np.stack([X(sv), y, np.full(17, 3.215)], 1), np.stack([np.full(17, X(S_AN)), y * 1.22, np.full(17, 3.205)], 1)]); mb.add(Q, [(i, i + 1, 18 + i, 17 + i) for i in range(16)], g, flip_to=np.tile([0, 0, -1.0], (34, 1))); ebene = RA.FST.umriss(3.200); R.ebene_x(mb, g, ebene, X(S_AN), -1)
     # Decke mit Leuchten und Lautsprecher
-    dp = RA.FST.linie
+    dp = np.array(RA.FST.linie); k = np.argsort(dp[:, 1]); dp = np.vstack([[np.interp(Z_LEISTE - .004, dp[k, 1], dp[k, 0]), Z_LEISTE - .004], dp[dp[:, 1] > Z_LEISTE + .004]])
     for s in (1, -1): RA.flaeche_glatt(mb, M["innen_decke"], dp, X(S_RW), X(S_AN), s, (0, 1.6))
     for q in (2.92, 3.72): add_box(mb, g, (.30, .30, .016), (X(q), 0, Z_DECKE - .012), r=.005, seg=1); add_box(li, M["licht_fst"], (.26, .26, .006), (X(q), 0, Z_DECKE - .022))
     add_lathe(mb, g, [(0.0, .004), (.075, .003), (.082, 0.0)], 20, mat4(np.column_stack([[1, 0, 0], [0, -1, 0], [0, 0, -1.0]]), (X(3.32), 0, Z_DECKE - .003)), smooth=False)

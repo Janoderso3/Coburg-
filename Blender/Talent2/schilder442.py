@@ -16,7 +16,7 @@ OFF = 0.0025
 
 class Schilder:
     def __init__(self, M, wagen, innen=True):
-        self.M = M; self.wagen = wagen; A, self.masse = BH.baue_atlas(wagen); self.F = A.felder; self.mat = bau.image_material("Schilder", bau.image_from_pil("Schilder", A.img), rough=0.36, alpha_mode="CLIP", coat=0.35); L = MT.LICHTER
+        self.M = M; self.wagen = wagen; A, self.masse = BH.baue_atlas(wagen); self.F = A.felder; self.mat = bau.image_material("Schilder", bau.image_from_pil("Schilder", A.img), rough=0.36, alpha_mode="BLEND", coat=0.35); L = MT.LICHTER
         self.ziel = bau.image_material("Zugziel", bau.image_from_pil("Zugziel", BH.zugziel_bild(MA.ZIELE)), rough=0.35, emit_strength=L["Zugziel"][1]); self.zeilen = 2 * len(MA.ZIELE)
         if innen:
             import innenbilder442 as IB
@@ -70,9 +70,9 @@ class Schilder:
             (self._endwagen if w.end else self._mittelwagen)(mb, w, side)
             for q in w.fenster(side):
                 if abs(q[4] - an) > 0.01: continue
-                a = WA.anzeige_rechteck(q); b = BH.SEITE[0] * 0.00875; self.seite(zv, None, w, side, (MA.X_V if w.end else MA.X_ME) - (a[0] + a[1]) / 2, (a[2] + a[3]) / 2, b, a[3] - a[2], -0.0350, self.ziel, self._zielfeld(BH.FELD_SEITE))
+                a = WA.anzeige_rechteck(q, side); self.seite(zv, None, w, side, (MA.X_V if w.end else MA.X_ME) - (a[0] + a[1]) / 2, (a[2] + a[3]) / 2, a[1] - a[0], a[3] - a[2], -0.0350, self.ziel, self._zielfeld(BH.FELD_SEITE))
         if w.end:
-            y, u, o = MA.DB_FELD; self.front(mb, "db_front", 0.0, (u + o) / 2, 2 * y, o - u); y, u, o = MA.NUMMER; self.front(mb, "nr_" + w.name, 0.0, (u + o) / 2 - 0.001, 2 * y + 0.006, (o - u) * 1.19); self.front(mb, "bombardier", -0.467, 2.356, 0.215, 0.025, off=0.0012)
+            y, u, o = MA.DB_FELD; self.front(mb, "db_front", 0.0, (u + o) / 2, 2 * y, o - u); y, u, o = MA.NUMMER; self.front(mb, "nr_" + w.name, 0.0, (u + o) / 2 - 0.001, 2 * y + 0.006, (o - u) * 1.19); self.front(mb, "bombardier", -0.467, 2.356, 0.215, 0.025, off=0.0012); self.front(mb, "enfs", 0.530, 2.460, off=0.0012)
             zf = [q[1] for q in MA.ANZEIGE_FELD]; self.front(zv, None, 0.0, sum(zf) / 2, BH.VORN[0] * 0.008, BH.VORN[1] * 0.008, -0.0485, self.ziel, self._zielfeld(BH.FELD_VORN)); self._deckel(mb)
         mb.build(name + "_Schilder", coll, parent); o = zv.build(name + "_Zugziel", coll, parent); o["zugziel_zeilen"] = self.zeilen; return o
 
@@ -83,13 +83,13 @@ class Schilder:
     def _endwagen(self, mb, w, side):
         sd = lambda n, s, z, **a: self.seite(mb, n, w, side, s, z, **a)
         if w.erste:
-            sd("bahnland", 1.960, 1.325, b=0.345); sd("klasse1", 6.4825, 2.430); self.seite(mb, None, w, side, 5.440, 3.100, 2.080, 0.072, mat=self.M["gelb"], feld=(0, 0, 1, 1))
+            sd("bahnland", 1.960, 1.325, b=0.345); sd("klasse1", 6.4825, 2.390); self.seite(mb, None, w, side, 6.475, 3.052, 4.150, 0.090, mat=self.M["gelb"], feld=(0, 0, 1, 1))
         else: sd("nvs", 2.085, 1.300, b=0.430); sd("wappen", 1.725, 1.318)
-        sd("regio", 7.650, 1.475); sd("klasse2", 8.570, 2.430); sd("klasse2", 15.2565, 2.040); sd("rad", 13.175, 2.330, b=0.400); sd("uic_" + w.name, 16.350, 1.090); sd("trennen", 19.250, 1.020); sd("blitz", 19.500, 1.030, b=0.075); sd("hebemarke", 6.350, 0.330); sd("hebemarke", 17.650, 0.480)
+        links = side > 0; sd("regio", 7.425 if links else 7.650, 1.527, b=1.358); sd("ftx", 8.674 if links else 6.404, 1.237); sd("abstossen", 8.840, 0.690); sd("klasse2", 8.570, 2.390); sd("klasse2", 15.2565, 1.960); sd("rad", 13.175, 2.330, b=0.400); sd("uic_" + w.name, 16.350, 1.090); sd("trennen", 19.250, 1.020); sd("blitz", 19.500, 1.030, b=0.075); sd("hebemarke", 6.350, 0.480); sd("hebemarke", 17.650, 0.480)
 
     def _mittelwagen(self, mb, w, side):
         sd = lambda n, s, z, **a: self.seite(mb, n, w, side, s, z, **a)
-        if w.wc: sd("klasse2", 9.035, 2.040); sd("rolli", 11.120, 2.330); sd("rad", 13.190, 2.330, b=0.400); u = 7.000
-        else: sd("klasse2", 7.065, 2.040); sd("rad", 4.985, 2.330, b=0.400); u = 9.200
+        if w.wc: sd("klasse2", 9.035, 1.960); sd("rolli", 11.120, 2.330); sd("rad", 13.190, 2.330, b=0.400); u = 7.000
+        else: sd("klasse2", 7.065, 1.960); sd("rad", 4.985, 2.330, b=0.400); u = 9.200
         sd("uic_" + w.name, u, 1.090); sd("hebemarke", 2.480, 0.480); sd("hebemarke", 13.620, 0.480)
         for s in (0.560, 15.540): sd("trennen", s, 1.020)

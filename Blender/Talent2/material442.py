@@ -48,5 +48,10 @@ def materialien():
     M["balg"] = P("Faltenbalg", srgb(70, 72, 75), rough=0.85)
     M["balg_innen"] = P("Faltenbalg innen", srgb(118, 121, 126), rough=0.75)
     M["tuer_innenseite"] = P("Tuer Innenseite rot", srgb(206, 20, 22), rough=0.36, coat=0.3)
+    M["drehgestell"] = P("Drehgestell schwarz", srgb(40, 42, 44), rough=0.42, metal=0.10)          # Werksfoto Bombardier: alles schwarz lackiert
+    M["drehgestell_grau"] = P("Drehgestell Beschlag", srgb(78, 81, 84), rough=0.45, metal=0.45)
+    M["daempfer_dunkel"] = P("Daempfer schwarz", srgb(30, 31, 33), rough=0.36, metal=0.15)
+    M["rad"] = P("Rad Stahl", srgb(96, 96, 98), rough=0.48, metal=0.65)
+    M["motor"] = P("Fahrmotor schwarz", srgb(48, 50, 52), rough=0.50, metal=0.15)
     M["stirnwand"] = P("Stirnwand", srgb(58, 60, 63), rough=0.65)
     import innenbilder442 as IB; IB.materialien(M, P); _FERTIG[:] = [(M, L)]; return M, L

@@ -41,17 +41,20 @@ TUER_O = 3.020
 TUER_U, TUER_U_WC = 0.765, 0.570
 ROT_H, ROT_N = 0.985, 0.838                            # Unterkante der roten Fläche: vor der Tür, hinter der Tür
 Z_SCHUERZE = 0.400
-KASTEN_UF = (5.720, 5.950, 9.920, 10.420, 0.270)       # Unterflurkasten: Vorderkante oben/unten, Beginn der dunklen Endkappe, Ende, Unterkante
+KASTEN_UF = (5.720, 5.900, 10.080, 10.420, 0.270)      # Unterflurkasten: Vorderkante oben/unten, Beginn der dunklen Öffnung (nur rechts, Foto 442 270), Ende, Unterkante des dunklen Gerätekastens (Zeichnung)
+Z_KLAPPE, FUGE_UF = 0.974, {1: 7.724, -1: 6.800}         # Oberkante der Klappen, senkrechte Fuge links (Foto 718912) und rechts (Foto 442 270)
+RIEGEL = {1: (6.050, 7.656, 7.847, 9.760), -1: (6.190, 6.690, 8.040, 9.930)}          # Verschlüsse der Klappen
 Z_KASTEN_O = 0.985                                     # Unterkante des Langträgers über dem Drehgestell
 AUSSCHNITT_J = (1.770, 2.250)                          # Ausschnitt über dem Jakobsdrehgestell: halbe Länge oben, unten
-FENSTER_H = (1.820, 2.968); FENSTER_N = (1.362, 2.540); F_B = 1.495; F_R = 0.070; F_RAHMEN = 0.036
+FENSTER_H = (1.820, 2.968); FENSTER_N = (1.362, 2.540); F_B = 1.495; F_R = 0.070; F_RAHMEN = 0.060
 FENSTER_EW_H, FENSTER_EW_N = [5.440, 7.525, 9.615], [14.215, 16.298, 18.392]
 FENSTER_MW = {"W2": [1.860, 6.020, 8.110, 10.200, 12.280, 14.360], "W3": [1.740, 3.820, 7.990, 10.080, 14.240]}          # W2 spiegelbildlich zu W3, ohne WC
 WC_GEGEN = 5.905                                       # W3: Fenster gegenüber dem WC, nur rechte Wagenseite; links liegt dort das WC ohne Fenster (Zeichnungen 3442, 8442)
 KIPP = {"end": [9.615, 14.215], "W2": [1.860, 14.360], "W3": [1.740, 14.240]}          # Klappflügel (Foto 442 270: 3. hohes und 1. tiefes Fenster)
 ANZEIGE = {"end": 7.525, "W2": 8.110, "W3": 7.990}     # Fenster mit Zugzielanzeige im oberen Rand (Zeichnung 442)
 RINNE_Z, RINNE_L = 3.055, 1.620
-KLAPPE_NOT = {"end": 13.660, "W2": 5.480, "W3": 10.620}          # rote Notentriegelung neben der Tür, z 0,93
+KLAPPE_NOT = {"end": 13.660, "W2": 5.480, "W3": 10.620}          # rote Notentriegelung neben der Tür, z 0,91
+NOT_SEITE = {"W1": -1, "W2": 1, "W3": -1, "W4": -1}               # Wagenseite der Notentriegelung (+1 links); Ziffern 7 und (7) in Bild 1 des Einsatzmerkblatts
 
 # ------------------------------------------------------------------ Kopf: Seitenansicht (s, z)
 FUGE_SEITE = [(1.457, 2.231), (1.482, 2.150), (1.500, 2.060), (1.505, 1.970), (1.507, 1.878), (1.516, 1.764), (1.533, 1.612), (1.548, 1.495), (1.550, 1.381), (1.543, 1.267), (1.527, 1.115), (1.506, 1.002), (1.482, 0.875), (1.468, 0.752), (1.450, 0.600)]

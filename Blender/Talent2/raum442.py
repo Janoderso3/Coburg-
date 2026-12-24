@@ -263,7 +263,7 @@ def prospekte(mb, M, x, d, y, z):
 def laufschrift(mb, zv, M, sch, x, y, z, d, b=.98, z_decke=None):
     """Einzeilige Laufschriftanzeige mit bernsteinfarbenen Punkten in hellgrauem Gehäuse; zeigt das Zugziel der Seitenanzeige."""
     import beschriftung442 as BH
-    h = b * BH.SEITE[1] / BH.SEITE[0]; g = bau.smooth_poly([(y - b / 2 - .150, z - h / 2 - .026), (y + b / 2 + .150, z - h / 2 - .026), (y + b / 2 + .185, z + h / 2 + .026), (y - b / 2 - .185, z + h / 2 + .026)], .020, 3); g = g.union(box(y - .30, z, y + .30, z_decke)) if z_decke else g; platte_x(mb, M["monitor_weiss"], g, x - .030, .060); f = box(y - b / 2 - .012, z - h / 2 - .010, y + b / 2 + .012, z + h / 2 + .010); platte_x(mb, M["monitor"], f, x + d * .030, d * .002); sch.flach(zv, None, (x + d * .0332, y, z), (0, d, 0), Z_, (d, 0, 0), b, h, sch.ziel, sch._zielfeld(BH.FELD_SEITE))
+    h = b * BH.INNEN[1] / BH.INNEN[0]; g = bau.smooth_poly([(y - b / 2 - .150, z - h / 2 - .026), (y + b / 2 + .150, z - h / 2 - .026), (y + b / 2 + .185, z + h / 2 + .026), (y - b / 2 - .185, z + h / 2 + .026)], .020, 3); g = g.union(box(y - .30, z, y + .30, z_decke)) if z_decke else g; platte_x(mb, M["monitor_weiss"], g, x - .030, .060); f = box(y - b / 2 - .012, z - h / 2 - .010, y + b / 2 + .012, z + h / 2 + .010); platte_x(mb, M["monitor"], f, x + d * .030, d * .002); sch.flach(zv, None, (x + d * .0332, y, z), (0, d, 0), Z_, (d, 0, 0), b, h, sch.ziel, sch._zielfeld(BH.FELD_INNEN))
 
 
 def stange_senkrecht(mb, M, x, y, z0, z1, r=.0165, mat="stange_alu"):

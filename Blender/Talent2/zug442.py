@@ -83,7 +83,7 @@ def baue_zug(nr=270, teile=ALLES):
             if not len(m): continue
             o = m.build(f"{n}_{NAMEN[k]}", None, ka)
             if k == "ekontakt": o["kuppeln_vor"] = [0.10, 0.0, 0.0]; T["ekontakt"].append(o)
-        T["tueren"] += [(o, tn, w.gedreht) for o, _, tn in WA.baue_tueren(E, w, n, ka)]; T["tritte"] += [(o, w.gedreht) for o in WA.baue_tritte(E, w, n, ka)]; sch.baue(w, n, ka)
+        T["tueren"] += [(o, tn, w.gedreht) for o, _, tn in WA.baue_tueren(E, w, n, ka, sch=sch)]; T["tritte"] += [(o, w.gedreht) for o in WA.baue_tritte(E, w, n, ka)]; sch.baue(w, n, ka)
         if w.end:
             T["fst_tueren"] += [o for o, _, _ in WA.baue_fst_tueren(E, w, n, ka)]; P = {}
             for nm, m, pv, ax in KF.baue_wischer(E):
@@ -93,7 +93,7 @@ def baue_zug(nr=270, teile=ALLES):
         if "fst" in teile and w.end: FS.baue_fuehrerstand(w, E, n, ka)
         print(f"{n} {w.nummer} fertig nach {time.time() - t0:.1f} s", flush=True)
     for i, x in enumerate(MA.JAKOBS): m = WA.uebergang(M); DA.dachleitung(m, M, "spirale" if i == 1 else "bogen"); m.build(f"Uebergang{i + 1}", None, root).location = (x, 0, 0)
-    dg = DG.baue_drehgestelle(M, {n: wo[n] for n in ("W1", "W4")}, root); root["drehgestelle"] = [dict(name=o.name, art=o["art"], x=round(float(q), 4), wagen=g, achsstand=round(o["achsstand"], 3), radius=r[0]["radius"]) for (o, r), q, g in zip(dg, [W[0].mitte + MA.DZ_EW / 2, W[3].mitte - MA.DZ_EW / 2] + MA.JAKOBS, [["W1"], ["W4"], ["W1", "W2"], ["W2", "W3"], ["W3", "W4"]])]
+    dg = DG.baue_drehgestelle(M, {n: wo[n] for n in ("W1", "W4")}, root, sch=sch); root["drehgestelle"] = [dict(name=o.name, art=o["art"], x=round(float(q), 4), wagen=g, achsstand=round(o["achsstand"], 3), radius=r[0]["radius"]) for (o, r), q, g in zip(dg, [W[0].mitte + MA.DZ_EW / 2, W[3].mitte - MA.DZ_EW / 2] + MA.JAKOBS, [["W1"], ["W4"], ["W1", "W2"], ["W2", "W3"], ["W3", "W4"]])]
     for nm, s in (("Kupplung_vorn", 1), ("Kupplung_hinten", -1)): e = bau.empty(nm, parent=root, loc=(s * lz / 2, 0, MA.Z_KUPPLUNG), size=.2); e.rotation_euler = (0, 0, 0 if s > 0 else math.pi)
     root["kupplung"] = {"vorn": [lz / 2, MA.Z_KUPPLUNG, 0.0], "hinten": [-lz / 2, MA.Z_KUPPLUNG, 0.0], "laenge_ueber_kupplung": lz}
     print("Palette:", ZH.palettiere(), flush=True); da = {m.name for o in bpy.data.objects if o.type == "MESH" for m in o.data.materials if m}; root["lichter"] = {k: q for k, q in MT.lichter_liste().items() if k in da}          # nur Lichter, die es im Zug gibt
