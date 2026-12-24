@@ -136,6 +136,9 @@ def densify_ring(coords, step):
 
 
 # ================================================================= Netzaufbau
+NAHT = None          # Toleranz in Metern: Haarrisse beim Bauen jedes Netzes schließen (naht.py); None = aus
+
+
 class MeshBuilder:
     """Sammelt Flächen mit Material und Normalen je Ecke (Loop)."""
 
@@ -231,6 +234,9 @@ class MeshBuilder:
 
     def mesh(self, name):
         """Blender-Netz (ohne Objekt) bauen."""
+        if NAHT:
+            from naht import naehte
+            naehte([self], NAHT)
         V = np.asarray(self.verts, float)
         ok = np.ones(len(self.faces), bool)
         lens = np.array([len(f) for f in self.faces]) if self.faces else np.zeros(0, int)

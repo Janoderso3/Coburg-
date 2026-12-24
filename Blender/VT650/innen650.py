@@ -17,6 +17,7 @@ import wagen650 as WA
 import raum650 as RA
 import raumhc as R
 import sitze650 as SI
+from naht import naehte
 from bau import MeshBuilder, add_box, add_lathe, cylinder, tube, mat4, rrect, set_frame, plane_map, extrude_2d, fillet_path
 from raum650 import X_, Y_, Z_, Y_W, MITTE, ENDE, TUER, X_FW, sp, ebene_x, ebene_y, ebene_z, quader, platte_x, platte_y, senkrecht
 from sitze612 import gitter
@@ -50,7 +51,7 @@ class Netze:
 
     def baue(self, name, parent, sch):
         """Objekte unter dem Knoten parent."""
-        out = []
+        naehte([getattr(self, k) for k in ("hu", "li", "au", "gl")]); out = []
         for k, t in self.TEILE.items():
             m = getattr(self, k)
             if len(m):
@@ -113,7 +114,7 @@ def mitte(N, sch):
         x1 = xw if s > 0 else 4.600; RA.heizkanal(hu, M, s, -X_T, x1, NF); [senkrecht(hu, M["innen_fuge"], [(x - .0015, s * (Y_W - .0008)), (x + .0015, s * (Y_W - .0008))], NF + .24, 1.40, (x, 0)) for x in pfosten(fn[s], 1.46)]          # Stöße der Verkleidung unter den Pfosten
         RA.decke(hu, N.li, M, MITTE, -X_T, xw if s > 0 else X_T, s, [q for q in LEUCHTEN if s < 0 or q[1] < xw], FALTEN[s], HAKEN)
     RA.klappen(hu, M, MITTE, -X_T, X_T, STOESSE)
-    for s, x in ((1, pfosten(fn[1], 2.05)[2]), (-1, pfosten(fn[-1], 2.05)[3]), (-1, pfosten(fn[-1], 2.05)[1])): schild(N, sch, "wlan", x, s * Y_W, 2.05, (0, -s))
+    for s, x in ((-1, pfosten(fn[-1], 2.05)[3]), (-1, pfosten(fn[-1], 2.05)[1])): schild(N, sch, "wlan", x, s * Y_W, 2.05, (0, -s))
     for s in (1, -1): xs = pfosten(fn[s], 1.94); x = xs[0] if s > 0 else xs[-1]; quader(au, M["hammer_rot"], (x - .024, x + .024), (s * (Y_W + .002), s * (Y_W - .034)), (1.860, 2.020), r=.008); quader(au, M["innen_schwarz"], (x - .032, x + .032), (s * (Y_W + .002), s * (Y_W - .026)), (2.000, 2.036), r=.005); schild(N, sch, "hammer", pfosten(fn[s], 1.78)[0 if s > 0 else -1], s * Y_W, 1.790, (0, -s), .62)
     # Sitzreihen, Tisch zwischen den gegenüberliegenden Reihen vor dem WC
     for i, (x, d, vs) in enumerate(FERN): n += reihe(N, x, d, 1, vs, NF, nr=i)

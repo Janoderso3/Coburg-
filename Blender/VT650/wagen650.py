@@ -50,7 +50,7 @@ def nische(x, z=0.872):
 
 
 def _umriss():
-    a, b = MA.SCHUERZE_E; g = [(0, 0.492), (F2 + 0.008, 0.492), (a, MA.Z_UNTEN_E), (b, MA.Z_UNTEN_E), (b + 0.012, 0.655), (10.115, 0.648), (10.150, 0.622), (10.170, 0.585), (10.177, 0.540), (10.180, 0.385), (10.260, 0.318), (F1 - 0.0095, 0.318), (F1 - 0.0095, FL.Z_T), (0, FL.Z_T)]; return Polygon(g)
+    a, b = MA.SCHUERZE_E; g = [(0, 0.492), (F2 + 0.008, 0.492), (a, MA.Z_UNTEN_E), (b, MA.Z_UNTEN_E), (b + 0.012, 0.655)] + [(10.064 + 0.116 * math.sin(t), 0.535 + 0.120 * math.cos(t)) for t in np.linspace(0, math.pi / 2, 13)] + [(10.260 - 0.080 * math.cos(t), 0.385 - 0.067 * math.sin(t)) for t in np.linspace(0, math.pi / 2, 8)] + [(F1 - 0.0095, 0.318), (F1 - 0.0095, FL.Z_T), (0, FL.Z_T)]; return Polygon(g)
 
 
 HALB = _umriss()
@@ -129,7 +129,7 @@ def _baender(mbs, M, S, side):
         laibung(mb, S, band, 0.030, M["gummi"], step=0.5); b = band.buffer(-0.0045, join_style=2); klar = fenster_mitte() if d == 0 else fenster_ende(d); z0, z1 = (MA.BAND_M if d == 0 else MA.BAND_E); region(mb, S, band.difference(b.buffer(-0.02)), M["gummi"], KEIN, GB, off=-0.008)
         st = [fuge(stoss(l, z0, z1, q), 0.0075) for l in (MA.STOESSE_M if d == 0 else MA.FENSTER_E) for q in ((1, -1) if d == 0 else (d,))] + ([fuge([(d * MA.X_BAND_E[1], z0 - 0.05), (d * MA.X_BAND_E[1], z1 + 0.05)], 0.0075)] if d else []); st = unary_union(st).intersection(b); jal = []
         if d == links(side): x0, x1, zz = MA.JALOUSIE; jal = [box(*sorted((d * x0, d * x1))[:1], a, sorted((d * x0, d * x1))[1], c) for a, c in zz]
-        sch = MA.SCHALTKASTEN; kasten = [spx(rrect(sch[0], sch[2] - 0.030, sch[1], sch[3], 0.020, 4), d)] if d else []; dunkel = b.difference(unary_union(klar + [st] + jal + kasten)); region(mb, S, dunkel, M["band"], GA, KEIN, off=-0.003); region(mb, S, st, M["gummi"], KEIN, KEIN, off=-0.0055)
+        sch = MA.SCHALTKASTEN; kasten = [spx(rrect(sch[0], sch[2] - 0.030, sch[1], sch[3], 0.020, 4), d)] if d else []; dunkel = b.difference(unary_union(klar + [st] + jal + [k.buffer(-0.008) for k in kasten])); region(mb, S, dunkel, M["band"], GA, KEIN, off=-0.003); region(mb, S, st.buffer(0.008, join_style=2).intersection(b), M["gummi"], KEIN, KEIN, off=-0.0055)
         for p in klar: _scheibe(mb, gl, M, S, p, next(((a, c) for g, a, c in kipp.values() if g.equals(p)), None))
         for j in jal: _jalousie(mb, M, S, side, j)
         for k in kasten: _schaltkasten(mb, M, S, side, k, d)
@@ -139,7 +139,7 @@ def _scheibe(mb, gl, M, S, p, kipp):
     """Glasfeld: außen getönt, innen klar; schwarze Laibung. Klappflügel oben mit eigenem Rahmen."""
     glas = p
     if kipp:
-        zu, zo = kipp; b = p.buffer(-0.012, join_style=1); fl = b.intersection(box(-99, zu + 0.012, 99, zo - 0.004)); fl = smooth_poly(list(fl.exterior.coords)[:-1], 0.010, 2); rahmen = p.intersection(box(-99, zu - 0.030, 99, 99)).difference(fl); region(mb, S, rahmen, M["rahmen"], KEIN, KEIN, off=0.003); laibung(mb, S, fl, 0.022, M["rahmen"], step=0.3, off0=0.003); glas = p.difference(rahmen)
+        zu, zo = kipp; b = p.buffer(-0.012, join_style=1); fl = b.intersection(box(-99, zu + 0.012, 99, zo - 0.004)); fl = smooth_poly(list(fl.exterior.coords)[:-1], 0.010, 2); rahmen = p.intersection(box(-99, zu - 0.030, 99, 99)).difference(fl); region(mb, S, rahmen, M["rahmen"], KEIN, KEIN, off=0.003); laibung(mb, S, fl, 0.022, M["rahmen"], step=0.3, off0=0.003); region(mb, S, rahmen, M["rahmen"], KEIN, KEIN, off=-0.019, innen=True); glas = p.difference(rahmen)          # Rückseite des Rahmens, sonst Lichtspalt von innen
         zl = zu - 0.030; xs = sorted(q[0] for q in np.asarray(p.intersection(box(-99, zl, 99, zl + 0.001)).exterior.coords)); kante = np.array([(xs[0], zl), (xs[-1], zl)]); P = np.concatenate([S.place(kante[:, 0], kante[:, 1], o) for o in (0.003, -0.004)]); mb.add(P, [(0, 1, 3, 2)], M["rahmen"], flip_to=np.tile([0, 0, -1.0], (4, 1)))
         for z in (zu - 0.002, zo + 0.012): region(mb, S, box(fl.bounds[0] - 0.02, z, fl.bounds[2] + 0.02, z + 0.004).intersection(p), M["alu"], KEIN, KEIN, off=0.0045)          # schmale Alukanten des Flügels (Foto 650 728)
         c = fl.centroid; at = S.place(np.array([c.x]), np.array([zu + 0.030]), 0.0)[0]
@@ -165,7 +165,9 @@ def _schaltkasten(mb, M, S, side, g, d):
 
 # ------------------------------------------------------------------ Türumfeld
 def _tuerumfeld(mb, M, S, side, d):
-    t = tuer(d=d); laibung(mb, S, t.intersection(box(-99, 0.44, 99, 9)), 0.115, M["tuer_rahmen"], step=0.25); c = d * MA.TUER_C; z0, z1 = MA.RINNE; xa, xb = sorted((d * (F3 + 0.045), d * (F2 - 0.045)))
+    t = tuer(d=d); c = d * MA.TUER_C; to = t.intersection(box(-99, 0.44, 99, 9)); laibung(mb, S, to, 0.050, M["gummi"], step=0.25); laibung(mb, S, to, 0.065, M["tuer_rahmen"], step=0.25, off0=-0.050)
+    b2, ti = MA.TUER_B / 2 - 0.014, D_BLATT + 0.005; innen_ = rrect(c - b2, -1.0, c + b2, MA.TUER_Z[1] - 0.014, 0.014, 3).intersection(box(-99, 0.44, 99, 9)); ring = to.difference(innen_)          # umlaufende Gummidichtung, an der die geschlossenen Blätter anliegen
+    region(mb, S, ring, M["gummi"], KEIN, GB, off=-ti); region(mb, S, ring, M["gummi"], KEIN, GB, off=-ti - 0.010, innen=True); laibung(mb, S, innen_, 0.010, M["gummi"], step=0.25, off0=-ti); z0, z1 = MA.RINNE; xa, xb = sorted((d * (F3 + 0.045), d * (F2 - 0.045)))
     # Regenrinne über dem ganzen Türabschnitt
     prof = [(-0.002, z1 + 0.012), (0.005, z1 + 0.010), (0.024, z0 + 0.012), (0.027, z0), (0.020, z0 - 0.002), (0.006, z0 + 0.006), (-0.002, z0 + 0.004)]; n = len(prof); xs = np.array([xa, c, xb]); P = np.concatenate([S.place(np.full(n, x), np.array([b for _, b in prof]), np.array([a for a, _ in prof])) for x in xs]); m = P.reshape(3, n, 3).mean(1); mb.add(P, [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(2) for j in range(n)], M["lack"], flip_to=P - np.repeat(m, n, 0))
     for i, e in ((0, -1.0), (2, 1.0)): mb.add(P[i * n:(i + 1) * n], [tuple(range(n))], M["lack"], flip_to=np.tile([e, 0, 0], (n, 1)))
@@ -264,7 +266,8 @@ def baue_tritte(M, parent, coll=None):
 
 # ------------------------------------------------------------------ Dachhaut, schwarze Fugenringe
 def dachhaut(mb, M):
-    D = FL.Dach(); C = FL.C_DACH; stoss_ = unary_union([box(x - 0.004, -C, x + 0.004, C) for x in (-4.250, 0.0, 4.247)]); f = box(-(F1 - 0.0095), -C, F1 - 0.0095, C); region(mb, D, f.difference(stoss_), M["dach"], np.arange(-10, 10.1, 2.5), FL.GC); region(mb, D, stoss_, M["fuge"], KEIN, FL.GC, off=0.0012)
+    D = FL.Dach(); C = FL.C_DACH; stoss_ = unary_union([box(x - 0.004, -C, x + 0.004, C) for x in (-4.250, 0.0, 4.247)]); f = box(-(F1 - 0.0095), -C, F1 - 0.0095, C); region(mb, D, f, M["dach"], np.arange(-10, 10.1, 2.5), FL.GC); region(mb, D, stoss_, M["fuge"], KEIN, FL.GC, off=0.0012)
+    for s in (1, -1): a = F1 - 0.0095; region(mb, D, box(-a, *sorted((s * (C - 0.014), s * C))[:1], a, sorted((s * (C - 0.014), s * C))[1]), M["dach"], np.arange(-10, 10.1, 2.5), KEIN, off=-0.004); region(mb, S_[s], box(-a, FL.Z_T - 0.014, a, FL.Z_T), M["dach"], np.arange(-10, 10.1, 2.5), KEIN, off=-0.004)          # Streifen hinter der Naht zwischen Dach und Seitenwand
 
 
 def fugenringe(mb, M):
@@ -272,7 +275,7 @@ def fugenringe(mb, M):
     for x in [s * v for v in MA.FUGEN for s in (1, -1)]:
         h = FL.halbprofil(0.34, x); q = np.vstack([h, h[-2::-1] * [-1, 1]]); d = np.gradient(q, axis=0); n = np.stack([-d[:, 1], d[:, 0]], 1); n /= np.linalg.norm(n, axis=1, keepdims=True); n *= np.where((n * (q - [0, 2.0])).sum(1) < 0, -1, 1)[:, None]
         kopf = abs(abs(x) - F1) < 0.1; b = 0.0095 if kopf else 0.008; zu = 0.318 if kopf else 0.492; m = q[:, 1] >= zu - 0.03; Q, N = q[m], n[m]; r = len(Q)
-        for off, bb, mat in ((-0.010, b + 0.002, "fuge"), (0.0012, b, "gummi")) if not kopf else ((-0.012, b + 0.002, "gummi"),):
+        for off, bb, mat in ((-0.010, b + 0.002, "fuge"), (0.0012, b, "gummi")) if not kopf else ((-0.009, b + 0.030, "gummi"),):          # breiter als die Fuge, sonst sieht man schräg daran vorbei in den Wagen
             P = np.concatenate([np.column_stack([np.full(r, x + s * bb), Q + N * off]) for s in (-1, 1)]); mb.add(P, [(i, i + 1, r + i + 1, r + i) for i in range(r - 1)], M[mat], flip_to=np.tile(np.column_stack([np.zeros(r), N]), (2, 1)))
 
 

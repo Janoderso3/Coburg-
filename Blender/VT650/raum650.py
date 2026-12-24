@@ -75,7 +75,8 @@ def gewoelbe(mb, M, D, x0, x1, side, falten=()):
     G = Gewoelbe(D, side); f = box(x0, 0, x1, G.L); d = side; mat = M["innen_decke"]; loch = []; H = .265; S = np.unique(np.concatenate([[0, .030, .046, H], G.s[(G.s > 1e-6) & (G.s < H - 1e-6)]])); n = len(S); tief = .035 * np.interp(S, [0, .046, H], [1, 1, 0])
     for x in falten:
         xk, xs = np.interp(S, [0, .030, .046, H], [x, x, x + d * .012, x + d * .330]), np.interp(S, [0, H], [x + d * .190, x + d * .330]); loch.append(Polygon(np.vstack([np.column_stack([xk, S]), np.column_stack([xs, S])[-2::-1]])).buffer(0)); O, U, W_ = G.place(xk, S), G.place(xk, S, -tief[:, None]), G.place(xs, S); Q = [(i, i + 1, n + i + 1, n + i) for i in range(n - 2)] + [(n - 2, n - 1, 2 * n - 2)]
-        mb.add(np.vstack([U, W_]), Q, mat, flip_to=np.vstack([G.normal(xk, S)] * 2)); mb.add(np.vstack([O, U]), Q, M["leuchte_rahmen"], flip_to=np.tile([float(d), 0, 0], (2 * n, 1)))
+        l = W_ - U; q = np.gradient((U + W_) / 2, axis=0); N = np.cross(l, q); N[-1] = N[-2]; N /= np.linalg.norm(N, axis=1, keepdims=True); nk = G.normal(xk, S); N *= np.where((N * nk).sum(1) < 0, -1.0, 1.0)[:, None]
+        mb.add(np.vstack([U, W_]), Q, mat, normals=np.vstack([N, N]), flip_to=np.vstack([nk, nk])); mb.add(np.vstack([O, U]), Q, mat, flip_to=np.tile([float(d), 0, 0], (2 * n, 1)))
     region(mb, G, f.difference(unary_union(loch)) if loch else f, mat, KEIN, G.s[1:-1])
 
 
@@ -84,6 +85,7 @@ def leuchtband(mb, li, M, D, x0, x1, side, lampen):
     a, b = D.loch[-1], D.profil[0]; t = np.linspace(0, 1, 8)[:, None]; q = a + (b - a) * t; q[:, 1] -= .034 * (1 - (2 * t[:, 0] - 1) ** 2); l = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))]); l /= l[-1]
     def stueck(m, mat, xa, xb, uv): G = np.array([np.column_stack([np.full(8, x), side * q[:, 0], q[:, 1]]) for x in (xa, xb)]); N = np.cross(G[1, 3] - G[0, 3], G[0, 4] - G[0, 3]); gitter(m, G, mat, np.array([np.column_stack([np.full(8, (x - xa) / .060), l]) for x in (xa, xb)]) if uv else None, (False, False), -1.0 if N[2] > 0 else 1.0)
     for xa, xb in lampen: stueck(li, M["innenlicht"], xa, xb, True)
+    kappe = Polygon(np.column_stack([side * q[:, 0], q[:, 1]])); [ebene_x(mb, M["leuchte_stueck"], kappe, x, n) for x, n in ((x0 + .002, -1), (x1 - .002, 1))]
     k = [x0] + [x for q_ in lampen for x in q_] + [x1]; [stueck(mb, M["leuchte_stueck"], xa + .002, xb - .002, False) for xa, xb in zip(k[::2], k[1::2]) if xb - xa > .02]
 
 

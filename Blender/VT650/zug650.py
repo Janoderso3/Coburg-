@@ -41,6 +41,7 @@ import drehgestell650 as DG
 import unterflur650 as UF
 import schilder650 as SL
 import zughc as ZH
+from naht import naehte
 from zug import leeren, _nla, _key, exportiere
 
 FPS = 24
@@ -70,7 +71,7 @@ def _tausch(o, stoffe):
 
 def _enden(M, sch, ka, T, fst):
     """Beide Wagenenden: einmal gebaut, das zweite mit denselben Netzen um 180° gedreht; nur die Leuchten sind eigene Netze."""
-    V, H = ZH.lichtstoffe(M, False), ZH.lichtstoffe(M, True); mbs = defaultdict(bau.MeshBuilder); KO.baue_kopf(mbs, M); sch.baue_kopf(mbs); KO.zughaken(mbs["kasten"], M); kp, kb = KO.schraubenkupplung(M); K = [bau.empty(f"Kopf{i}", None, ka, size=.3) for i in (1, 2)]; K[1].rotation_euler = (0, 0, math.pi); teile = []
+    V, H = ZH.lichtstoffe(M, False), ZH.lichtstoffe(M, True); mbs = defaultdict(bau.MeshBuilder); KO.baue_kopf(mbs, M); sch.baue_kopf(mbs); KO.zughaken(mbs["kasten"], M); naehte([mbs[k] for k in ("kasten", "glas")]); kp, kb = KO.schraubenkupplung(M); K = [bau.empty(f"Kopf{i}", None, ka, size=.3) for i in (1, 2)]; K[1].rotation_euler = (0, 0, math.pi); teile = []
     for k, m in mbs.items():
         if not len(m): continue
         o = m.build(f"Kopf1_{NAMEN[k]}", None, K[0]); teile.append((k, o))
@@ -87,12 +88,12 @@ def _enden(M, sch, ka, T, fst):
 
 
 def baue_zug(teile=ALLES):
-    t0 = time.time(); M, L = MT.materialien(); root = bau.empty("VT650_agilis", size=1.0); T = defaultdict(list); sch = SL.Schilder(M, innen="innen" in teile); lz = MA.LAENGE
+    bau.NAHT = 4e-4; t0 = time.time(); M, L = MT.materialien(); root = bau.empty("VT650_agilis", size=1.0); T = defaultdict(list); sch = SL.Schilder(M, innen="innen" in teile); lz = MA.LAENGE
     root["titel"] = f"Regio-Shuttle RS1 VT 650.{MA.NUMMER} „{MA.TAUFNAME}“ agilis"; root["laenge"] = lz; root["radius_rad"] = [MA.R_RAD, MA.R_RAD]
     for k, v in sch.extras().items(): root[k] = v
     w = bau.empty("W1", parent=root, size=.5); w["nummer"] = f"650 {MA.NUMMER}"; ka = bau.empty("W1_Kasten", parent=w, size=.3); root["wagen"] = [dict(name="W1", nummer=f"650 {MA.NUMMER}", art="Triebwagen", mitte=0.0, drehzapfenabstand=round(2 * MA.DREHZAPFEN, 3), gedreht=False)]
     _enden(M, sch, ka, T, "fst" in teile); print(f"  Enden fertig nach {time.time() - t0:.1f} s", flush=True)
-    mbs = defaultdict(bau.MeshBuilder); WA.baue_kasten(mbs, M); DA.baue_dach(mbs, M, sch); UF.baue_unterflur(mbs, M); sch.baue_kasten(mbs)
+    mbs = defaultdict(bau.MeshBuilder); WA.baue_kasten(mbs, M); DA.baue_dach(mbs, M, sch); UF.baue_unterflur(mbs, M); sch.baue_kasten(mbs); naehte([mbs[k] for k in ("kasten", "glas", "dach")])
     for k, m in mbs.items():
         if not len(m): continue
         o = m.build(f"Kasten_{NAMEN.get(k, k)}", None, ka)
