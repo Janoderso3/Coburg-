@@ -78,6 +78,7 @@ def gewoelbe(mb, M, D, x0, x1, side, falten=()):
         l = W_ - U; q = np.gradient((U + W_) / 2, axis=0); N = np.cross(l, q); N[-1] = N[-2]; N /= np.linalg.norm(N, axis=1, keepdims=True); nk = G.normal(xk, S); N *= np.where((N * nk).sum(1) < 0, -1.0, 1.0)[:, None]
         mb.add(np.vstack([U, W_]), Q, mat, normals=np.vstack([N, N]), flip_to=np.vstack([nk, nk])); mb.add(np.vstack([O, U]), Q, mat, flip_to=np.tile([float(d), 0, 0], (2 * n, 1)))
     region(mb, G, f.difference(unary_union(loch)) if loch else f, mat, KEIN, G.s[1:-1])
+    if loch: region(mb, G, unary_union([box(*sorted((x - d * .03, x + d * .37))[:1], 0, sorted((x - d * .03, x + d * .37))[1], H + .02) for x in falten]).intersection(f), M["innen_fuge"], KEIN, G.s[1:-1], off=-.042)          # dunkler Grund hinter den Falten
 
 
 def leuchtband(mb, li, M, D, x0, x1, side, lampen):
@@ -107,7 +108,7 @@ def decke(mb, li, M, D, x0, x1, side, lampen, falten=(), haken_=()):
 def klappen(mb, M, D, x0, x1, teilung):
     """Deckenmitte: gelochte Klappen mit glattem Rand, schwarze Fugen, je zwei Vorreiber; teilung = Lagen der Fugen."""
     g, h = D.mitte; xs = [x0] + sorted(x for x in teilung if x0 + .1 < x < x1 - .1) + [x1]; c = (0, 1.6)
-    for s in (1, -1): bahn(mb, M["innen_schwarz"], [g + [0, .004], h + [0, .004]], x0, x1, s, von=c)
+    for s in (1, -1): bahn(mb, M["innen_schwarz"], [g + [.028, .004], h + [0, .004]], x0, x1, s, von=c)
     for a, b in zip(xs[:-1], xs[1:]):
         a, b = a + .003, b - .003
         for s in (1, -1): e = (h - g) / np.linalg.norm(h - g); i = g + e * .035; bahn(mb, M["klappe"], [g + e * .004, i], a, b, s, von=c); bahn(mb, M["innen_beige"], [i, h], a + .035, b - .035, s, von=c, uv=.075); [bahn(mb, M["klappe"], [i, h], *q, s, von=c) for q in ((a, a + .035), (b - .035, b))]
