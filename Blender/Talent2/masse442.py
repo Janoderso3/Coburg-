@@ -16,7 +16,7 @@ X_V = S_DG1 + DZ_EW / 2                                # Kupplungsebene im Wagen
 X_ME = L_MW / 2
 L_FUGE = 0.520                                         # Spalt am Übergang
 RADSTAND_T, RADSTAND_J = 2.300, 2.800                  # Triebdrehgestell, Jakobsdrehgestell
-R_RAD_T, R_RAD_J = 0.420, 0.385
+R_RAD_T, R_RAD_J = 0.420, 0.420                       # 840 mm neu an allen Radsätzen, abgefahren 770 mm (Fischer, Schienenfahrzeugtagung 2013)
 SPUR = 1.435
 Z_NF, Z_HF = 0.695, 1.250                              # Fußboden Niederflur, Hochflur hinter dem Führerstand
 Z_EIN, Z_EIN_WC = 0.800, 0.598                         # Einstiegshöhe, Einstieg am Wagen mit WC
@@ -47,7 +47,7 @@ AUSSCHNITT_J = (1.770, 2.250)                          # Ausschnitt über dem Ja
 FENSTER_H = (1.820, 2.968); FENSTER_N = (1.362, 2.540); F_B = 1.495; F_R = 0.070; F_RAHMEN = 0.036
 FENSTER_EW_H, FENSTER_EW_N = [5.440, 7.525, 9.615], [14.215, 16.298, 18.392]
 FENSTER_MW = {"W2": [1.860, 6.020, 8.110, 10.200, 12.280, 14.360], "W3": [1.740, 3.820, 7.990, 10.080, 14.240]}          # W2 spiegelbildlich zu W3, ohne WC
-WC_BLIND = 5.905                                       # W3: Feld ohne Fenster vor dem WC (Zeichnung 3442, linke Seite)
+WC_GEGEN = 5.905                                       # W3: Fenster gegenüber dem WC, nur rechte Wagenseite; links liegt dort das WC ohne Fenster (Zeichnungen 3442, 8442)
 KIPP = {"end": [9.615, 14.215], "W2": [1.860, 14.360], "W3": [1.740, 14.240]}          # Klappflügel (Foto 442 270: 3. hohes und 1. tiefes Fenster)
 ANZEIGE = {"end": 7.525, "W2": 8.110, "W3": 7.990}     # Fenster mit Zugzielanzeige im oberen Rand (Zeichnung 442)
 RINNE_Z, RINNE_L = 3.055, 1.620
@@ -131,7 +131,7 @@ class Wagen:
     def fenster(self, side):
         """[(x0, x1, z0, z1, s_mitte)] der Außenmaße mit schwarzem Rahmen."""
         if self.end: q = [(s, FENSTER_H) for s in FENSTER_EW_H] + [(s, FENSTER_N) for s in FENSTER_EW_N]
-        else: q = [(s, FENSTER_N) for s in FENSTER_MW[self.name] + ([WC_BLIND] if self.wc and side < 0 else [])]
+        else: q = [(s, FENSTER_N) for s in FENSTER_MW[self.name] + ([WC_GEGEN] if self.wc and side < 0 else [])]
         return [(self.f(s) - F_B / 2, self.f(s) + F_B / 2, *z, s) for s, z in sorted(q)]
 
 

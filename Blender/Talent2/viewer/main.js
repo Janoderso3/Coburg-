@@ -36,7 +36,7 @@ function himmel(farben) {
 }
 const TAG = { ...himmel([[0, "#4d86c0"], [0.30, "#8fb8dc"], [0.47, "#dbe7f0"], [0.50, "#e6ecef"], [0.52, "#a3a48e"], [1, "#6c6c58"]]), nebel: 0xdfe8ee, sonne: 3.0, hemi: 0.55, umg: 0.95 };
 // Räume bekommen ein eigenes, neutrales Umgebungslicht: Decke hell, Wände warm, Boden dunkel
-const RAUM = himmel([[0, "#ffffff"], [0.25, "#fff8ea"], [0.5, "#cfcabf"], [0.72, "#aaa79f"], [1, "#a0a09e"]]).umgebung;
+const RAUM = himmel([[0, "#ffffff"], [0.25, "#fff8ea"], [0.5, "#d6d1c6"], [0.72, "#d8d4ca"], [1, "#e2ddd2"]]).umgebung;          // unten hell: Boden und Sitze werfen Licht an die Decke zurück
 const NACHT = { ...himmel([[0, "#050a16"], [0.35, "#0b1428"], [0.49, "#1c2740"], [0.52, "#0a0c0e"], [1, "#050606"]]), nebel: 0x121a2b, sonne: 0.22, hemi: 0.28, umg: 1.0 };
 scene.fog = new THREE.Fog(0xffffff, 250, 1500);
 const hemi = new THREE.HemisphereLight(0xe8f1fb, 0x6a6452, 0.6);

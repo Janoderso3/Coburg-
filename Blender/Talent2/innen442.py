@@ -1,11 +1,10 @@
-"""Fahrgastraum des Talent 2 als Franken-Thüringen-Express: Hochflur hinter dem Führerstand mit drei Stufen zum Türraum, Rampe
-zum Niederflurteil, erhöhte Sitzgruppen über den Jakobsdrehgestellen (Rampen im Gang), 1. Klasse mit Glastür im Wagen 442 7xx,
-barrierefreies WC und Rollstuhlplätze im Wagen 443 2xx. Bodenhöhen nach der Seitenzeichnung und den Beschreibungen des
-Einstiegs; die Sitzteilung ist angenommen, weil kein Grundriss des FTX vorliegt (README). s = Abstand hinter der
-Kupplungsebene bzw. dem vorderen Übergang; Sitzreihen: (s der Lehnenrückseite, Blickrichtung +1 = nach hinten)."""
+"""Fahrgastraum des Talent 2 als Franken-Thüringen-Express nach den Pressefotos vom 11.09.2012 und weiteren Fotos der Baureihe:
+Hochflur hinter dem Führerstand mit drei Stufen zum Türraum, kurze Rampe zum Niederflurteil, Sitzpodeste mit Rampe im Gang über den
+Jakobsdrehgestellen, 1. Klasse mit Glastür im Wagen 442 7xx, barrierefreies WC mit runder Schiebetür, Rollstuhl- und Fahrradplätze im
+Wagen 443 2xx. s = Abstand hinter der Kupplungsebene bzw. der Mitte des vorderen Übergangs; Sitzreihen: (s der Lehnenrückseite,
+Blickrichtung +1 = nach hinten). Was gemessen und was angenommen ist, steht in der README."""
 import math
 import numpy as np
-import shapely.affinity
 from shapely.geometry import Polygon, box
 
 import flaechen442 as FL
@@ -15,14 +14,14 @@ import raum442 as RA
 import raumhc as R
 import sitze442 as SI
 import sitzehc as SH
-import wagen442 as WA
-from bau import MeshBuilder, add_box, add_lathe, cylinder, tube, mat4, rrect, set_frame, plane_map, extrude_2d
-from raum442 import X_, Y_, Z_, bahn, ebene_x, ebene_y, ebene_z, quader, platte_x, senkrecht, wy
+from bau import MeshBuilder, add_box, add_lathe, cylinder, tube, mat4, rrect, set_frame, plane_map, extrude_2d, fillet_path
+from raum442 import X_, Y_, Z_, TIEF, HOCH, FST, Y_S, Y_ST, ebene_x, ebene_z, quader, platte_x, senkrecht, wy, yb
 from sitze612 import gitter
 
 NF, HF, EIN = MA.Z_NF, MA.Z_HF, MA.Z_EIN
-GANG, PODEST = 0.905, 1.070           # Gang und Sitzpodest über den Jakobsdrehgestellen
-S_RW, S_END, S_VORN = 4.500, 19.690, 0.360          # Rückwand Führerstand, Wagenende innen (Endwagen), Wagenende innen (Mittelwagen)
+GANG, PODEST, E_POD = RA.Z_GANG, 1.070, 2.950          # Gang und Sitzpodest über den Jakobsdrehgestellen, Vorderkante ab Übergangsmitte
+S_RW, S_KANTE, E_WAND = 4.500, 10.500, 0.360          # Rückwand Führerstand, Blende über den Stufen, Endwand ab Übergangsmitte
+TR = 0.900                            # Türmitte bis zu den Trennscheiben des Türraums
 _GR = {}
 
 
@@ -30,19 +29,18 @@ def rund(z0): return float(wy(z0 + .295)) - .024          # Vorderkante der Trä
 
 
 # ======================================================================= Einrichtung
-def reihen(N, w, rows, z0, kl=2, tische=True):
-    """Sitzreihen beidseits des Gangs mit Klapptischen und Fenstertischen. Rückgabe: Zahl der Plätze."""
-    n = 0; wa = rund(z0)
-    for i, (s, d) in enumerate(rows):
-        hinten = any(abs(q - (s - d * .85)) < .14 and e == d for q, e in rows)
-        for side in (1, -1):
-            vs = SI.V_SITZ if kl == 2 else SI.V_ERSTE[side]; k = (kl, vs, round(wa, 3), hinten); g = _GR.get(k)
-            if g is None: g = _GR[k] = SI.gruppe(N.M, kl, vs, wa, hinten)
-            T = np.diag([-float(d), float(side), 1.0, 1.0]); T[:3, 3] = (w.f(s), 0, z0); N.sz.extend(g, T); n += len(vs)
-    if tische:
-        for (a, d), (b, e) in zip(rows[:-1], rows[1:]):
-            if d == 1 and e == -1:
-                for side in (1, -1): T = np.diag([1.0, float(side), 1.0, 1.0]); T[:3, 3] = (w.f((a + b) / 2), 0, z0); N.au.extend(SI.tisch(N.M, float(wy(z0 + .55))), T)
+def reihen(N, w, rows, z0, kl=2, seiten=(1, -1), stoff="stoff2", tisch=True):
+    """Sitzreihen neben dem Gang mit Klapptischen, Tischen in den Sitzgruppen und Haltegriffen. Rückgabe: Zahl der Plätze."""
+    n = 0; wa = rund(z0); M = N.M if stoff == "stoff2" else dict(N.M, stoff2=N.M[stoff])
+    for s, d in rows:
+        hinten = any(e == d and .6 < (s - q) * d < 1.0 for q, e in rows)          # Reihe dahinter: Klapptisch und Netz
+        for side in seiten:
+            k = (kl, stoff, round(wa, 3), hinten); g = _GR.get(k)
+            if g is None: g = _GR[k] = SI.gruppe(M, kl, wa, hinten)
+            T = np.diag([-float(d), float(side), 1.0, 1.0]); T[:3, 3] = (w.f(s), 0, z0); N.sz.extend(g, T); n += 2
+    for (a, d), (b, e) in zip(rows[:-1], rows[1:]):
+        if tisch and d == 1 and e == -1:
+            for side in seiten: T = np.diag([1.0, float(side), 1.0, 1.0]); T[:3, 3] = (w.f((a + b) / 2), 0, z0); N.au.extend(SI.tisch(N.M, float(wy(z0 + .55))) if kl == 2 else SI.tisch_erste(N.M, float(wy(z0 + .55))), T)
     return n
 
 
@@ -50,13 +48,7 @@ def klappsitze(N, w, s, side, z0):
     """Klappsitze längs an der Seitenwand."""
     k = _GR.setdefault("klapp", None) or SI.klappsitz(N.M); _GR["klapp"] = k; y = float(wy(z0 + .55))
     for q in s: T = np.eye(4); T[:3, :3] = np.column_stack([[0, -side, 0], [1, 0, 0], Z_]); T[:3, 3] = (w.f(q), side * (y - .012), z0); N.sz.extend(k, T)
-    a, b = sorted((w.f(s[0] - .27), w.f(s[-1] + .27))); quader(N.hu, N.M["innen_unten"], (a, b), (side * (y - .010), side * (y + .05)), (z0 + .36, z0 + 1.10), r=.006); return len(s)
-
-
-def loescher(N, x, y, z, nx, side):
-    """Feuerlöscher mit Halter an einer Wand quer zum Wagen; nx = Richtung in den Raum."""
-    M = N.M; o = (x + nx * .085, y); add_lathe(N.au, M["griff_rot"], [(.0, 0), (.060, 0), (.068, .012), (.068, .400), (.050, .445), (.022, .470), (.018, .500), (0, .500)], 16, mat4(np.eye(3), (*o, z))); add_box(N.au, M["innen_schwarz"], (.030, .110, .036), (o[0], y, z + .520), r=.006, seg=1); tube(N.au, M["innen_schwarz"], bau.fillet_path([(o[0], y, z + .50), (o[0], y - side * .085, z + .49), (o[0], y - side * .085, z + .16)], .05, 3), .010, 6)
-    for h in (.12, .36): add_box(N.au, M["innen_schwarz"], (.030, .146, .022), (x + nx * .020, y, z + h))
+    a, b = sorted((w.f(s[0] - .225), w.f(s[-1] + .225))); quader(N.hu, N.M["sitz_rahmen"], (a, b), (side * (y - .010), side * (y + .05)), (z0 + .44, z0 + .92), r=.006); return len(s)
 
 
 class Netze:
@@ -65,7 +57,7 @@ class Netze:
 
 def baue_innen(w, M, name, ka, sch):
     """Fahrgastraum eines Wagens unter dem Kastenknoten ka. Rückgabe: bewegliche Innentüren."""
-    N = Netze(M); tueren = []; n, k = (_endwagen if w.end else _mittelwagen)(w, N, name, ka, sch, tueren)
+    N = Netze(M); tueren = []; n, k = (_endwagen if w.end else _wc_wagen if w.wc else _mittelwagen)(w, N, name, ka, sch, tueren)
     for nm, m in dict(Innen=N.hu, Innenlicht=N.li, Sitze=N.sz, Ausstattung=N.au, Innenglas=N.gl, Innenschilder=N.sm, Anzeigen_innen=N.dm, Innen_Laufschrift=N.zv).items():
         if len(m): o = m.build(f"{name}_{nm}", None, ka)
         if len(m) and nm == "Innen_Laufschrift": o["zugziel_zeilen"] = sch.zeilen
@@ -73,158 +65,228 @@ def baue_innen(w, M, name, ka, sch):
 
 
 # ======================================================================= gemeinsame Teile
-def wandzug(N, w, side, a, b, z0, sa, sb, z1=RA.Z_K, ablage=None):
-    """Seitenwand von s = sa bis sb mit Ablage; a, b unbenutzt für Lücken."""
-    x0, x1 = sorted((w.f(sa), w.f(sb))); F = RA.abschnitt(N.hu, N.M, w, side, x0, x1, z0, z1)
-    if ablage:
-        RA.ablage(N.au, N.gl, N.M, side, x0 + .03, x1 - .03, ablage)
-        for q in F: [RA.haken(N.au, N.M, side, x, min(ablage - .16, q[3] - .02) if False else q[3] + .040) for x in (q[0] - .10, q[1] + .10) if x0 + .1 < x < x1 - .1 and q[3] + .1 < ablage]
+def wandzug(N, w, side, z0, sa, sb, D=TIEF, sims=True):
+    """Seitenwand von s = sa bis sb mit Fenstern, im Niederflurteil mit der Leiste über den Fenstern."""
+    x0, x1 = sorted((w.f(sa), w.f(sb))); F = RA.abschnitt(N.hu, N.M, w, side, x0, x1, z0, D)
+    if D is TIEF and sims: RA.sims(N.au, N.M, side, x0, x1)
     return F
 
 
-def tuerraum(N, w, sch, z0, arten=("not", "ruf")):
-    """Türraum: Säulen, Türkasten, Schwellen, Haltestangen, Wandstücke neben der Tür. arten = Ausstattung der (vorderen, hinteren) Säule."""
-    M = N.M; x0, x1 = w.tuer; L = RA.SAEULE_L; c = (x0 + x1) / 2
+def ablage_tief(N, w, side, felder):
+    """Ablage über den Niederflurplätzen: Felder von 2,09 m, beginnend 2,1 m vor dem Übergang (Pressefoto)."""
+    RA.ablage(N.au, N.M, side, [tuple(sorted((w.f(a), w.f(b)))) for a, b in felder], .890, 2.705, 1.250, 2.655)
+
+
+def fensterzubehoer(N, w, sch, side, s):
+    """Steckdose und Nothammer mit Hinweis an einem Fensterpfeiler (Pressefoto 1. Klasse)."""
+    M = N.M; x = w.f(s); RA.steckdose(N.au, M, side, x - .16); z = 2.360; y = float(wy(z)); quader(N.au, M["griff_rot"], (x + .100, x + .150), (side * (y + .004), side * (y - .034)), (z - .085, z + .085), r=.008); quader(N.au, M["innen_schwarz"], (x + .092, x + .158), (side * (y + .002), side * (y - .026)), (z + .070, z + .110), r=.006)
+    for k, h in (("hammer", -.150), ("notausstieg", -.215)): zz = z + h; sch.innen(N.sm, k, (x + .125, side * (float(wy(zz)) - .003), zz), (side, 0, 0), Z_, (0, -side, 0), .75)
+
+
+def tuerraum(N, w, sch, la, lb, sa, sb):
+    """Türraum: Schränke beidseits der Tür (la, lb = Tiefe nach vorn und nach hinten), Türkopf, Schwelle, Matten, Boden von s = sa bis sb.
+    Notbremse, Notentriegelung und Sprechstelle sitzen am vorderen Schrank, am hinteren der gelbe Aufkleber."""
+    M = N.M; x0, x1 = w.tuer; c = (x0 + x1) / 2; z0 = w.z_ein
     for side in (1, -1):
-        for xt, d, art in ((x1, 1, arten[0]), (x0, -1, arten[1])): RA.saeule(N.hu, N.sm, M, sch, side, xt, d, z0, art)
-        RA.tuerkopf(N.hu, N.li, M, side, x0 - L, x1 + L, w.tuer); RA.schwelle(N.hu, M, side, c, z0)
-    y = float(FL.W(z0)) - .075; R.boden(N.hu, M, box(x0 - L, -y, x1 + L, y), z0, "boden_dunkel")
+        RA.tuerschrank(N.hu, N.sm, M, sch, side, x1, 1, z0, la); RA.tuerschrank(N.hu, N.sm, M, sch, side, x0, -1, z0, lb, False); RA.tuerkopf(N.hu, N.li, M, side, x0 - .030, x1 + .030, w.tuer); RA.schwelle(N.hu, M, side, c, z0)
+    y = float(FL.W(z0)) - .070; R.boden(N.hu, M, box(min(w.f(sa), w.f(sb)), -y, max(w.f(sa), w.f(sb)), y), z0, "boden_dunkel"); RA.matten(N.hu, M, x0 - .10, x1 + .10, z0)
 
 
-def ausgangszeichen(N, w, sch, side, s, z, richtung):
-    """Fluchtwegzeichen an der Wand; richtung = +1 Pfeil nach hinten (+s)."""
-    y = float(wy(z)) - .003; links = (richtung > 0) == (side > 0); sch.innen(N.sm, "ausgang_l" if links else "ausgang_r", (w.f(s), side * y, z), (side, 0, 0), Z_, (0, -side, 0), .9)
+def schrankseite(N, x, d, z0, D=TIEF, zo=None):
+    """Cremefarbene Seite der Türschränke zum Sitzraum; d = Blickrichtung (x)."""
+    for side in (1, -1): ebene_x(N.hu, N.M["innen_wand"], RA.querschnitt(side, Y_S, z0, D, 0.0, zo), x, d)
+
+
+def stangenpaar(N, w, s1, s2, z1, z2, ys=(Y_ST, Y_ST), zg=(None, None)):
+    """Haltestangen mit Glasscheiben an beiden Enden des Türraums, unter der Decke durch ein waagerechtes Rohr verbunden."""
+    M = N.M
+    for side in (1, -1):
+        E = []
+        for s, z, y0, g in ((s1, z1, ys[0], zg[0]), (s2, z2, ys[1], zg[1])): RA.glasstange(N.au, N.gl, M, w.f(s), side, z, TIEF, g, y0); p = RA.stangenlinie(z, TIEF, y0); E.append((w.f(s), side * float(np.interp(2.735, p[:, 1], p[:, 0])), 2.735))
+        tube(N.au, M["stange"], np.array(E), .0155, 10)
+
+
+def rampe_innen(N, w, s0, z0):
+    """Kurze Rampe im Gang vom Türraum (z0) zum Niederflurboden, daneben liegt der Boden schon tief."""
+    M, f = N.M, w.f; RA.rampe(N.hu, M, [(f(s0), .470, z0), (f(s0 + .720), .550, NF)], NF); RA.querleiste(N.hu, M, f(s0 + .012), .470, z0, .030)
+    for side in (1, -1): senkrecht(N.hu, M["sockel"], [(f(s0), side * .470), (f(s0), side * yb(NF))], NF - .01, z0, (f(s0 + 5), side)); ebene_z(N.hu, M["innen_kante"], box(f(s0) - .002, min(side * .470, side * 1.3), f(s0) + .030, max(side * .470, side * 1.3)), z0 + .003, 1)
+
+
+def lueftung(N, x0, x1):
+    """Schräge Luftkästen in der Kehle vor der Blende über den Stufen mit dunklen Schlitzen (Pressefotos)."""
+    M = N.M; p = [(.560, 3.215), (.590, 3.150), (.830, 2.895), (.850, 2.880), (.850, 3.200)]
+    for side in (1, -1):
+        g = Polygon([(side * a, b) for a, b in p]); extrude_2d(N.hu, M["innen_wand"], g, x1 - x0, plane_map((x0, 0, 0), Y_, Z_, X_)); a, b = np.array(p[1]), np.array(p[2]); t = (b - a) / np.linalg.norm(b - a); n = np.array([t[1], -t[0]]); n = n if n[1] < 0 else -n
+        for i in range(4): q = a + (b - a) * (.20 + .20 * i) + n * .0008; add_box(N.hu, M["innen_schwarz"], (x1 - x0 - .08, .012, .001), ((x0 + x1) / 2, side * q[0], q[1]), rot=np.column_stack([X_, [0, side * t[0], t[1]], np.cross(X_, [0, side * t[0], t[1]])]))
 
 
 # ======================================================================= Endwagen
 def _endwagen(w, N, name, ka, sch, tueren):
-    M, hu, au, f = N.M, N.hu, N.au, w.f; sp = MA.S_TUER; zt = EIN; L = RA.SAEULE_L; sv, sh = sp - MA.TUER_B / 2 - L, sp + MA.TUER_B / 2 + L          # Türraum 11,09 bis 13,17
-    s1, s2 = 10.390, 10.740; sr = sh + .640; spod = 17.100; ys = .470; n = k = 0
-    # Böden: Hochflur, drei Stufen, Türraum, Rampe, Niederflur, Podest
-    bx = lambda a, b, y=RA.yb(NF): box(min(f(a), f(b)), -y, max(f(a), f(b)), y); R.boden(hu, M, bx(S_RW - .06, s1, RA.yb(HF)), HF); st = (HF - zt) / 3
-    for i, (a, b) in enumerate(((s1, s2), (s2, sv))): R.boden(hu, M, bx(a, b, ys), HF - (i + 1) * st, "boden_dunkel")
-    for i, a in enumerate((s1, s2, sv)): z = HF - i * st; senkrecht(hu, M["boden_dunkel"], [(f(a), -ys), (f(a), ys)], z - st, z, (f(a + 5), 0), .5); RA.kante(hu, M, f(a), -ys, ys, z, -1)
-    R.boden(hu, M, bx(s1, 10.424, RA.yb(HF)).difference(box(-99, -ys, 99, ys)), HF)          # Hochflur neben der ersten Stufe bis an die Schränke
-    RA.rampe(hu, M, f(sr), f(sh), NF, zt); R.boden(hu, M, bx(sr, spod), NF); RA.podeste(hu, M, f(spod), f(S_END), GANG, PODEST, auf=(f(spod), NF, f(spod + 1.240))); _podeststirn(hu, M, f(spod), 1, NF); tuerraum(N, w, sch, zt)
-    # Wände und Decke
-    RA.decke(hu, N.li, M, f(S_END), f(S_RW))
+    M, hu, au, f = N.M, N.hu, N.au, w.f; c = MA.S_TUER; sv, sh = c - TR, c + TR; pod, end = MA.L_EW - E_POD, MA.L_EW - E_WAND; sx = (sv - .600, sv - .300, sv); hb = (.420, .445, .470); n = k = 0
+    # Böden: Hochflur mit Stufen und Sockeln, Türraum, Rampe, Niederflur, Podest
+    R.boden(hu, M, box(f(S_KANTE), -yb(HF), f(S_RW - .05), yb(HF)).union(box(f(sx[0]), -Y_S - .01, f(S_KANTE) + .01, Y_S + .01)), HF); RA.stufen(hu, M, f, EIN, HF, sx, hb, Y_S + .01)
+    for s in (1, -1): R.boden(hu, M, Polygon([(f(sx[0]) + .002, s * hb[0]), (f(sv), s * hb[2]), (f(sv), s * (Y_S + .01)), (f(sx[0]) + .002, s * (Y_S + .01))]), HF)
+    tuerraum(N, w, sch, c - MA.TUER_B / 2 - S_KANTE, TR - MA.TUER_B / 2, sv - .06, sh); rampe_innen(N, w, sh, EIN); R.boden(hu, M, box(f(pod), -yb(NF), f(sh), yb(NF)), NF); RA.podest(hu, M, f(MA.L_EW), 1, NF, GANG, PODEST, False)
+    # Decken, Blende, Wände
+    xb = f(S_KANTE); RA.decke(hu, N.li, M, HOCH, xb, f(S_RW), kuppel=(f(7.55),)); RA.decke(hu, N.li, M, TIEF, f(end), xb - .055, [(f(end), w.tuer[0] - .030), (w.tuer[1] + .030, xb - .055)], (f(c), f(18.95)))
+    RA.blende(hu, N.sm, M, sch, xb, zeichen="weg_wc" if w.erste else "weg_vorn"); lueftung(N, xb, f(10.050)); schrankseite(N, xb, 1, HF, HOCH, 2.870); schrankseite(N, f(sh), -1, NF); RA.laufschrift(au, N.zv, M, sch, xb - .090, 0, 2.927, -1, .86, 3.000)
     for side in (1, -1):
-        wandzug(N, w, side, 0, 0, HF, S_RW, 10.420, ablage=2.990); wandzug(N, w, side, 0, 0, NF, sh, spod, ablage=2.620); wandzug(N, w, side, 0, 0, PODEST, spod, S_END, ablage=2.800)
-        RA.schrank(hu, M, f(10.420), f(sv - .005), side, ys, zt, HF + 1.02, -1, papier=side > 0); g = RA._querschnitt(side, ys + .03, HF + 1.05, 2.98); [ebene_x(N.gl, M["glas_innen"], g, f(10.440) + e * .004, e) for e in (1, -1)]; _wandstueck(hu, M, side, f(sv), f(10.420), HF + 1.02)
-        for s, z in ((10.440, HF), (sv - .03, zt)): RA.stange_senkrecht(au, M, f(s), side * (ys + .02), z)
-        tube(au, M["stange"], bau.fillet_path([(f(10.440), side * (ys + .02), HF + .92), (f(10.560), side * (ys - .035), HF + .92), (f(sv - .16), side * (ys - .035), zt + .92), (f(sv - .03), side * (ys + .02), zt + .92)], .05, 3), .0150, 8)
-    tueren.append(fuehrerstandswand(N, w, sch, name, ka)); RA.endwand(hu, N.zv, N.sm, M, sch, f(S_END), 1, .850, GANG)
+        wandzug(N, w, side, HF, S_RW, S_KANTE, HOCH); wandzug(N, w, side, NF, sh, pod); wandzug(N, w, side, PODEST, pod, end); ablage_tief(N, w, side, [(13.780, 15.870), (15.870, 17.960)]); g = [(4.620, 5.600), (5.600, 6.580), (6.580, 7.500), (7.500, 8.440)] if w.erste else [(4.620 + .944 * i, 4.620 + .944 * (i + 1)) for i in range(6)]
+        for q, m in ((g, "ablage_hell"),) + ((([(8.620, 9.452), (9.452, 10.284)], "ablage_hell"),) if w.erste else ()): RA.ablage(au, M, side, [tuple(sorted((f(a), f(b)))) for a, b in q], .690, 3.062, 1.120, 2.972, .026, .011, m, None)
+        for s in (15.255, 17.345): fensterzubehoer(N, w, sch, side, s)
+        y = side * 1.060; [sch.innen(N.sm, q, (xb + .002, y + e, 2.600), (0, 1, 0), Z_ if q != "pfeil_rot" else (0, 0, 1), (1, 0, 0), .95) for q, e in (("pfeil_rot", -.040), ("loescher", .040))]
+    # Stufen: graue Platten auf den Sockeln mit Abfallbehälter, Glas, Bildschirm rechts, Faltblätter links, Handlauf
+    for side in (1, -1):
+        g = RA.spiegel(box(.530, HF, Y_S + .004, 1.930), side); platte_x(hu, M["saeule"], g, f(sv) + .010, .022); a, b = sorted((side * .610, side * .840)); RA.eimer(au, N.sm, M, sch, f(sv) + .009, -1, a, b, 1.510, 1.920)
+    stangenpaar(N, w, sv, sh, HF + .008, EIN, (.492, Y_ST), (1.900, None)); RA.monitor(au, N.dm, M, sch, (f(sv) - .006, -.735, 2.235), (-1, 0, 0)); RA.prospekte(au, M, f(sv) - .004, -1, .700, 2.180); p = [(f(sx[0]) - .020, -(hb[0] + .024), HF), (f(sx[0]) - .020, -(hb[0] + .024), HF + .620), (f(sx[0]) - .090, -(hb[0] + .030), HF + .800), (f(sx[0]) - .210, -(hb[0] + .036), HF + .760), (f(sv), -.492, HF + .520)]; tube(au, M["stange"], fillet_path(p, .075, 4), .0165, 10)
+    # Wände quer: Führerstand, Klassentrennung, Wagenende
+    tueren.append(fuehrerstandswand(N, w, sch, name, ka)); RA.endwand(hu, N.sm, M, sch, f(end), 1, GANG - .02)
     # Sitze
-    if w.erste:
-        n += reihen(N, w, [(4.570, 1), (6.490, -1)], HF, 1); n += reihen(N, w, [(6.620, 1), (8.520, -1), (9.420, -1), (10.320, -1)], HF); tueren.append(klassenwand(N, w, sch, name, ka, 6.555))
+    if w.erste: n += reihen(N, w, [(4.560, 1), (6.500, -1)], HF, 1); n += reihen(N, w, [(6.540, 1), (8.480, -1)], HF, 1); n += reihen(N, w, [(8.580, 1), (10.340, -1)], HF); tueren.append(klassenwand(N, w, sch, name, ka, 8.530))
     else: n += reihen(N, w, [(4.560, 1), (5.360, 1), (6.160, 1), (7.920, -1), (8.720, -1), (9.520, -1), (10.320, -1)], HF)
-    n += reihen(N, w, [(17.150, 1), (18.850, -1), (19.630, -1)], PODEST)
-    # Mehrzweckbereich mit Klappsitzen
-    q = [14.080 + .505 * i for i in range(6)]
-    for side in (1, -1):
-        k += klappsitze(N, w, q, side, NF); RA.trennwand(au, N.gl, M, f(spod), side, GANG_Y, NF, NF + 1.18, 2.560); _anlehnstange(N, w, side, q[0] - .25, q[-1] + .25, NF); ausgangszeichen(N, w, sch, side, 16.90, 2.760, -1); ausgangszeichen(N, w, sch, side, 8.570, 2.420, 1)
-    [sch.innen(N.sm, "mehrzweck", (f(15.255), q * (wy(2.76) - .003), 2.760), (q, 0, 0), Z_, (0, -q, 0), .8) for q in (1, -1)]; R.doppelmonitor(au, N.dm, M, sch, f(13.60), RA.Z_D - .006); R.schlaufen(au, M, f(16.60), 5, .50, RA.Z_D - .012); return n, k
-
-
-GANG_Y = 0.330                        # halbe Gangbreite an Podesten und Trennwänden
-
-
-def _podeststirn(hu, M, x, d, z0):
-    """Stirnflächen der Podeste über dem Boden z0; d = Richtung (x) zur tieferen Seite."""
-    yb = RA.yb(z0)
-    for y0, y1, z in ((GANG_Y, yb, PODEST), (-yb, -GANG_Y, PODEST)): senkrecht(hu, M["boden_dunkel"], [(x, y0), (x, y1)], z0, z, (x + d * 5, (y0 + y1) / 2), .5)
-
-
-def _wandstueck(hu, M, side, xa, xb, z0):
-    a, b = sorted((xa, xb)); RA.wand(hu, M, side, a, b, z0)
-
-
-def _anlehnstange(N, w, side, sa, sb, z0, z=.94):
-    """Waagerechte Haltestange vor den Fenstern des Mehrzweckbereichs (über den Klappsitzen)."""
-    y = float(wy(z0 + 1.12)); a, b = sorted((w.f(sa), w.f(sb))); zz = z0 + 1.155; tube(N.au, N.M["stange"], bau.fillet_path([(a, side * y, zz), (a, side * (y - .070), zz), (b, side * (y - .070), zz), (b, side * y, zz)], .045, 3), .0150, 8)
-    for x in np.linspace(a, b, 4)[1:-1]: tube(N.au, N.M["stange"], np.array([(x, side * (y + .002), zz), (x, side * (y - .070), zz)]), .010, 6)
+    n += reihen(N, w, [(13.840, 1), (14.680, 1), (15.510, 1), (17.190, -1)], NF); n += reihen(N, w, [(17.150, 1), (18.780, -1), (19.650, -1)], PODEST); k += sum(klappsitze(N, w, [13.420], side, NF) for side in (1, -1)); return n, k
 
 
 def fuehrerstandswand(N, w, sch, name, ka):
-    """Rückwand des Führerstands: Drehtür mit Fenster, Laufschrift darüber, Aushänge. Tür als eigenes Objekt."""
-    M, hu = N.M, N.hu; x = w.f(S_RW); xk = w.f(S_RW - .050); q = RA.deckenumriss(unten=HF); t = rrect(-.325, HF - .2, .325, HF + 1.900, .05, 4); ebene_x(hu, M["innen_wand"], q.difference(t), x, -1); ebene_x(hu, M["tf_wand"], RA.deckenumriss(unten=HF - .22).buffer(.02).difference(t), xk, 1); ra = t.buffer(.026, join_style=1).difference(t).intersection(box(-9, HF, 9, 9)); platte_x(hu, M["saeule"], ra, x, -.014); platte_x(hu, M["saeule"], ra, xk, .012); extrude_2d(hu, M["saeule"], t.buffer(.0015).difference(t).intersection(box(-9, HF, 9, 9)), .050, plane_map((x, 0, 0), Y_, Z_, X_))
-    mb = MeshBuilder(); g = rrect(-.321, HF + .010, .321, HF + 1.896, .046, 4); fe = rrect(-.180, HF + 1.080, .180, HF + 1.700, .04, 4); xm = (x + xk) / 2; extrude_2d(mb, M["innen_wand"], g.difference(fe), .036, plane_map((xm - .018, 0, 0), Y_, Z_, X_))
+    """Rückwand des Führerstands: Drehtür mit Fenster, Laufschrift darüber, Bildschirm und Aushänge. Tür als eigenes Objekt."""
+    M, hu = N.M, N.hu; x = w.f(S_RW); xk = w.f(S_RW - .050); zt = HF + 1.735; t = rrect(-.325, HF - .2, .325, zt, .05, 4); ebene_x(hu, M["innen_wand"], HOCH.umriss(HF).difference(t), x, -1); ebene_x(hu, M["tf_wand"], FST.umriss(HF - .22).buffer(.02).difference(t), xk, 1); ra = t.buffer(.026, join_style=1).difference(t).intersection(box(-9, HF, 9, 9)); platte_x(hu, M["saeule"], ra, x, -.014); platte_x(hu, M["saeule"], ra, xk, .012); extrude_2d(hu, M["saeule"], t.buffer(.0015).difference(t).intersection(box(-9, HF, 9, 9)), .050, plane_map((x, 0, 0), Y_, Z_, X_))
+    mb = MeshBuilder(); g = rrect(-.321, HF + .010, .321, zt - .004, .046, 4); fe = rrect(-.180, HF + .980, .180, HF + 1.560, .04, 4); xm = (x + xk) / 2; extrude_2d(mb, M["innen_wand"], g.difference(fe), .036, plane_map((xm - .018, 0, 0), Y_, Z_, X_))
     for e in (1, -1): ebene_x(mb, M["innen_schwarz"], fe.buffer(.018).difference(fe), xm + e * .0186, e); ebene_x(mb, M["glas_hc"], fe, xm + e * .006, e)
-    for e in (1, -1): add_box(mb, M["edelstahl"], (.008, .044, .200), (xm + e * .021, -.268, HF + 1.02), r=.003, seg=1); tube(mb, M["edelstahl"], np.array([(xm + e * .024, -.268, HF + 1.05), (xm + e * .060, -.268, HF + 1.05), (xm + e * .060, -.150, HF + 1.05)]), .0085, 8)
-    c = np.array([xm, .318, HF]); mb.localize(c); o = mb.build(name + "_Fst_Tuer", None, ka); set_frame(o, c); o["drehen_z"] = math.radians(80); RA.laufschrift(N.au, N.zv, M, sch, x - .026, 0, 3.252, -1, .92); u, n = (0, -1, 0), (-1, 0, 0)          # öffnet in den Führerstand
-    sch.innen(N.sm, "netzplan", (x - .002, .770, HF + 1.36), u, Z_, n, .80); sch.innen(N.sm, "nichtraucher", (x - .002, -.440, HF + 1.62), u, Z_, n, .9); sch.innen(N.sm, "loescher_r" if w.erste else "loescher_l", (x - .002, -.560, HF + 1.60), u, Z_, n, .8); return o
+    for e in (1, -1): add_box(mb, M["edelstahl"], (.008, .044, .200), (xm + e * .021, -.268, HF + .960), r=.003, seg=1); tube(mb, M["edelstahl"], np.array([(xm + e * .024, -.268, HF + .990), (xm + e * .060, -.268, HF + .990), (xm + e * .060, -.150, HF + .990)]), .0085, 8)
+    c = np.array([xm, .318, HF]); mb.localize(c); o = mb.build(name + "_Fst_Tuer", None, ka); set_frame(o, c); o["drehen_z"] = math.radians(80); RA.laufschrift(N.au, N.zv, M, sch, x - .034, 0, 3.110, -1, .84); u, n = (0, -1, 0), (-1, 0, 0)          # öffnet in den Führerstand
+    RA.monitor(N.au, N.dm, M, sch, (x - .002, -.640, 2.640), n); sch.innen(N.sm, "netzplan", (x - .002, .770, HF + 1.330), u, Z_, n, .80); sch.innen(N.sm, "nichtraucher", (x - .002, -.440, HF + .960), u, Z_, n, .9); sch.innen(N.sm, "kamera", (x - .002, -.560, HF + .960), u, Z_, n, .8); return o
 
 
 def klassenwand(N, w, sch, name, ka, s):
     """Glastrennwand zwischen 1. und 2. Klasse mit Glas-Drehtür."""
     M = N.M; x = w.f(s); ya = .365
     for side in (1, -1):
-        RA.trennwand(N.au, N.gl, M, x, side, ya, HF, HF + .02, 3.300)
-        for e in (1, -1): u = (0, e, 0); sch.innen(N.sm, "eins", (x + e * .0055, side * .800, HF + 1.52), u, Z_, (e, 0, 0), 1.2); sch.innen(N.sm, "glasband", (x + e * .0055, side * .800, HF + 1.08), u, Z_, (e, 0, 0), 1.35)
-    z = 3.240; add_box(N.au, M["alu"], (.034, 2 * ya, .050), (x, 0, z + .025), r=.004, seg=1); mb = MeshBuilder(); g = box(-ya + .035, HF + .030, ya - .030, z - .010)
+        RA.trennwand(N.au, N.gl, M, x, side, ya, HF, HOCH)
+        for e in (1, -1): u = (0, e, 0); sch.innen(N.sm, "eins", (x + e * .0055, side * .720, HF + 1.420), u, Z_, (e, 0, 0), 1.0); sch.innen(N.sm, "glasband", (x + e * .0055, side * .770, HF + 1.080), u, Z_, (e, 0, 0), 1.25)
+    z = 3.170; add_box(N.au, M["alu"], (.034, 2 * ya, .046), (x, 0, z + .023), r=.004, seg=1); mb = MeshBuilder(); g = box(-ya + .035, HF + .030, ya - .030, z - .010)
     for e in (1, -1): ebene_x(mb, M["glas_innen"], g, x + e * .004, e)
     for a, b, zz, h in ((-ya + .030, ya - .025, HF + .022, .045), (-ya + .030, ya - .025, z - .045, .035)): add_box(mb, M["alu"], (.026, b - a, h), (x, (a + b) / 2, zz + h / 2), r=.003, seg=1)
-    for e in (1, -1): tube(mb, M["stange"], bau.fillet_path([(x + e * .008, -ya + .085, HF + .80), (x + e * .050, -ya + .085, HF + .80), (x + e * .050, -ya + .085, HF + 1.30), (x + e * .008, -ya + .085, HF + 1.30)], .025, 3), .0110, 8); sch.innen(N.sm, "glasband", (x + e * .0050, 0, HF + 1.08), (0, e, 0), Z_, (e, 0, 0), 1e-3)
+    for e in (1, -1): tube(mb, M["stange"], fillet_path([(x + e * .008, -ya + .085, HF + .80), (x + e * .050, -ya + .085, HF + .80), (x + e * .050, -ya + .085, HF + 1.30), (x + e * .008, -ya + .085, HF + 1.30)], .025, 3), .0110, 8)
     c = np.array([x, ya - .022, HF]); mb.localize(c); o = mb.build(name + "_Glastuer", None, ka); set_frame(o, c); o["drehen_z"] = math.radians(-84); return o
 
 
 # ======================================================================= Mittelwagen
+def _wagenenden(N, w, sch, tuer_vorn, stufe):
+    """Beide Wagenenden eines Mittelwagens: Podeste, Endwände, Wände darüber. tuer_vorn: das vordere Podest grenzt an den Türraum."""
+    M, hu, f, e = N.M, N.hu, w.f, MA.L_MW
+    for d, xg, tuer in ((-1, f(0.0), tuer_vorn), (1, f(e), not tuer_vorn)): RA.podest(hu, M, xg, d, w.z_ein if tuer else NF, GANG, PODEST, tuer, stufe if tuer else None); RA.endwand(hu, N.sm, M, sch, xg + d * E_WAND, d, GANG - .02)
+    for side in (1, -1): wandzug(N, w, side, PODEST, E_WAND, E_POD + (.030 if tuer_vorn else 0)); wandzug(N, w, side, PODEST, e - E_POD - (0 if tuer_vorn else .030), e - E_WAND)
+
+
+def _podestglas(N, w, sch, s, d, z=PODEST + .014):
+    """Abfallbehälter, Bildschirm (rechts) und Faltblätter (links) an den Scheiben zwischen Podest und Türraum; d = Richtung (x) zum Türraum."""
+    M = N.M; x = w.f(s)
+    for side in (1, -1): a, b = sorted((side * .610, side * .840)); RA.eimer(N.au, N.sm, M, sch, x + d * .006, d, a, b, 1.420, 1.840)
+    r = -1 if d < 0 else 1; RA.monitor(N.au, N.dm, M, sch, (x + d * .006, r * .735, 2.180), (d, 0, 0)); RA.prospekte(N.au, M, x + d * .006, d, -r * .720, 2.120)
+
+
 def _mittelwagen(w, N, name, ka, sch, tueren):
-    M, hu, au, f = N.M, N.hu, N.au, w.f; zt = w.z_ein; L = RA.SAEULE_L; sp = w.s_tuer; sv, sh = sp - MA.TUER_B / 2 - L, sp + MA.TUER_B / 2 + L; e = MA.L_MW; pv, ph = 2.910, e - 2.910; n = k = 0; bx = lambda a, b, y=RA.yb(NF): box(min(f(a), f(b)), -y, max(f(a), f(b)), y)
-    RA.decke(hu, N.li, M, f(e - S_VORN), f(S_VORN)); z1 = zt + (GANG - zt) / 2; RA.podeste(hu, M, f(S_VORN), f(pv), GANG, PODEST, auf=(f(pv), NF, f(pv - 1.240)) if w.wc else (f(pv), zt, f(pv - .620))); RA.podeste(hu, M, f(ph), f(e - S_VORN), GANG, PODEST, auf=(f(ph), z1, f(ph + .910)) if w.wc else (f(ph), NF, f(ph + 1.240))); tuerraum(N, w, sch, zt); RA.endwand(hu, N.zv, N.sm, M, sch, f(S_VORN), -1, .850, GANG); RA.endwand(hu, N.zv, N.sm, M, sch, f(e - S_VORN), 1, .850, GANG)
-    offen = lambda side: (4.780, 6.900) if w.wc and side < 0 else None
-    for side in (1, -1): wandzug(N, w, side, 0, 0, PODEST, S_VORN, pv, ablage=2.800); wandzug(N, w, side, 0, 0, PODEST, ph, e - S_VORN, ablage=2.800)
-    n += reihen(N, w, [(.420, 1), (1.190, 1), (2.860, -1)], PODEST); n += reihen(N, w, [(e - 2.860, 1), (e - 1.190, -1), (e - .420, -1)], PODEST)
-    if not w.wc:
-        sr = sh + .640; _podeststirn(hu, M, f(pv), -1, zt); _podeststirn(hu, M, f(ph), 1, NF); RA.rampe(hu, M, f(sr), f(sh), NF, zt); R.boden(hu, M, bx(sr, ph), NF); q = [5.930, 6.430, 6.930 - .02]
-        for side in (1, -1): wandzug(N, w, side, 0, 0, NF, sh, ph, ablage=2.620); k += klappsitze(N, w, q, side, NF); _anlehnstange(N, w, side, q[0] - .25, q[-1] + .20, NF); RA.trennwand(au, N.gl, M, f(7.190), side, GANG_Y, NF, NF + 1.18, 2.560); RA.trennwand(au, N.gl, M, f(ph), side, GANG_Y, NF, PODEST + .02, 2.700); RA.trennwand(au, N.gl, M, f(pv), side, GANG_Y, PODEST, PODEST + .95, 2.760, zboden=zt)
-        n += reihen(N, w, [(7.235, 1), (8.035, 1), (8.835, 1), (10.650, -1), (11.450, -1), (12.250, -1), (13.050, -1)], NF); R.doppelmonitor(au, N.dm, M, sch, f(5.450), RA.Z_D - .006); R.doppelmonitor(au, N.dm, M, sch, f(12.70), RA.Z_D - .006); [ausgangszeichen(N, w, sch, side, 7.080, 2.760, -1) for side in (1, -1)]; [ausgangszeichen(N, w, sch, side, 11.250, 2.760, -1) for side in (1, -1)]; loescher(N, f(sh) - .005, .985, zt + .10, -1, -1); sch.innen(N.sm, "loescher_r", (f(sh) - .0010, 1.045, zt + .86), (0, -1, 0), Z_, (-1, 0, 0), .55)
-    else: n2, k2 = _wc_wagen(w, N, name, ka, sch, tueren, sv, sh, pv, ph, zt); n += n2; k += k2
-    return n, k
+    M, hu, au, f = N.M, N.hu, N.au, w.f; c = w.s_tuer; e = MA.L_MW; sp, sh = E_POD + .030, c + TR; pod = e - E_POD; x0, x1 = w.tuer; n = k = 0
+    _wagenenden(N, w, sch, True, None); tuerraum(N, w, sch, c - MA.TUER_B / 2 - sp, TR - MA.TUER_B / 2, E_POD - .02, sh); rampe_innen(N, w, sh, EIN); R.boden(hu, M, box(f(pod), -yb(NF), f(sh), yb(NF)), NF); RA.decke(hu, N.li, M, TIEF, f(e - E_WAND), f(E_WAND), [(f(e - E_WAND), x0 - .030), (x1 + .030, f(E_WAND))], (f(1.05), f(c), f(9.45), f(e - 1.05)))
+    schrankseite(N, f(sp), 1, PODEST); schrankseite(N, f(sh), -1, NF); stangenpaar(N, w, sp, sh, PODEST + .014, EIN); _podestglas(N, w, sch, sp, -1); RA.laufschrift(au, N.zv, M, sch, f(sh + .050), 0, 2.900, -1, .90, 3.000)
+    for side in (1, -1):
+        wandzug(N, w, side, NF, sh, pod); ablage_tief(N, w, side, [(5.640 + 2.090 * i, 7.730 + 2.090 * i) for i in range(4)]); k += klappsitze(N, w, [5.220], side, NF)
+        for s in (7.065, 11.240): fensterzubehoer(N, w, sch, side, s)
+    n += reihen(N, w, [(.400, 1), (1.300, 1), (2.945, -1)], PODEST); n += reihen(N, w, [(5.700 + .837 * i, 1) for i in range(8)] + [(13.240, -1)], NF); n += reihen(N, w, [(13.200, 1), (14.830, -1), (15.700, -1)], PODEST); return n, k
 
 
-def _wc_wagen(w, N, name, ka, sch, tueren, sv, sh, pv, ph, zt):
-    """Mittelteil des 443 2xx: Sitzgruppe, barrierefreies WC, Mehrzweckbereich mit zwei Rollstuhlplätzen, Einstieg in 0,6 m Höhe."""
-    M, hu, au, f = N.M, N.hu, N.au, w.f; sr = sv - .620; bx = lambda a, b, y=RA.yb(NF): box(min(f(a), f(b)), -y, max(f(a), f(b)), y); n = k = 0; wa, we = 4.780, 6.900
-    _podeststirn(hu, M, f(pv), -1, NF); R.boden(hu, M, bx(pv, sr), NF); RA.rampe(hu, M, f(sv), f(sr), zt, NF); z1 = zt + (GANG - zt) / 2; sa = sh - .150          # eine Stufe vom tiefen Einstieg, dann Rampe zum erhöhten Gang
-    R.boden(hu, M, bx(sa, sh, 1.11), z1, "boden_dunkel"); senkrecht(hu, M["boden_dunkel"], [(f(sa), -1.11), (f(sa), 1.11)], zt, z1, (f(sa - 5), 0), .5); RA.kante(hu, M, f(sa), -1.11, 1.11, z1, 1);
-    for side in (1, -1): hu.add(np.array([(f(sv) - .30, side * RA.yb(zt), zt - .01), (f(sv), side * RA.yb(zt), zt - .01), (f(sr), side * (RA.yb(NF) - .004), NF - .003), (f(sr), side * (RA.yb(NF) - .004), NF + .012), (f(sv) - .30, side * (RA.yb(NF) - .004), NF + .012)]), [(0, 1, 2, 3, 4)], M["boden_dunkel"], flip_to=np.tile([0, -side, 0.0], (5, 1)), uvs=np.array([(0, 0), (.6, 0), (1.8, .2), (1.8, .23), (0, .23)]))          # Sockel an der Rampe
-    for side in (1, -1): senkrecht(hu, M["boden_dunkel"], [(f(sh), side * GANG_Y), (f(sh), side * RA.yb(zt))], zt, PODEST, (f(sh - 5), side), .5); RA.trennwand(au, N.gl, M, f(ph), side, GANG_Y, PODEST, PODEST + .95, 2.760, zboden=z1); RA.trennwand(au, N.gl, M, f(pv), side, GANG_Y, NF, PODEST + .02, 2.700)
-    wandzug(N, w, 1, 0, 0, NF, pv, sv, ablage=None); RA.ablage(au, N.gl, M, 1, f(wa) + .03, f(pv) - .03, 2.620); wandzug(N, w, -1, 0, 0, NF, pv, wa, ablage=2.620); wandzug(N, w, -1, 0, 0, NF, we, sv)
-    n += reihen(N, w, [(2.960, 1), (4.700, -1)], NF); tueren.append(wc(N, w, sch, name, ka, wa, we)); k += klappsitze(N, w, [5.330, 5.835, 6.340], 1, NF); q = [7.250 + .505 * i for i in range(6)]; k += klappsitze(N, w, q, 1, NF); _anlehnstange(N, w, 1, q[0] - .25, q[-1] + .25, NF); k += klappsitze(N, w, [9.420, 9.925], -1, NF); _anlehnstange(N, w, -1, 7.10, 10.18, NF)
-    # Rollstuhlplätze: Zeichen, Sprechstelle, Bodenzeichen
-    y = float(wy(NF + 1.55)) - .003
-    for s in (7.120, 8.970): sch.innen(N.sm, "rolli", (f(s), -y, NF + 1.56), (-1, 0, 0), Z_, (0, 1, 0), 1.0)
-    for s in (7.65, 8.60): sch.innen(N.sm, "rolli_boden", (f(s), -.83, NF + .002), (0, 1, 0), (-1, 0, 0), Z_, 1.0)
-    ys = float(wy(NF + 1.10)); add_box(hu, M["innen_grau"], (.110, .016, .180), (f(8.970), -ys + .006, NF + 1.12), r=.006, seg=1); sch.innen(N.sm, "sprechstelle", (f(8.970), -ys + .0152, NF + 1.12), (-1, 0, 0), Z_, (0, 1, 0), .92); T = mat4(bau.frame_from_axis((0, 1, 0)), (f(8.970), -ys + .015, NF + 1.082)); add_lathe(hu, M["gruen"], [(0, .009), (.016, .008), (.020, 0.0)], 14, T)
-    R.doppelmonitor(au, N.dm, M, sch, f(10.55), RA.Z_D - .006); R.doppelmonitor(au, N.dm, M, sch, f(3.83), RA.Z_D - .006); R.schlaufen(au, M, f(10.10), 5, .50, RA.Z_D - .012); sch.innen(N.sm, "mehrzweck", (f(9.035), wy(2.70) - .003, 2.700), (1, 0, 0), Z_, (0, -1, 0), .8); [ausgangszeichen(N, w, sch, side, 6.990, 2.700, 1) for side in (1,)]
-    yw = float(wy(NF + 1.45)) - .003; sch.innen(N.sm, "netzplan", (f(6.690 - .02), yw, NF + 1.560), (1, 0, 0), Z_, (0, -1, 0), .85); sch.innen(N.sm, "plakat", (f(5.050), yw, NF + 1.560), (1, 0, 0), Z_, (0, -1, 0), .85); return n, k
+WA_, WE_ = 4.780, 6.900               # WC-Kabine von/bis (s)
+
+
+def _wc_wagen(w, N, name, ka, sch, tueren):
+    """Wagen 443 2xx: Sitzgruppen, WC links, Rollstuhlplatz hinter dem WC, Fahrradplätze gegenüber, tiefer Einstieg."""
+    M, hu, au, f = N.M, N.hu, N.au, w.f; c = w.s_tuer; e = MA.L_MW; zt = w.z_ein; sv, sp = c - TR, e - E_POD - .030; x0, x1 = w.tuer; sr = sv - .700; n = k = 0
+    _wagenenden(N, w, sch, False, .750); tuerraum(N, w, sch, TR - MA.TUER_B / 2, sp - c - MA.TUER_B / 2, sv, sp + .05); RA.decke(hu, N.li, M, TIEF, f(e - E_WAND), f(E_WAND), [(f(e - E_WAND), x0 - .030), (x1 + .030, f(E_WAND))], (f(1.05), f(8.40), f(c), f(e - 1.05)))
+    R.boden(hu, M, box(f(sr), -yb(NF), f(E_POD), yb(NF)), NF); RA.rampe(hu, M, [(f(sr), yb(NF), NF), (f(sv), yb(zt), zt)], None, kante=False); RA.querleiste(hu, M, f(sr), 1.30, NF, .030); RA.querleiste(hu, M, f(sv), 1.30, zt, .030)
+    schrankseite(N, f(sv), 1, zt); schrankseite(N, f(sp), -1, PODEST); stangenpaar(N, w, sv, sp, zt, PODEST + .014); _podestglas(N, w, sch, sp, 1); RA.laufschrift(au, N.zv, M, sch, f(4.660), 0, 2.900, 1, .90, 3.000); RA.laufschrift(au, N.zv, M, sch, f(sv - .050), 0, 2.900, 1, .90, 3.000)
+    wandzug(N, w, -1, NF, E_POD, sv); wandzug(N, w, 1, NF, E_POD, WA_); wandzug(N, w, 1, NF, WE_, sv)
+    for side in (1, -1): RA.wand(hu, M, side, f(sv), f(sr), zt - .02, NF + .02); y = float(wy(NF)) - .070; senkrecht(hu, M["heizkanal"], [(f(sr), side * y), (f(sv), side * y)], zt - .01, NF + .01, (f(sv), 0)); ablage_tief(N, w, side, [(2.100, 4.190), (4.190, 4.740)])
+    [fensterzubehoer(N, w, sch, side, 2.780) for side in (1, -1)]; [fensterzubehoer(N, w, sch, side, 9.035) for side in (1, -1)]
+    # Sitze: Podeste, Sitzgruppe vor dem WC, rechts davon die Gruppe für Kinder mit Spieltisch
+    n += reihen(N, w, [(.400, 1), (1.270, 1), (2.900, -1)], PODEST); n += reihen(N, w, [(13.155, 1), (14.800, -1), (15.700, -1)], PODEST); g = [(2.860, 1), (4.540, -1)]; n += reihen(N, w, g, NF, 2, (1,)); n += reihen(N, w, g, NF, 2, (-1,), "stoff_kinder", False)
+    T = np.diag([1.0, -1.0, 1.0, 1.0]); T[:3, 3] = (f(3.700), 0, NF); au.extend(SI.tisch_spiel(M, sch, N.sm, float(wy(NF + .55))), T); sch.innen(N.sm, "spieltisch", (f(3.700), -.985, NF + .6215), (1, 0, 0), (0, 1, 0), Z_, 1.0)
+    tueren.append(wc(N, w, sch, name, ka))
+    # Rollstuhlplatz hinter dem WC: Klappsitze, Anprallbrett, Rufsäule
+    k += klappsitze(N, w, [7.170 + .470 * i for i in range(4)], 1, NF) + klappsitze(N, w, [9.240, 9.710], 1, NF) + klappsitze(N, w, [10.480], 1, NF); _brett(N, w, 8.900); _rufsaeule(N, w, sch, 10.090); y = float(wy(NF + 1.40)) - .003
+    [sch.innen(N.sm, "rolli", (f(s), y, NF + 1.400), (1, 0, 0), Z_, (0, -1, 0), .60) for s in (8.890, 9.190)]; _stellplatz(N, w, sch, 1, 7.050, 8.800, .560, "rolli_boden", (7.95,))
+    # Fahrradplätze gegenüber: Klappsitze neben dem WC, danach Anlehnbügel mit Gurten
+    k += klappsitze(N, w, [5.200 + .470 * i for i in range(8)], -1, NF); _radbuegel(N, w, 8.900, 11.060); _stellplatz(N, w, sch, -1, 8.800, sr, .600, "rad_boden", (9.250, 10.050)); return n, k
+
+
+def _brett(N, w, s, y0=.450, y1=1.200, z0=NF + .280, z1=NF + .850):
+    """Anprallbrett am Rollstuhlplatz: hellgraue Platte im orangen Rohrrahmen mit vier Haltern, Stange bis zur Decke, zwei Arme zur Wand."""
+    M = N.M; x = w.f(s); r = .070; g = np.asarray(rrect(y0, z0, y1, z1, r, 5).exterior.coords)[:-1]; m = len(g); t = np.roll(g, -1, 0) - np.roll(g, 1, 0); t /= np.linalg.norm(t, axis=1, keepdims=True); o = np.stack([t[:, 1], -t[:, 0]], 1); G = np.array([np.column_stack([np.full(m, x + .0165 * math.sin(a)), g + o * .0165 * math.cos(a)]) for a in np.linspace(0, 2 * math.pi, 9)]).transpose(1, 0, 2); gitter(N.au, np.concatenate([G, G[:1]]), M["stange"], None, (True, True)); platte_x(N.au, M["abfall"], rrect(y0 + .012, z0 + .012, y1 - .012, z1 - .012, r - .012, 4), x - .006, .012); a, b = (y0 + y1) / 2, (z0 + z1) / 2
+    for p, q in (((a, z1), (a, z1 - .120)), ((a, z0), (a, z0 + .120)), ((y0, b), (y0 + .100, b)), ((y1, b), (y1 - .100, b))): cylinder(N.au, M["stange"], (x, *p), (x, *q), .0125, 8); add_lathe(N.au, M["stange"], [(0, -.016), (.013, -.014), (.018, 0), (.013, .014), (0, .016)], 10, mat4(bau.frame_from_axis(X_), (x, *q)))
+    ys = .700; tube(N.au, M["stange"], np.array([(x, ys, NF), (x, ys, z0)]), .0165, 10); tube(N.au, M["stange"], np.array([(x, ys, z1), (x, ys, TIEF.z(ys) + .003)]), .0165, 10); add_lathe(N.au, M["stange"], [(.0165, .016), (.032, .011), (.034, 0.0)], 14, mat4(np.eye(3), (x, ys, NF))); add_lathe(N.au, M["stange"], [(.0165, .070), (.0245, .060), (.0245, .010), (.0165, 0.0)], 12, mat4(np.eye(3), (x, ys, z1)))
+    for z in (z0 + .140, z1 - .120): tube(N.au, M["stange"], np.array([(x, y1, z), (x, float(wy(z)) + .004, z)]), .0150, 8)
+
+
+def _rufsaeule(N, w, sch, s):
+    """Hellgraue Rufsäule am Rollstuhlplatz: Rollstuhlzeichen, blauer Taster, Gegensprechstelle, SOS (Fotos SIGNAL und Fischer)."""
+    M = N.M; x = w.f(s); y = float(wy(NF + .80)); t = .130; g = bau.smooth_poly([(x - .150, NF + .300), (x + .150, NF + .300), (x + .150, NF + 1.180), (x + .110, NF + 1.260), (x - .150, NF + 1.260)], .030, 3); P = plane_map((0, y - t, 0), X_, Z_, Y_); extrude_2d(N.hu, M["monitor_weiss"], g, t + .05, P); extrude_2d(N.hu, M["innen_schwarz"], bau.smooth_poly([(x - .110, NF + 1.255), (x + .080, NF + 1.255), (x + .060, NF + 1.300), (x - .090, NF + 1.300)], .015, 3), .090, plane_map((0, y - t + .015, 0), X_, Z_, Y_)); yo = y - t - .0015; u, n = (1, 0, 0), (0, -1, 0)
+    sch.innen(N.sm, "rolli", (x - .070, yo, NF + 1.165), u, Z_, n, .62); sch.innen(N.sm, "sprechstelle", (x + .060, yo, NF + 1.090), u, Z_, n, .95); T = mat4(bau.frame_from_axis(n), (x - .070, y - t, NF + 1.030)); add_lathe(N.hu, M["innen_blau"], [(0, .010), (.030, .009), (.036, .004), (.040, 0.0)], 18, T); add_lathe(N.hu, M["alu"], [(.036, .004), (.046, .003), (.048, 0.0)], 18, T); T = mat4(bau.frame_from_axis(n), (x + .060, y - t, NF + 1.010)); add_lathe(N.hu, M["gruen"], [(0, .008), (.014, .007), (.018, 0.0)], 14, T); add_box(N.hu, M["innen_fuge"], (.285, .0012, .003), (x, y - t - .0004, NF + .900))
+
+
+def _stellplatz(N, w, sch, side, sa, sb, y0, zeichen, lagen):
+    """Bodenmarkierung: dunkles Feld, gestrichelte weiße Linie zum Gang, Zeichen."""
+    M = N.M; a, b = sorted((w.f(sa), w.f(sb))); y1 = float(wy(NF)) - .100; lo, hi = sorted((side * y0, side * y1)); ebene_z(N.hu, M["boden_feld"], box(a, lo, b, hi), NF + .0015, 1); n = max(2, int(round((b - a) / .290))); l = (b - a) / n
+    for i in range(n): ebene_z(N.hu, M["bodenzeichen"], box(a + i * l + .06, side * y0 - .022, a + i * l + .06 + .165, side * y0 + .022), NF + .0030, 1)
+    for s in lagen: sch.innen(N.sm, zeichen, (w.f(s), side * (y0 + y1) / 2, NF + .0030), (0, 1, 0), (-1, 0, 0), Z_, .78)
+
+
+def _radbuegel(N, w, sa, sb, z=NF + .980):
+    """Anlehnbügel am Fahrradplatz: oranges Rohr unter der Fensterkante mit Bügeln zur Wand, schwarze Gurte (Foto DB, 1442)."""
+    M = N.M; a, b = sorted((w.f(sa), w.f(sb))); y = float(wy(z)); v = y - .085; tube(N.au, M["stange"], fillet_path([(a, -y - .003, z), (a, -v, z), (b, -v, z), (b, -y - .003, z)], .050, 4), .0165, 10); m = 4
+    for i in range(m):
+        x = a + (b - a) * (i + .55) / m; tube(N.au, M["stange"], fillet_path([(x, -v, z), (x, -v, z - .420), (x - .060, -v - .010, z - .480), (x - .110, -float(wy(z - .490)) - .003, z - .490)], .045, 3), .0140, 8); cylinder(N.au, M["stange"], (x, -v, z - .110), (x, -float(wy(z - .110)) - .003, z - .110), .0110, 8); q = x + .160; h = z - .070; yy = float(wy(h)); quader(N.au, M["innen_schwarz"], (q - .024, q + .024), (-yy - .002, -yy + .034), (h - .036, h + .036), r=.006); tube(N.au, M["innen_schwarz"], fillet_path([(q + .018, -yy + .020, h - .02), (q + .020, -yy + .030, h - .190), (q - .030, -yy + .032, h - .200), (q - .034, -yy + .030, h - .120)], .02, 3), .0055, 6)
 
 
 # ======================================================================= WC
-def wc(N, w, sch, name, ka, sa, sb):
-    """Barrierefreies WC zwischen s = sa und sb an der rechten Wagenseite; mechanische Schiebetür zum Mehrzweckbereich.
-    Lokale Koordinaten: p längs (0 an sa, nach hinten), q quer (0 an der Außenwand), z über Schienenoberkante."""
-    M = N.M; H, A, L = (MeshBuilder() for _ in range(3)); P, Q = sb - sa, 1.840; z0, zd = NF, 2.900; d = .040; yw = float(wy(1.9)); T = np.array([[-1.0, 0, 0, w.f(sa)], [0, 1.0, 0, -yw], [0, 0, 1.0, 0], [0, 0, 0, 1.0]]); wi, wa = M["innen_wand"], M["innen_grau"]; q0, q1 = .930, 1.790; zt = z0 + 2.020          # Türöffnung q0 bis q1
-    r = .09; ecke = [(P - r + r * math.sin(t), Q - r + r * math.cos(t)) for t in np.linspace(0, math.pi / 2, 7)]; zo = 3.300
-    quer = lambda o, b, h: Polygon([(yw - float(wy(min(z, 3.20))) - o, z) for z in np.append(np.arange(z0, h, .10), h)] + [(b, h), (b, z0)]).buffer(0)          # Querschnitt bis knapp hinter die Wandverkleidung
-    ebene_x(H, wi, quer(.012, Q, zo), 0, -1); senkrecht(H, wi, [(0, Q), (P - r + .002, Q)], z0, zo, (1, 9)); R.bogenwand(H, wi, np.array(ecke[:-1] + [ecke[-1]]), z0, zo, -1.0); ebene_x(H, wi, quer(.012, Q - r + .002, zo).difference(box(q0, z0 - 1, q1 - .04, zt)), P, 1)
-    ii = [(d, .02), (d, Q - d), (P - d, Q - d), (P - d, .02)]; senkrecht(H, wa, ii[1:3], z0, zd, (P / 2, Q / 2)); ebene_x(H, wa, quer(.0, Q - d, zd), d, 1); ebene_x(H, wa, quer(.0, Q - d, zd).difference(box(q0, z0 - 1, q1 - .04, zt)), P - d, -1); qu, qd = yw - float(wy(z0)), yw - float(wy(zd)); form = Polygon(ii).buffer(0); ebene_z(H, M["boden_dunkel"], Polygon([(d, qu), (d, Q - d), (P, Q - d), (P, qu)]), z0 + .003, 1, .5); ebene_z(H, M["innen_decke"], Polygon([(d, qd), (d, Q - d), (P - d, Q - d), (P - d, qd)]), zd, -1); ebene_z(L, M["innenlicht"], box(P / 2 - .55, .95, P / 2 + .55, 1.15), zd - .004, -1)
-    zz = np.linspace(z0, zd, 9); f = np.array([yw - float(wy(min(z, RA.Z_K))) for z in zz]); G = np.array([[(p, a + .010, z) for a, z in zip(f, zz)] for p in (d, P - d)]); H.add(G.reshape(-1, 3), [(i, i + 1, 9 + i + 1, 9 + i) for i in range(8)], wa, flip_to=np.tile([0, 1.0, 0], (18, 1)))          # Außenwand
-    for a, b in (((P, q0), (P - d, q0)), ((P, q1 - .04), (P - d, q1 - .04))): senkrecht(H, M["alu"], [a, b], z0, zt, (P - d / 2, (q0 + q1) / 2))
-    quader(H, M["alu"], (P - d, P), (q0, q1 - .04), (zt, zt + .012)); quader(H, M["alu"], (P + .004, P + .070), (.020, q1 + .010), (zt + .010, zt + .085), r=.006)          # Laufschiene
-    # Becken an der Wand p = 0, Waschtisch an der Außenwand, Spiegel, Griffe
-    kl = MeshBuilder(); K = lambda s: np.array([(s * .205 * math.sin(t) * (1.0 if math.cos(t) < 0 else .92), -s * .29 * math.cos(t) * (1.0 if math.cos(t) > 0 else .80)) for t in np.linspace(0, 2 * math.pi, 17)]); ring = [(.82, 0.0), (.86, .14), (1.0, .40), (1.0, .435), (.95, .445), (.74, .445), (.70, .42), (.45, .22), (.20, .16)]
-    gitter(kl, np.array([np.column_stack([K(s), np.full(17, z)]) for s, z in ring]), M["edelstahl"], None, (False, True), 0.0); gitter(kl, np.array([np.column_stack([K(s), np.full(17, z)]) for s, z in ((.98, .449), (.98, .470), (.60, .478), (.05, .478))]), M["keramik"], None, (False, True), 0.0); quader(kl, M["edelstahl"], (-.19, .19), (.20, .37), (0, .445), r=.02)
-    B = np.eye(4); B[:3, :3] = [[0, -1, 0], [1, 0, 0], [0, 0, 1]]; B[:3, 3] = (d + .365, 1.050, z0); A.extend(kl, B); quader(A, wi, (d, d + .100), (.62, 1.48), (z0, z0 + 1.10), r=.006)
-    g = bau.smooth_poly([(1.02, .03), (1.02, .420), (1.62, .420), (1.62, .03)], .06, 4).union(box(1.02, -.02, 1.62, .15)); bec = rrect(1.12, .110, 1.52, .360, .09, 4); R.saeulenkoerper(A, M["keramik"], g.difference(bec), z0 + .80, z0 + .845); R.saeulenkoerper(A, M["keramik"], g.buffer(-.030), z0 + .68, z0 + .80); ebene_z(A, M["keramik"], bec, z0 + .802, 1); tube(A, M["edelstahl"], bau.fillet_path([(1.32, .065, z0 + .84), (1.32, .065, z0 + .98), (1.32, .190, z0 + .965)], .03, 3), .012, 8)
-    quader(A, M["spiegel"], (1.04, 1.60), (.050, .058), (z0 + 1.05, z0 + 1.80)); quader(A, M["edelstahl"], (1.68, 1.90), (.040, .150), (z0 + 1.05, z0 + 1.38), r=.012); quader(A, M["edelstahl"], (.66, .86), (.040, .130), (z0 + .78, z0 + 1.00), r=.012); quader(A, M["edelstahl"], (1.70, 1.96), (.045, .300), (z0 + .02, z0 + .52), r=.012)
-    for p in ([(d + .10, .690, z0 + .78), (d + .80, .690, z0 + .78), (d + .80, .690, z0 + .64), (d + .10, .690, z0 + .64)], [(d + .10, 1.410, z0 + .78), (d + .80, 1.410, z0 + .78), (d + .80, 1.410, z0 + .64), (d + .10, 1.410, z0 + .64)], [(.98, .03, z0 + .92), (.98, .110, z0 + .92), (.98, .110, z0 + 1.45), (.98, .03, z0 + 1.45)]): R.handlauf(A, M, p, .0155, ecke=.045)
-    C = mat4(bau.frame_from_axis(X_), (d + .100, 1.300, z0 + .98)); add_lathe(A, M["innen_blau"], [(.028, .008), (.040, .006), (.044, 0.0)], 16, C); C = mat4(bau.frame_from_axis((0, -1, 0)), (.95, Q - d, z0 + .50)); add_lathe(A, M["rot_notruf"], [(0.0, .012), (.022, .010), (.030, 0.0)], 14, C)
-    for p in (1.50, 1.64): cylinder(A, M["schraube"], (p, Q - d, z0 + 1.65), (p, Q - d - .040, z0 + 1.65), .011, 8)
-    for m, t in ((N.hu, H), (N.li, L), (N.au, A)): m.extend(t, T)
-    e = np.array([w.f(sa) - P - .0015, 0, 0]); sch.innen(N.sm, "wc", e + [0, -yw + .62, z0 + 1.62], (0, -1, 0), Z_, (-1, 0, 0), 1.0); sch.innen(N.sm, "wc_rolli", e + [0, -yw + .62, z0 + 1.50], (0, -1, 0), Z_, (-1, 0, 0), 1.0); yo = -yw + Q + .0015; sch.innen(N.sm, "nichtraucher", (w.f(sa + .55), yo, z0 + 1.55), (-1, 0, 0), Z_, (0, 1, 0), 1.0); sch.innen(N.sm, "wc", (w.f(sb - .35), yo, z0 + 1.62), (-1, 0, 0), Z_, (0, 1, 0), 1.0)
-    # Schiebetür: läuft außen vor der Wand zur Fahrzeugseite
-    D = MeshBuilder(); xa = w.f(sa) - P; a, b = -yw + q0 - .035, -yw + q1 - .005; add_box(D, M["innen_wand"], (.030, b - a, 2.030), (xa - .026, (a + b) / 2, z0 + .014 + 1.015), r=.004, seg=1)
-    for n in (1, -1): add_box(D, M["edelstahl"], (.006, .060, .180), (xa - .026 - n * .017, b - .075, z0 + 1.02), r=.003, seg=1); add_lathe(D, M["edelstahl"], [(0, .046), (.018, .044), (.023, .034), (.016, .022), (.010, .003)], 14, mat4(bau.frame_from_axis((-n, 0, 0)), (xa - .026 - n * .019, b - .075, z0 + 1.04)))
-    c = np.array([xa - .026, (a + b) / 2, z0]); D.localize(c); o = D.build(name + "_WC_Tuer", None, ka); set_frame(o, c); o["oeffnen_schieben"] = [0.0, -.840, 0.0]; return o
+def wc(N, w, sch, name, ka):
+    """Barrierefreies WC links: gerade Wände, zum Rollstuhlplatz gerundet mit runder Schiebetür. Die Tür dreht um die Achse der Rundung
+    in die Kabine. q = quer (y), s wie im Wagen; Winkel φ der Rundung von der Gangwand (0) zur hinteren Querwand (90 Grad)."""
+    M = N.M; H, A, L = (MeshBuilder() for _ in range(3)); f = w.f; z0 = NF; zo = 3.020; zd = 2.640; zt = z0 + 2.030; d = .040; ro = .850; yg = -.470; cs, cy = WE_ - ro, yg + ro; sa = WA_; wi, wa = M["innen_wand"], M["wc_wand"]; bogen = lambda r, a, b, n: np.array([(f(cs + r * math.sin(t)), cy - r * math.cos(t)) for t in np.radians(np.linspace(a, b, n))]); p0, p1 = 11.0, 83.0; rk = .100
+    ecke = lambda r: [(f(sa + rk - r * math.sin(t)), yg + rk - r * math.cos(t)) for t in np.linspace(math.pi / 2, 0, 6)]; voll = TIEF.umriss(z0); K = np.array(ecke(rk)); B0, B1, Bo = bogen(ro, 0, p0, 4), bogen(ro, p1, 90, 3), bogen(ro, p0, p1, 14)
+    # außen: vordere Querwand, Ecke, Gangwand, Rundung mit Türsturz, hintere Querwand
+    ebene_x(H, wi, voll.intersection(box(yg + rk, 0, 3, 9)), f(sa), 1); ebene_x(H, wi, voll.intersection(box(cy, 0, 3, 9)), f(WE_), -1)
+    R.bogenwand(H, wi, K, z0, zo, _nach(K, (f(5.8), .4), -1)); senkrecht(H, wi, [(f(sa + rk), yg), (f(cs), yg)], z0, zo, (f(5.5), -9)); [R.bogenwand(H, wi, P, z0, zo, _nach(P, (f(cs), cy), -1)) for P in (B0, B1)]; R.bogenwand(H, wi, Bo, zt, zo, _nach(Bo, (f(cs), cy), -1))
+    for P in (B0, B1): Q = P + (P - [f(cs), cy]) / ro * .0015; R.bogenwand(H, M["edelstahl"], Q, z0, z0 + .090, _nach(Q, (f(cs), cy), -1))
+    for a in (p0, p1): P = np.vstack([bogen(ro, a, a, 1), bogen(ro - d, a, a, 1)]); senkrecht(H, M["alu"], P, z0, zt, tuple(bogen(ro, (p0 + p1) / 2, 0, 1)[0]))
+    P, T2 = bau.triangulate_2d(Polygon(np.vstack([bogen(ro, p0, p1, 14), bogen(ro - d, p1, p0, 14)]))); H.add(np.column_stack([P, np.full(len(P), zt)]), T2.tolist(), M["alu"], flip_to=np.tile([0, 0, -1.0], (len(P), 1)))
+    for a in (p0 - .4, p1 + .4): Q = bogen(ro + .0012, a - .16, a + .16, 2); R.bogenwand(H, M["fuge"], Q, z0, zo - .03, _nach(Q, (f(cs), cy), -1))
+    # innen: helle Paneele, Boden, Decke mit Strahlern
+    iv, ih = sa + d, WE_ - d; r2 = ro - d; yi = yg + d; zz = np.linspace(z0, zd, 9); ya = np.array([float(wy(min(z, 2.72))) - .020 for z in zz]); quer = lambda y: Polygon([(y, z0), (y, zd)] + [(a, z) for a, z in zip(ya[::-1], zz[::-1])]).buffer(0); ebene_x(H, wa, quer(yi), f(iv), -1); ebene_x(H, wa, quer(cy), f(ih), 1); senkrecht(H, wa, [(f(iv), yi), (f(cs), yi)], z0, zd, (f(5.5), 9)); C0, C1, Ci = bogen(r2, 0, p0, 4), bogen(r2, p1, 90, 3), bogen(r2, p0, p1, 14); [R.bogenwand(H, wa, P, a, zd, _nach(P, (f(cs), cy), 1)) for P, a in ((C0, z0), (C1, z0), (Ci, zt))]
+    G = np.array([[(f(q), a, z) for a, z in zip(ya, zz)] for q in (iv, ih)]); H.add(G.reshape(-1, 3), [(i, i + 1, 9 + i + 1, 9 + i) for i in range(8)], wa, flip_to=np.tile([0, -1.0, 0], (18, 1))); form = lambda y: Polygon([(f(iv), y), (f(iv), yi)] + [tuple(p) for p in bogen(r2, 0, 90, 14)] + [(f(ih), y)]).buffer(0); ebene_z(H, M["boden_dunkel"], form(float(ya[0])).buffer(.006), z0 + .003, 1, .5); ebene_z(H, M["innen_decke"], form(float(ya[-1])).buffer(.004), zd, -1)
+    for s, y in ((5.25, .10), (5.25, .80), (6.20, .10), (6.20, .80)): T = mat4(np.column_stack([X_, -Y_, -Z_]), (f(s), y, zd)); add_lathe(H, M["edelstahl"], [(.034, .001), (.044, .004), (.048, 0.0)], 18, T); add_lathe(L, M["innenlicht"], [(0, .002), (.034, .002)], 18, T)
+    # Waschtisch an der Außenwand mit Stahlbecken, Spiegel, Spendern
+    y1 = float(wy(z0 + .82)) - .020; g = bau.smooth_poly([(f(6.80), y1 + .03), (f(6.80), y1 - .430), (f(5.62), y1 - .430), (f(5.62), y1 + .03)], .080, 4); xb, bb = f(6.180), y1 - .235; b = Polygon([(xb + .205 * math.cos(t), bb + .145 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 25)[:-1]]); R.saeulenkoerper(A, M["wc_platte"], g.difference(b), z0 + .800, z0 + .838); R.saeulenkoerper(A, M["wc_wand"], g.buffer(-.045), z0 + .560, z0 + .800)
+    k = [(1.0, .838), (.97, .815), (.86, .755), (.55, .722), (.12, .716)]; gitter(A, np.array([np.array([(xb + .205 * q * math.cos(t), bb + .145 * q * math.sin(t), z0 + h) for t in np.linspace(0, 2 * math.pi, 25)]) for q, h in k]), M["edelstahl"], None, (False, True), 0.0); tube(A, M["edelstahl"], fillet_path([(xb, y1 - .055, z0 + .836), (xb, y1 - .055, z0 + .960), (xb, y1 - .190, z0 + .945)], .035, 4), .0125, 10); zs = lambda z: float(wy(z)) - .020
+    for a, c, h0, h1, m, t in ((6.780, 5.640, 1.060, 1.820, "spiegel", .010), (5.560, 5.300, 1.000, 1.420, "edelstahl", .110), (5.560, 5.300, .420, .860, "edelstahl", .090)): y = zs(z0 + (h0 + h1) / 2); quader(A, M[m], (f(a), f(c)), (y - t, y + .03), (z0 + h0, z0 + h1), r=0 if m == "spiegel" else .010)
+    orange = dict(M, edelstahl=M["stange"]); y = zs(z0 + 1.0); R.handlauf(A, orange, [(f(6.780), y + .01, z0 + .955), (f(6.780), y - .060, z0 + .955), (f(5.660), y - .060, z0 + .955), (f(5.660), y + .01, z0 + .955)], .0150, ecke=.04)
+    # Becken an der vorderen Querwand: Edelstahl mit orangem Deckel, klappbare Stützgriffe
+    yk = .760; kl = MeshBuilder(); K_ = lambda s: np.array([(s * .200 * math.sin(t) * (1.0 if math.cos(t) < 0 else .92), -s * .29 * math.cos(t) * (1.0 if math.cos(t) > 0 else .80)) for t in np.linspace(0, 2 * math.pi, 17)]); ring = [(.70, .05), (.78, .16), (1.0, .40), (1.0, .435), (.95, .445), (.74, .445), (.70, .42), (.45, .22), (.20, .16)]; gitter(kl, np.array([np.column_stack([K_(s), np.full(17, z)]) for s, z in ring]), M["edelstahl"], None, (False, True), 0.0); gitter(kl, np.array([np.column_stack([K_(s), np.full(17, z)]) for s, z in ((1.02, .447), (1.02, .468), (.62, .480), (.05, .480))]), M["stange"], None, (False, True), 0.0); quader(kl, M["edelstahl"], (-.18, .18), (.20, .40), (.05, .445), r=.02)
+    T = np.eye(4); T[:3, :3] = [[0, 1, 0], [-1, 0, 0], [0, 0, 1]]; T[:3, 3] = (f(iv + .400), yk, z0); A.extend(kl, T); quader(A, wa, (f(iv + .120), f(iv)), (yk - .45, float(wy(1.2)) - .03), (z0, z0 + 1.120), r=.006)
+    for y in (yk - .330, yk + .330): z = z0 + .760; R.handlauf(A, orange, [(f(iv + .115), y, z), (f(iv + .820), y, z), (f(iv + .820), y, z - .150), (f(iv + .115), y, z - .150)], .0160, ecke=.050)
+    for y, z, m in ((yk - .39, .98, "innen_blau"), (yk + .36, .98, "gruen"), (yk + .36, .55, "rot_notruf")): T = mat4(bau.frame_from_axis((-1, 0, 0)), (f(iv + .120), y, z0 + z)); add_lathe(A, M["alu"], [(.028, .004), (.040, .004), (.043, 0.0)], 16, T); add_lathe(A, M[m], [(0, .012), (.022, .011), (.028, .004)], 16, T)
+    quader(A, M["edelstahl"], (f(iv + .180), f(iv + .118)), (yk - .100, yk + .100), (z0 + .820, z0 + .960), r=.010)
+    for m, t in ((N.hu, H), (N.li, L), (N.au, A)): m.extend(t, np.eye(4))
+    # Schilder und Taster an der hinteren Querwand, Aushänge an der Gangwand
+    x = f(WE_) - .0018; sch.innen(N.sm, "wcschild", (x, cy + .085, z0 + 1.560), (0, -1, 0), Z_, (-1, 0, 0), 1.0); add_box(N.hu, M["monitor_weiss"], (.012, .090, .190), (f(WE_) - .005, cy + .085, z0 + 1.200), r=.005, seg=1)
+    for z, m in ((1.240, "innen_blau"), (1.160, "gruen")): add_lathe(N.hu, M[m], [(0, .008), (.018, .007), (.022, 0.0)], 14, mat4(bau.frame_from_axis((-1, 0, 0)), (f(WE_) - .011, cy + .085, z0 + z)))
+    n = (0, -1, 0); u = (1, 0, 0); sch.innen(N.sm, "netzplan", (f(5.250), yg - .0018, z0 + 1.480), u, Z_, n, .90); sch.innen(N.sm, "plakat", (f(5.760), yg - .0018, z0 + 1.480), u, Z_, n, .90); sch.innen(N.sm, "nichtraucher", (f(4.945), yg - .0018, z0 + 1.700), u, Z_, n, .85)
+    # Türblatt: Zylinderschale, unten Stahlblech, innen und außen Griffmulde
+    D = MeshBuilder(); a, b = p0 + .5, p1 - .5; ra, ri = ro - .001, ro - .034; Pa, Pi = bogen(ra, a, b, 16), bogen(ri, a, b, 16); R.bogenwand(D, wi, Pa, z0 + .100, zt - .012, _nach(Pa, (f(cs), cy), -1)); R.bogenwand(D, M["edelstahl"], Pa, z0 + .012, z0 + .100, _nach(Pa, (f(cs), cy), -1)); R.bogenwand(D, wa, Pi, z0 + .012, zt - .012, _nach(Pi, (f(cs), cy), 1))
+    for e, o in ((0, -1), (-1, 1)): m = bogen(ro, (p0 + p1) / 2, 0, 1)[0]; senkrecht(D, M["alu"], [tuple(Pa[e]), tuple(Pi[e])], z0 + .012, zt - .012, tuple(np.array(Pa[e]) * 2 - m))
+    for t in (a + 5.0,):
+        for r, v in ((ra, 1), (ri, -1)): q = bogen(r, t, t, 1)[0]; nn = np.array([q[0] - f(cs), q[1] - cy, 0]) / r * v; add_box(D, M["edelstahl"], (.052, .200, .006), (*(q + nn[:2] * .002), z0 + 1.020), rot=np.column_stack([np.cross(Z_, nn), Z_, nn]), r=.002, seg=1); add_box(D, M["innen_schwarz"], (.024, .130, .002), (*(q + nn[:2] * .0055), z0 + 1.020), rot=np.column_stack([np.cross(Z_, nn), Z_, nn]))
+    c = np.array([f(cs), cy, z0]); D.localize(c); o = D.build(name + "_WC_Tuer", None, ka); set_frame(o, c); o["drehen_z"] = math.radians(68); return o
+
+
+def _nach(P, m, sinn):
+    """Vorzeichen für bogenwand: sinn = +1, wenn die sichtbare Seite des Linienzugs P zum Punkt m zeigt, sonst -1."""
+    i = len(P) // 2; t = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]; n = np.array([t[1], -t[0]]); return float(np.sign(n @ (np.asarray(m, float) - P[i]))) * sinn

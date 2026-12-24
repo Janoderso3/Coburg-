@@ -74,7 +74,6 @@ def seitenwand(mbs, w, M, side):
     region(mb, S, rest, M["lack"], A, GB); s = lambda q: q[4]; _hinterlegung(mb, w, M, S, U, fen, A)
     for q, p in zip(fen, P):
         k = w.art if w.end else w.name
-        if w.wc and side < 0 and s(q) == MA.WC_BLIND: _wcfeld(mb, gl, M, S, q, p); continue
         _fenster(mb, gl, M, S, q, p, any(abs(s(q) - v) < 0.02 for v in MA.KIPP[k]), abs(s(q) - MA.ANZEIGE[k]) < 0.02)
     laibung(mb, S, tue, 0.10, M["tuer_rahmen"], step=0.12); region(mb, S, tue.difference(tuer_polygon(w, 0.018)), M["gummi"], KEIN, GB, off=-0.016)
     _umkantung(mb, M, S, U, side, w); _tuerumfeld(mb, w, M, S, side); _kleinteile(mbs, w, M, S, side)
@@ -114,18 +113,13 @@ def _fenster(mb, gl, M, S, q, p, kipp, anzeige):
         zt = z1 - 0.300; k0 = box(x0, zt - 0.018, x1, z1).intersection(i); k1 = rrect(x0 + r + 0.030, zt + 0.022, x1 - r - 0.030, z1 - r - 0.026, 0.030, 4); region(mb, S, k0.difference(k1), M["rahmen"], KEIN, GB, off=0.004); laibung(mb, S, k1, 0.010, M["rahmen"], step=0.3, off0=0.004)
         for g in (rand_innen(k1.buffer(0.014, join_style=1), 0.004), box(x0 + r, zt - 0.018, x1 - r, zt - 0.013)): region(mb, S, g, M["alu"], KEIN, GB, off=0.0052)
         glas = i.difference(k0).union(k1)
-    region(gl, S, glas, M["glas_hc"], KEIN, GB, off=-0.0035); laibung(mb, S, i, 0.050, M["rahmen"], step=0.3, off0=-0.0035)
+    region(gl, S, glas, M["glas_hc"], KEIN, GB, off=-0.0035); region(gl, S, glas, M["glas_klar"], KEIN, GB, off=-0.024, innen=True); laibung(mb, S, i, 0.050, M["rahmen"], step=0.3, off0=-0.0035)
     if anzeige: a = anzeige_rechteck(q); g = box(a[0] - 0.035, a[2] - 0.022, a[1] + 0.035, z1 - r); region(mb, S, g.difference(box(a[0], a[2], a[1], a[3])), M["rahmen"], KEIN, GB, off=-0.030); region(mb, S, box(a[0], a[2], a[1], a[3]), M["anzeige_feld"], KEIN, GB, off=-0.036); region(mb, S, g, M["rahmen"], KEIN, GB, off=-0.095, innen=True); laibung_aussen(mb, S, g, 0.065, M["rahmen"], -0.030)
 
 
 def anzeige_rechteck(q):
     """LED-Feld der seitlichen Zugzielanzeige (x0, x1, z0, z1), 1,17 m breit."""
     c = (q[0] + q[1]) / 2; return (c - 0.570, c + 0.570, q[3] - 0.196, q[3] - 0.056)
-
-
-def _wcfeld(mb, gl, M, S, q, p):
-    """Blindfeld vor dem WC: gleiche Teilung wie die Fenster, dunkles Glas ohne Durchblick."""
-    r = MA.F_RAHMEN; i = rrect(q[0] + r, q[2] + r, q[1] - r, q[3] - r, MA.F_R - 0.018, 5); laibung(mb, S, p, 0.004, M["gummi"], step=0.06); region(mb, S, p.difference(i), M["rahmen"], KEIN, GB, off=-0.003); region(mb, S, i, M["siebdruck"], KEIN, GB, off=-0.0035)
 
 
 # ------------------------------------------------------------------ Tür: Regenrinne, Schwelle, Trittkästen
@@ -202,7 +196,7 @@ def _kleinteile(mbs, w, M, S, side):
     for s in ((18.95,) if w.end else (0.90, MA.L_MW - 0.90)): kamera(mb, M, S, f(s), 2.915 if w.end else 2.915)
     for s in ((11.02, 13.24, 17.55) if w.end else (2.52, 13.58)):          # Anhebestellen: kleine runde Deckel in der Schürze
         p, n = at(f(s), 0.520), S.normal(np.array([f(s)]), np.array([0.520]))[0]; add_lathe(mb, M["fuge"], [(0.030, 0.0006), (0.034, 0.0006)], 18, mat4(bau.frame_from_axis(n), p), smooth=False); schraube(mb, M["schraube"], p, n, 0.010, 0.002)
-    if w.wc and side < 0:          # Ver- und Entsorgung des WC
+    if w.wc and side > 0:          # Ver- und Entsorgung des WC
         for x0, z0, x1, z1 in ((f(6.75), 0.480, f(6.35), 0.760), (f(6.27), 0.480, f(5.93), 0.760)): region(mb, S, rand_innen(rrect(x0, z0, x1, z1, 0.025, 4), 0.006), M["fuge"], KEIN, GB, off=0.0008); xm = (x0 + x1) / 2; schraube(mb, M["schraube"], at(xm, z1 - 0.045, 0.001), S.normal(np.array([xm]), np.array([z1]))[0], 0.012, 0.004)
 
 
@@ -224,12 +218,18 @@ def profilring(z0, zo, einzug, r=0.18):
     z = np.linspace(z0, zo, 26); q = [(float(W(a)) - einzug, float(a)) for a in z]; g = Polygon(q + [(-a, b) for a, b in q[::-1]]); return smooth_poly(np.asarray(g.exterior.coords)[:-1], 0.001, 1) if r <= 0 else g.buffer(-r, join_style=1).buffer(r, quad_segs=6)
 
 
-PORTAL = (0.640, 0.905, 2.960)                         # Durchgang am Übergang: halbe Breite, Boden, Oberkante
+Z_GANG = 0.905                                         # Gangboden am Übergang
+PORTAL = [(0.300, Z_GANG), (0.300, 1.180), (0.965, 1.800), (0.965, 2.500), (0.784, 2.807), (0.574, 2.870)]          # Durchgang (|y|, z), aus dem Pressefoto des FTX gemessen
+
+
+def portal(m=0.0, zu=Z_GANG):
+    """Umriss des Durchgangs am Übergang (y, z), allseits um m vergrößert, unten bei zu abgeschnitten."""
+    p = [(PORTAL[0][0], zu - 0.5)] + PORTAL[1:]; g = smooth_poly([(-a, b) for a, b in p] + [(a, b) for a, b in p[::-1]], 0.050, 5); g = g.buffer(m, join_style=1) if m else g; return g.intersection(box(-3, zu, 3, 9))
 
 
 def stirnwand(mbs, w, M, x, s):
     """Wagenende am Übergang: Kante in Wagenfarbe, dunkle Stirnwand mit Portal; s = Richtung nach außen."""
-    mb = mbs["kasten"]; h = FL.halbprofil(MA.ROT_N, 40); voll = Polygon(np.vstack([h, h[::-1] * [-1, 1]])).buffer(0); kern = voll.buffer(-0.050, join_style=2); b, zu, zo = PORTAL; tor = rrect(-b, zu, b, zo, 0.14, 5)
+    mb = mbs["kasten"]; h = FL.halbprofil(MA.ROT_N, 40); voll = Polygon(np.vstack([h, h[::-1] * [-1, 1]])).buffer(0); kern = voll.buffer(-0.050, join_style=2); tor = portal(0.030)
     P, T = bau.triangulate_2d(kern.difference(tor)); mb.add(np.column_stack([np.full(len(P), x - s * 0.05), P]), T.tolist(), M["stirnwand"], flip_to=np.tile([float(s), 0, 0], (len(P), 1)))
     ring = voll.difference(kern)
     for g, mat in ((ring.intersection(box(-2, 0, 2, Z_ROT)), "lack"), (ring.intersection(box(-2, Z_ROT, 2, 5)), "dach")): P, T = bau.triangulate_2d(g); mb.add(np.column_stack([np.full(len(P), x), P]), T.tolist(), M[mat], flip_to=np.tile([float(s), 0, 0], (len(P), 1)))
@@ -245,10 +245,16 @@ def uebergang(M):
         for i in range(k): prof += [(a + t * i + t * 0.12, -0.045), (a + t * i + t * 0.36, 0.0), (a + t * i + t * 0.64, 0.0), (a + t * i + t * 0.88, -0.045)]
         if sg < 0: prof += [(-0.022, -0.02), (-0.020, 0.014), (0.020, 0.014), (0.022, -0.02)]
     prof.append((H, -0.045)); P = np.array([np.column_stack([np.full(m, x), ring + nn * h]) for x, h in prof]); n = len(prof); F = lambda i0, i1: [(i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j) for i in range(i0, i1) for j in range(m)]; mb.add(P.reshape(-1, 3), F(0, n - 1), M["balg"], flip_to=np.tile(np.column_stack([np.zeros(m), nn]), (n, 1)))
-    b, zu, zo = PORTAL; q = np.asarray(shapely.geometry.polygon.orient(rrect(-b, zu, b, zo, 0.14, 5), 1.0).exterior.coords)[:-1]; m = len(q); c = np.array([0, (zu + zo) / 2]); xs = np.concatenate([[-H - 0.02], np.linspace(-L / 2 + 0.01, L / 2 - 0.01, 21), [H + 0.02]]); f = np.array([0.0] + [0.0 if i % 2 == 0 else 0.024 for i in range(21)] + [0.0]); r = np.array([b, (zo - zu) / 2])
-    P = np.array([np.column_stack([np.full(m, x), q - np.sign(q - c) * h * (np.abs(q - c) > r - .02) * [1, 1]]) for x, h in zip(xs, f)]); mb.add(P.reshape(-1, 3), [(i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j) for i in range(len(xs) - 1) for j in range(m)], M["balg_innen"], flip_to=np.tile(np.column_stack([np.zeros(m), c - q]), (len(xs), 1)))
-    add_lathe(mb, M["riffelblech"], [(0.0, 0.004), (0.560, 0.004), (0.566, 0.0)], 48, mat4(np.eye(3), (0, 0, zu)), smooth=False)
-    for s in (-1, 1): add_box(mb, M["riffelblech"], (H + 0.02, 2 * b - 0.04, 0.003), (s * (H + 0.02) / 2, 0, zu + 0.0005))
+    # innen: helle Zargen beider Wagen, dazwischen graue Falten; im Boden die geriefte Gummimatte
+    zu = Z_GANG; HI = 0.105
+
+    def schlauch(xs, h, mat):
+        c = bau.densify_ring(np.asarray(shapely.geometry.polygon.orient(portal(0.012), 1.0).exterior.coords)[:-1], 0.35); m = len(c); u = np.roll(c, -1, 0) - np.roll(c, 1, 0); nn = np.stack([u[:, 1], -u[:, 0]], 1); nn /= np.linalg.norm(nn, axis=1, keepdims=True); nn[c[:, 1] < zu + 0.002, 1] = 0
+        P = np.array([np.column_stack([np.full(m, x), c + nn * a]) for x, a in zip(xs, h)]); F = [(i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j) for i in range(len(xs) - 1) for j in range(m) if max(c[j, 1], c[(j + 1) % m, 1]) > zu + 0.002]; mb.add(P.reshape(-1, 3), F, mat, flip_to=np.tile(np.column_stack([np.zeros(m), -nn]), (len(xs), 1)))
+    for s in (-1, 1): schlauch([s * HI, s * HI, s * (H + 0.02)], [0.045, 0.0, 0.0], M["innen_wand"])
+    schlauch(np.linspace(-HI, HI, 9), [0.018 if i % 2 else 0.045 for i in range(9)], M["balg_innen"]); b = PORTAL[0][0] + 0.012
+    add_box(mb, M["matte_uebergang"], (0.760, 2 * b - 0.010, 0.016), (0, 0, zu + 0.006), r=0.004, uv_scale=0.12)
+    for s in (-1, 1): add_box(mb, M["riffelblech"], (H + 0.02, 2 * b, 0.003), (s * (H + 0.02) / 2, 0, zu - 0.002)); add_box(mb, M["innen_schwarz"], (0.022, 2 * b, 0.018), (s * 0.391, 0, zu + 0.004))
     for y in (-0.95, -0.80, 0.80, 0.95): bau.tube(mb, M["kabel"], bau.fillet_path([(-H - 0.06, y, 0.80), (-0.16, y, 0.72), (0.16, y, 0.72), (H + 0.06, y, 0.80)], 0.10), 0.019, 8)
     return mb
 
@@ -259,7 +265,7 @@ def tuerblatt(M, w, side, teil):
     S = FL.Seite(side); mb = MeshBuilder(); lichter = MeshBuilder(); c = tuer_mitte(w); g = tuer_polygon(w, 0.011); g = g.intersection(box(c + 0.004, 0, 99, 9) if teil > 0 else box(-99, 0, c - 0.004, 9)); x = lambda d: c + teil * d
     a, b = sorted((x(0.150), x(0.610))); f = rrect(a, 1.318, b, 2.872, 0.075, 6); i = rrect(a + 0.030, 1.348, b - 0.030, 2.842, 0.050, 5); gummi = box(*sorted((x(0), x(0.044)))[:1], 0, sorted((x(0), x(0.044)))[1], 9).intersection(g); blatt = g.difference(f).difference(gummi)
     region(mb, S, blatt, M["tuer"], KEIN, GB, off=-0.003); region(mb, S, gummi, M["gummi"], KEIN, GB, off=-0.001); region(mb, S, g.difference(f), M["tuer_innenseite"], KEIN, GB, off=-D_BLATT, innen=True); laibung_aussen(mb, S, g, D_BLATT - 0.003, M["gummi"], -0.003)
-    region(mb, S, f.difference(i), M["rahmen"], KEIN, GB, off=-0.0005); region(mb, S, f.difference(i), M["rahmen"], KEIN, GB, off=-D_BLATT - 0.001, innen=True); laibung(mb, S, i, D_BLATT, M["rahmen"], step=0.3, off0=-0.0015); region(mb, S, i, M["glas_hc"], KEIN, GB, off=-0.005)
+    region(mb, S, f.difference(i), M["rahmen"], KEIN, GB, off=-0.0005); region(mb, S, f.difference(i), M["rahmen"], KEIN, GB, off=-D_BLATT - 0.001, innen=True); laibung(mb, S, i, D_BLATT, M["rahmen"], step=0.3, off0=-0.0015); region(mb, S, i, M["glas_hc"], KEIN, GB, off=-0.005); region(mb, S, i, M["glas_klar"], KEIN, GB, off=-0.034, innen=True)
     at = lambda q, z, o=0.0: S.place(np.array([q]), np.array([z]), o)[0]; nrm = lambda z: S.normal(np.array([c]), np.array([z]))[0]
 
     def taster(q, z, innen=False):
@@ -288,7 +294,7 @@ def fst_tuerblatt(M, w, side):
     """Führerstandstür (nach innen öffnend, Bänder vorn): rot mit Fensterband, Fenster, Griff, Zugring."""
     S = FL.Seite(side, True); mb = MeshBuilder(); g = fst_polygon(0.010); A = ga(w); s0, s1, z0, z1 = MA.FST_FENSTER; f = rrect(MA.xe(s1), z0, MA.xe(s0), z1, 0.055, 6); i = rrect(MA.xe(s1) + 0.028, z0 + 0.028, MA.xe(s0) - 0.028, z1 - 0.028, 0.034, 5); blatt = g.difference(f); D = 0.050
     band = box(-99, MA.BAND_H[0], 99, MA.BAND_H[1]); region(mb, S, blatt.intersection(band), M["band"], A, GB, off=-0.001); region(mb, S, blatt.difference(band), M["lack"], A, GB, off=-0.001); region(mb, S, blatt, M["tf_wand"], A, GB, off=-D, innen=True); laibung_aussen(mb, S, g, D - 0.001, M["gummi"], -0.001)
-    region(mb, S, f.difference(i), M["gummi"], A, GB, off=0.001); region(mb, S, f.difference(i), M["rahmen"], A, GB, off=-D - 0.001, innen=True); laibung(mb, S, i, D, M["rahmen"], step=0.2, off0=0.001); region(mb, S, i, M["glas_fst"], A, GB, off=-0.006); at = lambda s, z, o=0.0: S.place(np.array([MA.xe(s)]), np.array([z]), o)[0]; n = lambda s, z: S.normal(np.array([MA.xe(s)]), np.array([z]))[0]
+    region(mb, S, f.difference(i), M["gummi"], A, GB, off=0.001); region(mb, S, f.difference(i), M["rahmen"], A, GB, off=-D - 0.001, innen=True); laibung(mb, S, i, D, M["rahmen"], step=0.2, off0=0.001); region(mb, S, i, M["glas_fst"], A, GB, off=-0.006); region(mb, S, i, M["glas_klar"], A, GB, off=-0.036, innen=True); at = lambda s, z, o=0.0: S.place(np.array([MA.xe(s)]), np.array([z]), o)[0]; n = lambda s, z: S.normal(np.array([MA.xe(s)]), np.array([z]))[0]
     # Türgriff in schwarzem Schild, Schlüsselschild, Zugring; innen Drücker und Griffstange
     add_box(mb, M["rahmen"], (0.070, 0.014, 0.330), at(3.545, 1.470, 0.005), r=0.012, rot=neigung(S, 1.47)); bau.tube(mb, M["schraube_dunkel"], bau.fillet_path([at(3.545, 1.560, 0.006), at(3.545, 1.560, 0.055), at(3.545, 1.400, 0.055), at(3.545, 1.400, 0.006)], 0.02), 0.011, 8); add_lathe(mb, M["schraube"], [(0.0, 0.006), (0.014, 0.005), (0.016, 0.0)], 14, mat4(bau.frame_from_axis(n(3.545, 1.345)), at(3.545, 1.345, 0.011)))
     r = [at(3.085 + 0.050 * math.cos(t), 1.360 + 0.080 * math.sin(t), 0.030) for t in np.linspace(0, 2 * math.pi, 17)]; bau.tube(mb, M["edelstahl"], np.array(r), 0.008, 6, caps=False); add_box(mb, M["schraube_dunkel"], (0.030, 0.034, 0.050), at(3.085, 1.440, 0.012), r=0.005)

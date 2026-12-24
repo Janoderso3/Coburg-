@@ -38,13 +38,15 @@ def materialien():
     M["reflektor"] = P("Reflektor", (0.86, 0.87, 0.88), rough=0.09, metal=1.0)
     M["rahmen_nische"] = M["nische"]
     M["glas_hc"] = P("Glas Fenster", (0.013, 0.015, 0.017), rough=0.012, alpha=0.60, spec=1.0, coat=1.0, coat_rough=0.0)
+    M["glas_klar"] = P("Glas Fenster innen", (0.30, 0.33, 0.33), rough=0.02, alpha=0.07, spec=0.6)          # Innenscheibe: von innen fast klar, die dunkle Außenscheibe ist nur von außen sichtbar
+    for k in ("glas_hc", "glas_klar", "glas_fst"): M[k].use_backface_culling = True
     M["glas_front"] = P("Glas Front", (0.030, 0.033, 0.036), rough=0.01, alpha=0.30, spec=0.9, coat=1.0, coat_rough=0.0)
     M["schlauch"] = P("Schlauch braun", srgb(70, 58, 52), rough=0.75)
     M["klima_hell"] = P("Klimageraet hell", srgb(166, 169, 170), rough=0.42, metal=0.25)
     M["schlauch_hell"] = P("Schlauch hell", srgb(186, 184, 176), rough=0.6)
     M["stromabnehmer"] = P("Stromabnehmer", srgb(62, 65, 69), rough=0.42, coat=0.2)
     M["balg"] = P("Faltenbalg", srgb(70, 72, 75), rough=0.85)
-    M["balg_innen"] = P("Faltenbalg innen", srgb(168, 171, 173), rough=0.7)
-    M["tuer_innenseite"] = P("Tuer Innenseite", srgb(214, 217, 215), rough=0.42)
+    M["balg_innen"] = P("Faltenbalg innen", srgb(118, 121, 126), rough=0.75)
+    M["tuer_innenseite"] = P("Tuer Innenseite rot", srgb(206, 20, 22), rough=0.36, coat=0.3)
     M["stirnwand"] = P("Stirnwand", srgb(58, 60, 63), rough=0.65)
     import innenbilder442 as IB; IB.materialien(M, P); _FERTIG[:] = [(M, L)]; return M, L
