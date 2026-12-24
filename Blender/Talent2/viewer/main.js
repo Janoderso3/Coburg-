@@ -265,19 +265,19 @@ renderer.domElement.addEventListener("pointerdown", (e) => { druck = [e.clientX,
 renderer.domElement.addEventListener("pointerup", (e) => {
   if (!zug || !druck || Math.hypot(e.clientX - druck[0], e.clientY - druck[1]) > 6) return;
   const r = renderer.domElement.getBoundingClientRect(); maus.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); strahl.setFromCamera(maus, camera);
-  const t = strahl.intersectObject(zug, true).find((q) => q.object.visible && !/Glas/.test(teilname(q.object))); if (!t) return;
+  const t = strahl.intersectObject(zug, true).find((q) => q.object.visible && !/_(Innenglas|Glas)$/.test(teilname(q.object))); if (!t) return;
   for (let o = t.object; o; o = o.parent) {
-    const m = /^(W(\d)_(?:Tuer_([LR])|Fuehrerstandstuer_([LR])|WC_Tuer|Fst_Tuer))(?:_vorn|_hinten)?$/.exec(o.name); if (!m) continue;
+    const m = /^(W(\d)_(?:Tuer_([LR])|Fuehrerstandstuer_([LR])|WC_Tuer|Fst_Tuer|Glastuer))(?:_vorn|_hinten)?$/.exec(o.name); if (!m) continue;
     const s = m[3] || m[4]; if (s && !offen[m[1]] && tempo > 0.1) { melde("Türen öffnen nur im Stand."); return; }
     tuer(m[1], !offen[m[1]]); const w = wurzel.userData.wagen[m[2] - 1], nr = w.nummer, seite = s ? ((s === "L") !== !!w.gedreht ? " links" : " rechts") : "";
-    melde(`${nr}: ${m[3] ? "Tür" : m[4] ? "Führerstandstür" : /WC/.test(m[1]) ? "WC-Tür" : "Tür zum Führerstand"}${seite} ${offen[m[1]] ? "auf" : "zu"}`); return;
+    melde(`${nr}: ${m[3] ? "Tür" : m[4] ? "Führerstandstür" : /WC/.test(m[1]) ? "WC-Tür" : /Glas/.test(m[1]) ? "Glastür zur 1. Klasse" : "Tür zum Führerstand"}${seite} ${offen[m[1]] ? "auf" : "zu"}`); return;
   }
 });
 
 // ------------------------------------------------------------------ Kameras: [Wagen (-1 = Zugmitte), Ort, Blickpunkt, innen, Bildwinkel]; Wagenkoordinaten x nach vorn, y hoch, z rechts
 const KAMERA = {
   aussen: [0, [25.8, 2.5, 10.6], [4.0, 2.15, 0]], front: [0, [21.0, 2.1, 2.2], [11.0, 2.15, 0]], heck: ["B", [24.6, 2.4, -9.8], [4.6, 2.15, 0]], seite: [-1, [0, 3.0, 1], [0, 2.2, 0]], dach: [0, [1.5, 10.8, 9.8], [-3.4, 4.0, 0]], dg: [0, [10.6, 1.0, 5.2], [7.9, 0.75, 0.8]], jakob: [0, [-6.6, 1.1, 5.6], [-7.95, 0.75, 0.6]],
-  klasse1: [0, [7.3, 2.75, 0.0], [0, 1.85, 0], 1, 66], mehrzweck: [2, [0.95, 2.45, -0.35], [-6.0, 1.35, 0.45], 1, 68], sitze: [1, [6.6, 2.35, 0.0], [-4, 1.45, 0], 1, 66], wc: [2, [2.5, 2.2, 0.0], [1.2, 1.4, 0.9], 1, 74], fst: [0, [9.36, 2.70, 0.0], [10.75, 2.32, 0.0], 1, 82],
+  klasse1: [0, [7.3, 2.75, 0.0], [0, 1.85, 0], 1, 66], mehrzweck: [2, [0.95, 2.45, -0.35], [-6.0, 1.35, 0.45], 1, 68], sitze: [1, [6.6, 2.35, 0.0], [-4, 1.45, 0], 1, 66], wc: [2, [1.50, 2.35, 0.15], [3.2, 1.10, 1.1], 1, 85], fst: [0, [9.36, 2.70, 0.0], [10.75, 2.32, 0.0], 1, 82],
 };
 let bezug = 0, drinnen = false;
 const flach = new THREE.Object3D(), mitte = () => { const n = wagen.length; flach.position.copy(wagen[n / 2 - 1].position).add(wagen[n / 2].position).multiplyScalar(0.5); flach.position.y = 0; const p = wagen[n / 2 - 1].position, q = wagen[n / 2].position; flach.quaternion.setFromAxisAngle(Y, Math.atan2(-(p.z - q.z), p.x - q.x)); return flach; };

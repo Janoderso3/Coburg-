@@ -101,9 +101,10 @@ def _endwagen(w, N, name, ka, sch, tueren):
     M, hu, au, f = N.M, N.hu, N.au, w.f; sp = MA.S_TUER; zt = EIN; L = RA.SAEULE_L; sv, sh = sp - MA.TUER_B / 2 - L, sp + MA.TUER_B / 2 + L          # Türraum 11,09 bis 13,17
     s1, s2 = 10.390, 10.740; sr = sh + .640; spod = 17.100; ys = .470; n = k = 0
     # Böden: Hochflur, drei Stufen, Türraum, Rampe, Niederflur, Podest
-    bx = lambda a, b, y=RA.yb(NF): box(min(f(a), f(b)), -y, max(f(a), f(b)), y); R.boden(hu, M, bx(S_RW - .06, s1), HF); st = (HF - zt) / 3
+    bx = lambda a, b, y=RA.yb(NF): box(min(f(a), f(b)), -y, max(f(a), f(b)), y); R.boden(hu, M, bx(S_RW - .06, s1, RA.yb(HF)), HF); st = (HF - zt) / 3
     for i, (a, b) in enumerate(((s1, s2), (s2, sv))): R.boden(hu, M, bx(a, b, ys), HF - (i + 1) * st, "boden_dunkel")
     for i, a in enumerate((s1, s2, sv)): z = HF - i * st; senkrecht(hu, M["boden_dunkel"], [(f(a), -ys), (f(a), ys)], z - st, z, (f(a + 5), 0), .5); RA.kante(hu, M, f(a), -ys, ys, z, -1)
+    R.boden(hu, M, bx(s1, 10.424, RA.yb(HF)).difference(box(-99, -ys, 99, ys)), HF)          # Hochflur neben der ersten Stufe bis an die Schränke
     RA.rampe(hu, M, f(sr), f(sh), NF, zt); R.boden(hu, M, bx(sr, spod), NF); RA.podeste(hu, M, f(spod), f(S_END), GANG, PODEST, auf=(f(spod), NF, f(spod + 1.240))); _podeststirn(hu, M, f(spod), 1, NF); tuerraum(N, w, sch, zt)
     # Wände und Decke
     RA.decke(hu, N.li, M, f(S_END), f(S_RW))
@@ -187,6 +188,7 @@ def _wc_wagen(w, N, name, ka, sch, tueren, sv, sh, pv, ph, zt):
     M, hu, au, f = N.M, N.hu, N.au, w.f; sr = sv - .620; bx = lambda a, b, y=RA.yb(NF): box(min(f(a), f(b)), -y, max(f(a), f(b)), y); n = k = 0; wa, we = 4.780, 6.900
     _podeststirn(hu, M, f(pv), -1, NF); R.boden(hu, M, bx(pv, sr), NF); RA.rampe(hu, M, f(sv), f(sr), zt, NF); z1 = zt + (GANG - zt) / 2; sa = sh - .150          # eine Stufe vom tiefen Einstieg, dann Rampe zum erhöhten Gang
     R.boden(hu, M, bx(sa, sh, 1.11), z1, "boden_dunkel"); senkrecht(hu, M["boden_dunkel"], [(f(sa), -1.11), (f(sa), 1.11)], zt, z1, (f(sa - 5), 0), .5); RA.kante(hu, M, f(sa), -1.11, 1.11, z1, 1);
+    for side in (1, -1): hu.add(np.array([(f(sv) - .30, side * RA.yb(zt), zt - .01), (f(sv), side * RA.yb(zt), zt - .01), (f(sr), side * (RA.yb(NF) - .004), NF - .003), (f(sr), side * (RA.yb(NF) - .004), NF + .012), (f(sv) - .30, side * (RA.yb(NF) - .004), NF + .012)]), [(0, 1, 2, 3, 4)], M["boden_dunkel"], flip_to=np.tile([0, -side, 0.0], (5, 1)), uvs=np.array([(0, 0), (.6, 0), (1.8, .2), (1.8, .23), (0, .23)]))          # Sockel an der Rampe
     for side in (1, -1): senkrecht(hu, M["boden_dunkel"], [(f(sh), side * GANG_Y), (f(sh), side * RA.yb(zt))], zt, PODEST, (f(sh - 5), side), .5); RA.trennwand(au, N.gl, M, f(ph), side, GANG_Y, PODEST, PODEST + .95, 2.760, zboden=z1); RA.trennwand(au, N.gl, M, f(pv), side, GANG_Y, NF, PODEST + .02, 2.700)
     wandzug(N, w, 1, 0, 0, NF, pv, sv, ablage=None); RA.ablage(au, N.gl, M, 1, f(wa) + .03, f(pv) - .03, 2.620); wandzug(N, w, -1, 0, 0, NF, pv, wa, ablage=2.620); wandzug(N, w, -1, 0, 0, NF, we, sv)
     n += reihen(N, w, [(2.960, 1), (4.700, -1)], NF); tueren.append(wc(N, w, sch, name, ka, wa, we)); k += klappsitze(N, w, [5.330, 5.835, 6.340], 1, NF); q = [7.250 + .505 * i for i in range(6)]; k += klappsitze(N, w, q, 1, NF); _anlehnstange(N, w, 1, q[0] - .25, q[-1] + .25, NF); k += klappsitze(N, w, [9.420, 9.925], -1, NF); _anlehnstange(N, w, -1, 7.10, 10.18, NF)
