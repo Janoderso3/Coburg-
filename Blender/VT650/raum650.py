@@ -72,11 +72,10 @@ class Gewoelbe:
 def gewoelbe(mb, M, D, x0, x1, side, falten=()):
     """Cremefarbenes Gewölbe mit schrägen Falten (Foto OWS): an der senkrechten Kante x 35 mm vertieft, nach 0,2 bis 0,33 m wieder bündig.
     Die Spitze zeigt auf der Seite y < 0 nach -x, auf der anderen nach +x (drehsymmetrisch)."""
-    G = Gewoelbe(D, side); f = box(x0, 0, x1, G.L); d = side; mat = M["innen_decke"]; loch = []; P3 = lambda q, o=0.0: G.place(np.array([q[0]]), np.array([q[1]]), -o)[0]
+    G = Gewoelbe(D, side); f = box(x0, 0, x1, G.L); d = side; mat = M["innen_decke"]; loch = []; H = .265; S = np.unique(np.concatenate([[0, .030, .046, H], G.s[(G.s > 1e-6) & (G.s < H - 1e-6)]])); n = len(S); tief = .035 * np.interp(S, [0, .046, H], [1, 1, 0])
     for x in falten:
-        a, b, b1, c, e = (x, 0.0), (x, .030), (x + d * .012, .046), (x + d * .330, .265), (x + d * .190, 0.0); loch.append(Polygon([a, b, b1, c, e])); A, B, B1, C, E = P3(a, .035), P3(b, .035), P3(b1, .035), P3(c), P3(e); w = -G.normal(x, .1) * -1.0; m = [((a, b), (A, B)), ((b, b1), (B, B1)), ((b1, c), (B1, C))]
-        V = np.array([A, B, B1, C, E]); mb.add(V, [(0, 1, 2, 3, 4)], mat, flip_to=np.tile(w, (5, 1)))
-        for (p, q), (P, Q) in m: v = P3(((x + d * .15), .09)) - (P + Q) / 2; W_ = np.array([P3(p), P3(q), Q, P]); k = np.cross(W_[1] - W_[0], W_[2] - W_[0]); k = k if k @ v > 0 else -k; mb.add(W_, [(0, 1, 2, 3)], M["leuchte_rahmen"], flip_to=np.tile(k, (4, 1)))
+        xk, xs = np.interp(S, [0, .030, .046, H], [x, x, x + d * .012, x + d * .330]), np.interp(S, [0, H], [x + d * .190, x + d * .330]); loch.append(Polygon(np.vstack([np.column_stack([xk, S]), np.column_stack([xs, S])[-2::-1]])).buffer(0)); O, U, W_ = G.place(xk, S), G.place(xk, S, -tief[:, None]), G.place(xs, S); Q = [(i, i + 1, n + i + 1, n + i) for i in range(n - 2)] + [(n - 2, n - 1, 2 * n - 2)]
+        mb.add(np.vstack([U, W_]), Q, mat, flip_to=np.vstack([G.normal(xk, S)] * 2)); mb.add(np.vstack([O, U]), Q, M["leuchte_rahmen"], flip_to=np.tile([float(d), 0, 0], (2 * n, 1)))
     region(mb, G, f.difference(unary_union(loch)) if loch else f, mat, KEIN, G.s[1:-1])
 
 

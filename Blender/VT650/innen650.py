@@ -197,7 +197,7 @@ def baue_innen(M, sch, wurzel, ohne_wc=False):
     N = Netze(M); n, k = mitte(N, sch); km = bau.empty("Fahrgastraum_Mitte", None, wurzel); beweglich = []
     if not ohne_wc:
         import wc650
-        beweglich.append(wc650.baue_wc(N, sch, km))
+        beweglich.append(wc650.baue_wc(N, sch, km)); k += sum(klappsitz(N, WC_X[1], y, (1, 0), nr=i) for i, y in enumerate((.300, .748)))
     N.baue("Mitte", km, sch); E = Netze(M); n2, k2 = ende(E, sch); k1 = bau.empty("Fahrgastraum_1", None, wurzel); e1 = E.baue("Ende1", k1, sch); kn = bau.empty("Fahrgastraum_2", None, wurzel); kn.rotation_euler = (0, 0, math.pi)
     for o in e1:
         c = o.copy(); c.name = o.name.replace("Ende1", "Ende2"); c.parent = kn; [q.objects.link(c) for q in o.users_collection]
