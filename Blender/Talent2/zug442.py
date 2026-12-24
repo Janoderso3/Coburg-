@@ -96,7 +96,8 @@ def baue_zug(nr=270, teile=ALLES):
     dg = DG.baue_drehgestelle(M, {n: wo[n] for n in ("W1", "W4")}, root); root["drehgestelle"] = [dict(name=o.name, art=o["art"], x=round(float(q), 4), wagen=g, achsstand=round(o["achsstand"], 3), radius=r[0]["radius"]) for (o, r), q, g in zip(dg, [W[0].mitte + MA.DZ_EW / 2, W[3].mitte - MA.DZ_EW / 2] + MA.JAKOBS, [["W1"], ["W4"], ["W1", "W2"], ["W2", "W3"], ["W3", "W4"]])]
     for nm, s in (("Kupplung_vorn", 1), ("Kupplung_hinten", -1)): e = bau.empty(nm, parent=root, loc=(s * lz / 2, 0, MA.Z_KUPPLUNG), size=.2); e.rotation_euler = (0, 0, 0 if s > 0 else math.pi)
     root["kupplung"] = {"vorn": [lz / 2, MA.Z_KUPPLUNG, 0.0], "hinten": [-lz / 2, MA.Z_KUPPLUNG, 0.0], "laenge_ueber_kupplung": lz}
-    print("Palette:", ZH.palettiere(), flush=True); root["stoffe_fahrgastraum"], root["stoffe_fuehrerstand"] = ZH.stoffgruppen(); return root, T
+    print("Palette:", ZH.palettiere(), flush=True); da = {m.name for o in bpy.data.objects if o.type == "MESH" for m in o.data.materials if m}; root["lichter"] = {k: q for k, q in MT.lichter_liste().items() if k in da}          # nur Lichter, die es im Zug gibt
+    root["stoffe_fahrgastraum"], root["stoffe_fuehrerstand"] = ZH.stoffgruppen(); return root, T
 
 
 # ======================================================================= Animationen
