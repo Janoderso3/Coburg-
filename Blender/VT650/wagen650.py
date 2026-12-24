@@ -80,13 +80,13 @@ def fenster_mitte():
     z0, z1 = MA.BAND_M; e = F3 - 0.010 - 0.045; innen = box(-e, z0 + 0.045, e, z1 - 0.045); post = unary_union([_streifen(*stoss(l, z0, z1, d), MA.PFOSTEN) for l in MA.STOESSE_M for d in (1, -1)]); return [smooth_poly(list(p.exterior.coords)[:-1], 0.018, 3) for p in bau.as_polys(innen.difference(post))]
 
 
-def kipp_felder():
-    """Klappflügel in den Trapezfenstern: (Umriss des Feldes, z unten, z oben)."""
+def kipp_felder(side=0):
+    """Klappflügel in den Trapezfenstern: (Umriss des Feldes, z unten, z oben). In der Wagenmitte nur auf der Seite y > 0 (Foto OWS)."""
     out = [];
     for d in (1, -1): g = [p for p in fenster_ende(d) if abs(p.centroid.x) > 7.6 and abs(p.centroid.x) < 9.0]; out += [(p, *MA.KIPP_E) for p in g]
     for p in fenster_mitte():
         if 2.6 < abs(p.centroid.x) < 3.2 or abs(p.centroid.x) < 0.2: out.append((p, *MA.KIPP_M))
-    return [q for q in out if abs(q[0].centroid.x) > 0.5]
+    return [q for q in out if abs(q[0].centroid.x) > 0.5 or side > 0]
 
 
 # ------------------------------------------------------------------ Seitenwand
@@ -124,7 +124,7 @@ def _kanten(mb, M, S, side):
 
 def _baender(mbs, M, S, side):
     """Schwarze Fensterbänder: Glas mit Siebdruck, schräge Pfosten, Scheibenstöße, Klappflügel, Jalousien, Schaltkasten."""
-    mb, gl = mbs["kasten"], mbs["glas"]; felder = [(BAND_E, 1), (spx(BAND_E, -1), -1), (BAND_M, 0)]; kipp = {id(g): (g, a, b) for g, a, b in kipp_felder()}
+    mb, gl = mbs["kasten"], mbs["glas"]; felder = [(BAND_E, 1), (spx(BAND_E, -1), -1), (BAND_M, 0)]; kipp = {id(g): (g, a, b) for g, a, b in kipp_felder(side)}
     for band, d in felder:
         laibung(mb, S, band, 0.030, M["gummi"], step=0.5); b = band.buffer(-0.0045, join_style=2); klar = fenster_mitte() if d == 0 else fenster_ende(d); z0, z1 = (MA.BAND_M if d == 0 else MA.BAND_E); region(mb, S, band.difference(b.buffer(-0.02)), M["gummi"], KEIN, GB, off=-0.008)
         st = [fuge(stoss(l, z0, z1, q), 0.0075) for l in (MA.STOESSE_M if d == 0 else MA.FENSTER_E) for q in ((1, -1) if d == 0 else (d,))] + ([fuge([(d * MA.X_BAND_E[1], z0 - 0.05), (d * MA.X_BAND_E[1], z1 + 0.05)], 0.0075)] if d else []); st = unary_union(st).intersection(b); jal = []
