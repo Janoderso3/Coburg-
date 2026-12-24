@@ -36,6 +36,9 @@ def spx(g, d): return g if d > 0 else shapely.affinity.scale(g, -1, 1, origin=(0
 def links(side): return 1 if side > 0 else -1          # Vorzeichen des Wagenendes, das von außen gesehen links liegt
 
 
+def anzeigen(side): return links(side) * MA.ANZEIGE_SEITE[0][0], -links(side) * MA.ANZEIGE_SEITE[1][0]          # x der beiden Seitenanzeigen
+
+
 def neigung(side, z):
     n = S_[side].normal(np.array([0.0]), np.array([z]))[0]; return rot_x(math.atan2(n[2], n[1] * side) * side)
 
@@ -139,7 +142,8 @@ def _scheibe(mb, gl, M, S, p, kipp):
         zu, zo = kipp; b = p.buffer(-0.012, join_style=1); fl = b.intersection(box(-99, zu + 0.012, 99, zo - 0.004)); fl = smooth_poly(list(fl.exterior.coords)[:-1], 0.010, 2); rahmen = p.intersection(box(-99, zu - 0.030, 99, 99)).difference(fl); region(mb, S, rahmen, M["rahmen"], KEIN, KEIN, off=0.003); laibung(mb, S, fl, 0.022, M["rahmen"], step=0.3, off0=0.003); glas = p.difference(rahmen)
         zl = zu - 0.030; xs = sorted(q[0] for q in np.asarray(p.intersection(box(-99, zl, 99, zl + 0.001)).exterior.coords)); kante = np.array([(xs[0], zl), (xs[-1], zl)]); P = np.concatenate([S.place(kante[:, 0], kante[:, 1], o) for o in (0.003, -0.004)]); mb.add(P, [(0, 1, 3, 2)], M["rahmen"], flip_to=np.tile([0, 0, -1.0], (4, 1)))
         for z in (zu - 0.002, zo + 0.012): region(mb, S, box(fl.bounds[0] - 0.02, z, fl.bounds[2] + 0.02, z + 0.004).intersection(p), M["alu"], KEIN, KEIN, off=0.0045)          # schmale Alukanten des Flügels (Foto 650 728)
-        c = fl.centroid; at = S.place(np.array([c.x]), np.array([zu + 0.030]), 0.0)[0]; add_box(mb, M["rahmen"], (0.070, 0.012, 0.022), at - [0, S.side * 0.034, 0], r=0.003)
+        c = fl.centroid; at = S.place(np.array([c.x]), np.array([zu + 0.030]), 0.0)[0]
+        if min(abs(c.x - x) for x in anzeigen(S.side)) > 0.3: add_box(mb, M["rahmen"], (0.070, 0.012, 0.022), at - [0, S.side * 0.034, 0], r=0.003)          # Griff; hinter den Anzeigen ist kein Platz
     region(gl, S, glas, M["glas_hc"], KEIN, KEIN, off=-0.004); region(gl, S, glas, M["glas_klar"], KEIN, KEIN, off=-0.026, innen=True); laibung(mb, S, p, 0.055, M["rahmen"], step=0.4, off0=-0.003)
 
 
@@ -208,7 +212,6 @@ def _kleinteile(mbs, M, S, side):
         add_box(mb, M["hahn"], (0.030, 0.012, 0.085), at(d * 10.330, 1.300, 0.0) - [0, side * 0.004, 0], r=0.003) if False else None
     a, b, c, e = MA.KLAPPE_M; q = rrect(a, c, b, e, 0.028, 4); region(mb, S, rand_innen(q, 0.005), M["fuge"], KEIN, GB, off=0.0008)
     for x in (a + 0.10, b - 0.10): region(mb, S, box(x - 0.050, e - 0.004, x + 0.050, e + 0.004), M["fuge"], KEIN, KEIN, off=0.0010)
-    region(mb, S, rrect(-L * 0.0 + 2.930 - 0.013, 1.055, 2.930 + 0.013, 1.145, 0.003, 2), M["nische"], KEIN, KEIN, off=0.0009)
 
 
 # ------------------------------------------------------------------ Türblätter

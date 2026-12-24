@@ -72,4 +72,5 @@ def antenne(mb, M, x):
 def baue_dach(mbs, M, sch=None):
     mb = mbs["dach"]; a, b = 4.393, 7.692; haube(mb, M, a, b, sch); haube(mb, M, -b, -a, sch); heizungsabgas(mb, M, 7.160, 0.145); heizungsabgas(mb, M, -7.160, -0.145); motorabgas(mb, M, 10.268, 0.978); motorabgas(mb, M, -10.268, -0.978); antenne(mb, M, -9.862)
     if sch:
-        for x, s in ((-6.10, 1), (-6.10, -1), (6.10, 1), (6.10, -1)): sch.dachnummer(x, s)
+        for x in (a + 1.55, -b + 1.55):
+            for s in (1, -1): sch.dachnummer(mbs["schild"], x, s)

@@ -31,6 +31,7 @@ SICHT = [(1.0320, 1.850), (1.1330, 3.140)]                               # klare
 FRONT_U, FRONT_R = 1.392, 0.085                                          # Unterkante und Eckradius des gelbgrünen Frontfelds
 SPITZE = (3.310, 0.085)                                                  # Spitzenlicht oben hinter der Scheibe: z, Halbmesser
 ANZEIGE = (0.605, 1.880, 2.077); ANZEIGE_LED = (0.580, 1.897, 2.057); ANZEIGE_KASTEN = (0.650, 1.855, 2.105)
+ANZEIGE_SEITE = [(8.4725, 2.483), (2.885, 2.325)]                        # Seitenanzeigen hinter den Trapezfenstern: |x|, z (Ende links, Mitte rechts von außen; Foto 650 728)
 LAMPE = (0.9185, 1.620, 0.116, 0.086)                                    # runde Leuchte: |y|, z, Außen- und Glashalbmesser
 FERN = (0.8265, 1.007, 1.405, 1.510)                                     # rechteckiger Scheinwerfer darunter: |y| innen/außen, z
 GITTER_V = (-0.677, -0.218, 1.493, 1.672)                                # Lüftungsgitter: Lage vom Betrachter aus links der Mitte
