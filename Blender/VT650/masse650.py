@@ -39,10 +39,10 @@ NISCHE = (0.713, 0.768, 1.387, 0.045)                                    # Kuppe
 PUFFER = (0.713, 1.105, 0.848, 1.240)                                    # Pufferkasten: |y| innen/außen, z
 WISCHER = (1.677, 0.950, 2.665)                                          # Drehpunkt z, Blattspitze |y| und z (vom Betrachter aus rechts)
 FST_FENSTER = [(10.795, 2.327), (11.590, 2.327), (11.593, 2.334), (11.515, 2.520), (11.473, 2.612), (11.382, 2.791), (11.230, 3.057), (11.207, 3.082), (11.162, 3.107), (10.795, 3.107)]
-FST_PFOSTEN = (11.313, 11.350)
+FST_PFOSTEN = (11.398, 11.436)                                           # Pfosten zwischen Dreieck und Schiebefenster (Foto; die Zeichnung zeigt ihn 8 cm weiter hinten)
 KOPF_SCHILD = (10.780, 10.860, 1.430, 1.540)                             # kleiner Kasten (Notruf-/Schlüsselschalter) auf der Kopfseite
 SCHUERZE_X = 11.8585                                                     # senkrechte Fuge der Kopfschürze
-SCHUERZE_Z = 0.314
+SCHUERZE_Z = 0.3205                                                      # gerade Unterkante der Kopfschürze
 KUEHLER = (10.685, 11.780, 0.440, 0.725)                                 # Kühlergitter in der Kopfschürze (rechtes Wagenende von außen gesehen)
 
 # ------------------------------------------------------------------ Kastenquerschnitt

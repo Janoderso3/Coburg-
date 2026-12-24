@@ -146,12 +146,34 @@ def kopfnetz(z0=MA.Z_FUGE_U + 0.003):
     return _netz(band, *seiten)
 
 
-def schuerze_ecke(side, z0=MA.SCHUERZE_Z, z1=MA.Z_FUGE_U - 0.003, x0=MA.SCHUERZE_X + 0.003, y1=1.033, nz=15):
-    """Punktfeld (Höhe, Umriss) der vorderen Kopfschürze: von der Fuge um die Ecke bis neben die Frontschürze."""
-    F = FORM; z = np.linspace(z1, z0, nz); G = []
-    for q in z:
-        xe, b = float(F.x_kante(q)), float(F.b_kante(q)); x = xe - np.linspace(1, 0, 18) ** 1.6 * (xe - x0); a = np.stack([x, F.Y(x, np.full(18, q))], 1)
-        if b > y1: y = np.linspace(b, y1, 4)[1:]; a = np.vstack([a, np.stack([F.x_vorn(y, np.full(3, q)), y], 1)])
-        else: k = a[:, 1] > y1; n = int(k.sum()); e = a[max(n - 1, 0)] if n else a[0]; f = a[min(n, 17)]; t = (e[1] - y1) / max(e[1] - f[1], 1e-6); p = e + (f - e) * np.clip(t, 0, 1); a = np.vstack([a[:n], p]) if n else np.vstack([a[0], [a[0, 0] + 1e-3, a[0, 1]]])
-        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(a, axis=0), axis=1))]); u = np.linspace(0, 1, 21) ** 0.75 * s[-1]; G.append(np.stack([np.interp(u, s, a[:, 0]), side * np.interp(u, s, a[:, 1]), np.full(21, q)], 1))
-    return np.array(G)
+Y_ECKE, Z_S1 = 1.033, MA.Z_FUGE_U - 0.003                                        # Außenkante der Frontschürze, Oberkante der Kopfschürze
+
+
+def _anteil(z): return (np.maximum(W(z), Y_ECKE) - Y_ECKE) / (float(W(Z_S1)) - Y_ECKE)
+
+
+class Kopfschuerze:
+    """Seitliche Kopfschürze über (x, z): oben bündig mit dem Kopf, unten läuft sie auf eine gerade Unterkante bei y = 1,033 m zu,
+    die bis an die Frontschürze reicht (Foto 650 728)."""
+
+    def __init__(self, side): self.side = side
+
+    @staticmethod
+    def y(x, z): return Y_ECKE + (FORM.Y(x, np.full(np.shape(x), Z_S1)) - Y_ECKE) * _anteil(z)
+
+    def surface(self, x, z):
+        x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float)); return np.stack([x, self.side * self.y(x, z), z], -1)
+
+    def normal(self, x, z):
+        x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float)); h = 2e-3; n = np.stack([self.y(x - h, z) - self.y(x + h, z), np.full(x.shape, 2 * h), self.y(x, z - h) - self.y(x, z + h)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True); n[..., 1] *= self.side; return n
+
+    def place(self, x, z, off=0.0):
+        off = np.asarray(off, float); return self.surface(x, z) + self.normal(x, z) * (off[..., None] if off.ndim else off)
+
+
+def schuerze_ecke(side, x0=MA.SCHUERZE_X + 0.003):
+    """Vordere Ecke der Kopfschürze als Punktfeld (Höhe, Umriss) mit Normalen: von der Fuge um die Rundung bis an die Frontschürze.
+    Der Umriss an der Oberkante wird nach unten flacher, bis nur noch die gerade Unterkante bleibt."""
+    F = FORM; xe, b = float(F.x_kante(Z_S1)), float(F.b_kante(Z_S1)); x = xe - np.linspace(1, 0, 40) ** 1.6 * (xe - x0); y = np.linspace(b, Y_ECKE, 8)[1:]; a = np.vstack([np.stack([x, F.Y(x, np.full(40, Z_S1))], 1), np.stack([F.x_vorn(y, np.full(7, Z_S1)), y], 1)])
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(a, axis=0), axis=1))]); u = np.linspace(0, 1, 23) ** 0.8 * s[-1]; X, Y = np.interp(u, s, a[:, 0]), np.interp(u, s, a[:, 1]); t = (X - x0) / (X[-1] - x0); z = MA.SCHUERZE_Z + (Z_S1 - MA.SCHUERZE_Z) * np.linspace(1, 0, 17) ** 1.5
+    P = lambda q: np.stack([X - 0.056 * (Z_S1 - q) * t, side * (Y_ECKE + (Y - Y_ECKE) * _anteil(q)), np.full(23, q)], 1); G = np.array([P(q) for q in z]); dz = np.array([P(q + 1e-3) - P(max(q - 1e-3, MA.SCHUERZE_Z)) for q in z]); N = np.cross(np.gradient(G, axis=1), dz); N /= np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-9); N *= np.where(N[..., 1:2] * side + N[..., :1] < 0, -1, 1); return G, N

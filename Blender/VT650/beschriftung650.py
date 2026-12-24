@@ -18,7 +18,7 @@ import masse650 as MA
 HIER = os.path.dirname(os.path.abspath(__file__))
 FIRA, FIRA_M = (os.path.join(HIER, "schrift", f"fira-sans-latin-{g}-normal.woff") for g in (400, 500))
 ZEICHEN = json.load(open(os.path.join(HIER, "logos", "agilis.json"), encoding="utf-8"))
-GRAU, GRUEN = (66, 74, 84), (204, 217, 26)                                       # Schriftgrau und Gelbgrün wie der Lack
+GRAU, GRUEN = (66, 74, 84), (218, 227, 34)                                       # Schriftgrau und Gelbgrün wie der Lack
 BLAU, HELLBLAU = (34, 58, 104), (118, 176, 214)
 PIKTO = (112, 118, 120)
 HELL = (226, 229, 227)                                                           # weiße Anschriften am Langträger
@@ -257,7 +257,7 @@ def baue_atlas():
     """Schilderatlas des Wagens. Rückgabe (Atlas, Maße in Metern)."""
     S = dict(vogel_gross=vogel(0.519, GRUEN, 760), vogel_dunkel=vogel(0.140, GRAU, 1100), wort_grau=wort(1.173, GRAU, 700), wort_weiss=wort(0.671, (240, 242, 240), 1000), bahnland=bahnland(), tickets=tickets(), taufname=taufname(), uic=uic(), vmax=kasten_vmax(), gewicht=kasten_gewicht(), laengen=laengen(), bremse=bremse(), bremsgewichte=bremsgewichte(), heimat=heimat(),
              fahrrad=fahrrad(), rad_text=rad_text(), winkel=winkel(), aufkleber=aufkleber(), klasse_aussen=klasse(False), klasse_mitte=klasse(True), emblem=emblem(), nummer=nummer_front(), hbl=leitung("HBL"), hl=leitung("HL"), aufgleisen=aufgleisen(), abstossen=abstossen(), anhebepunkt=anhebepunkt(), gruen=pfeilschild(), weiss=feldschild(0.044, 0.070, (226, 228, 222), (112, 116, 112), 4), grau=feldschild(0.050, 0.074, (186, 190, 190), (112, 116, 118), 2),
-             kasten_text=kasten_text(), dachnummer=dachnummer(), achsstand=achsstand(), einfuell=einfuell(), motor=motor(), fenster=feldschild(0.090, 0.092, (206, 208, 204), (150, 153, 150), 3))
+             kasten_text=kasten_text(), dachnummer=dachnummer(), achsstand=achsstand(), einfuell=einfuell(), motor=motor(), fenster=feldschild(0.082, 0.100, (128, 136, 141), (112, 120, 125), 0))
     A = BS.Atlas(4096, 8)
     for n, b in sorted(S.items(), key=lambda q: -q[1].px[1]): A.add(n, b.fertig())
     _beschneiden(A); A.img = fuellen(A.img); return A, {n: (b.w, b.h) for n, b in S.items()}

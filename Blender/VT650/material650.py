@@ -21,12 +21,12 @@ def materialien():
         else: sys.modules["innenbilder"] = alt
     P = neu
     M["lack"] = P("Lack lichtgrau", srgb(208, 210, 206), rough=0.30, coat=0.8, coat_rough=0.05)
-    M["gruen"] = P("Lack gelbgruen", srgb(204, 217, 26), rough=0.30, coat=0.8, coat_rough=0.05)
-    M["grau"] = P("Lack dunkelgrau", srgb(92, 101, 107), rough=0.32, coat=0.8, coat_rough=0.06)
+    M["gruen"] = P("Lack gelbgruen", srgb(218, 227, 34), rough=0.30, coat=0.8, coat_rough=0.05)
+    M["grau"] = P("Lack dunkelgrau", srgb(100, 109, 115), rough=0.32, coat=0.8, coat_rough=0.06)
     M["grau_matt"] = P("Schuerze dunkelgrau", srgb(66, 72, 78), rough=0.50, coat=0.25, coat_rough=0.25)
     M["lack_innen"] = P("Lack innen dunkel", srgb(48, 52, 56), rough=0.6)
     M["band"] = P("Fensterband schwarz", (0.0125, 0.0135, 0.0150), rough=0.10, coat=1.0, coat_rough=0.0)
-    M["tuer"] = P("Lack Tuer gelbgruen", srgb(204, 217, 26), rough=0.28, coat=0.9, coat_rough=0.04)
+    M["tuer"] = P("Lack Tuer gelbgruen", srgb(218, 227, 34), rough=0.28, coat=0.9, coat_rough=0.04)
     M["dach"] = P("Dach lichtgrau", srgb(198, 201, 198), rough=0.48, coat=0.3, coat_rough=0.15)
     M["dachgeraet"] = P("Klimageraet weissgrau", srgb(216, 219, 217), rough=0.42, coat=0.4, coat_rough=0.12)
     M["siebdruck"] = P("Scheibe Rand schwarz", (0.010, 0.012, 0.015), rough=0.08, coat=1.0, coat_rough=0.0)
@@ -36,6 +36,8 @@ def materialien():
     M["glas_klar"] = P("Glas Fenster innen", (0.30, 0.33, 0.33), rough=0.02, alpha=0.07, spec=0.6)          # Innenscheibe: von innen fast klar, die getönte Außenscheibe ist nur von außen sichtbar
     M["glas_front"] = P("Glas Front", (0.030, 0.036, 0.040), rough=0.01, alpha=0.20, spec=0.9, coat=1.0, coat_rough=0.0)
     for k in ("glas_hc", "glas_klar", "glas_fst"): M[k].use_backface_culling = True
+    M["jalousie"] = P("Jalousie schwarz", srgb(40, 42, 46), rough=0.32, metal=0.35)
+    M["spiegel"] = P("Spiegelgehaeuse schwarz", (0.018, 0.019, 0.021), rough=0.26, coat=0.7, coat_rough=0.10)
     M["puffer"] = P("Puffer", srgb(74, 72, 70), rough=0.55, metal=0.45)
     M["pufferkasten"] = P("Pufferkasten Edelstahl", srgb(186, 184, 178), rough=0.30, metal=0.85)
     M["pufferteller"] = P("Pufferteller Gleitplatte", srgb(58, 57, 56), rough=0.42, metal=0.35)

@@ -151,7 +151,7 @@ def _jalousie(mb, M, S, side, g):
     """Lüftungsjalousie: senkrechte Lamellen in schmalem Rahmen."""
     x0, z0, x1, z1 = g.bounds; laibung(mb, S, g, 0.030, M["rahmen"], step=0.4); region(mb, S, g, M["nische"], KEIN, KEIN, off=-0.030); n = 17; t = (x1 - x0 - 0.020) / n; zs = np.array([z0 + 0.010, z1 - 0.010]); region(mb, S, g.difference(g.buffer(-0.010, join_style=2)), M["rahmen"], KEIN, KEIN, off=0.001)
     for i in range(n):
-        a = x0 + 0.010 + t * i; P = np.concatenate([S.place(np.full(2, a + t * 0.15), zs, -0.002), S.place(np.full(2, a + t * 0.80), zs, -0.002), S.place(np.full(2, a + t * 0.80), zs, -0.026)]); mb.add(P, [(0, 1, 3, 2), (2, 3, 5, 4)], M["alu"], flip_to=np.array([[0, side, 0]] * 2 + [[0.7, side, 0]] * 2 + [[1.0, 0, 0]] * 2, float)); mb.add(P[:2].tolist() + (P[:2] - [0, side * 0.024, 0]).tolist(), [(0, 1, 3, 2)], M["gitter"], flip_to=np.tile([-1.0, 0, 0], (4, 1)))
+        a = x0 + 0.010 + t * i; P = np.concatenate([S.place(np.full(2, a + t * 0.15), zs, -0.002), S.place(np.full(2, a + t * 0.80), zs, -0.002), S.place(np.full(2, a + t * 0.80), zs, -0.026)]); mb.add(P, [(0, 1, 3, 2), (2, 3, 5, 4)], M["jalousie"], flip_to=np.array([[0, side, 0]] * 2 + [[0.7, side, 0]] * 2 + [[1.0, 0, 0]] * 2, float)); mb.add(P[:2].tolist() + (P[:2] - [0, side * 0.024, 0]).tolist(), [(0, 1, 3, 2)], M["gitter"], flip_to=np.tile([-1.0, 0, 0], (4, 1)))
     for x in (x0 + 0.005, x1 - 0.005):
         for z in (z0 + 0.012, (z0 + z1) / 2, z1 - 0.012): schraube(mb, M["hahn"], S.place(np.array([x]), np.array([z]), 0.001)[0], S.normal(np.array([x]), np.array([z]))[0], 0.0055, 0.002)
 

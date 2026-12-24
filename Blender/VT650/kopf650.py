@@ -137,7 +137,7 @@ def _nische(mb, M):
     """Dunkle Nische mit Pufferbohle, Trägern, Leitungen, Signalhörnern und Zughakenführung."""
     b, zu, zo, r = MA.NISCHE; rand = np.array([q for q in np.asarray(shapely.geometry.polygon.orient(rrect(-b, 0.30, b, zo, r, 6), 1.0).exterior.coords)[:-1] if q[1] > 0.32]); rand = np.concatenate([rand[np.argsort(-np.arctan2(rand[:, 1] - 0.9, rand[:, 0]))]]) if False else np.array([(b, zu)] + [(b - r + r * math.cos(t), zo - r + r * math.sin(t)) for t in np.linspace(0, math.pi / 2, 8)] + [(q, zo) for q in np.linspace(b - r, -b + r, 14)[1:-1]] + [(-b + r - r * math.sin(t), zo - r + r * math.cos(t)) for t in np.linspace(0, math.pi / 2, 8)] + [(-b, zu)])
     P = KV.surface(rand[:, 0], rand[:, 1]); H = P.copy(); H[:, 0] = 11.45; n = len(P); m = np.array([0, 0, 1.0]); A = np.concatenate([P, H]); d = m - A; d[:, 0] = 0; mb.add(A, [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], M["lack_innen"], flip_to=d)
-    D, G, K = M["nische"], M["unterflur_dunkel"], M["kupplung"]; add_box(mb, D, (0.02, 2.5, 1.10), (11.44, 0, 0.90)); add_box(mb, D, (0.75, 2.3, 0.02), (11.80, 0, 0.690)); cy = lambda *a, **k: cylinder(mb, *a, **k)
+    D, G, K = M["nische"], M["unterflur_dunkel"], M["kupplung"]; extrude_2d(mb, D, Polygon([(-1.020, 0.350), (1.020, 0.350), (1.180, 0.560), (1.250, 0.800), (1.250, 1.450), (-1.250, 1.450), (-1.250, 0.800), (-1.180, 0.560)]), 0.02, plane_map((11.43, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0))); extrude_2d(mb, D, Polygon([(11.44, -1.180), (11.960, -1.150), (12.090, -0.980), (12.110, 0.0), (12.090, 0.980), (11.960, 1.150), (11.44, 1.180)]), 0.02, plane_map((0, 0, 0.680), (1, 0, 0), (0, 1, 0), (0, 0, 1))); cy = lambda *a, **k: cylinder(mb, *a, **k)
     # Pufferbohle: Kastenträger quer, oben ein U-Profil, dahinter Stegbleche
     add_box(mb, G, (0.10, 1.426, 0.150), (X_BOHLE - 0.05, 0, 1.165), r=0.008); add_box(mb, G, (0.16, 1.426, 0.030), (X_BOHLE - 0.06, 0, 1.245), r=0.004); add_box(mb, G, (0.06, 1.426, 0.140), (X_BOHLE - 0.08, 0, 0.850), r=0.006); add_box(mb, D, (0.02, 1.426, 0.36), (X_BOHLE - 0.12, 0, 1.0))
     for y in (-0.56, -0.30, 0.30, 0.56): add_box(mb, G, (0.12, 0.020, 0.34), (X_BOHLE - 0.05, y, 1.0), r=0.003)
@@ -148,7 +148,7 @@ def _nische(mb, M):
     for y, z, q in ((-0.62, 1.33, 0.012), (-0.52, 1.35, 0.009), (0.60, 1.34, 0.012), (0.10, 1.36, 0.008), (0.18, 1.35, 0.008)): tube(mb, M["kabel"], fillet_path([(11.46, y, z), (11.85, y * 0.98, z - 0.02), (11.98, y * 0.9, z - 0.09), (11.95, y * 0.9, 1.0)], 0.06, 4), q, 7)
     # zwei Signalhörner unter der Oberkante
     for y in (-0.4055, 0.3745):
-        c = np.array([12.085, y, 1.3300]); T = mat4(rot_y(math.pi / 2), c); add_lathe(mb, M["hahn"], [(0.046, 0.040), (0.050, 0.044), (0.053, 0.040), (0.034, -0.030), (0.020, -0.070), (0.017, -0.130), (0.0, -0.135)], 24, T); add_lathe(mb, D, [(0.046, 0.039), (0.030, -0.028), (0.0, -0.034)], 20, T); cy(M["hahn"], c + [-0.135, 0, 0], c + [-0.135, 0, 0.055], 0.012, 10)
+        c = np.array([12.085, y, 1.3300]); T = mat4(rot_y(math.pi / 2), c); add_lathe(mb, M["unterflur"], [(0.046, 0.040), (0.050, 0.044), (0.053, 0.040), (0.034, -0.030), (0.020, -0.070), (0.017, -0.130), (0.0, -0.135)], 24, T); add_lathe(mb, D, [(0.046, 0.039), (0.030, -0.028), (0.0, -0.034)], 20, T); cy(M["unterflur"], c + [-0.135, 0, 0], c + [-0.135, 0, 0.055], 0.012, 10)
 
 
 def _buffer_y(s): return s * 0.875
@@ -182,31 +182,46 @@ def zughaken(mb, M):
     extrude_2d(mb, K, g, 0.056, plane_map((0, 0.028, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0))); add_lathe(mb, M["schraube"], [(0.0, 0.052), (0.020, 0.052), (0.024, 0.048), (0.024, 0.030)], 16, mat4(rot_x(-math.pi / 2), KUPPEL_DREH)); add_lathe(mb, M["schraube"], [(0.0, 0.052), (0.020, 0.052), (0.024, 0.048), (0.024, 0.030)], 16, mat4(rot_x(math.pi / 2), KUPPEL_DREH))
 
 
+BUEGEL_Z, BUEGEL_RUHE = -0.625, math.radians(-166)       # Drehpunkt des Kuppelbügels an der unteren Mutter, Ruhelage nach hinten hochgeklappt
+
+
 def schraubenkupplung(M):
-    """Schraubenkupplung (Laschen, Spindel mit Schwengel, Bügel), hängt am Bolzen senkrecht nach unten; Ursprung im Bolzen."""
-    mb = MeshBuilder(); K, H = M["kupplung"], M["schraube_dunkel"]; o = KUPPEL_DREH; zl = -0.245          # Laschen bis zur oberen Mutter
+    """Schraubenkupplung (Laschen, Spindel mit Schwengel, Muttern), hängt am Bolzen senkrecht nach unten; Ursprung im Bolzen.
+    Rückgabe: Netz der Kupplung und Netz des Bügels (Ursprung im Drehpunkt an der unteren Mutter, nach unten zeigend)."""
+    mb = MeshBuilder(); K, H = M["kupplung"], M["schraube_dunkel"]; zl, zu = -0.335, BUEGEL_Z          # Laschen bis zur oberen Mutter
     for s in (1, -1):
-        g = Polygon(glatt([(-0.034, 0.0), (-0.024, 0.028), (0.0, 0.038), (0.024, 0.028), (0.034, 0.0), (0.024, -0.06), (0.020, -0.18), (0.030, zl), (0.022, zl - 0.028), (0.0, zl - 0.036), (-0.022, zl - 0.028), (-0.030, zl), (-0.020, -0.18), (-0.024, -0.06), (-0.034, 0.0)], 3)).buffer(0); extrude_2d(mb, K, g, 0.018, plane_map((0, s * 0.052 + 0.009, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0)))
-        cylinder(mb, K, (0, s * 0.040, zl), (0, s * 0.082, zl), 0.022, 16)
-    add_box(mb, K, (0.058, 0.076, 0.058), (0, 0, zl), r=0.012); add_box(mb, K, (0.056, 0.080, 0.056), (0, 0, -0.470), r=0.012); prof = []
-    for i in range(18): z = -0.250 - i * 0.0155; prof += [(0.0165, z), (0.0205, z - 0.0055), (0.0165, z - 0.0110)]
-    add_lathe(mb, H, prof, 14); add_lathe(mb, K, [(0.0, -0.545), (0.017, -0.545), (0.017, -0.470)], 14)
-    a = np.array([0, 0, -0.352]); add_lathe(mb, K, [(0.017, 0.022), (0.032, 0.018), (0.032, -0.018), (0.017, -0.022)], 18, mat4(None, a)); h = [a + [0.030, 0, 0], a + [0.075, 0, -0.010], a + [0.092, 0, -0.080], a + [0.088, 0, -0.180]]; tube(mb, K, fillet_path(h, 0.035, 4), 0.0125, 10); add_lathe(mb, K, [(0.0, 0.040), (0.018, 0.035), (0.024, 0.0), (0.018, -0.035), (0.0, -0.040)], 14, mat4(None, h[-1] + np.array([0, 0, -0.02])))          # Schwengel
-    for s in (1, -1): cylinder(mb, K, (0, s * 0.038, -0.470), (0, s * 0.078, -0.470), 0.023, 16); add_lathe(mb, K, [(0.018, -0.012), (0.034, -0.012), (0.034, 0.012), (0.018, 0.012)], 18, mat4(rot_x(math.pi / 2), (0, s * 0.066, -0.470)))
-    w = np.linspace(0, math.pi, 15); buegel = [(0, 0.066, -0.490), (0, 0.062, -0.640)] + [(0, 0.054 * math.cos(t), -0.700 - 0.052 * math.sin(t)) for t in w] + [(0, -0.062, -0.640), (0, -0.066, -0.490)]; tube(mb, K, np.array(buegel), 0.0175, 12); return mb, o
+        g = Polygon(glatt([(-0.036, 0.0), (-0.026, 0.030), (0.0, 0.041), (0.026, 0.030), (0.036, 0.0), (0.026, -0.070), (0.020, -0.240), (0.031, zl), (0.022, zl - 0.028), (0.0, zl - 0.036), (-0.022, zl - 0.028), (-0.031, zl), (-0.020, -0.240), (-0.026, -0.070), (-0.036, 0.0)], 3)).buffer(0); extrude_2d(mb, K, g, 0.018, plane_map((0, s * 0.052 + 0.009, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0)))
+        cylinder(mb, K, (0, s * 0.040, zl), (0, s * 0.084, zl), 0.024, 16)
+    add_box(mb, K, (0.062, 0.076, 0.062), (0, 0, zl), r=0.013); add_box(mb, K, (0.060, 0.080, 0.060), (0, 0, zu), r=0.013); prof = []
+    for i in range(24): z = zl - 0.012 - i * 0.0158; prof += [(0.0175, z), (0.0215, z - 0.0055), (0.0175, z - 0.0110)]
+    add_lathe(mb, H, [q for q in prof if q[1] > zu - 0.075], 14); a = np.array([0, 0, (zl + zu) / 2 + 0.010]); add_lathe(mb, K, [(0.018, 0.024), (0.034, 0.019), (0.034, -0.019), (0.018, -0.024)], 18, mat4(None, a)); h = [a + [0.0, -0.030, 0], a + [0.012, -0.085, -0.004], a + [0.016, -0.110, 0.060], a + [0.014, -0.118, 0.130]]
+    tube(mb, K, fillet_path(h, 0.035, 4), 0.0125, 10); add_lathe(mb, K, [(0.0, 0.040), (0.018, 0.035), (0.025, 0.0), (0.018, -0.035), (0.0, -0.040)], 14, mat4(None, h[-1] + np.array([0, 0, 0.02])))          # Schwengel, zur Seite geklappt
+    for s in (1, -1): cylinder(mb, K, (0, s * 0.038, zu), (0, s * 0.082, zu), 0.022, 16)
+    b = MeshBuilder()
+    for s in (1, -1): add_lathe(b, K, [(0.021, -0.012), (0.037, -0.012), (0.037, 0.012), (0.021, 0.012)], 18, mat4(rot_x(math.pi / 2), (0, s * 0.066, 0.0)))
+    w = np.linspace(0, math.pi, 15); tube(b, K, np.array([(0, 0.067, -0.026), (0, 0.064, -0.150), (0, 0.060, -0.220)] + [(0, 0.055 * math.cos(t), -0.262 - 0.054 * math.sin(t)) for t in w] + [(0, -0.060, -0.220), (0, -0.064, -0.150), (0, -0.067, -0.026)]), 0.0175, 12); return mb, b
+
+
+# Bremsschläuche und Steuerkabel, Punkt für Punkt aus dem Foto 650 728 (vom Betrachter aus +y rechts): Ring am Hahn … Ring am Schlauchkopf
+SCHLAUCH = [[(12.290, -0.626, 0.848), (12.340, -0.643, 0.811), (12.380, -0.669, 0.779), (12.420, -0.705, 0.740), (12.440, -0.738, 0.685), (12.440, -0.765, 0.613), (12.420, -0.787, 0.546), (12.370, -0.808, 0.483), (12.320, -0.805, 0.445), (12.280, -0.792, 0.430)],
+            [(12.290, -0.476, 0.850), (12.350, -0.502, 0.800), (12.400, -0.535, 0.758), (12.430, -0.562, 0.702), (12.440, -0.586, 0.630), (12.420, -0.614, 0.559), (12.370, -0.650, 0.493), (12.320, -0.676, 0.450), (12.280, -0.668, 0.430)],
+            [(12.290, 0.468, 0.850), (12.350, 0.442, 0.800), (12.395, 0.408, 0.752), (12.430, 0.384, 0.690), (12.440, 0.366, 0.612), (12.420, 0.342, 0.542), (12.370, 0.318, 0.479), (12.320, 0.316, 0.438), (12.280, 0.334, 0.414)],
+            [(12.290, 0.622, 0.848), (12.350, 0.594, 0.796), (12.400, 0.560, 0.744), (12.435, 0.530, 0.660), (12.430, 0.506, 0.589), (12.400, 0.479, 0.523), (12.360, 0.454, 0.466), (12.315, 0.448, 0.430), (12.280, 0.464, 0.412)]]
+KABEL = [[(12.180, -0.770, 0.850), (12.270, -0.817, 0.844), (12.340, -0.842, 0.812), (12.400, -0.877, 0.761), (12.430, -0.912, 0.692), (12.440, -0.933, 0.615), (12.430, -0.937, 0.529), (12.400, -0.930, 0.441), (12.360, -0.912, 0.388), (12.310, -0.886, 0.380), (12.250, -0.868, 0.410), (12.190, -0.862, 0.440)], [(12.380, -1.060, 0.790), (12.410, -0.982, 0.752), (12.400, -0.930, 0.715)]]
 
 
 def _schlaeuche(mb, M):
-    """Hähne, Bremsschläuche mit Kupplungsköpfen in ihren Haltern, Steuerkabel, UIC-Dose mit Hebel."""
+    """Hähne mit roten Hebeln, Bremsschläuche bis zu den Blindkupplungen, Steuerkabel, UIC-Dose mit Hebel."""
     S, H, R = M["schlauch"], M["hahn"], M["griff_rot"]; w = lambda *p: np.array(p, float)
-    for y, zz, yy, rot in ((-0.535, 0.440, -0.600, True), (-0.400, 0.440, -0.430, True), (0.400, 0.440, 0.430, False), (0.535, 0.440, 0.600, False)):
-        s = np.sign(y); a = w(12.095, y, 0.900); b = w(12.250, y, 0.862); cylinder(mb, H, a - [0.09, 0, -0.03], a, 0.022, 14); add_box(mb, M["kupplung"], (0.085, 0.060, 0.060), (a + b) / 2, r=0.012); cylinder(mb, H, b - [0.02, 0, 0], b + [0.040, 0, -0.018], 0.024, 14)
-        if rot: tube(mb, R, np.array([(a + b) / 2 + [0, 0, 0.030], (a + b) / 2 + [0.01, 0, 0.060], (a + b) / 2 + [0.075, 0, 0.115]]), 0.0065, 7)
-        c = w(12.230, yy, zz); P = [b + [0.035, 0, -0.016], b + [0.140, s * 0.010, -0.080], w(12.455, y + s * 0.10, 0.640), w(12.440, yy + s * 0.20, 0.470), w(12.365, yy + s * 0.150, 0.400), c + [0.055, s * 0.040, -0.012], c]; tube(mb, S, fillet_path(P, 0.075, 5), 0.0225, 12); add_box(mb, H, (0.085, 0.060, 0.070), c - [0.010, 0, 0], r=0.014); cylinder(mb, H, c - [0.06, 0, 0], c - [0.02, 0, 0], 0.026, 12)
-        cylinder(mb, H, b + [0.030, 0, -0.014], b + [0.085, 0, -0.045], 0.0265, 14); q = c + [0.055, s * 0.040, -0.012]; cylinder(mb, H, c + [0.02, s * 0.012, -0.004], q, 0.0265, 14)
-    # Steuerkabel vom Puffer in großem Bogen, Blinddose links, UIC-Dose rechts
-    tube(mb, S, fillet_path([(12.180, -0.690, 0.790), (12.260, -0.740, 0.770), (12.420, -0.860, 0.620), (12.410, -0.850, 0.420), (12.300, -0.760, 0.350), (12.215, -0.700, 0.420)], 0.10, 5), 0.0190, 10); cylinder(mb, H, (12.170, -0.700, 0.425), (12.235, -0.702, 0.418), 0.030, 14)
-    c = w(12.245, 0.880, 0.690); add_box(mb, M["unterflur_dunkel"], (0.150, 0.170, 0.170), c, r=0.014); add_box(mb, M["kupplung"], (0.020, 0.150, 0.130), c + [0.085, 0, -0.004], r=0.010); cylinder(mb, M["kupplung"], c + [0.09, 0, -0.01], c + [0.125, 0, -0.018], 0.052, 20); tube(mb, H, fillet_path([c + [0.06, -0.100, 0.075], c + [0.150, -0.100, 0.070], c + [0.165, 0.050, 0.060], c + [0.150, 0.065, 0.005]], 0.02, 3), 0.007, 7)
+    for P in SCHLAUCH:
+        P = np.array(P); tube(mb, S, glatt(P, 3), 0.0225, 12); a, b = P[0], P[-1]; yh = a[1] + 0.104; h = w(12.205, yh, 0.905)
+        cylinder(mb, H, w(12.060, yh + 0.004, 0.905), h, 0.026, 14); add_lathe(mb, H, [(0.0, 0.036), (0.024, 0.034), (0.036, 0.018), (0.036, -0.018), (0.024, -0.034), (0.0, -0.036)], 16, mat4(None, h)); cylinder(mb, H, h, a + (h - a) * 0.18, 0.024, 14)          # Hahn
+        v = P[1] - P[0]; v /= np.linalg.norm(v); cylinder(mb, H, a - v * 0.034, a + v * 0.030, 0.0275, 16); cylinder(mb, M["fuge"], a - v * 0.004, a + v * 0.002, 0.0282, 16)
+        add_box(mb, R, (0.006, 0.014, 0.150), h + [0.030, 0.004, 0.066], r=0.002); cylinder(mb, M["schraube_dunkel"], h + [0.020, 0.004, 0.004], h + [0.040, 0.004, 0.004], 0.010, 8)
+        v = P[-1] - P[-2]; v /= np.linalg.norm(v); cylinder(mb, H, b - v * 0.018, b + v * 0.020, 0.0275, 16); k = b + v * 0.050 + [-0.012, 0.022, -0.008]; add_box(mb, H, (0.056, 0.084, 0.052), k, r=0.016); cylinder(mb, H, k + [-0.020, 0.020, 0.0], k + [-0.020, 0.030, 0.046], 0.026, 14); add_box(mb, H, (0.030, 0.050, 0.016), k + [0.0, 0.058, 0.012], r=0.006)          # Schlauchkopf
+    for P, r in zip(KABEL, (0.0190, 0.0170)): tube(mb, S, glatt(P, 3), r, 10)
+    cylinder(mb, M["unterflur_dunkel"], (12.135, -0.858, 0.462), (12.205, -0.862, 0.434), 0.031, 14); c = w(12.245, 0.880, 0.690); add_box(mb, M["unterflur_dunkel"], (0.150, 0.170, 0.170), c, r=0.014); add_box(mb, M["kupplung"], (0.020, 0.150, 0.130), c + [0.085, 0, -0.004], r=0.010); cylinder(mb, M["kupplung"], c + [0.09, 0, -0.01], c + [0.125, 0, -0.018], 0.052, 20)
+    tube(mb, H, fillet_path([c + [0.06, -0.150, 0.045], c + [0.120, -0.150, 0.043], c + [0.130, 0.040, 0.040], c + [0.120, 0.064, 0.005]], 0.02, 3), 0.007, 7)
     for q in (-0.07, 0.07): schraube(mb, M["schraube"], c + [0.095, q, 0.050], w(1.0, 0, 0), 0.006, 0.003)
 
 
@@ -224,7 +239,7 @@ class Frontschuerze:
 
 
 FS_O, FS_U = Frontschuerze(12.193, 0.0785), Frontschuerze(12.214, 0.0560)
-PFLUG = [(1.0755, 0.163), (1.0575, 0.218), (1.0435, 0.273), (1.0295, 0.333), (1.0205, 0.388), (1.0155, 0.447), (1.0155, 0.562)]
+PFLUG = [(0.0, 0.150), (0.254, 0.153), (0.664, 0.160), (0.969, 0.206), (1.0285, 0.255), (1.0285, 0.650)]          # agilis: gerade Außenkante, unten abgeschrägt (Foto 650 728)
 
 
 def _kante(mb, surf, g, mat, off0, d):
@@ -235,37 +250,35 @@ def _kante(mb, surf, g, mat, off0, d):
 
 
 def _frontschuerze(mb, M):
-    """Obere Blechtafel hinter den Schläuchen, darunter der Bahnräumer mit Kuppelnische, Deckeln und Schrauben."""
-    G = M["grau_matt"]; ga = np.linspace(-1.05, 1.05, 15); oben = box(-1.0335, 0.480, 1.0335, 0.820).difference(rrect(-0.713, 0.768, 0.713, 0.9, 0.04, 4)); flaeche(mb, FS_O, oben, G, ga, KEIN); _kante(mb, FS_O, oben, G, 0.0, 0.030); pflug = spiegel(PFLUG); mitte = rrect(-0.125, 0.235, 0.105, 0.700, 0.015, 3)
-    flaeche(mb, FS_U, pflug.difference(mitte), G, ga, KEIN); _kante(mb, FS_U, pflug, G, 0.0, 0.035); laibung(mb, FS_U, mitte.intersection(pflug), 0.055, G, step=0.1); flaeche(mb, FS_U, mitte.intersection(pflug), M["unterflur_dunkel"], KEIN, KEIN, off=-0.053)
+    """Obere Blechtafel hinter den Schläuchen, davor der Bahnräumer mit zwei aufgesetzten Deckeln."""
+    G = M["grau_matt"]; ga = np.linspace(-1.05, 1.05, 15); oben = box(-1.0285, 0.600, 1.0285, 0.820).difference(rrect(-0.713, 0.768, 0.713, 0.9, 0.04, 4)); flaeche(mb, FS_O, oben, G, ga, KEIN); _kante(mb, FS_O, oben, G, 0.0, 0.030); pflug = spiegel(PFLUG)
+    flaeche(mb, FS_U, pflug, G, ga, KEIN); _kante(mb, FS_U, pflug, G, 0.0, 0.035)
     # Rückseite, damit man von unten nicht hineinsieht
     flaeche(mb, FS_U, pflug.buffer(-0.002), M["unterflur_dunkel"], ga, KEIN, off=-0.036, innen=True); flaeche(mb, FS_O, oben.buffer(-0.002), M["unterflur_dunkel"], ga, KEIN, off=-0.031, innen=True)
-    for y0, y1 in ((-0.955, -0.165), (0.145, 0.900)):          # aufgeschraubte Deckel mit runden Ecken
-        d = rrect(y0, 0.262, y1, 0.545, 0.040, 5); flaeche(mb, FS_U, d, G, ga, KEIN, off=0.004); wulst(mb, FS_U, d.buffer(0.004), 0.004, 0.004, G, n=1, step=0.12)
-        for y in np.linspace(y0 + 0.030, y1 - 0.030, 7):
-            for z in (0.280, 0.527): schraube(mb, M["schraube_dunkel"], *px(FS_U, y, z, 0.004), 0.0070, 0.003)
-        for z in (0.360, 0.447):
-            for y in (y0 + 0.018, y1 - 0.018): schraube(mb, M["schraube_dunkel"], *px(FS_U, y, z, 0.004), 0.0070, 0.003)
-    for s in (1, -1):          # Klappen neben den Puffern, Halter der Schlauchköpfe
-        k = um(rrect(0.775, 0.602, 0.9665, 0.760, 0.006, 2), s); flaeche(mb, FS_O, k, G, KEIN, KEIN, off=0.003); wulst(mb, FS_O, k.buffer(0.003), 0.003, 0.003, G, n=1, step=0.2)
-        for y in (0.792, 0.950):
-            for z in (0.618, 0.744): schraube(mb, M["schraube_dunkel"], *px(FS_O, s * y, z, 0.003), 0.0060, 0.003)
-        for y in (0.430, 0.600): p = FS_U.place(np.array([s * y]), np.array([0.440]), 0.0)[0]; add_box(mb, G, (0.050, 0.110, 0.120), p + [0.020, 0, 0], r=0.012)
-    unten = np.array(PFLUG[0]); y = np.linspace(-unten[0], unten[0], 9); P = np.concatenate([FS_U.surface(y, np.full(9, unten[1])), FS_U.surface(y, np.full(9, unten[1])) - [0.060, 0, -0.004]]); mb.add(P, [(i, i + 1, i + 10, i + 9) for i in range(8)], G, flip_to=np.tile([0, 0, -1.0], (18, 1)))
+    for y0, y1, z0, z1, ys, zs in ((-0.850, -0.036, 0.296, 0.640, (-0.800, -0.560, -0.325, -0.090), (0.410, 0.535)), (0.004, 0.618, 0.282, 0.632, (0.052, 0.225, 0.395, 0.570), (0.360, 0.450, 0.545))):          # aufgesetzte Deckel, der rechte mit runden Ecken
+        d = rrect(y0, z0, y1, z1, 0.030, 5); flaeche(mb, FS_U, d, G, ga, KEIN, off=0.018); _kante(mb, FS_U, d, G, 0.018, 0.020); q = d.buffer(-0.016, join_style=1); flaeche(mb, FS_U, q.difference(q.buffer(-0.004)), M["fuge"], ga, KEIN, off=0.0184)
+        for y in ys:
+            for z in (z0 + 0.030, z1 - 0.030): schraube(mb, M["schraube"], *px(FS_U, y, z, 0.018), 0.0080, 0.004)
+        for z in zs:
+            for y in (y0 + 0.030, y1 - 0.030): schraube(mb, M["schraube"], *px(FS_U, y, z, 0.018), 0.0080, 0.004)
+    flaeche(mb, FS_U, box(0.640, 0.3385, 1.0285, 0.3405).union(box(-1.0285, 0.3385, -0.870, 0.3405)), M["fuge"], KEIN, KEIN, off=0.0006)          # Stoß des unteren Blechs
+    for y, z in ((-0.684, 0.460), (-0.552, 0.463), (0.416, 0.461), (0.580, 0.461)):          # Blindkupplungen: dunkle Schalen, in denen die Schlauchköpfe hängen
+        p = FS_U.place(np.array([y]), np.array([z]), 0.018)[0]; T = mat4(rot_y(math.pi / 2), p); add_lathe(mb, M["unterflur_dunkel"], [(0.0, 0.070), (0.030, 0.068), (0.040, 0.058), (0.042, 0.0)], 18, T)
+    unten = np.array(PFLUG[:4]); y = np.concatenate([-unten[::-1, 0], unten[1:, 0]]); z = np.concatenate([unten[::-1, 1], unten[1:, 1]]); n = len(y); P = np.concatenate([FS_U.surface(y, z), FS_U.surface(y, z) - [0.060, 0, -0.004]]); mb.add(P, [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], G, flip_to=np.tile([0, 0, -1.0], (2 * n, 1)))
 
 
 def _kopfschuerze(mb, M, s):
     """Seitliche Kopfschürze: Seitentafel (links glatt mit Ölklappe, rechts Kühlergitter), vorn die gerundete Ecke."""
-    K = KS[s]; G, F = M["grau"], M["fuge"]; x0, x1 = MA.X_STOSS + 0.0095, MA.SCHUERZE_X - 0.003; z0, z1 = MA.SCHUERZE_Z, MA.Z_FUGE_U - 0.003; gx, gz = np.arange(10.7, 11.85, 0.12), np.array([0.33, 0.35, 0.38, 0.42, 0.47, 0.53, 0.60, 0.68]); tafel = box(x0, z0, x1, z1); kuehl = s < 0; a, b, c, d = MA.KUEHLER
+    K = FL.Kopfschuerze(s); G, F = M["grau"], M["fuge"]; x0, x1 = MA.X_STOSS + 0.0095, MA.SCHUERZE_X - 0.003; z0, z1 = MA.SCHUERZE_Z, MA.Z_FUGE_U - 0.003; gx, gz = np.arange(10.7, 11.85, 0.12), np.array([0.33, 0.35, 0.38, 0.42, 0.47, 0.53, 0.60, 0.68]); tafel = box(x0, z0, x1, z1); kuehl = s < 0; a, b, c, d = MA.KUEHLER
     loch = rrect(a, c - 0.02, b, d, 0.012, 3) if kuehl else None; klappe = rrect(10.690, 0.430, 10.905, 0.742, 0.012, 3)
     fl = tafel.difference(loch) if kuehl else tafel.difference(rand_innen(klappe.buffer(0.002), 0.005)); flaeche(mb, K, fl, G, gx, gz)
     if not kuehl: flaeche(mb, K, rand_innen(klappe.buffer(0.002), 0.005).intersection(tafel), F, gx, gz, off=-0.004); [schraube(mb, M["schraube_dunkel"], *px(K, x, 0.700, 0.0), 0.008, 0.002) for x in (10.720, 10.875)]; [add_box(mb, M["hahn"], (0.022, 0.006, 0.012), px(K, x, 0.424, 0.002)[0], r=0.002) for x in (10.705, 10.890)]
-    ecke = FL.schuerze_ecke(s); n, m = ecke.shape[:2]; P = ecke.reshape(-1, 3); N = FORM.normale(P); mb.add(P, [(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(n - 1) for j in range(m - 1)], G, normals=N, flip_to=N)
+    ecke, N = FL.schuerze_ecke(s); n, m = ecke.shape[:2]; P = ecke.reshape(-1, 3); N = N.reshape(-1, 3); mb.add(P, [(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(n - 1) for j in range(m - 1)], G, normals=N, flip_to=N)
     # nach innen gekantete Ränder und dunkle Rückseite
     xs = np.linspace(x0, x1, 12); u = K.surface(xs, np.full(12, z0)); o = u.copy(); o[:, 1] -= s * 0.050; o[:, 2] += 0.012; mb.add(np.concatenate([u, o]), [(i, i + 1, i + 13, i + 12) for i in range(11)], G, flip_to=np.tile([0, 0, -1.0], (24, 1))); u = ecke[-1]; o = u.copy(); o[:, 1] -= s * 0.040; o[:, 0] -= 0.020; mb.add(np.concatenate([u, o]), [(i, i + 1, i + m + 1, i + m) for i in range(m - 1)], G, flip_to=np.tile([0, 0, -1.0], (2 * m, 1)))
     for q in (ecke[:, 0], ecke[:, -1]): r = q.copy(); r[:, 1] -= s * 0.035; r[:, 0] -= 0.010; v = np.tile([-1.0 if q is ecke[:, 0] else 0.2, 0 if q is ecke[:, 0] else -s * 1.0, 0], (2 * n, 1)); mb.add(np.concatenate([q, r]), [(i, i + 1, i + n + 1, i + n) for i in range(n - 1)], G, flip_to=v)
     flaeche(mb, K, tafel.buffer(-0.004) if not kuehl else tafel.difference(loch.buffer(0.004)), M["unterflur_dunkel"], gx, gz, off=-0.022, innen=True); R = P - N * 0.022; mb.add(R, [(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(n - 1) for j in range(m - 1)], M["unterflur_dunkel"], normals=-N, flip_to=-N)
-    for g in (box(x1 - 0.002, z0 + 0.01, x1 + 0.008, z1), box(x0, z1 - 0.002, 12.02, z1 + 0.008)): flaeche(mb, K, g, F, np.arange(10.7, 12.0, 0.08), gz, off=-0.012)          # Gummi in den Fugen
+    for g in (box(x1 - 0.002, z0 + 0.01, x1 + 0.008, z1), box(x0, z1 - 0.002, 12.08, z1 + 0.008)): flaeche(mb, K, g, F, np.arange(10.7, 12.0, 0.08), gz, off=-0.012)          # Gummi in den Fugen
     for x, z in ((11.130, 0.585), (11.560, 0.560)) if not kuehl else ():
         p, nn = px(K, x, z, 0.0); T = mat4(frame_from_axis(nn), p); add_lathe(mb, F, [(0.0, -0.002), (0.026, -0.002), (0.030, 0.0008)], 20, T); add_lathe(mb, M["hahn"], [(0.0, 0.002), (0.012, 0.002), (0.019, 0.0), (0.021, -0.002)], 18, T); add_box(mb, F, (0.026, 0.004, 0.003), p + nn * 0.0025, rot=np.column_stack([np.array([1.0, 0, 0]), np.cross(nn, [1.0, 0, 0]), nn]))
     if kuehl: _kuehlergitter(mb, M, K, s, loch)
@@ -287,11 +300,23 @@ def _seitenfenster(mbs, M, s):
     hinten = smooth_poly(list(np.asarray(innen.intersection(box(10.0, 2.0, p0, 4.0)).exterior.coords)[:-1]), 0.012, 3); vorn = innen.intersection(box(p1, 2.0, 12.0, 4.0)); vorn = max(bau.as_polys(vorn), key=lambda q: q.area); flaeche(mb, K, g.buffer(-0.012, join_style=1).difference(unary_union([hinten, vorn])), R, gx, gz, off=0.007)
     for q in (hinten, vorn): laibung(mb, K, q, 0.060, R, step=0.10, off0=0.007); flaeche(gl, K, q, M["glas_fst"], gx, gz, off=-0.010); flaeche(gl, K, q, M["glas_klar"], gx, gz, off=-0.018, innen=True)
     fl = hinten.buffer(-0.022, join_style=1); flaeche(mb, K, hinten.difference(fl), R, gx, gz, off=-0.006); laibung(mb, K, fl, 0.014, R, step=0.1, off0=-0.006); flaeche(mb, K, g.buffer(0.02).difference(unary_union([hinten, vorn])), R, gx, gz, off=-0.050, innen=True)
-    # Spiegel: Gehäuse, Glas nach vorn, Bügel vom Fensterpfosten
-    at = lambda x, z, o: K.place(np.array([x]), np.array([z]), o)[0]; m = at(11.075, 2.805, 0.165); n = np.array([0.30, s * 0.95, 0.06]); n /= np.linalg.norm(n); hoch = np.array([-0.27, 0.0, 0.963]); u = np.cross(hoch, n); u /= np.linalg.norm(u); v = np.cross(n, u); D = np.column_stack([u, v, n]); form = rrect(-0.092, -0.190, 0.092, 0.190, 0.045, 5); extrude_2d(mb, M["gummi"], form.buffer(-0.010), 0.052, plane_map(m - n * 0.026, u, v, n)); extrude_2d(mb, M["gummi"], form, 0.030, plane_map(m - n * 0.015, u, v, n)); extrude_2d(mb, M["reflektor"], form.buffer(-0.016), 0.001, plane_map(m - n * 0.0285, u, v, n))
-    a = at(11.325, 2.535, 0.010); add_box(mb, M["schraube_dunkel"], (0.075, 0.030, 0.050), a, r=0.006); w = m + n * 0.030; tube(mb, M["gummi"], fillet_path([a + [-0.02, s * 0.01, 0], a + [-0.06, s * 0.09, 0.005], w + v * -0.130 + u * -0.010, w + v * 0.120], 0.030, 4), 0.0105, 9)
-    b = at(11.170, 2.985, 0.004); add_box(mb, M["schraube_dunkel"], (0.040, 0.020, 0.030), b, r=0.004); tube(mb, M["gummi"], fillet_path([b, b + [0.0, s * 0.045, -0.010], w + v * 0.225 + u * 0.004, w + v * 0.100], 0.030, 4), 0.0105, 9)          # oberer Bügel (Foto 650 728)
-    for q in (-0.125, 0.115): add_box(mb, M["schraube_dunkel"], (0.030, 0.022, 0.016), w + v * q, r=0.004, rot=D)
+    _spiegel(mb, M, s)
+
+
+def _spiegel(mb, M, s):
+    """Rückspiegel in Arbeitsstellung: gewölbte schwarze Schale an einem Rohrbügel, der vom Pfosten nach außen steht; das Glas zeigt
+    schräg nach hinten zum Fahrer. Lage und Neigung aus dem Foto 650 728."""
+    S, D = M["spiegel"], M["schraube_dunkel"]; ax = lambda z: 11.339 - 0.283 * (z - 2.612); zm, hh = 2.738, 0.183; w = lambda x, y, z: np.array([x, s * y, z], float)
+    k = np.array(glatt([(0.004, 1.449), (0.014, 1.470), (0.016, 1.515), (0.002, 1.540), (-0.030, 1.553), (-0.085, 1.553), (-0.116, 1.542), (-0.122, 1.530)], 4)); g = np.linspace(0, 1, 6)[1:-1, None]; rueck = k[-1] + (k[0] - k[-1]) * g; R = np.vstack([k, rueck]); n, m = len(R), len(k); c = np.array([-0.050, 1.500]); t = np.sin(np.linspace(-1, 1, 17) * math.pi / 2); P = []
+    for q in t: f = (1 - abs(q) ** 3.2) ** (1 / 2.6) if abs(q) < 1 else 0.0; z = zm + hh * q; r = c + (R - c) * max(f, 0.02); P.append(np.column_stack([ax(z) + r[:, 0], s * r[:, 1], np.full(n, z)]))
+    P = np.array(P); mitte = np.array([[ax(zm + hh * q) + c[0], s * c[1], zm + hh * q * 0.75] for q in t]); mb.add(P.reshape(-1, 3), [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(16) for j in range(n)], S, flip_to=(P - mitte[:, None]).reshape(-1, 3))
+    a, b = R[m - 1], R[0]; e = np.array([-(b - a)[1], (b - a)[0]]); e /= np.linalg.norm(e); e *= np.sign(np.dot(e, [-1.0, -0.8])); G = []          # Spiegelglas knapp vor der Rückseite
+    for q in np.linspace(-0.86, 0.86, 11): f = (1 - abs(q) ** 3.2) ** (1 / 2.6) - 0.05; z = zm + hh * q; v = np.array([c + (a - c) * f, c + (b - c) * f]) + e * 0.003; G.append(np.column_stack([ax(z) + v[:, 0], s * v[:, 1], np.full(2, z)]))
+    G = np.array(G).reshape(-1, 3); nn = np.array([e[0], s * e[1], 0.0]); mb.add(G, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(10)], M["reflektor"], normals=np.tile(nn, (len(G), 1)), flip_to=np.tile(nn, (len(G), 1)))
+    weg = [w(11.384, 1.430, 2.465), w(ax(2.560) + 0.012, 1.430, 2.560), w(ax(2.575) + 0.022, 1.480, 2.590), w(ax(2.560) + 0.014, 1.553, 2.562), w(ax(2.640) + 0.010, 1.560, 2.640), w(ax(2.850) + 0.010, 1.560, 2.850), w(ax(2.930) + 0.008, 1.553, 2.930), w(ax(2.948) + 0.004, 1.480, 2.946), w(ax(2.965) - 0.004, 1.432, 2.965), w(11.226, 1.430, 3.030)]
+    tube(mb, S, fillet_path([tuple(q) for q in weg], 0.026, 4), 0.0095, 9); kl = [(2.590, -1), (2.738, 0), (2.880, 1)]          # Bügel mit Klemmstücken
+    for z, _ in kl: add_box(mb, D, (0.026, 0.024, 0.030), w(ax(z) + 0.006, 1.556, z), r=0.005)
+    add_box(mb, D, (0.076, 0.030, 0.052), w(11.425, 1.418, 2.505), r=0.005); add_box(mb, D, (0.026, 0.030, 0.060), w(11.384, 1.428, 2.505), r=0.005); add_box(mb, D, (0.026, 0.026, 0.030), w(11.226, 1.428, 3.030), r=0.004)
 
 
 def _seitenkleinteile(mb, M, s):
