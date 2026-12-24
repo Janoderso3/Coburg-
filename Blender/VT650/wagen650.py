@@ -19,7 +19,9 @@ from kopf650 import wulst
 from wagen import region, rand_innen
 
 KEIN = np.array([])
-GA = np.arange(-10.5, 10.6, 1.05)
+XR = FL.X_RUND
+STUFE = np.array([-XR - 0.0025, -XR + 0.0025, XR - 0.0025, XR + 0.0025])          # Teilung am Absatz zwischen senkrechter Wand und gerundeter Schürze
+GA = np.unique(np.concatenate([np.arange(-10.5, 10.6, 1.05), STUFE]))
 S_ = {s: FL.Seite(s) for s in (1, -1)}
 D_BLATT = 0.045                                        # Dicke der Türblätter
 F1, F2, F3 = MA.FUGEN                                  # Kopfstoß, Tür/Ende, Tür/Mitte
@@ -39,6 +41,11 @@ def neigung(side, z):
 
 
 # ------------------------------------------------------------------ Umrisse (x, z) für x >= 0
+def nische(x, z=0.872):
+    """Bogenförmige Nische des Einfüllstutzens."""
+    r = 0.108; return unary_union([Point(x, z).buffer(r, quad_segs=10), box(x - r, z - 0.100, x + r, z)])
+
+
 def _umriss():
     a, b = MA.SCHUERZE_E; g = [(0, 0.492), (F2 + 0.008, 0.492), (a, MA.Z_UNTEN_E), (b, MA.Z_UNTEN_E), (b + 0.012, 0.655), (10.115, 0.648), (10.150, 0.622), (10.170, 0.585), (10.177, 0.540), (10.180, 0.385), (10.260, 0.318), (F1 - 0.0095, 0.318), (F1 - 0.0095, FL.Z_T), (0, FL.Z_T)]; return Polygon(g)
 
@@ -81,11 +88,11 @@ def kipp_felder():
 
 # ------------------------------------------------------------------ Seitenwand
 def seitenwand(mbs, M, side):
-    S = S_[side]; mb = mbs["kasten"]; gg, go = MA.Z_GRUEN; L = links(side); wand = UMRISS.difference(unary_union([BAND_E, spx(BAND_E, -1), BAND_M, tuer(), tuer(d=-1)])); fg = _fugen(side); region(mb, S, wand.intersection(fg), M["fuge"], KEIN, GB, off=-0.004); rest = wand.difference(fg)
+    S = S_[side]; mb = mbs["kasten"]; gg, go = MA.Z_GRUEN; L = links(side); wand = UMRISS.difference(unary_union([BAND_E, spx(BAND_E, -1), BAND_M, tuer(), tuer(d=-1), nische(L * MA.RUNDE[0][0]), nische(-L * 9.830)])); fg = _fugen(side); region(mb, S, wand.intersection(fg), M["fuge"], STUFE, GB, off=-0.004); rest = wand.difference(fg)
     for g, mat in ((box(-20, 0, 20, gg), "grau"), (box(-20, gg, 20, go), "gruen"), (box(-20, go, 20, 9), "lack")): region(mb, S, rest.intersection(g), M[mat], GA, GB)
     _hinterlegung(mb, M, S, wand); _kanten(mb, M, S, side); _baender(mbs, M, S, side)
     for d in (1, -1): _tuerumfeld(mb, M, S, side, d)
-    region(mb, S, box(-6.935, 0.405, 6.935, 0.492).difference(unary_union([tuer(), tuer(d=-1)])), M["unterflur_dunkel"], GA, GB, off=-0.018); _kleinteile(mbs, M, S, side)
+    region(mb, S, box(-6.935, 0.405, 6.935, 0.492).difference(unary_union([tuer(), tuer(d=-1)])), M["unterflur_dunkel"], GA, KEIN, off=-0.055); _kleinteile(mbs, M, S, side)
 
 
 def _fugen(side):
@@ -102,7 +109,7 @@ def _fugen(side):
 
 def _hinterlegung(mb, M, S, wand):
     """Zweite Lage 14 mm hinter der Haut: verdeckt feinste Nähte, durch die sonst Innenlicht scheint."""
-    g = wand.buffer(-0.004, join_style=2); region(mb, S, g, M["lack_innen"], np.arange(-10, 10.1, 2.5), GB, off=-0.014)
+    g = wand.buffer(-0.004, join_style=2); region(mb, S, g, M["lack_innen"], np.unique(np.concatenate([np.arange(-10, 10.1, 2.5), STUFE])), GB, off=-0.014)
 
 
 def _kanten(mb, M, S, side):
@@ -140,7 +147,7 @@ def _jalousie(mb, M, S, side, g):
     """Lüftungsjalousie: senkrechte Lamellen in schmalem Rahmen."""
     x0, z0, x1, z1 = g.bounds; laibung(mb, S, g, 0.030, M["rahmen"], step=0.4); region(mb, S, g, M["nische"], KEIN, KEIN, off=-0.030); n = 17; t = (x1 - x0 - 0.020) / n; zs = np.array([z0 + 0.010, z1 - 0.010]); region(mb, S, g.difference(g.buffer(-0.010, join_style=2)), M["rahmen"], KEIN, KEIN, off=0.001)
     for i in range(n):
-        a = x0 + 0.010 + t * i; P = np.concatenate([S.place(np.full(2, a + t * 0.15), zs, -0.002), S.place(np.full(2, a + t * 0.80), zs, -0.002), S.place(np.full(2, a + t * 0.80), zs, -0.026)]); mb.add(P, [(0, 1, 3, 2), (2, 3, 5, 4)], M["gitter"], flip_to=np.array([[0, side, 0]] * 2 + [[0.7, side, 0]] * 2 + [[1.0, 0, 0]] * 2, float)); mb.add(P[:2].tolist() + (P[:2] - [0, side * 0.024, 0]).tolist(), [(0, 1, 3, 2)], M["gitter"], flip_to=np.tile([-1.0, 0, 0], (4, 1)))
+        a = x0 + 0.010 + t * i; P = np.concatenate([S.place(np.full(2, a + t * 0.15), zs, -0.002), S.place(np.full(2, a + t * 0.80), zs, -0.002), S.place(np.full(2, a + t * 0.80), zs, -0.026)]); mb.add(P, [(0, 1, 3, 2), (2, 3, 5, 4)], M["alu"], flip_to=np.array([[0, side, 0]] * 2 + [[0.7, side, 0]] * 2 + [[1.0, 0, 0]] * 2, float)); mb.add(P[:2].tolist() + (P[:2] - [0, side * 0.024, 0]).tolist(), [(0, 1, 3, 2)], M["gitter"], flip_to=np.tile([-1.0, 0, 0], (4, 1)))
     for x in (x0 + 0.005, x1 - 0.005):
         for z in (z0 + 0.012, (z0 + z1) / 2, z1 - 0.012): schraube(mb, M["hahn"], S.place(np.array([x]), np.array([z]), 0.001)[0], S.normal(np.array([x]), np.array([z]))[0], 0.0055, 0.002)
 
@@ -154,23 +161,25 @@ def _schaltkasten(mb, M, S, side, g, d):
 
 # ------------------------------------------------------------------ Türumfeld
 def _tuerumfeld(mb, M, S, side, d):
-    t = tuer(d=d); laibung(mb, S, t.intersection(box(-99, 0.44, 99, 9)), 0.115, M["tuer_rahmen"], step=0.25); c = d * MA.TUER_C; z0, z1 = MA.RINNE; xa, xb = sorted((d * (F3 + 0.012), d * (F2 - 0.012)))
+    t = tuer(d=d); laibung(mb, S, t.intersection(box(-99, 0.44, 99, 9)), 0.115, M["tuer_rahmen"], step=0.25); c = d * MA.TUER_C; z0, z1 = MA.RINNE; xa, xb = sorted((d * (F3 + 0.045), d * (F2 - 0.045)))
     # Regenrinne über dem ganzen Türabschnitt
     prof = [(-0.002, z1 + 0.012), (0.005, z1 + 0.010), (0.024, z0 + 0.012), (0.027, z0), (0.020, z0 - 0.002), (0.006, z0 + 0.006), (-0.002, z0 + 0.004)]; n = len(prof); xs = np.array([xa, c, xb]); P = np.concatenate([S.place(np.full(n, x), np.array([b for _, b in prof]), np.array([a for a, _ in prof])) for x in xs]); m = P.reshape(3, n, 3).mean(1); mb.add(P, [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(2) for j in range(n)], M["lack"], flip_to=P - np.repeat(m, n, 0))
     for i, e in ((0, -1.0), (2, 1.0)): mb.add(P[i * n:(i + 1) * n], [tuple(range(n))], M["lack"], flip_to=np.tile([e, 0, 0], (n, 1)))
+    region(mb, S, box(xa + 0.004, z0 - 0.012, xb - 0.004, z0 + 0.006), M["gummi"], KEIN, KEIN, off=0.0100); [schraube(mb, M["schraube"], S.place(np.array([x]), np.array([(z0 + z1) / 2 + 0.006]), 0.0165)[0], np.array([0, side * 0.9, 0.43]), 0.006, 0.002) for x in np.linspace(xa + 0.10, xb - 0.10, 6)]
     # Schwelle, Laufschiene und Kasten des Schiebetritts unter der Tür
-    zu = MA.TUER_Z[0]; y = side * float(W(0.44)); add_box(mb, M["riffelblech"], (MA.TUER_B, 0.150, 0.014), (c, side * (float(W(0.59)) - 0.110), MA.Z_NF - 0.007), r=0.003); add_box(mb, M["fuge"], (MA.TUER_B + 0.05, 0.02, 0.140), (c, side * (float(W(0.52)) - 0.130), 0.515)); add_box(mb, M["unterflur_dunkel"], (1.400, 0.110, 0.030), (c, side * (float(W(0.39)) - 0.055), 0.387), r=0.004); add_box(mb, M["unterflur_dunkel"], (1.040, 0.420, 0.120), (c, side * 0.930, 0.284), r=0.010)
+    add_box(mb, M["riffelblech"], (MA.TUER_B, 0.150, 0.014), (c, side * (MA.B - 0.120), MA.Z_NF - 0.007), r=0.003); add_box(mb, M["fuge"], (MA.TUER_B + 0.05, 0.02, 0.140), (c, side * (MA.B - 0.205), 0.515)); add_box(mb, M["unterflur_dunkel"], (1.400, 0.110, 0.030), (c, side * (MA.B - 0.115), 0.387), r=0.004); add_box(mb, M["unterflur_dunkel"], (1.040, 0.420, 0.120), (c, side * 0.930, 0.284), r=0.010)
     for x in (c - 0.46, c + 0.46): add_box(mb, M["unterflur_dunkel"], (0.040, 0.300, 0.110), (x, side * 1.060, 0.400), r=0.004)
 
 
 def _verschluss(mb, M, S, x, z):
-    """Einfüllstutzen: tiefe Bogennische in der Wand mit schwarzer Drehscheibe."""
-    r = 0.112; h = 0.135; g = unary_union([Point(x, z).buffer(r, quad_segs=10), box(x - r, z - h + 0.018, x + r, z)]); wulst(mb, S, g.buffer(0.026, join_style=1), 0.026, 0.004, M["gruen"], n=2, step=0.05); region(mb, S, g, M["fuge"], KEIN, KEIN, off=0.0045); p = S.place(np.array([x]), np.array([z]), 0.0)[0]; n = np.array([0, S.side * 1.0, 0]); T = mat4(frame_from_axis(n), p); add_lathe(mb, M["gummi"], [(0.0, 0.020), (0.060, 0.020), (0.074, 0.016), (0.078, 0.005)], 26, T); add_box(mb, M["gummi"], (0.030, 0.026, 0.130), p + n * 0.026, r=0.008); add_box(mb, M["hahn"], (0.012, 0.004, 0.060), p + n * 0.040, r=0.001)
+    """Einfüllstutzen: Bogennische in Wagenfarbe, darin schwarze Drehscheibe mit Griff (Fotos 650 728 und Heros)."""
+    g = nische(x, z); wulst(mb, S, g.buffer(0.030, join_style=1).difference(g), 0.020, 0.0035, M["gruen"], n=2, step=0.05) if False else None; laibung(mb, S, g, 0.055, M["gruen"], step=0.05); region(mb, S, g, M["gruen"], KEIN, KEIN, off=-0.050); region(mb, S, rand_innen(g.buffer(0.028, join_style=1), 0.0035).intersection(box(-99, 0.773, 99, 9)), M["fuge"], KEIN, KEIN, off=0.0006); p = S.place(np.array([x]), np.array([z]), -0.050)[0]; n = np.array([0, S.side * 1.0, 0]); T = mat4(frame_from_axis(n), p)
+    add_lathe(mb, M["gummi"], [(0.0, 0.036), (0.056, 0.036), (0.066, 0.030), (0.069, 0.004), (0.076, 0.0)], 26, T); add_box(mb, M["gummi"], (0.150, 0.030, 0.040), p + n * 0.044, r=0.008); add_box(mb, M["hahn"], (0.050, 0.003, 0.010), p + n * 0.060, r=0.001)
 
 
 def _gitter_oben(mb, M, S, x0, x1):
     z0, z1 = MA.GITTER_OZ; g = rrect(x0, z0, x1, z1, 0.010, 2); region(mb, S, g, M["nische"], KEIN, GB, off=0.0008); r = g.difference(box(x0 + 0.020, z0 + 0.018, x1 - 0.020, z1 - 0.018)); region(mb, S, r, M["lack"], KEIN, GB, off=0.004); wulst(mb, S, g.buffer(0.002), 0.002, 0.004, M["lack"], n=1, step=0.5); n = 25; t = (x1 - x0 - 0.040) / n; zs = np.linspace(z0 + 0.018, z1 - 0.018, 3)
-    for i in range(n): a = x0 + 0.020 + t * (i + 0.18); P = np.concatenate([S.place(np.full(3, a), zs, 0.0012), S.place(np.full(3, a + t * 0.30), zs, 0.006), S.place(np.full(3, a + t * 0.62), zs, 0.0012)]); mb.add(P, [(j, j + 1, j + 4, j + 3) for j in (0, 1, 3, 4)], M["lack"], flip_to=np.tile([0, S.side * 1.0, 0.1], (9, 1)))
+    for i in range(n): a = x0 + 0.020 + t * (i + 0.18); P = np.concatenate([S.place(np.full(3, a), zs, 0.0012), S.place(np.full(3, a + t * 0.30), zs, 0.006), S.place(np.full(3, a + t * 0.62), zs, 0.0012)]); mb.add(P, [(j, j + 1, j + 4, j + 3) for j in (0, 1, 3, 4)], M["alu"], flip_to=np.tile([0, S.side * 1.0, 0.1], (9, 1)))
 
 
 def _kleinteile(mbs, M, S, side):
@@ -246,7 +255,7 @@ def baue_tritte(M, parent, coll=None):
     out = []
     for side in (1, -1):
         for d in (1, -1):
-            mb = MeshBuilder(); z = 0.452; y = float(W(z)) - 0.010; b = 1.360; add_box(mb, M["riffelblech"], (b, 0.300, 0.024), (0, -side * 0.150, 0), r=0.004); add_box(mb, M["gelb"], (b, 0.030, 0.002), (0, -side * 0.018, 0.0130)); add_box(mb, M["gummi"], (b, 0.010, 0.030), (0, 0, -0.001), r=0.003); o = mb.build(f"Schiebetritt_{'L' if side > 0 else 'R'}{'1' if d > 0 else '2'}", coll, parent); set_frame(o, np.array([d * MA.TUER_C, side * y, z])); o["ausfahren"] = [0.0, side * 0.215, 0.0]; out.append((o, f"Tuer_{'L' if side > 0 else 'R'}{'1' if d > 0 else '2'}"))
+            mb = MeshBuilder(); z = 0.452; y = MA.B - 0.060; b = 1.360; add_box(mb, M["riffelblech"], (b, 0.300, 0.024), (0, -side * 0.150, 0), r=0.004); add_box(mb, M["gelb"], (b, 0.030, 0.002), (0, -side * 0.018, 0.0130)); add_box(mb, M["gummi"], (b, 0.010, 0.030), (0, 0, -0.001), r=0.003); o = mb.build(f"Schiebetritt_{'L' if side > 0 else 'R'}{'1' if d > 0 else '2'}", coll, parent); set_frame(o, np.array([d * MA.TUER_C, side * y, z])); o["ausfahren"] = [0.0, side * 0.215, 0.0]; out.append((o, f"Tuer_{'L' if side > 0 else 'R'}{'1' if d > 0 else '2'}"))
     return out
 
 
@@ -257,8 +266,8 @@ def dachhaut(mb, M):
 
 def fugenringe(mb, M):
     """Schwarze Gummiprofile an den Stößen, laufen über das Dach (Kopfstoß 19 mm, Türabschnitte 16 mm)."""
-    h = FL.halbprofil(0.34); q = np.vstack([h, h[-2::-1] * [-1, 1]]); d = np.gradient(q, axis=0); n = np.stack([-d[:, 1], d[:, 0]], 1); n /= np.linalg.norm(n, axis=1, keepdims=True); n *= np.where((n * (q - [0, 2.0])).sum(1) < 0, -1, 1)[:, None]; k = len(q)
     for x in [s * v for v in MA.FUGEN for s in (1, -1)]:
+        h = FL.halbprofil(0.34, x); q = np.vstack([h, h[-2::-1] * [-1, 1]]); d = np.gradient(q, axis=0); n = np.stack([-d[:, 1], d[:, 0]], 1); n /= np.linalg.norm(n, axis=1, keepdims=True); n *= np.where((n * (q - [0, 2.0])).sum(1) < 0, -1, 1)[:, None]
         kopf = abs(abs(x) - F1) < 0.1; b = 0.0095 if kopf else 0.008; zu = 0.318 if kopf else 0.492; m = q[:, 1] >= zu - 0.03; Q, N = q[m], n[m]; r = len(Q)
         for off, bb, mat in ((-0.010, b + 0.002, "fuge"), (0.0012, b, "gummi")) if not kopf else ((-0.012, b + 0.002, "gummi"),):
             P = np.concatenate([np.column_stack([np.full(r, x + s * bb), Q + N * off]) for s in (-1, 1)]); mb.add(P, [(i, i + 1, r + i + 1, r + i) for i in range(r - 1)], M[mat], flip_to=np.tile(np.column_stack([np.zeros(r), N]), (2, 1)))

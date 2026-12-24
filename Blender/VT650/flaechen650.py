@@ -19,11 +19,17 @@ from flaechen612 import Haut, laibung, glatt          # noqa: F401  (werden von 
 FORM = FO.Form()
 W = FO.W
 Y_T, Z_T, R_D = MA.Y_TRAUF, MA.Z_TRAUF, MA.R_DACH
+X_RUND = MA.SCHUERZE_E[1]                                                        # ab hier rundet sich die Schürze ein, davor steht die Wand senkrecht (Foto 650 728)
 
 
-def _winkel_seite(z):
+def wand_y(x, z):
+    """Halbe Breite des Wagenkastens: senkrecht bis zur Unterkante, nur die Schürze vor dem Kopf ist unten eingezogen."""
+    x, z = np.asarray(x, float), np.asarray(z, float); return W(np.where(np.abs(x) < X_RUND, np.maximum(z, 0.805), z))
+
+
+def _winkel_seite(z, x=0.0):
     """Neigung der Seitenwand: Normalenwinkel über der Waagerechten."""
-    h = 1.5e-3; z = np.minimum(np.asarray(z, float), Z_T - h); return np.arctan2(W(z - h) - W(z + h), 2 * h)
+    h = 1.5e-3; z = np.minimum(np.asarray(z, float), Z_T - h); return np.arctan2(wand_y(x, z - h) - wand_y(x, z + h), 2 * h)
 
 
 W_DACH = math.pi / 2 - math.asin(Y_T / R_D)                                      # Normalenwinkel des Dachs an der Kante
@@ -36,10 +42,10 @@ class Seite:
     def __init__(self, side): self.side = side
 
     def surface(self, x, z):
-        x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float)); return np.stack([x, self.side * W(z), z], -1)
+        x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float)); return np.stack([x, self.side * wand_y(x, z), z], -1)
 
     def normal(self, x, z):
-        x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float)); a = _winkel_seite(z); t = FO.sanft((z - (Z_T - 0.035)) / 0.035); a = a * (1 - t) + W_KANTE * t; return np.stack([0 * a, self.side * np.cos(a), np.sin(a)], -1)
+        x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float)); a = _winkel_seite(z, x); t = FO.sanft((z - (Z_T - 0.035)) / 0.035); a = a * (1 - t) + W_KANTE * t; return np.stack([0 * a, self.side * np.cos(a), np.sin(a)], -1)
 
     def place(self, x, z, off=0.0):
         off = np.asarray(off, float); return self.surface(x, z) + self.normal(x, z) * (off[..., None] if off.ndim else off)
@@ -68,9 +74,9 @@ GC = np.array([-C_DACH + 0.012, -C_DACH + 0.028, -C_DACH + 0.045, -1.05, -0.80, 
 GB = np.concatenate([[0.33, 0.35, 0.38, 0.41, 0.45, 0.50, 0.56, 0.63, 0.71, 0.80], [1.30, 1.90, 2.50, 3.11], np.linspace(3.18, 3.50, 7), [3.517, 3.531, 3.543]])          # Teilung über die Höhe der Seitenwand
 
 
-def halbprofil(z0=0.42):
-    """Umriss (y, z) des Kastens von unten bis zur Dachmitte."""
-    z = np.concatenate([[z0], GB[(GB > z0 + 0.005)], [Z_T]]); c = np.concatenate([[C_DACH], GC[GC >= 0][::-1]]); a = c[1:] / R_D; return np.vstack([np.stack([W(z), z], 1), np.stack([R_D * np.sin(a), MA.Z_DACH - R_D * (1 - np.cos(a))], 1)])
+def halbprofil(z0=0.42, x=0.0):
+    """Umriss (y, z) des Kastens an der Stelle x von unten bis zur Dachmitte."""
+    z = np.concatenate([[z0], GB[(GB > z0 + 0.005)], [Z_T]]); c = np.concatenate([[C_DACH], GC[GC >= 0][::-1]]); a = c[1:] / R_D; return np.vstack([np.stack([wand_y(x, z), z], 1), np.stack([R_D * np.sin(a), MA.Z_DACH - R_D * (1 - np.cos(a))], 1)])
 
 
 # ===================================================================== Kopf

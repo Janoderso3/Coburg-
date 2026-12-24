@@ -47,14 +47,21 @@ def materialien():
     M["daempfer_dunkel"] = P("Daempfer schwarz", srgb(34, 35, 37), rough=0.40, metal=0.15)
     M["rad"] = P("Rad Stahl", srgb(96, 94, 92), rough=0.50, metal=0.60)
     M["unterflur"] = P("Unterflur grau", srgb(88, 91, 92), rough=0.60, metal=0.10)
-    M["unterflur_dunkel"] = P("Unterflur dunkel", srgb(46, 48, 50), rough=0.70)
+    M["unterflur_dunkel"] = P("Unterflur Kasten dunkel", srgb(46, 48, 50), rough=0.70)
     M["tank"] = P("Tank", srgb(104, 107, 107), rough=0.55, metal=0.25)
     M["druckluft"] = P("Druckluftbehaelter", srgb(78, 81, 82), rough=0.48, metal=0.20)
     M["motorblock"] = P("Motor", srgb(92, 94, 90), rough=0.55, metal=0.35)
     M["auspuff"] = P("Auspuff Edelstahl", srgb(176, 172, 164), rough=0.34, metal=0.90)
     M["federn"] = P("Schraubenfeder", srgb(48, 50, 52), rough=0.45, metal=0.2)
     M["orange_licht"] = P("Melder gelb", srgb(236, 176, 40), rough=0.25, coat=0.6)
+    M["magnet"] = P("PZB-Magnet", srgb(66, 67, 68), rough=0.55, metal=0.1)
+    M["tuer_rahmen"] = P("Tuerrahmen", srgb(120, 124, 126), rough=0.45, metal=0.3)
+    M["tuer_innenseite"] = P("Tuer Innenseite", srgb(204, 206, 202), rough=0.40, coat=0.3, coat_rough=0.15)
     M["sperrholz"] = P("Innen Schaum", srgb(120, 122, 122), rough=0.8)
+    def lebt(m):
+        try: return bool(m.name)
+        except ReferenceError: return False
+    for k in [k for k, m in M.items() if not lebt(m)]: del M[k]          # Namen, deren Material oben ersetzt wurde
     try: import innenbilder650 as IB
     except ImportError: IB = None
     if IB: IB.materialien(M, P)

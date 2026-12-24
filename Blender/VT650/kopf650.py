@@ -290,6 +290,7 @@ def _seitenfenster(mbs, M, s):
     # Spiegel: Gehäuse, Glas nach vorn, Bügel vom Fensterpfosten
     at = lambda x, z, o: K.place(np.array([x]), np.array([z]), o)[0]; m = at(11.075, 2.805, 0.165); n = np.array([0.30, s * 0.95, 0.06]); n /= np.linalg.norm(n); hoch = np.array([-0.27, 0.0, 0.963]); u = np.cross(hoch, n); u /= np.linalg.norm(u); v = np.cross(n, u); D = np.column_stack([u, v, n]); form = rrect(-0.092, -0.190, 0.092, 0.190, 0.045, 5); extrude_2d(mb, M["gummi"], form.buffer(-0.010), 0.052, plane_map(m - n * 0.026, u, v, n)); extrude_2d(mb, M["gummi"], form, 0.030, plane_map(m - n * 0.015, u, v, n)); extrude_2d(mb, M["reflektor"], form.buffer(-0.016), 0.001, plane_map(m - n * 0.0285, u, v, n))
     a = at(11.325, 2.535, 0.010); add_box(mb, M["schraube_dunkel"], (0.075, 0.030, 0.050), a, r=0.006); w = m + n * 0.030; tube(mb, M["gummi"], fillet_path([a + [-0.02, s * 0.01, 0], a + [-0.06, s * 0.09, 0.005], w + v * -0.130 + u * -0.010, w + v * 0.120], 0.030, 4), 0.0105, 9)
+    b = at(11.170, 2.985, 0.004); add_box(mb, M["schraube_dunkel"], (0.040, 0.020, 0.030), b, r=0.004); tube(mb, M["gummi"], fillet_path([b, b + [0.0, s * 0.045, -0.010], w + v * 0.225 + u * 0.004, w + v * 0.100], 0.030, 4), 0.0105, 9)          # oberer Bügel (Foto 650 728)
     for q in (-0.125, 0.115): add_box(mb, M["schraube_dunkel"], (0.030, 0.022, 0.016), w + v * q, r=0.004, rot=D)
 
 
