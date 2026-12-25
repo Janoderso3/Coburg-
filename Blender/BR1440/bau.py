@@ -353,9 +353,21 @@ def lathe(profile, segs=48, a0=0.0, a1=2 * math.pi):
     return np.array(pts), faces, np.array(nrm)
 
 
-def add_lathe(mb, mat, profile, segs=32, T=None, a0=0.0, a1=2 * math.pi, smooth=True):
+DREH_AUSSEN = False      # Drehkörper selbst ausrichten: verkehrt herum aufgeschriebene Profile werden umgedreht
+
+
+def _nach_aussen(profile):
+    """Dreht ein Profil um, dessen Körper sonst umgestülpt wäre. Näpfe (Boden an der Achse, nach oben offen) bleiben, wie sie sind."""
+    q = np.asarray(profile, float); r, z = q[:, 0], q[:, 1]
+    if ((r[:-1] ** 2 + r[:-1] * r[1:] + r[1:] ** 2) * np.diff(z)).sum() >= -1e-12: return profile
+    if (r[0] < 1e-6) != (r[-1] < 1e-6) and (z[0] < z[-1]) == (r[0] < 1e-6): return profile
+    return profile[::-1]
+
+
+def add_lathe(mb, mat, profile, segs=32, T=None, a0=0.0, a1=2 * math.pi, smooth=True, frei=False):
     """Drehkörper um die lokale z-Achse, mit T (4x4) in die Welt gesetzt. Profil (r, z) von innen
-    nach außen so gerichtet, dass die Normale (dz, -dr) nach außen zeigt."""
+    nach außen so gerichtet, dass die Normale (dz, -dr) nach außen zeigt. frei: Richtung nie ändern (siehe DREH_AUSSEN)."""
+    if DREH_AUSSEN and not frei: profile = _nach_aussen(profile)
     P, F, N = lathe(profile, segs, a0, a1)
     if T is not None:
         T = np.asarray(T, float)

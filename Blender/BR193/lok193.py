@@ -56,7 +56,7 @@ def _tausch(o, stoffe):
 def _enden(M, A, art, sch, ka, T, fst, hinten_gekuppelt):
     """Beide Lokenden: einmal gebaut, das zweite mit denselben Netzen um 180° gedreht. Eigene Netze haben nur Leuchten und Kupplung."""
     V, H = ZH.lichtstoffe(M, False), ZH.lichtstoffe(M, True); mbs = defaultdict(bau.MeshBuilder); K = [bau.empty(f"Kopf{i}", None, ka, size=.3) for i in (1, 2)]; K[1].rotation_euler = (0, 0, math.pi); seite = {(1, 1): "L1", (1, -1): "R1", (2, 1): "R2", (2, -1): "L2"}
-    KO.baue_kopf(mbs, M, A); KA.baue_ende(mbs, M); sch.baue_bug(mbs["schild"]); DA.baue_fst_dach(mbs["fstdach"], M); naehte([mbs[k] for k in ("kasten", "glas", "fstdach")])
+    KO.baue_kopf(mbs, M, A); KA.baue_ende(mbs, M); sch.baue_bug(mbs["schild"]); DA.baue_fst_dach(mbs["fstdach"], M, offen=fst); naehte([mbs[k] for k in ("kasten", "glas", "fstdach")])
     for k, m in mbs.items():
         if not len(m): continue
         o = m.build(f"Kopf1_{NAMEN[k]}", None, K[0])
@@ -123,7 +123,7 @@ def _wischen(wischer, f):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--art", default="db"); ap.add_argument("--blend"); ap.add_argument("--glb"); ap.add_argument("--ohne-fst", action="store_true"); a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]); leeren(); bau.NAHT = 4e-4; t0 = time.time()
+    ap = argparse.ArgumentParser(); ap.add_argument("--art", default="db"); ap.add_argument("--blend"); ap.add_argument("--glb"); ap.add_argument("--ohne-fst", action="store_true"); a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]); leeren(); bau.NAHT = 4e-4; bau.DREH_AUSSEN = True; t0 = time.time()
     root = bau.empty(f"BR193_{a.art}", size=1.0); lok, T, M, A = baue_lok(a.art, root, 0.0, not a.ohne_fst, False); bewegungen(T); print(f"gebaut nach {time.time() - t0:.1f} s", flush=True)
     me = {o.data.name: o.data for o in bpy.data.objects if o.type == "MESH"}; dr = {k: sum(len(p.vertices) - 2 for p in m.polygons) for k, m in me.items()}; print("Dreiecke:", sum(dr[o.data.name] for o in bpy.data.objects if o.type == "MESH"), "in der Datei:", sum(dr.values()), "Objekte:", len(bpy.data.objects), flush=True); print(sorted(((v, k) for k, v in dr.items()), reverse=True)[:14])
     if a.blend: bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.blend))

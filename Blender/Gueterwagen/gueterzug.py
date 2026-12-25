@@ -168,14 +168,33 @@ def laenge(c): return MODUL[c["t"]].LUEP
 # ======================================================================= Zug
 def baue_zug(art, fst=True, nur=None):
     """Ganzer Zug; nur = Liste von Wagennummern (1 bis 12) für schnelle Prüfungen."""
-    bau.NAHT = 4e-4; t0 = time.time(); Z = dict(ZU.ZUEGE[art]); Z["wagen"] = [c for i, c in enumerate(Z["wagen"], 1) if nur is None or i in nur]; L = MA.LAENGE + sum(map(laenge, Z["wagen"])); root = bau.empty(Z["knoten"], size=1.0); x = L / 2; lok, TL, M, A = LK.baue_lok(art, root, x - MA.LAENGE / 2, fst, True); x -= MA.LAENGE; print(f"  Lok nach {time.time() - t0:.1f} s", flush=True)
+    bau.NAHT = 4e-4; bau.DREH_AUSSEN = True; t0 = time.time(); Z = dict(ZU.ZUEGE[art]); Z["wagen"] = [c for i, c in enumerate(Z["wagen"], 1) if nur is None or i in nur]; L = MA.LAENGE + sum(map(laenge, Z["wagen"])); root = bau.empty(Z["knoten"], size=1.0); x = L / 2; lok, TL, M, A = LK.baue_lok(art, root, x - MA.LAENGE / 2, fst, True); x -= MA.LAENGE; print(f"  Lok nach {time.time() - t0:.1f} s", flush=True)
     M = BG.stoffe(M); B = Wagenbau(M, Z, root); print(f"  Schriftbilder nach {time.time() - t0:.1f} s: {B.S.bild.size}, {B.L.bild.size}", flush=True); n = len(Z["wagen"])
     for k, c in enumerate(Z["wagen"], 1): l = laenge(c); W, xk = B.baue(k, c, x - l / 2, k == n); x -= l
     B.zugschluss(W, xk, c["t"]); print(f"  Wagen nach {time.time() - t0:.1f} s", flush=True)
     xl = lok.location.x; root["titel"] = Z["titel"]; root["laenge"] = round(L, 3); root["wagen"] = [dict(name="Lok", nummer=A["name"], art="Siemens Vectron BR 193", halter=A["halter"], mitte=round(xl, 4), drehzapfenabstand=2 * MA.DREHZAPFEN, gedreht=False)] + B.wagen
     root["drehgestelle"] = [dict(name=f.name, art="SF4", x=round(xl + f.location.x, 4), wagen=["Lok"], achsstand=MA.RADSTAND, radius=MA.R_RAD) for f, _ in TL["drehgestelle"]] + B.dgs; root["ladung"] = {k: v for k, v in B.ladung.items()}; root["kupplung"] = {"vorn": [L / 2, 1.060, 0.0], "hinten": [-L / 2, 1.060, 0.0], "laenge_ueber_kupplung": round(L, 3), "art": "Schraubenkupplung mit Puffern"}
     if art == "railpool": root["zugziele"] = MT.ANZEIGE
-    print("Palette:", ZH.palettiere(), flush=True); da = {m.name for o in bpy.data.objects if o.type == "MESH" for m in o.data.materials if m}; root["lichter"] = _lichter(da); _, root["stoffe_fuehrerstand"] = ZH.stoffgruppen(); print(f"  gebaut nach {time.time() - t0:.1f} s", flush=True); return root, TL, B
+    for _, w in TL["drehgestelle"]:
+        for q in w: q["radius"] = MA.R_RAD
+    print("Lacke zusammengefasst:", gleiche_stoffe()); print("Palette:", ZH.palettiere(), flush=True); da = {m.name for o in bpy.data.objects if o.type == "MESH" for m in o.data.materials if m}; root["lichter"] = _lichter(da); _, root["stoffe_fuehrerstand"] = ZH.stoffgruppen(); print(f"  gebaut nach {time.time() - t0:.1f} s", flush=True); return root, TL, B
+
+
+def gleiche_stoffe():
+    """Lacke mit denselben Werten zu einem Stoff zusammenfassen: die Lok kommt mit weniger Zeichenaufrufen aus."""
+    erste, ersatz = {}, {}
+    for m in sorted(bpy.data.materials, key=lambda m: m.name):
+        b = m.node_tree.nodes.get("Principled BSDF") if m.use_nodes and m.name.startswith(("Lack ", "GW Lack ")) else None
+        if b is None or any(n.type in ("TEX_IMAGE", "NORMAL_MAP", "BUMP") for n in m.node_tree.nodes): continue
+        k = tuple(round(v, 4) for q in b.inputs if q.type in ("VALUE", "RGBA", "VECTOR") for v in (q.default_value if hasattr(q.default_value, "__len__") else (q.default_value,))); ersatz[m.name] = erste.setdefault(k, m)
+    for me in {o.data for o in bpy.data.objects if o.type == "MESH"}:
+        alt = list(me.materials); neu = [ersatz.get(m.name, m) if m else m for m in alt]
+        if len(set(neu)) == len(neu): continue
+        liste = list(dict.fromkeys(neu)); mi = BG.np.zeros(len(me.polygons), int); me.polygons.foreach_get("material_index", mi); tab = BG.np.array([liste.index(m) for m in neu]); me.materials.clear(); [me.materials.append(m) for m in liste]; me.polygons.foreach_set("material_index", tab[mi]); me.update()
+    for me in {o.data for o in bpy.data.objects if o.type == "MESH"}:
+        for i, m in enumerate(me.materials):
+            if m and m.name in ersatz and ersatz[m.name] is not m: me.materials[i] = ersatz[m.name]
+    return len(ersatz) - len(erste)
 
 
 def _lichter(da):

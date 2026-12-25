@@ -58,7 +58,7 @@ def wagen(M, la):
     for a, b in ((-XK + .3, -8.2), (8.2, XK - .3), *((RUNGEN[i] + .56, RUNGEN[i + 1] - .56) for i in range(7))): [quader(mb, M["gw_rost"], (a, b), (y - .235, y + .235), (Z_OK - .003, Z_OK + .020)) for y in (-.72, 0, .72)]
     for x in np.arange(-3.6, 3.7, 1.2): quader(mb, la, (x - .006, x + .006), (-Y_ST + .008, Y_ST - .008), (.72, Z_OK - .02))
     for e in (1, -1):
-        quader(mb, la, (e * 7.55, e * 8.25), (-Y_ST + .008, Y_ST - .008), (.930, Z_OK - .008)); add_lathe(mb, la, [(0.0, -.022), (.150, -.022), (.185, 0.0), (.185, .02)][::-1], 24, mat4(None, (e * 7.9, 0, .930))); [quader(mb, la, (e * 7.9 - .17, e * 7.9 + .17), (s * .78, s * .92), (.900, .932)) for s in (1, -1)]
+        quader(mb, la, (e * 7.55, e * 8.25), (-Y_ST + .008, Y_ST - .008), (.930, Z_OK - .008)); add_lathe(mb, la, [(0.0, -.022), (.150, -.022), (.185, 0.0), (.185, .02)], 24, mat4(None, (e * 7.9, 0, .930))); [quader(mb, la, (e * 7.9 - .17, e * 7.9 + .17), (s * .78, s * .92), (.900, .932)) for s in (1, -1)]
         for s in (1, -1): laengs(mb, la, u_profil(s * .330, .905, 1.150, .085, .013, s), e * 8.25, e * (XK - .014)); balken(mb, la, (e * 8.26, s * .42, 1.05), (e * (XK - .06), s * 1.17, 1.05), .15, .012); laengs(mb, la, u_profil(s * .52, .80, 1.150, .080, .012, s), 0, e * 7.55)
     for x in RUNGEN: [_runge(mb, M, la, x, s) for s in (1, -1)]
     K = _ende(M, la); mb.extend(K); mb.extend(K, np.diag([-1.0, -1, 1, 1]))

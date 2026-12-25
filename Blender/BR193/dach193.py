@@ -28,8 +28,10 @@ YF = 1.432
 def _wolbung(y): y = np.asarray(y, float); return BD.surface(BD.s_aus_x(np.full(y.shape, MA.X_KOPF), y), y)[..., 2]
 
 
-def baue_fst_dach(mb, M):
-    """Dach über dem Führerstand (Ende +x): vorn gewölbt, dahinter flaches Feld zwischen erhöhten Rändern, seitlich die Fase."""
+def baue_fst_dach(mb, M, offen=False):
+    """Dach über dem Führerstand (Ende +x): vorn gewölbt, dahinter flaches Feld zwischen erhöhten Rändern, seitlich die Fase.
+
+    offen: ohne Unterseite, weil der Führerstand seine eigene Decke hat."""
     yo = lambda x: np.interp(x, [XH_O, XV], [MA.Y_FST_DACH, float(FL.y_rand(0.0))]); L = M["dach_oben"]; R = np.array([0.0, 0.30, 0.60, 0.800, 0.862, 0.930, 1.020, None], object); zr = np.array([3.762, 3.762, 3.760, 3.757, 3.800, 3.811, 3.802, 3.786])
     ys = lambda x: np.array([*R[:-1].astype(float), float(yo(x)) - W_O]); xs = np.array([XV, 7.66, 7.60, 7.53, XH_O]); z = [_wolbung(ys(XV)), _wolbung(ys(7.66)) - 0.002, _wolbung(ys(7.60)) - 0.008, zr, zr]; z[2][5:] = np.minimum(z[2][5:], z[1][5:]); P = np.array([np.column_stack([np.full(8, x), ys(x), h]) for x, h in zip(xs, z)])
     for sg in (1, -1):
@@ -42,7 +44,7 @@ def baue_fst_dach(mb, M):
         r = np.array([(x, sg * (float(FL.wand_y(x)) + 0.006), 3.291) for x in (6.180, 6.300, 7.150, 7.270)]); tube(mb, M["regenleiste"], r, 0.0085, 6)
     # Stirn nach hinten zum abgesenkten Maschinenraumdach, Dichtprofil
     h = np.column_stack([ys(XH_O), zr]); g = Polygon([*[(-a, b) for a, b in h[::-1]], *map(tuple, h), (MA.Y_FST_DACH, 3.78), (1.405, 3.302), (1.405, 3.25), (-1.405, 3.25), (-1.405, 3.302), (-MA.Y_FST_DACH, 3.78)]).buffer(0); p, f = bau.triangulate_2d(g); p = np.asarray(p); x = np.interp(p[:, 1], [3.302, 3.78], [XH_U, XH_O]); mb.add(np.column_stack([x, p]), [tuple(t) for t in f], M["fase"], flip_to=np.tile([-1.0, 0, 0], (len(p), 1))); quader(mb, M["gummi"], (XH_O - 0.030, XH_O - 0.002), (-0.86, 0.86), (3.672, 3.768), r=0.006)
-    ebene_z(mb, M["lack_innen"], box(XH_U, -1.36, XV, 1.36), 3.245, -1)
+    ebene_z(mb, M["lack_innen"], box(XH_U, -1.36, 6.000 if offen else XV, 1.36), 3.245, -1)
     # Antennen: weißer Stab, flache Haube
     T = mat4(None, (7.640, 0.690, float(np.interp(0.69, ys(7.6), z[2])) - 0.004)); add_box(mb, M["antenne_weiss"], (0.090, 0.090, 0.010), (7.640, 0.690, T[2, 3] + 0.005), r=0.003); add_lathe(mb, M["antenne_weiss"], [(0.0, 0.160), (0.020, 0.156), (0.029, 0.140), (0.034, 0.030), (0.038, 0.008)], 20, T)
     _haube(mb, M["antenne_dunkel"], (6.755, -0.150, 3.759), 1, 0.240, 0.040, 0.070)

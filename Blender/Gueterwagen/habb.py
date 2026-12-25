@@ -102,7 +102,7 @@ def kasten(M, rot):
         for e in (1, -1): P2, _ = _kontur(0, _l[-1], -.004); R, _ = _kontur(0, _l[-1], -.055); laengs(mb, M["gw_gummi"], Polygon([(s * a, b) for a, b in np.vstack([P2, R[::-1]])]).buffer(0), e * .052, e * .094)
     laengs(mb, rot, box(-.52, 3.85, .52, 3.975), -.05, .05)
     for e in (1, -1):
-        quader(mb, rot, (e * 8.83, e * 9.53), (-1.155, 1.155), (.905, 1.140)); add_lathe(mb, rot, [(0.0, -.012), (.150, -.012), (.180, 0.0), (.180, .020)][::-1], 24, mat4(None, (e * 9.18, 0, .905))); [quader(mb, rot, (e * 9.18 - .17, e * 9.18 + .17), (s * .780, s * .920), (.897, .910)) for s in (1, -1)]
+        quader(mb, rot, (e * 8.83, e * 9.53), (-1.155, 1.155), (.905, 1.140)); add_lathe(mb, rot, [(0.0, -.012), (.150, -.012), (.180, 0.0), (.180, .020)], 24, mat4(None, (e * 9.18, 0, .905))); [quader(mb, rot, (e * 9.18 - .17, e * 9.18 + .17), (s * .780, s * .920), (.897, .910)) for s in (1, -1)]
         for s in (1, -1): laengs(mb, rot, u_profil(s * .330, .905, 1.140, .085, .013, s), e * 9.53, e * (XK - .014))
     for x in np.arange(-8.0, 8.1, 1.6): quader(mb, rot, (x - .05, x + .05), (-1.155, 1.155), (.96, 1.140))
     S = _stirn(M, rot); mb.extend(S); mb.extend(S, np.diag([-1.0, -1, 1, 1]))
