@@ -5,6 +5,7 @@ vordere Ende gebaut (+x, Treppe ins Oberdeck links); hinten werden sie um 180 Gr
 import collections
 import math
 import numpy as np
+from shapely import affinity
 from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
@@ -64,7 +65,7 @@ def vierer(sz, au, netz, tisch, c, z, s, knie=.54):
 # ======================================================================= Einstieg mit Treppen
 def ende(M, sch, w, spiegel=False):
     """Einstieg, beide Treppen und gemeinsamer Teil des Zwischendecks (vorderes Ende). spiegel: Ausführung am Führerstand (danach an y gespiegelt)."""
-    q = Satz(); hu, li, au, gl, sm = (q[k] for k in ("hu", "li", "au", "gl", "sm")); xs = lambda z: XB - (z - DZ) / (DO - DZ) * (XB - 7.800); xe = MA.X_K if spiegel else XE
+    q = Satz(); hu, li, au, gl, sm = (q[k] for k in ("hu", "li", "au", "gl", "sm")); xs = lambda z: XB - (z - DZ) / (DO - DZ) * (XB - 7.800); xe = FS.XR0 if spiegel else XE
     # Einstieg: Boden, Decken, Türsäulen
     x1 = X_AB[-1]; ebene_z(hu, M["boden_dunkel"], unary_union([box(XG, -W, x1, W), box(x1 - .001, 0, XT, W)]), ZE, 1, .5); xd = XH + (DT - DU) / .300 * (XO - XH); ebene_z(hu, M["innen_decke"], unary_union([box(XG, -1.0, XH, 1.0), box(XH - .001, 0, XT, 1.0)]), DU, -1); ebene_z(hu, M["innen_decke"], box(XG, 1.0, XT, 1.352), DT, -1); ebene_z(hu, M["innen_decke"], box(XG, -1.352, xd, -1.0), DT, -1)
     ebene_y(hu, M["innen_wand"], box(XG, DU, XT, DT), 1.0, 1); ebene_y(hu, M["innen_wand"], Polygon([(XG, DU), (XH, DU), (xd, DT), (XG, DT)]), -1.0, -1)
@@ -82,7 +83,7 @@ def ende(M, sch, w, spiegel=False):
     RD.treppenhaus(hu, li, au, gl, sm, M, sch); RD.deckenschraege(hu, li, M)
     # Zwischendeck: Boden, Decke, Seitenwände (Seite der Oberdecktreppe ganz, andere Seite bis zum Schrank)
     ebene_z(hu, M["boden"], unary_union([box(XF, -W, xe, 0.0), box(XA, -.001, xe, W)]), ZZ, 1, IB.BODEN); RD.zwischendecke(hu, li, M, XB, xe)
-    sp = lambda f: f; fl, fr = _fenster(w, -1 if spiegel else 1, lambda f: f[0] > 8), _fenster(w, 1 if spiegel else -1, lambda f: f[0] > 8)
+    fl, fr = _fenster(w, -1 if spiegel else 1, lambda f: f[0] > 8), _fenster(w, 1 if spiegel else -1, lambda f: f[0] > 8)
     _wand(q, M, 1, Polygon([(XO, 2.10), (XO, 4.060), (xs(4.060), 4.060), (XB, DZ + .045), (xe, DZ + .045), (xe, ZZ), (8.40, ZZ)]), fl, sch); _wand(q, M, -1, Polygon([(XT, ZE), (XT, DT + .05), (XO, DT + .20), (XO, 4.060), (xs(4.060), 4.060), (XB, DZ + .045), (xe if spiegel else XW, DZ + .045), (xe if spiegel else XW, ZZ), (XF, ZZ), (XF - .30, ZE)]), fr, sch)
     if not spiegel: RD.endwand(hu, au, sm, M, sch); quader(hu, M["innen_grau"], (7.700, 8.640), (-(W - .026), -(W + .010)), (1.100, 1.560), r=.004); quader(hu, M["schraube"], (8.560, 8.590), (-(W - .026), -(W - .030)), (1.300, 1.360))          # Klappe vor den Bremshähnen
     return q
@@ -99,7 +100,7 @@ def zwischen_vorn(M, sch, w, G):
     for x in (11.60, 12.16, 12.72): add_lathe(au, M["schraube"], [(0.0, .004), (.012, .003), (.014, 0.0)], 10, mat4(bau.frame_from_axis(-Y_), (x, YW, 1.72)), smooth=False)
     for i in range(6): quader(hu, M["innen_dunkel"], (12.36, 12.76), (YW, YW - .001), (1.46 + i * .030, 1.472 + i * .030))
     z = z1 + .17; tube(au, M["edelstahl"], bau.fillet_path([(x0 + .02, W - .03, z), (x0 + .02, YW + .02, z), (XE - .02, YW + .02, z)], .05, 3), .0135, 8); [cylinder(au, M["edelstahl"], (x, YW + .02, z1), (x, YW + .02, z), .010, 8, caps=False) for x in (x0 + .10, 11.99, XE - .10)]; sch.innen(sm, "gepaeck", (11.99, YW - .002, 1.90), X_, Z_, -Y_, .9)
-    platte_x(hu, M["holz"], box(YW, z1, W, 2.60).union(box(YW, ZZ, YW + .05, 2.60)), x0 - .020, .020) if False else None; return q
+    return q
 
 
 def zwischen_hinten(M, sch, w, G, dienst=False):
@@ -148,7 +149,7 @@ def schiebetuer(M, sch, dienst=False):
 # ======================================================================= Unterdeck
 def unterdeck(M, sch, w):
     """Hülle des Unterdecks: Podeste an den Enden, Rampen im Gang, Fensterwände, Lichtbänder, Ablagen, Anzeigen."""
-    q = Satz(); hu, li, au, gl, sm = (q[k] for k in ("hu", "li", "au", "gl", "sm")); st = w.steuer; bod = M["boden"]; vorn = -XP if st else None
+    q = Satz(); hu, li, au, gl, sm = (q[k] for k in ("hu", "li", "au", "gl", "sm")); st = w.steuer; bod = M["boden"]
     podest = lambda e: not (st and e > 0)          # vor dem Mehrzweckbereich liegt eine Rampe über die ganze Breite
     mitte = [box(-XP, -WU, XP, WU)] + [box(*sorted((e * XP, e * XR))[:1], -YA, sorted((e * XP, e * XR))[1], YA) if podest(e) else box(XP, -WU, XR, WU) for e in (1, -1)]; ebene_z(hu, bod, unary_union(mitte), ZU, 1, IB.BODEN)
     for e in (1, -1):
@@ -179,13 +180,13 @@ def unterdeck_sitze(M, G):
 def mehrzweck(M, sch, w, G):
     """Unterdeck des Steuerwagens: hinten 12 feste Sitze, in der Mitte links das große WC, davor Stellplätze mit Klappsitzen."""
     q = Satz(); hu, li, au, gl, sm, sz = (q[k] for k in ("hu", "li", "au", "gl", "sm", "sz"))
-    for s in (1, -1): vierer(sz, au, G["k2"], G["tisch"], -4.725, ZE, s); reihe(sz, G["k2"], -3.05, ZU, -1, s) if False else reihe(sz, G["k2"], -3.730, ZU, 1, s)
-    for s, xs in ((1, (2.45, 2.95, 3.45)), (-1, (1.35, 1.85, 2.35, 2.85, 3.35))): [sz.extend(G["klapp"], np.array([[0, 1.0, 0, x], [-s, 0, 0, s * (W - .055)], [0, 0, 1.0, ZU], [0, 0, 0, 1.0]])) for x in xs]
+    for s in (1, -1): vierer(sz, au, G["k2"], G["tisch"], -4.725, ZE, s); reihe(sz, G["k2"], -3.730, ZU, 1, s)
+    for s, xs in ((1, (2.45, 2.95, 3.45, 3.95)), (-1, (1.35, 1.85, 2.35, 2.85, 3.35, 3.85))): [sz.extend(G["klapp"], np.array([[0, 1.0, 0, x], [-s, 0, 0, s * (W - .055)], [0, 0, 1.0, ZU], [0, 0, 0, 1.0]])) for x in xs]
     # Stellflächen: Rollstuhl neben dem WC, Fahrräder vorn
     for s, a, b, n, k in ((-1, -1.55, -.05, "rolli_boden", .62), (-1, .20, 1.85, "rolli_boden", .62), (1, 2.15, 4.30, "rad_boden", .72), (-1, 2.15, 4.30, "rad_boden", .72)): R.stellfeld(hu, sm, M, sch, a, b, s, .42, 1.16, ZU, n, k, 1)
     for s, a, b in ((-1, .90, 4.40), (1, 2.10, 4.40)):          # Haltestange mit Gurten
         z = ZU + 1.16; tube(au, M["edelstahl"], bau.fillet_path([(a, s * W, z), (a, s * (W - .075), z), (b, s * (W - .075), z), (b, s * W, z)], .04, 3), .016, 8); [quader(au, M["griff_rot"], (x - .020, x + .020), (s * (W - .096), s * (W - .054)), (z - .20, z + .02), r=.004) for x in np.arange(a + .35, b - .1, .70)]
-    [R.saeule for _ in ()]; [tube(au, M["edelstahl"], np.array([[x, s * .46, ZU], [x, s * .46, DU]]), .018, 10) for x, s in ((4.40, 1), (4.40, -1), (2.02, -1))]; sch.innen(sm, "mehrzweck", (XG - .013, .55, ZE + .74), (0, -1, 0), Z_, (-1, 0, 0), .8)
+    [tube(au, M["edelstahl"], np.array([[x, s * .46, ZU], [x, s * .46, DU]]), .018, 10) for x, s in ((4.40, 1), (4.40, -1), (2.02, -1))]; sch.innen(sm, "mehrzweck", (XG - .013, .55, ZE + .74), (0, -1, 0), Z_, (-1, 0, 0), .8)
     return q
 
 
@@ -214,7 +215,7 @@ def wc_rolli(M, sch):
 # ======================================================================= Oberdeck
 def oberdeck(M, sch, w):
     """Hülle des Oberdecks: Boden, Fensterwände, Dachschrägen mit Lichtbändern, Kästen über den Türen, Anzeigen."""
-    q = Satz(); hu, li, au, sm = (q[k] for k in ("hu", "li", "au", "sm")); b = unary_union([box(0, -W, XH, W), box(XH - .001, YM, XO, W)]); from_ = lambda e: b if e > 0 else __import__("shapely.affinity", fromlist=["rotate"]).rotate(b, 180, origin=(0, 0)); boden = unary_union([from_(1), from_(-1)])
+    q = Satz(); hu, li, au, sm = (q[k] for k in ("hu", "li", "au", "sm")); b = unary_union([box(0, -W, XH, W), box(XH - .001, YM, XO, W)]); from_ = lambda e: b if e > 0 else affinity.rotate(b, 180, origin=(0, 0)); boden = unary_union([from_(1), from_(-1)])
     if w.steuer: boden = unary_union([from_(-1), box(-.01, -W, XH, W), box(XH - .001, -W, XO, -YM)])          # am Führerstandsende gespiegelt
     ebene_z(hu, M["boden"], boden, ZO, 1, IB.BODEN); RD.oberdecke(hu, li, M)
     for s in (1, -1):
@@ -239,10 +240,9 @@ def oberdeck_1(M, sch, G):
 
 # ======================================================================= Führerstandsende
 def zwischen_fst(M, sch, w, G):
-    """Zwischendeck hinter dem Führerstand (ungespiegelt gebaut): je Seite eine Vierergruppe, rechts dahinter ein Technikschrank."""
-    q = Satz(); hu, au, sz, sm = (q[k] for k in ("hu", "au", "sz", "sm")); vierer(sz, au, G["k2"], G["tisch"], 9.340, ZZ, 1); vierer(sz, au, G["k2"], G["tisch"], 10.160, ZZ, -1); RD.sockel(hu, M, 1, 8.42, 10.30, ZZ); RD.sockel(hu, M, -1, 9.10, 11.08, ZZ); x0, x1 = 10.320, MA.X_K
-    ebene_y(hu, M["innen_wand"], box(x0, ZZ + .10, x1, DZ), YW, -1); ebene_y(hu, M["innen_dunkel"], box(x0, ZZ, x1, ZZ + .10), YW + .006, -1); ebene_x(hu, M["innen_wand"], box(YW, ZZ, W, DZ), x0, -1); quader(hu, M["fuge"], (10.708, 10.712), (YW, YW - .001), (ZZ + .12, 3.44)); sch.innen(sm, "netzplan", (x0 - .002, .876, 2.72), -Y_, Z_, -X_, .62); platte_x(au, M["griff_rot"], rrect(.74, 1.72, 1.02, 2.32, .02, 2), x0, -.012); FS.wand_aussen(hu, M); RD.anzeige(au, M, sch, (MA.X_K - .001, 0, 3.395), (-1, 0, 0))
-    return q
+    """Zwischendeck hinter dem Führerstand (ungespiegelt gebaut): links eine Vierergruppe, rechts neben der Treppe zwei Sitze mit dem Rücken zur Führerraumwand."""
+    q = Satz(); hu, au, sz, sm = (q[k] for k in ("hu", "au", "sz", "sm")); x = FS.XR0; vierer(sz, au, G["k2"], G["tisch"], 9.340, ZZ, 1); reihe(sz, G["k2"], x - .016, ZZ, -1, -1); RD.sockel(hu, M, 1, 8.42, x - .002, ZZ); RD.sockel(hu, M, -1, 9.10, x - .002, ZZ)
+    FS.wand_aussen(hu, M); RD.anzeige(au, M, sch, (x - .001, 0, 3.395), (-1, 0, 0)); sch.innen(sm, "netzplan", (x - .002, .876, 2.98), -Y_, Z_, -X_, .62); sch.innen(sm, "notbremse", (x - .002, -.55, 2.72), -Y_, Z_, -X_, 1.0); platte_x(au, M["griff_rot"], box(-.60, 2.78, -.50, 2.90), x, -.014); quader(au, M["rot_notruf"], (x - .036, x - .014), (-.585, -.515), (2.80, 2.835), r=.006); return q
 
 
 # ======================================================================= Zusammenbau

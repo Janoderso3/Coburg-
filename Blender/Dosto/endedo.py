@@ -64,7 +64,7 @@ def tuer(M):
     """Türblatt des Übergangs (zweiflügelig verglast wirkend): Glasfeld oben, helles Feld, dunkle Trittkante. Eigenes Netz."""
     mb = MeshBuilder(); a, b, c, d = TUER; x = MA.X_E - .145; g = box(a + .004, c + .006, b - .004, d - .004); f = rrect(-.300, 2.120, .300, 3.060, .060, 4); A, B = FL.Ebene((x + .018, 0, 0), (0, 1, 0), (0, 0, 1)), FL.Ebene((x - .018, 0, 0), (0, -1, 0), (0, 0, 1)); tritt = box(a, c, b, 1.560)
     for F, q in ((A, "band"), (B, "innen_wand")): region(mb, F, g.difference(f).difference(tritt), M[q], KEIN, KEIN); region(mb, F, g.intersection(tritt), M["edelstahl"], KEIN, KEIN); region(mb, F, f.buffer(.030, join_style=1).difference(f), M["rahmen"], KEIN, KEIN, off=.003); laibung(mb, F, f, .018, M["rahmen"], step=.2, off0=.0); region(mb, F, f, M["glas"], KEIN, KEIN, off=-.014)
-    laibung(mb, FL.Ebene((x + .018, 0, 0), (0, 1, 0), (0, 0, 1)), g, .036, M["alu"], step=1.0) if False else [quader(mb, M["alu"], (x - .018, x + .018), q, (c + .006, d - .004)) for q in ((a + .002, a + .004), (b - .004, b - .002))]
+    [quader(mb, M["alu"], (x - .018, x + .018), q, (c + .006, d - .004)) for q in ((a + .002, a + .004), (b - .004, b - .002))]
     for s in (1, -1): p = x + s * .018; y = -.395; rohr(mb, M["edelstahl"], [(p, y, 2.260), (p + s * .045, y, 2.260), (p + s * .045, y, 1.980), (p, y, 1.980)], .010, .02, 8, 3); add_lathe(mb, M["taster_gruen"], [(0.0, .010), (.024, .009), (.030, 0.0)], 18, mat4(frame_from_axis((float(s), 0, 0)), (p, y, 2.400)))
     return mb
 
@@ -92,7 +92,7 @@ def leitungen(mb, M, art):
     for s in (1, -1):
         if art == "lok": rohr(mb, M["kabel"], [(XK + .160, s * .630, .770), (XK + .260, s * .630, .760), (XK + .310, s * .630, .560), (XK + .200, s * .610, .420), (XK + .060, s * .590, .520), (XK + .020, s * .590, .690)], .0265, .09, 10, 5); continue
         P = glatt([(XK + .155, s * .630, .770), (XK + .260, s * .632, .752), (XK + .400, s * .640, .560), (xp - .100, s * .645, .420), (xp, s * .645, .392)]); tube(mb, M["kabel"], P, .0265, 10); cylinder(mb, M["bauteil_dunkel"], P[0] - [.01, 0, 0], P[0] + (P[1] - P[0]) * 1.6, .040, 14)
-        P = glatt([(MA.X_E + .070, s * .970, 1.330), (MA.X_E + .110, s * .972, 1.300), (MA.X_E + .150, s * .985, 1.180), (xp, s * .990, 1.120)]) if False else glatt([(MA.X_E + .070, s * .990, 1.345), (MA.X_E + .120, s * .996, 1.325), (xp - .030, s * 1.000, 1.262), (xp, s * 1.000, 1.256)]); tube(mb, M["kabel"], P, .0175, 9)
+        P = glatt([(MA.X_E + .070, s * .990, 1.345), (MA.X_E + .120, s * .996, 1.325), (xp - .030, s * 1.000, 1.262), (xp, s * 1.000, 1.256)]); tube(mb, M["kabel"], P, .0175, 9)
 
 
 def glatt(p): return KU.glatt3(p, 6)

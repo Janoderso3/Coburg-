@@ -1,23 +1,26 @@
-"""Zusammenbau und Export des RE 19 Franken-Thüringen-Express: Vectron 193 802 der Railpool, vier Doppelstockwagen und Steuerwagen.
+"""Zusammenbau und Export des RE 19 Franken-Thüringen-Express in zwei Reihungen:
 
-    python zug_re19.py --blend zug.blend --glb zug_roh.glb                 # ganzer Zug
-    python zug_re19.py --nur wagen --blend wagen.blend --glb wagen_roh.glb  # die fünf Wagen ohne Lok
-    python zug_re19.py --nur lok --blend lok.blend --glb lok_roh.glb        # nur die Lok
+    python zug_re19.py --zug wende  --blend zug.blend --glb zug_roh.glb   # Vectron 193 802, vier Doppelstockwagen, Steuerwagen
+    python zug_re19.py --zug doppel --blend zug.blend --glb zug_roh.glb   # Vectron 193 802, fünf Doppelstockwagen, Vectron 193 801
+    python zug_re19.py --nur wagen  --blend wagen.blend --glb wagen_roh.glb  # die fünf Wagen mit Steuerwagen ohne Lok
+    python zug_re19.py --nur lok    --blend lok.blend --glb lok_roh.glb      # nur die Lok
 
 Knotenbaum im glTF (y oben, x in Fahrtrichtung, Meter; Zugmitte auf Schienenhöhe):
   RE19
     Lok                                siehe BR193/lok193.py
-    W1 ... W5                          Wagen, Ursprung Wagenmitte; W5 ist der Steuerwagen, um 180 Grad gedreht
+    W1 ... W5                          Wagen, Ursprung Wagenmitte; der Steuerwagen W5 ist um 180 Grad gedreht
       W<k>_Kasten                      Rohbau; darunter W<k>_Glas, _Dach, _Unterflur, _Schilder, _Zugziel, _Licht_... und
         W<k>_Tuer_<L|R><1|2>           L = links in Fahrtrichtung der Lok, 1 = vorn; darunter zwei Türblätter
-        W<k>_Uebergang_<vorn|hinten>   Wagenende mit Gummiwulst, Puffern und Leitungen; _Tuer = Schiebetür im Übergang
+        W<k>_Uebergang_<vorn|hinten>   Wagenende mit Gummiwulst, Puffern und Leitungen; _Innentuer_Uebergang_... = Schiebetür im Übergang
         W<k>_Innen_...                 Raumteile des Fahrgastraums
-        W<k>_Innentuer_...             WC, Dienstraum
+        W<k>_Innentuer_...             WC, Dienstraum, Führerstand
+        W5_Fuehrerstand                Führerstand des Steuerwagens; W5_Fst_<Teil> = Hebel und Zeiger, drehen um die Achse in extras.bedienung
       W<k>_Drehgestell1/2              mit _Radsatz1/2 (drehen um y)
       W<k>_Kupplung_vorn/_hinten       Schraubenkupplung
+    Lok2                               zweite Lok am Zugschluss (nur --zug doppel), Teile wie bei Lok mit der Vorsilbe Lok2_
 
-Animationen: die der Lok (Stromabnehmer<n>_heben, Tueren_auf, Tuer_<L|R><1|2>_auf, Wischer), W<k>_Tuer_<L|R><1|2>_auf,
-Tueren_links_auf, Tueren_rechts_auf, Innentueren_auf und jede Innentür einzeln, Wischer_Steuerwagen."""
+Animationen: die der Lok (Stromabnehmer<n>_heben, Tueren_auf, Tuer_<L|R><1|2>_auf, Wischer; für die zweite Lok mit der Vorsilbe Lok2_),
+W<k>_Tuer_<L|R><1|2>_auf, Tueren_links_auf, Tueren_rechts_auf, Innentueren_auf und jede Innentür einzeln, Wischer_Steuerwagen."""
 import argparse
 import math
 import os
@@ -35,7 +38,9 @@ import bau
 import masse193 as MA
 import massedo as MD
 import material193 as MT
+import beschriftung193 as BE
 import materialdo as MW
+import materialhc as MH
 import zughc as ZH
 import lok193 as LK
 import wagendo as WG
@@ -54,8 +59,8 @@ AUS, SCHIEBEN = .075, .680            # Schwenkschiebetür: erst ausstellen, dan
 
 
 def zone(name):
-    n = re.sub(r"^W\d+_", "", name)
-    if n.startswith(("Fuehrerstand", "Licht_Fuehrerstand")): return "Fuehrerstand"
+    n = re.sub(r"^(W\d+|Lok2)_", "", name)
+    if n.startswith(("Fuehrerstand", "Licht_Fuehrerstand", "Fst_")): return "Fuehrerstand"
     return "Fahrgastraum" if n.startswith("Innen") else "Aussen"
 
 
@@ -63,10 +68,31 @@ ZH.zone = zone
 
 
 # ======================================================================= Lok
-def lok_eintrag(lok, A, xl): return dict(name="Lok", nummer=A["name"], art="Siemens Vectron BR 193", halter=A["halter"], mitte=round(xl, 4), drehzapfenabstand=2 * MA.DREHZAPFEN, gedreht=False)
+def lok_eintrag(lok, A, xl, gedreht=False): return dict(name=lok.name, nummer=A["name"], art="Siemens Vectron BR 193", halter=A["halter"], mitte=round(xl, 4), drehzapfenabstand=2 * MA.DREHZAPFEN, gedreht=gedreht, laenge=MA.LAENGE, steuerwagen=False)
 
 
-def lok_drehgestelle(TL, xl): return [dict(name=f.name, art="SF4", x=round(xl + f.location.x, 4), wagen=["Lok"], achsstand=MA.RADSTAND, radius=MA.R_RAD) for f, _ in TL["drehgestelle"]]
+def lok_drehgestelle(TL, xl, name="Lok", g=1): return [dict(name=f.name, art="SF4", x=round(xl + g * f.location.x, 4), wagen=[name], achsstand=MA.RADSTAND, radius=MA.R_RAD) for f, _ in TL["drehgestelle"]]
+
+
+ZWEITE = dict(name="193 801-8", nummer="91 80 6193 801-8 D-Rpool")          # im RE 19 fuhren 193 801 und 802
+
+
+def zweite_lok(lok, T, parent, x, A):
+    """Zweite Lok am Zugschluss: dieselben Netze um 180 Grad gedreht, eigene Nummer, Lampen am freien Ende als Zugschluss geschaltet."""
+    N = {}
+    def kopie(o, eltern):
+        c = o.copy(); c.name = "Lok2" if o is lok else "Lok2_" + o.name.removeprefix("Lok_"); c.parent = eltern; [q.objects.link(c) for q in o.users_collection]; N[o] = c; [kopie(k, c) for k in o.children]
+    kopie(lok, parent); L = N[lok]; L.location = (x, 0, 0); L.rotation_euler = (0, 0, PI); A2 = {**A, **ZWEITE}; L["nummer"], L["uic"] = A2["name"], A2["nummer"]
+    alt = {k: BE.AUSFUEHRUNG["railpool"][k] for k in ZWEITE}; F0 = BE.baue_atlas("railpool")[0]; BE.AUSFUEHRUNG["railpool"].update(ZWEITE)          # Schilderbogen mit der zweiten Nummer, Lage der Felder wie bei der ersten Lok
+    try: F1 = BE.baue_atlas("railpool")[0]
+    finally: BE.AUSFUEHRUNG["railpool"].update(alt)
+    assert F0.felder == F1.felder, "Schilderbogen der zweiten Lok weicht ab"
+    m2 = bau.image_material("Schilder Lok2", bau.image_from_pil("Schilder_Lok2", F1.img), rough=.36, alpha_mode="BLEND", coat=.35); q = bpy.data.materials; licht = {"Licht_Spitze": "Licht_Spitze_hinten", "Licht_Schluss_vorn": "Licht_Schluss", "Licht_Fernlicht": "Licht_Fernlicht_hinten"}
+    for o in N.values():
+        if o.type != "MESH" or o.name not in ("Lok2_Schilder", "Lok2_Kopf1_Schilder", "Lok2_Kopf2_Schilder", "Lok2_Kopf1_Licht_Spitze", "Lok2_Kopf1_Licht_Schluss", "Lok2_Kopf1_Licht_Fern"): continue
+        o.data = o.data.copy(); o.data.name = o.name
+        for i, m in enumerate(o.data.materials): o.data.materials[i] = m2 if m.name == "Schilder" else q[licht[m.name]] if m.name in licht and licht[m.name] in q else m
+    n = lambda e: N[e] if isinstance(e, bpy.types.Object) else {k: n(v) for k, v in e.items()} if isinstance(e, dict) else type(e)(n(v) for v in e) if isinstance(e, (list, tuple)) else e; return L, {k: n(v) for k, v in T.items()}, A2
 
 
 def lok_hinten_dunkel():
@@ -84,8 +110,8 @@ def lok_hinten_dunkel():
 class Wagenbau:
     """Baut jedes Netz nur einmal; gleiche Wagen teilen sich die Daten."""
 
-    def __init__(self, M, wagen, root, x0):
-        self.M, self.root, self.x0, self.wagen = M, root, x0, wagen; self.netze = {}; self.S = SD.Schilder(M, wagen); self.G = IN.gemeinsam(M); self.dgs, self.eintraege = [], []; self.T = defaultdict(list); self.kopf = None
+    def __init__(self, M, wagen, root, x0, doppel=False):
+        self.doppel = doppel; self.M, self.root, self.x0, self.wagen = M, root, x0, wagen; self.netze = {}; self.S = SD.Schilder(M, wagen); self.G = IN.gemeinsam(M); self.dgs, self.eintraege = [], []; self.T = defaultdict(list); self.kopf = None
 
     def netz(self, key, bauen):
         if key not in self.netze: mb = MeshBuilder(); r = bauen(mb); r = r if isinstance(r, MeshBuilder) else mb; self.netze[key] = r.mesh(key) if len(r) else None
@@ -121,9 +147,9 @@ class Wagenbau:
     def enden(self, w, n, W, ka, k):
         """Wagenübergänge mit Schiebetür, Kupplung; e = +1: vorderes Ende in Wagenkoordinaten."""
         for e in ((-1,) if w.steuer else (1, -1)):
-            vorn = (e > 0) != w.gedreht; art = "lok" if k == 1 and vorn else "wagen"; d = 0.0 if e > 0 else PI; nm = f"{n}_Uebergang_{'vorn' if vorn else 'hinten'}"; self.teil(nm, "Uebergang_" + art, lambda mb: EN.ende(self.M, art), ka, dreh=d)
+            vorn = (e > 0) != w.gedreht; lok2 = self.doppel and w.letzter and not vorn; art = "lok" if (k == 1 and vorn) or lok2 else "wagen"; ku = "gast" if vorn or lok2 else "fest"; d = 0.0 if e > 0 else PI; nm = f"{n}_Uebergang_{'vorn' if vorn else 'hinten'}"; self.teil(nm, "Uebergang_" + art, lambda mb: EN.ende(self.M, art), ka, dreh=d)
             q = self.teil(f"{n}_Innentuer_Uebergang_{'vorn' if vorn else 'hinten'}", "Uebergangstuer", lambda mb: EN.tuer(self.M), ka, dreh=d); q["oeffnen_schieben"] = [0.0, e * .620, 0.0]; self.T["innentueren"].append(q)
-            self.teil(f"{n}_Kupplung_{'vorn' if vorn else 'hinten'}", "Kupplung_" + ("gast" if vorn else "fest"), lambda mb: EN.kupplung(self.M, "gast" if vorn else "fest"), W, dreh=d)
+            self.teil(f"{n}_Kupplung_{'vorn' if vorn else 'hinten'}", "Kupplung_" + ku, lambda mb: EN.kupplung(self.M, ku), W, dreh=d)
 
     def innen(self, w, n, ka):
         from mathutils import Matrix
@@ -131,7 +157,12 @@ class Wagenbau:
         IN.bauen(w, self.M, self.S, teil, self.G); st = w.steuer; nm = "Dienstraum" if st else "WC"; c = [None]; key = "Innentuer_" + nm; f = lambda mb: self._merke(key, IN.schiebetuer(self.M, self.S, st)); me = self.netz(key, f); c = np.asarray(self.T[key]); o = self.teil(f"{n}_Innentuer_{nm}", key, None, ka, (-c[0], -c[1], c[2]), PI); o["oeffnen_schieben"] = [-.62, 0.0, 0.0]; self.T["innentueren"].append(o)
         if not st: return
         q, D, c = IN.wc_rolli(self.M, self.S); self.teil(f"{n}_Innen_WC", "Innen_WC_gross", lambda mb: q.netz(), ka); o = self.teil(f"{n}_Innentuer_WC", "Innentuer_WC_gross", lambda mb: D, ka, c); o["oeffnen_schieben"] = [-.88, 0.0, 0.0]; self.T["innentueren"].append(o)
-        a, b = FS.baue(self.M, self.kopf); self.teil(f"{n}_Fuehrerstand", "Fuehrerstand_St", lambda mb: a, ka); self.teil(f"{n}_Licht_Fuehrerstand", "Licht_Fuehrerstand_St", lambda mb: b, ka); a, c = FS.tuer(self.M, self.S); o = self.teil(f"{n}_Innentuer_Fuehrerstand", "Innentuer_Fuehrerstand", lambda mb: a, ka, c); o["oeffnen_drehen"] = 88.0; self.T["innentueren"].append(o)
+        a, b, F = FS.baue(self.M, self.kopf); self.teil(f"{n}_Fuehrerstand", "Fuehrerstand_St", lambda mb: a, ka); self.teil(f"{n}_Licht_Fuehrerstand", "Licht_Fuehrerstand_St", lambda mb: b, ka); a, c = FS.tuer(self.M, self.S); o = self.teil(f"{n}_Innentuer_Fuehrerstand", "Innentuer_Fuehrerstand", lambda mb: a, ka, c); o["oeffnen_drehen"] = -88.0; self.T["innentueren"].append(o)
+        for name, m, (p, R), d in F:          # Hebel und Zeiger: Anker mit der Achslage, darunter das Teil mit Drehung um die eigene Achse
+            L = np.eye(4); L[:3, :3], L[:3, 3] = R, p; h = bau.empty(f"{n}_Fst_{name}_Lage", None, ka, size=.02); h.matrix_local = Matrix(L.tolist()); o = self.teil(f"{n}_Fst_{name}", f"Fst_{name}", lambda mb, m=m: m, h); o.rotation_euler = (d["stand"], 0, 0) if d["achse"] == "x" else (0, 0, d["stand"]); e = {k: v for k, v in d.items() if k not in ("skala", "stufen")}
+            for k in ("skala", "stufen"):
+                if k in d: e[k + "_wert"], e[k + "_winkel"] = [float(v) for v, _ in d[k]], [float(v) for _, v in d[k]]
+            o["bedienung"] = e
         self.T["wischer"] = [(nm, self.teil(f"{n}_Wischer_{nm}", "Wischer_" + nm, lambda mb, m=m: m, ka, p), np.asarray(p, float)) for nm, m, p, _ in KO.baue_wischer(self.M)]
 
     def _merke(self, key, r): self.T[key] = r[1]; return r[0]
@@ -174,8 +205,20 @@ def _wischen(teile, f, stufen=10, dauer=2.2):
 
 
 # ======================================================================= Zug
-def baue_zug(nur=None, fst=True):
-    bau.NAHT = 4e-4; bau.DREH_AUSSEN = True; t0 = time.time(); wagen, lw = MD.zug(); mit_lok, mit_wagen = nur != "wagen", nur != "lok"; L = (MA.LAENGE if mit_lok else 0) + (lw if mit_wagen else 0); root = bau.empty("RE19", size=1.0); W, D, TL, TW = [], [], None, None
+def lichter(da):
+    """Schaltbare Lichter mit Farbe, Stärke und Ausgangsstellung; dazu Anzeigen des Steuerwagens und Zugziele der Wagen."""
+    d = {k: dict(q) for k, q in MH.lichter_liste().items() if k in da}
+    for n in sorted(da):
+        if n.startswith("Licht_") and n.endswith("_Steuerwagen"): d[n] = dict(farbe="Textur", staerke=MH.LICHTER.get(n.removesuffix("_Steuerwagen"), (0, 1.0))[1], an=True)
+        if n == "Zugziel Wagen": d[n] = dict(farbe="Textur", staerke=MH.LICHTER["Zugziel"][1], an=True)
+    return d
+
+
+TITEL = dict(lok="Vectron 193 802 der Railpool, RE 19", wagen="Doppelstockwagen des RE 19 mit Steuerwagen", wende="RE 19 Franken-Thüringen-Express: Vectron und Doppelstockwagen mit Steuerwagen", doppel="RE 19 Franken-Thüringen-Express: Doppelstockwagen zwischen zwei Vectron")
+
+
+def baue_zug(nur=None, fst=True, art="wende"):
+    bau.NAHT = 4e-4; bau.DREH_AUSSEN = True; t0 = time.time(); doppel = art == "doppel" and not nur; wagen, lw = MD.zug(doppel); mit_lok, mit_wagen = nur != "wagen", nur != "lok"; L = (MA.LAENGE if mit_lok else 0) + (lw if mit_wagen else 0) + (MA.LAENGE if doppel else 0); root = bau.empty("RE19", size=1.0); W, D, TL, TW, T2 = [], [], None, None, None
     if mit_lok:
         xl = L / 2 - MA.LAENGE / 2; lok, TL, M, A = LK.baue_lok("railpool", root, xl, fst, mit_wagen, "re19"); W.append(lok_eintrag(lok, A, xl)); D += lok_drehgestelle(TL, xl); print(f"  Lok nach {time.time() - t0:.1f} s", flush=True)
         if mit_wagen: lok_hinten_dunkel()
@@ -183,16 +226,18 @@ def baue_zug(nur=None, fst=True):
             for r in q: r["radius"] = MA.R_RAD
     else: M, _, _ = MT.materialien("railpool", MT.ANZEIGE_RE19)
     if mit_wagen:
-        B = Wagenbau(MW.stoffe(M), wagen, root, L / 2 - (MA.LAENGE if mit_lok else 0)); [B.baue(k, w) for k, w in enumerate(wagen, 1)]; TW = B.T; W += B.eintraege; D += B.dgs
-    root["titel"] = {"lok": "Vectron 193 802 der Railpool, RE 19", "wagen": "Doppelstockwagen des RE 19 mit Steuerwagen"}.get(nur, "RE 19 Franken-Thüringen-Express"); root["laenge"] = round(L, 3); root["wagen"] = W; root["drehgestelle"] = D; root["zugziele"] = [z.replace("|", " ") for z in MT.ANZEIGE_RE19] if mit_lok else [" ".join(z).strip() for z in SD.ZIELE]
-    root["kupplung"] = {"vorn": [L / 2, 1.060, 0.0], "hinten": [-L / 2, 1.060, 0.0], "laenge_ueber_kupplung": round(L, 3), "art": "Schraubenkupplung mit Puffern", "zwischen": [round((a["mitte"] - b["mitte"]) / 2 + b["mitte"], 4) if a.get("laenge") == b.get("laenge") else round(b["mitte"] + b.get("laenge", 0) / 2, 4) for a, b in zip(W, W[1:])]}
-    print("Lacke zusammengefasst:", GZ.gleiche_stoffe()); print("Palette:", ZH.palettiere(), flush=True); da = {m.name for o in bpy.data.objects if o.type == "MESH" for m in o.data.materials if m}; root["lichter"] = GZ._lichter(da); root["stoffe_fahrgastraum"], root["stoffe_fuehrerstand"] = ZH.stoffgruppen(); print(f"  gebaut nach {time.time() - t0:.1f} s", flush=True); return root, TL, TW
+        B = Wagenbau(MW.stoffe(M), wagen, root, L / 2 - (MA.LAENGE if mit_lok else 0), doppel); [B.baue(k, w) for k, w in enumerate(wagen, 1)]; TW = B.T; W += B.eintraege; D += B.dgs
+    if doppel: x2 = -L / 2 + MA.LAENGE / 2; l2, T2, A2 = zweite_lok(lok, TL, root, x2, A); W.append(lok_eintrag(l2, A2, x2, True)); D += lok_drehgestelle(T2, x2, "Lok2", -1)
+    root["titel"] = TITEL[nur or art]; root["laenge"] = round(L, 3); root["wagen"] = W; root["drehgestelle"] = D; root["zugziele"] = [z.replace("|", " ") for z in MT.ANZEIGE_RE19] if mit_lok else [" ".join(z).strip() for z in SD.ZIELE]
+    root["kupplung"] = {"vorn": [L / 2, 1.060, 0.0], "hinten": [-L / 2, 1.060, 0.0], "laenge_ueber_kupplung": round(L, 3), "art": "Schraubenkupplung mit Puffern", "zwischen": [round(q["mitte"] - q["laenge"] / 2, 4) for q in W[:-1]]}
+    print("Lacke zusammengefasst:", GZ.gleiche_stoffe()); print("Palette:", ZH.palettiere(), flush=True); da = {m.name for o in bpy.data.objects if o.type == "MESH" for m in o.data.materials if m}; root["lichter"] = lichter(da); root["stoffe_fahrgastraum"], root["stoffe_fuehrerstand"] = ZH.stoffgruppen(); print(f"  gebaut nach {time.time() - t0:.1f} s", flush=True); return root, TL, TW, T2
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--nur", choices=("lok", "wagen")); ap.add_argument("--blend"); ap.add_argument("--glb"); ap.add_argument("--ohne-fst", action="store_true"); a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]); leeren()
-    root, TL, TW = baue_zug(a.nur, not a.ohne_fst); sc = bpy.context.scene; sc.render.fps = FPS
+    ap = argparse.ArgumentParser(); ap.add_argument("--nur", choices=("lok", "wagen")); ap.add_argument("--zug", choices=("wende", "doppel"), default="wende"); ap.add_argument("--blend"); ap.add_argument("--glb"); ap.add_argument("--ohne-fst", action="store_true"); a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]); leeren()
+    root, TL, TW, T2 = baue_zug(a.nur, not a.ohne_fst, a.zug); sc = bpy.context.scene; sc.render.fps = FPS
     if TL: LK.bewegungen(TL)
+    if T2: LK.bewegungen(T2, "Lok2_")
     if TW: wagen_bewegungen(TW)
     sc.frame_start = 1; sc.frame_end = 6 * FPS; sc.frame_set(1); ob = [o for o in bpy.data.objects if o.type == "MESH"]; dr = {o.data.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in ob}; print("Länge:", root["laenge"], "Dreiecke:", sum(dr[o.data.name] for o in ob), "in der Datei:", sum(dr.values()), "Zeichenaufrufe:", sum(len(o.data.materials) for o in ob), "Objekte:", len(bpy.data.objects), flush=True)
     if a.blend: bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.blend))

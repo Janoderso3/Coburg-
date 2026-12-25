@@ -179,7 +179,7 @@ def blitz(h=0.110):
 def front_nummer(art):
     if art == "db": B = Blatt(0.414, 0.092, 1300); B.text(0.207, 0.087, "193 300", 0.082, WEISS, DIN_FETT, anker="m", breite=0.406); return B
     if art == "mrce": B = Blatt(0.866, 0.130, 1000); B.text(0.433, 0.122, "X4 E - 642", 0.115, SCHWARZ, DIN_FETT, anker="m", breite=0.852); return B
-    B = Blatt(0.280, 0.056, 1500); B.text(0.140, 0.052, "193 802-6", 0.048, (204, 206, 208), DIN_FETT, anker="m", breite=0.270); return B
+    B = Blatt(0.280, 0.056, 1500); B.text(0.140, 0.052, AUSFUEHRUNG["railpool"]["name"], 0.048, (204, 206, 208), DIN_FETT, anker="m", breite=0.270); return B
 
 
 def front_railpool(h=0.0485, f=(204, 206, 208)): g = railpool(); w = g.bounds[2] * h; B = Blatt(w + 0.004, h + 0.004, 1500); _zeichne(B, g, 0.002, h + 0.002, h, f); return B

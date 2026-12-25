@@ -93,19 +93,19 @@ def baue_lok(art, parent=None, x=0.0, fst=True, hinten_gekuppelt=True, zug=None)
 
 
 # ======================================================================= Animationen
-def bewegungen(T):
-    """Bewegungen der Lok als NLA-Spuren."""
+def bewegungen(T, vor=""):
+    """Bewegungen der Lok als NLA-Spuren; vor = Vorsilbe der gemeinsamen Spuren für eine zweite Lok im Zug."""
     f = lambda t: int(round(t * FPS)) + 1
-    for t in T["tueren"]: r = tuple(t.rotation_euler); act = _key(t, "rotation_euler", [(f(1.8 * u), (r[0], r[1], r[2] + t["drehen_z"] * u)) for u in (0, .5, 1)], t.name + "_dreh"); [_nla(t, c, act) for c in ("Tueren_auf", t.name + "_auf")]; t.rotation_euler = r
+    for t in T["tueren"]: r = tuple(t.rotation_euler); act = _key(t, "rotation_euler", [(f(1.8 * u), (r[0], r[1], r[2] + t["drehen_z"] * u)) for u in (0, .5, 1)], t.name + "_dreh"); [_nla(t, c, act) for c in (vor + "Tueren_auf", t.name + "_auf")]; t.rotation_euler = r
     for i, t in enumerate(T["stromabnehmer"], 1):          # Kinematik in zwölf Schritten, damit Kuppelstange und Wippe folgen
         W = []
         for k in range(13): DA.pose(t, k / 12); W.append({g: tuple(o.rotation_euler) for g, o in t.items()})
         DA.pose(t, 0.0)
-        for g in ("Unterarm", "Oberarm", "Wippe", "Kuppelstange"): act = _key(t[g], "rotation_euler", [(f(4.0 * k / 12), w[g]) for k, w in enumerate(W)], f"{t[g].name}_heben"); _nla(t[g], f"Stromabnehmer{i}_heben", act); t[g].rotation_euler = W[0][g]
-    _wischen(T["wischer"], f)
+        for g in ("Unterarm", "Oberarm", "Wippe", "Kuppelstange"): act = _key(t[g], "rotation_euler", [(f(4.0 * k / 12), w[g]) for k, w in enumerate(W)], f"{t[g].name}_heben"); _nla(t[g], f"{vor}Stromabnehmer{i}_heben", act); t[g].rotation_euler = W[0][g]
+    _wischen(T["wischer"], f, vor + "Wischer")
 
 
-def _wischen(wischer, f):
+def _wischen(wischer, f, spur="Wischer"):
     from mathutils import Matrix, Vector
     quat = lambda R: Matrix(np.asarray(R).tolist()).to_quaternion()
     for s, (blatt, *arme) in wischer:
@@ -118,7 +118,7 @@ def _wischen(wischer, f):
         for k, z in enumerate(L):
             t = f(2.2 * k / (len(L) - 1)); setze(*z); blatt.keyframe_insert("location", frame=t); blatt.keyframe_insert("rotation_quaternion", frame=t)
             for o in arme: o.keyframe_insert("rotation_quaternion", frame=t); o.keyframe_insert("scale", frame=t)
-        for o in (blatt, *arme): _nla(o, "Wischer", o.animation_data.action)
+        for o in (blatt, *arme): _nla(o, spur, o.animation_data.action)
         setze(*L[0])
 
 
