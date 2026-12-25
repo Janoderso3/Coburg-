@@ -1,0 +1,165 @@
+{
+ "abtastrate": 24000,
+ "klaenge": {
+  "tuer_warnton": {
+   "datei": "tuer_warnton.wav",
+   "pegel": 0.34,
+   "schleife": false,
+   "ort": "wagen",
+   "wozu": "vor dem Schließen der Einstiege, 1,5 s; danach tuer_zu",
+   "dauer": 1.62
+  },
+  "tuer_freigabe": {
+   "datei": "tuer_freigabe.wav",
+   "pegel": 0.26,
+   "schleife": false,
+   "ort": "wagen",
+   "wozu": "zwei ruhige Töne, wenn die Einstiege aufgehen",
+   "dauer": 1.5
+  },
+  "tuer_auf": {
+   "datei": "tuer_auf.wav",
+   "pegel": 0.62,
+   "schleife": false,
+   "ort": "wagen",
+   "wozu": "ein Einstieg geht auf, passend zu W<n>_Tuer_<L|R><1|2>_auf",
+   "dauer": 2.75
+  },
+  "tuer_zu": {
+   "datei": "tuer_zu.wav",
+   "pegel": 0.66,
+   "schleife": false,
+   "ort": "wagen",
+   "wozu": "ein Einstieg geht zu, passend zur rückwärts gespielten Türanimation",
+   "dauer": 2.95
+  },
+  "innentuer": {
+   "datei": "innentuer.wav",
+   "pegel": 0.34,
+   "schleife": false,
+   "ort": "wagen",
+   "wozu": "Innentür gleitet, passend zu W<n>_Innentuer_..._auf",
+   "dauer": 1.85
+  },
+  "bremse_loesen": {
+   "datei": "bremse_loesen.wav",
+   "pegel": 0.6,
+   "schleife": false,
+   "ort": "wagen",
+   "wozu": "Druckluft entweicht beim Lösen der Bremse vor der Abfahrt",
+   "dauer": 3.1
+  },
+  "bremse_anlegen": {
+   "datei": "bremse_anlegen.wav",
+   "pegel": 0.42,
+   "schleife": false,
+   "ort": "wagen",
+   "wozu": "kurzes Zischen, wenn die Bremse anlegt",
+   "dauer": 1.7
+  },
+  "bremse_reiben": {
+   "datei": "bremse_reiben.wav",
+   "pegel": 0.34,
+   "schleife": true,
+   "ort": "wagen",
+   "wozu": "Schleife: Bremsbeläge auf den Scheiben, laut mit Tempo mal Bremskraft",
+   "dauer": 3.2
+  },
+  "bremse_quietschen": {
+   "datei": "bremse_quietschen.wav",
+   "pegel": 0.24,
+   "schleife": false,
+   "ort": "wagen",
+   "wozu": "leises Singen der Scheiben auf den letzten Metern (unter 14 km/h)",
+   "dauer": 3.4
+  },
+  "rollen_wagen": {
+   "datei": "rollen_wagen.wav",
+   "pegel": 0.6,
+   "schleife": true,
+   "ort": "wagen",
+   "wozu": "Schleife: Rollen der Drehgestelle bei 100 km/h; Pegel mit (v/100)^1,6, Rate mit (v/100)^0,3",
+   "dauer": 4.8
+  },
+  "innenraum": {
+   "datei": "innenraum.wav",
+   "pegel": 0.4,
+   "schleife": true,
+   "ort": "wagen",
+   "wozu": "Schleife: Lüftung im Fahrgastraum, nur drinnen zu hören",
+   "dauer": 5.0
+  },
+  "schienenstoss": {
+   "datei": "schienenstoss.wav",
+   "pegel": 0.7,
+   "schleife": false,
+   "ort": "wagen",
+   "wozu": "eine Achse läuft über eine Weiche oder einen Isolierstoß",
+   "dauer": 0.42
+  },
+  "wischer": {
+   "datei": "wischer.wav",
+   "pegel": 0.22,
+   "schleife": false,
+   "ort": "wagen",
+   "wozu": "ein Hin und Her des Scheibenwischers, passend zur Animation Wischer_Steuerwagen",
+   "dauer": 2.2
+  },
+  "gong": {
+   "datei": "gong.wav",
+   "pegel": 0.42,
+   "schleife": false,
+   "ort": "wagen",
+   "wozu": "eigener Ansagegong, zwei Töne",
+   "dauer": 2.6
+  },
+  "stromabnehmer_heben": {
+   "datei": "stromabnehmer_heben.wav",
+   "pegel": 0.56,
+   "schleife": false,
+   "ort": "lok",
+   "wozu": "Luft in den Antrieb, nach 4 s legt sich die Wippe an den Draht",
+   "dauer": 4.9
+  },
+  "stromabnehmer_senken": {
+   "datei": "stromabnehmer_senken.wav",
+   "pegel": 0.56,
+   "schleife": false,
+   "ort": "lok",
+   "wozu": "Luft entweicht, nach 4 s liegt der Stromabnehmer auf",
+   "dauer": 4.7
+  },
+  "hauptschalter": {
+   "datei": "hauptschalter.wav",
+   "pegel": 0.72,
+   "schleife": false,
+   "ort": "lok",
+   "wozu": "dumpfer Schlag des Hauptschalters auf dem Dach",
+   "dauer": 0.75
+  },
+  "tuer_lok_auf": {
+   "datei": "tuer_lok_auf.wav",
+   "pegel": 0.5,
+   "schleife": false,
+   "ort": "lok",
+   "wozu": "Klinke und Tür zum Führerstand, passend zu Tuer_<L|R><1|2>_auf",
+   "dauer": 1.5
+  },
+  "tuer_lok_zu": {
+   "datei": "tuer_lok_zu.wav",
+   "pegel": 0.72,
+   "schleife": false,
+   "ort": "lok",
+   "wozu": "Führerstandstür fällt nach 1,8 s ins Schloss",
+   "dauer": 2.5
+  },
+  "schalter": {
+   "datei": "schalter.wav",
+   "pegel": 0.4,
+   "schleife": false,
+   "ort": "lok",
+   "wozu": "Hebel oder Taster am Pult rastet ein",
+   "dauer": 0.16
+  }
+ }
+}

@@ -1,20 +1,20 @@
 """Zusammenbau und Export des RE 19 Franken-Thüringen-Express in zwei Reihungen:
 
-    python zug_re19.py --zug wende  --blend zug.blend --glb zug_roh.glb   # Vectron 193 802, vier Doppelstockwagen, Steuerwagen
+    python zug_re19.py --zug wende  --blend zug.blend --glb zug_roh.glb   # Vectron 193 802, drei Doppelstockwagen, Steuerwagen
     python zug_re19.py --zug doppel --blend zug.blend --glb zug_roh.glb   # Vectron 193 802, fünf Doppelstockwagen, Vectron 193 801
-    python zug_re19.py --nur wagen  --blend wagen.blend --glb wagen_roh.glb  # die fünf Wagen mit Steuerwagen ohne Lok
+    python zug_re19.py --nur wagen  --blend wagen.blend --glb wagen_roh.glb  # die vier Wagen mit Steuerwagen ohne Lok
     python zug_re19.py --nur lok    --blend lok.blend --glb lok_roh.glb      # nur die Lok
 
 Knotenbaum im glTF (y oben, x in Fahrtrichtung, Meter; Zugmitte auf Schienenhöhe):
   RE19
     Lok                                siehe BR193/lok193.py
-    W1 ... W5                          Wagen, Ursprung Wagenmitte; der Steuerwagen W5 ist um 180 Grad gedreht
+    W1 ... W4 (W5)                     Wagen, Ursprung Wagenmitte; der Steuerwagen W4 ist um 180 Grad gedreht, bei zwei Loks fünf Wagen ohne Steuerwagen
       W<k>_Kasten                      Rohbau; darunter W<k>_Glas, _Dach, _Unterflur, _Schilder, _Zugziel, _Licht_... und
         W<k>_Tuer_<L|R><1|2>           L = links in Fahrtrichtung der Lok, 1 = vorn; darunter zwei Türblätter
         W<k>_Uebergang_<vorn|hinten>   Wagenende mit Gummiwulst, Puffern und Leitungen; _Innentuer_Uebergang_... = Schiebetür im Übergang
         W<k>_Innen_...                 Raumteile des Fahrgastraums
         W<k>_Innentuer_...             WC, Dienstraum, Führerstand
-        W5_Fuehrerstand                Führerstand des Steuerwagens; W5_Fst_<Teil> = Hebel und Zeiger, drehen um die Achse in extras.bedienung
+        W4_Fuehrerstand                Führerstand des Steuerwagens; W4_Fst_<Teil> = Hebel und Zeiger, drehen um die Achse in extras.bedienung
       W<k>_Drehgestell1/2              mit _Radsatz1/2 (drehen um y)
       W<k>_Kupplung_vorn/_hinten       Schraubenkupplung
     Lok2                               zweite Lok am Zugschluss (nur --zug doppel), Teile wie bei Lok mit der Vorsilbe Lok2_
@@ -217,6 +217,17 @@ def lichter(da):
 TITEL = dict(lok="Vectron 193 802 der Railpool, RE 19", wagen="Doppelstockwagen des RE 19 mit Steuerwagen", wende="RE 19 Franken-Thüringen-Express: Vectron und Doppelstockwagen mit Steuerwagen", doppel="RE 19 Franken-Thüringen-Express: Doppelstockwagen zwischen zwei Vectron")
 
 
+ANLEITUNG = [          # steht als extras.anleitung in der GLB, damit auch ein anderes Programm (oder eine andere KI) sie benutzen kann
+    "Meter, y oben, Fahrtrichtung der Lok +x, Ursprung in Zugmitte auf Schienenoberkante.",
+    "Fahren: jedes Drehgestell aus extras.drehgestelle steht mit seinem Mittelpunkt auf dem Gleis, jeder Wagen folgt seinen zwei Drehgestellen; Knoten ..._Radsatz1/2 drehen um ihre z-Achse um Weg / radius (bei um 180 Grad gedrehten Fahrzeugen mit umgekehrtem Vorzeichen).",
+    "Animationen: *_auf öffnet, rückwärts abgespielt schließt; Stromabnehmer<n>_heben hebt; Wischer und Wischer_Steuerwagen in Schleife spielen.",
+    "Lichter: Material mit dem Namen aus extras.lichter; an = Emission farbe mal staerke, aus = Emission 0. Lok vorn: Licht_Spitze und Licht_Schluss an, Licht_Spitze_hinten und Licht_Schluss_vorn aus; andere Fahrtrichtung umgekehrt.",
+    "Zugziele: Texturversatz v = Zeile / Anzahl (extras.zugziele) für die Materialien Zugziel und Zugziel Wagen, Textur wiederholt sich.",
+    "Pult des Steuerwagens: Knoten mit extras.bedienung drehen um die genannte Achse, Winkel im Bogenmaß von ... bis; bei Zeigern gehört skala_wert zu skala_winkel.",
+    "Klang: extensions.KHR_audio_emitter, Erklärung in extras.klang; Motorschleifen im Gleichlauf mit Abspielrate = Tempo / kmh, überblendet zwischen den zwei nächsten.",
+]
+
+
 def baue_zug(nur=None, fst=True, art="wende"):
     bau.NAHT = 4e-4; bau.DREH_AUSSEN = True; t0 = time.time(); doppel = art == "doppel" and not nur; wagen, lw = MD.zug(doppel); mit_lok, mit_wagen = nur != "wagen", nur != "lok"; L = (MA.LAENGE if mit_lok else 0) + (lw if mit_wagen else 0) + (MA.LAENGE if doppel else 0); root = bau.empty("RE19", size=1.0); W, D, TL, TW, T2 = [], [], None, None, None
     if mit_lok:
@@ -228,7 +239,7 @@ def baue_zug(nur=None, fst=True, art="wende"):
     if mit_wagen:
         B = Wagenbau(MW.stoffe(M), wagen, root, L / 2 - (MA.LAENGE if mit_lok else 0), doppel); [B.baue(k, w) for k, w in enumerate(wagen, 1)]; TW = B.T; W += B.eintraege; D += B.dgs
     if doppel: x2 = -L / 2 + MA.LAENGE / 2; l2, T2, A2 = zweite_lok(lok, TL, root, x2, A); W.append(lok_eintrag(l2, A2, x2, True)); D += lok_drehgestelle(T2, x2, "Lok2", -1)
-    root["titel"] = TITEL[nur or art]; root["laenge"] = round(L, 3); root["wagen"] = W; root["drehgestelle"] = D; root["zugziele"] = [z.replace("|", " ") for z in MT.ANZEIGE_RE19] if mit_lok else [" ".join(z).strip() for z in SD.ZIELE]
+    root["titel"] = TITEL[nur or art]; root["anleitung"] = ANLEITUNG; root["laenge"] = round(L, 3); root["wagen"] = W; root["drehgestelle"] = D; root["zugziele"] = [z.replace("|", " ") for z in MT.ANZEIGE_RE19] if mit_lok else [" ".join(z).strip() for z in SD.ZIELE]
     root["kupplung"] = {"vorn": [L / 2, 1.060, 0.0], "hinten": [-L / 2, 1.060, 0.0], "laenge_ueber_kupplung": round(L, 3), "art": "Schraubenkupplung mit Puffern", "zwischen": [round(q["mitte"] - q["laenge"] / 2, 4) for q in W[:-1]]}
     print("Lacke zusammengefasst:", GZ.gleiche_stoffe()); print("Palette:", ZH.palettiere(), flush=True); da = {m.name for o in bpy.data.objects if o.type == "MESH" for m in o.data.materials if m}; root["lichter"] = lichter(da); root["stoffe_fahrgastraum"], root["stoffe_fuehrerstand"] = ZH.stoffgruppen(); print(f"  gebaut nach {time.time() - t0:.1f} s", flush=True); return root, TL, TW, T2
 

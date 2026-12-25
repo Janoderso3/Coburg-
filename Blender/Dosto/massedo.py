@@ -121,11 +121,11 @@ class Wagen:
 
 
 def zug(doppel=False):
-    """Reihung des RE 19 von der Lok bis zum Steuerwagen; mitte = x im Zug mit der Lokpufferebene bei 0, nach hinten negativ. doppel: zweite Lok statt
-    Steuerwagen, dafür ein vierter Wagen 2. Klasse."""
-    W, x = [], 0.0; ende = ("780.1", "50 80 26-81 088") if doppel else ("766.0", "50 80 86-81 043")
-    for typ, nr in (("785.2", "50 80 36-81 031"), ("780.1", "50 80 26-81 084"), ("780.1", "50 80 26-81 091"), ("780.1", "50 80 26-81 097"), ende):
-        st = typ == "766.0"; vorn = X_PUFFER; W.append(Wagen(typ, mit_pruefziffer(nr), x - vorn, st, len(W) == 4)); x -= LUEP_ST if st else LUEP_M
+    """Reihung des RE 19 hinter der Lok; mitte = x im Zug mit der Lokpufferebene bei 0, nach hinten negativ. Mit Steuerwagen vier Doppelstockwagen,
+    doppel = zwischen zwei Loks fünf ohne Steuerwagen."""
+    W, x = [], 0.0; R = [("785.2", "50 80 36-81 031"), ("780.1", "50 80 26-81 084"), ("780.1", "50 80 26-81 091")] + ([("780.1", "50 80 26-81 097"), ("780.1", "50 80 26-81 088")] if doppel else [("766.0", "50 80 86-81 043")])
+    for typ, nr in R:
+        st = typ == "766.0"; vorn = X_PUFFER; W.append(Wagen(typ, mit_pruefziffer(nr), x - vorn, st, len(W) == len(R) - 1)); x -= LUEP_ST if st else LUEP_M
     return W, -x
 
 
