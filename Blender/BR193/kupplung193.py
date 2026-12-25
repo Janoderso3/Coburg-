@@ -80,6 +80,15 @@ def schlauch(mb, M, pfad, farbe="rot", kopf=True, r=0.0195, kopfachse=None):
     if kopf: kupplungskopf(mb, M, P[-1], d, farbe, kopfachse)
 
 
+def schlauch_verbunden(mb, M, q, xp, farbe="rot", tief=0.585):
+    """Hälfte einer verbundenen Hauptluftleitung: vom Hahn q bis zur Pufferebene xp in Wagenmitte; die andere Hälfte liefert das
+    Nachbarfahrzeug (halbe Drehung um die Mitte der Kupplung)."""
+    q = np.asarray(q, float); m = np.array([xp, 0.0, tief]); d = np.array([0.55, -0.84, 0.0]); d /= np.linalg.norm(d); k = m - d * 0.036; e = k - d * 0.060; a = e - d * 0.100 + [0, 0, 0.012]; schlauch(mb, M, [q, q + [0.012, -0.004, -0.120], (q + [0.020, -0.030, -0.300]) * 0.72 + a * 0.28 + [0, 0, -0.020], a, e + [0, 0, 0.001], k], farbe, kopf=False); m_ = M[f"hahn_{farbe}"]; R = np.column_stack([np.cross(d, Z_), Z_, d]); add_lathe(mb, m_, [(0.0, -0.004), (0.022, -0.004), (0.026, 0.006), (0.036, 0.014), (0.038, 0.030), (0.030, 0.0355), (0.0, 0.036)], 16, mat4(R, k)); add_box(mb, m_, (0.050, 0.012, 0.050), k + d * 0.030 + [0, 0, 0.036], r=0.004, rot=R)
+
+
+Z_ = np.array([0, 0, 1.0])
+
+
 def kupplungskopf(mb, M, p, d, farbe, quer=None):
     m = M[f"hahn_{farbe}"]; q = np.asarray(quer if quer is not None else (1.0, 0, 0), float); q = q - d * (q @ d); q /= np.linalg.norm(q); e = np.cross(d, q); R = np.column_stack([q, e, d]); add_lathe(mb, m, [(0.0, -0.004), (0.022, -0.004), (0.026, 0.010), (0.034, 0.030), (0.036, 0.052), (0.026, 0.066), (0.0, 0.070)], 16, mat4(R, p)); add_lathe(mb, m, [(0.0, 0.030), (0.028, 0.030), (0.031, 0.024), (0.031, 0.0)], 16, mat4(np.column_stack([e, d, q]), p + d * 0.036)); add_box(mb, m, (0.012, 0.030, 0.052), p + d * 0.070 + q * 0.012, r=0.004, rot=R)
 

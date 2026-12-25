@@ -150,8 +150,9 @@ def _ecke(mb, M, side):
 
 
 # ================================================================== Kopfstück
-def _kopfstueck(mb, M, gekuppelt=False):
-    """Stirnseite zwischen und hinter den Puffern: Querträger, Zugführung, Hähne, Kästen."""
+def _kopfstueck(mb, M):
+    """Stirnseite zwischen und hinter den Puffern: Querträger, Zugführung, Hähne, Kästen. Schraubenkupplung und der Schlauch der
+    Hauptluftleitung kommen aus kuppelteile(), weil sie frei und eingehängt verschieden liegen."""
     m, dk = M["kopfstueck"], M["lack_innen"]; ebene_x(mb, dk, box(-1.10, 0.80, 1.10, 1.375), 9.010, 1); ebene_z(mb, dk, box(7.96, -1.29, 9.012, 1.29), 1.372, 1); ebene_z(mb, dk, box(7.96, -1.10, 9.012, 1.10), 0.800, -1)
     quader(mb, m, (9.010, 9.105), (-0.600, 0.600), (1.128, 1.214), r=0.006); quader(mb, m, (9.010, 9.085), (-0.600, 0.600), (0.905, 1.010), r=0.006); quader(mb, m, (9.010, 9.070), (-0.330, 0.330), (0.990, 1.140), r=0.004); quader(mb, M["gitterrost"], (9.050, 9.170), (-0.230, 0.230), (1.332, 1.346), r=0.003)
     for s in (1, -1):
@@ -159,13 +160,26 @@ def _kopfstueck(mb, M, gekuppelt=False):
         for y, z in ((0.410, 1.170), (0.535, 1.170), (0.410, 0.955)): KU.bolzen_x(mb, M["schraube"], 9.105 if z > 1 else 9.085, s * y, z, 0.0175, 0.014)
         tube(mb, m, fillet_path(np.array([(9.150, s * 0.700, 0.900), (9.215, s * 0.700, 0.852), (9.215, s * 1.050, 0.852), (9.150, s * 1.050, 0.900)]), 0.030, 4), 0.0135, 9)          # Kupplergriff
         for y, f, bg in ((0.445, "rot", 0.03), (0.596, "gelb", 0.06)):
-            p = np.array([9.150, s * y, 1.118]); cylinder(mb, m, p - [0.10, 0, 0], p - [0.05, 0, 0], 0.024, 12); q = KU.absperrhahn(mb, M, p, f, s=-1 if s > 0 else 1); e = np.array([9.170, s * (y - 0.030 + (0.02 if f == "gelb" else 0)), 0.590]); KU.schlauch(mb, M, [q, q + [0.022, s * 0.012, -0.090], q + [0.045, s * bg, -0.250], np.array([9.225, s * (y + bg * 0.8), 0.690]), np.array([9.205, s * (y + 0.004), 0.620]), e], f, kopfachse=(1, 0, 0)); tube(mb, m, np.array([(9.090, e[1], 0.905), (9.110, e[1], 0.640), e + [-0.036, 0, 0.0]]), 0.008, 7)
+            p = np.array([9.150, s * y, 1.118]); cylinder(mb, m, p - [0.10, 0, 0], p - [0.05, 0, 0], 0.024, 12); q = KU.absperrhahn(mb, M, p, f, s=-1 if s > 0 else 1); e = np.array([9.170, s * (y - 0.030 + (0.02 if f == "gelb" else 0)), 0.590]); (s < 0 or f != "rot") and KU.schlauch(mb, M, _haenge(q, s, y, bg, e), f, kopfachse=(1, 0, 0)); tube(mb, m, np.array([(9.090, e[1], 0.905), (9.110, e[1], 0.640), e + [-0.036, 0, 0.0]]), 0.008, 7)
         quader(mb, m, (9.050, 9.130), (s * 0.475, s * 0.570), (0.755, 0.860), r=0.010); KU.bolzen_x(mb, M["schraube_dunkel"], 9.130, s * 0.522, 0.845, 0.010, 0.006); T = [(s * 0.522 - 0.022, 0.783), (s * 0.522 + 0.022, 0.783), (s * 0.522, 0.821)]; ebene_x(mb, M["gelb"], Polygon(T), 9.1312, 1)
         _dose(mb, M, s)
         KU.puffer(mb, M, MA.X_PUFFER, s * MA.Y_PUFFER, x_fuss=9.140)
         # Hinweistexte der Luftleitungen (kleine weiße Zeilen)
         for i in range(4): ebene_x(mb, M["weiss"], box(*sorted((s * 0.400, s * (0.480 - 0.012 * (i % 2)))) [:1], 1.090 - i * 0.017, *sorted((s * 0.400, s * (0.480 - 0.012 * (i % 2))))[1:], 1.096 - i * 0.017), 9.1008, 1)
-    KU.zughaken(mb, M, MA.X_PUFFER); quader(mb, M["kupplung"], (9.070, 9.100), (-0.075, 0.075), (0.975, 1.135), r=0.012); (KU.kupplung_fest if gekuppelt else KU.kupplung_frei)(mb, M, MA.X_PUFFER)
+    KU.zughaken(mb, M, MA.X_PUFFER); quader(mb, M["kupplung"], (9.070, 9.100), (-0.075, 0.075), (0.975, 1.135), r=0.012)
+
+
+def _haenge(q, s, y, bg, e):
+    """Weg eines abgelegten Bremsschlauchs vom Hahn q zum Halter e."""
+    return [q, q + [0.022, s * 0.012, -0.090], q + [0.045, s * bg, -0.250], np.array([9.225, s * (y + bg * 0.8), 0.690]), np.array([9.205, s * (y + 0.004), 0.620]), e]
+
+
+def kuppelteile(M, gekuppelt=False):
+    """Schraubenkupplung und Schlauch der Hauptluftleitung (y > 0) als eigenes Netz: abgelegt oder mit dem Nachbarfahrzeug verbunden."""
+    mb = MeshBuilder(); xp = MA.X_PUFFER; q = np.array([9.150, 0.445, 1.118]) + [0.034, 0, -0.098]
+    if gekuppelt: KU.kupplung_fest(mb, M, xp); KU.schlauch_verbunden(mb, M, q, xp)
+    else: KU.kupplung_frei(mb, M, xp); KU.schlauch(mb, M, _haenge(q, 1, 0.445, 0.03, np.array([9.170, 0.415, 0.590])), "rot", kopfachse=(1, 0, 0))
+    return mb
 
 
 def _dose(mb, M, s):
@@ -185,9 +199,9 @@ def _raeumer(mb, M):
         for x in (8.45, 8.62): add_box(mb, M["unterflur_dunkel"], (0.050, 0.040, 0.330), (x, s * 0.62, 0.690), r=0.004)
 
 
-def baue_ende(mbs, M, gekuppelt=False):
-    """Alles Feste am Ende +x außer dem Bug."""
+def baue_ende(mbs, M):
+    """Alles Feste am Ende +x außer dem Bug und den Kuppelteilen."""
     mb = mbs["kasten"]
     for side in (1, -1):
         S = S_[side]; [_stange(mb, M, S, x) for x in MA.STANGEN[:2]]; _kamera(mb, M, S); _leiter(mb, M, S, side); _ecke(mb, M, side)
-    _kopfstueck(mb, M, gekuppelt); _raeumer(mb, M)
+    _kopfstueck(mb, M); _raeumer(mb, M)

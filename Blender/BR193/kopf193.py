@@ -204,16 +204,31 @@ def _griffe(mb, M):
 WISCH = dict(achse=(0.529, 2.383), achse2=(0.466, 2.381), kopf=(0.092, 3.030), blatt=(2.610, 3.370))          # Lage des ruhenden Wischers (y, z), linke Seite gespiegelt
 
 
+def wischer_lage(s, w):
+    """Lage des Wischers auf der Seite s bei Ausschlag w (0 = Ruhelage an der Mittelsäule, 1 = außen); die Arme bilden ein Parallelogramm,
+    das Blatt bleibt senkrecht. Der Bogen ist so weit abgeflacht, dass das Blatt auf der Scheibe bleibt; die Arme gleichen das in der
+    Länge aus. Rückgabe (Kopfpunkt, Rahmen des Blatts, [(Achspunkt, Normale, Armende)])."""
+    (y1, z1), (y2, z2), (yk, zk) = WISCH["achse"], WISCH["achse2"], WISCH["kopf"]; L = math.hypot(yk - y1, zk - z1); a = math.atan2(yk - y1, zk - z1) * (1 - 2 * w); y, z = y1 + L * math.sin(a), zk + 0.42 * (z1 + L * math.cos(a) - zk); k, n = bz(z, s * y); ko = k + n * 0.085
+    e = bz(WISCH["blatt"][1] + z - zk, s * (y + 0.016))[0] - bz(WISCH["blatt"][0] + z - zk, s * (y + 0.016))[0]; e /= np.linalg.norm(e); n = n - e * (n @ e); n /= np.linalg.norm(n); R = np.column_stack([n, np.cross(e, n), e]); arme = []
+    for (ya, za), d in (((y1, z1), -0.016), ((y2, z2), 0.016)): p, m = bz(za, s * ya); arme.append((p, m, ko + R @ np.array([0, s * d * 1.2, d * 0.4])))
+    return ko, R, arme
+
+
+def arm_rahmen(e, n):
+    """Achsen eines Wischerarms: x längs, z ungefähr entlang der Scheibennormalen."""
+    e = e / np.linalg.norm(e); z = n - e * (n @ e); z /= np.linalg.norm(z); return np.column_stack([e, np.cross(z, e), z])
+
+
 def baue_wischer(M):
-    """Zwei Wischer mit Parallelogramm-Armen; je Seite ein Netz (Arm und Blatt) mit Drehpunkt an der Hauptachse. Rückgabe [(Name, Netz, Punkt, Achse)]."""
+    """Zwei Wischer mit Parallelogramm-Armen. Rückgabe [(Seite, Blattnetz im Rahmen des Kopfpunkts, [Armnetze im Rahmen arm_rahmen])]."""
     out = []; K = M["wischer"]; G = M["gummi"]
     for s in (1, -1):
-        mb = MeshBuilder(); (y1, z1), (y2, z2), (yk, zk) = WISCH["achse"], WISCH["achse2"], WISCH["kopf"]; p1, n1 = bz(z1, s * y1); p2, n2 = bz(z2, s * y2); k, nk = bz(zk, s * yk); ko = k + nk * 0.085
-        for p, n, d in ((p1, n1, -0.016), (p2, n2, 0.016)):
-            add_lathe(mb, K, [(0.0, 0.064), (0.014, 0.064), (0.022, 0.056), (0.024, 0.026), (0.030, 0.022), (0.030, 0.0)], 18, mat4(frame_from_axis(n), p)); a = p + n * 0.055; q = ko + np.array([0, s * d * 1.2, d * 0.4]); r = q - a; e = r / np.linalg.norm(r); m = a + r * 0.36; tube(mb, K, np.array([a, a + r * 0.18, m]), 0.0125, 8); tube(mb, K, np.array([m - e * 0.01, q]), 0.0062, 8)
+        mb = MeshBuilder(); ko, R, arme = wischer_lage(s, 0.0); yk, zk = WISCH["kopf"]; an = []
+        for p, n, q in arme:
+            am = MeshBuilder(); a = p + n * 0.055; add_lathe(am, K, [(0.0, 0.064), (0.014, 0.064), (0.022, 0.056), (0.024, 0.026), (0.030, 0.022), (0.030, 0.0)], 18, mat4(frame_from_axis(n), p)); r = q - a; e = r / np.linalg.norm(r); m = a + r * 0.36; tube(am, K, np.array([a, a + r * 0.18, m]), 0.0125, 8); tube(am, K, np.array([m - e * 0.01, q]), 0.0062, 8); am.localize(a, arm_rahmen(e, n)); an.append(am)
         add_box(mb, K, (0.030, 0.085, 0.022), ko, r=0.005, rot=rot_x(-s * 0.35)); zs = np.linspace(*WISCH["blatt"], 9); yb = s * (yk + 0.016); ob = [bz(z, yb, 0.030) for z in zs]; un = [bz(z, yb, 0.0015) for z in zs]; tube(mb, K, np.array([p for p, _ in ob[1:-1]]), 0.0065, 6); tube(mb, K, np.array([ko, bz(zk, yb, 0.034)[0]]), 0.010, 8)
         P = np.array([[u[0] + [0, -0.003, 0], u[0] + [0, 0.003, 0], u[0] + u[1] * 0.017 + [0, 0.005, 0], u[0] + u[1] * 0.017 + [0, -0.005, 0]] for u in un]); n = len(zs); mb.add(P.reshape(-1, 3), [(i * 4 + j, i * 4 + (j + 1) % 4, (i + 1) * 4 + (j + 1) % 4, (i + 1) * 4 + j) for i in range(n - 1) for j in range(4)] + [(0, 1, 2, 3), tuple(4 * (n - 1) + j for j in range(4))], G, flip_to=(P - P.mean(1, keepdims=True)).reshape(-1, 3))
-        out.append((f"Wischer_{'L' if s > 0 else 'R'}", mb, p1, n1, s))
+        mb.localize(ko, R); out.append((s, mb, an))
     return out
 
 

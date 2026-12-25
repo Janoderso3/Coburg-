@@ -118,8 +118,10 @@ def rahmen(M):
 
 
 def baue_drehgestelle(M, parent, coll=None, schild=None):
-    """Zwei Drehgestelle mit gemeinsamen Netzen; Rückgabe [(Rahmen, [Radsätze])]."""
-    sc = coll or bpy.context.scene.collection; rn, rs = rahmen(M).mesh("SF4_Rahmen"), radsatz(M).mesh("SF4_Radsatz"); out = []
+    """Zwei Drehgestelle mit gemeinsamen Netzen, schild = Schilder für die Anschriften am Rahmen; Rückgabe [(Rahmen, [Radsätze])]."""
+    sc = coll or bpy.context.scene.collection; r = rahmen(M)
+    if schild: schild.drehgestell(r)
+    rn, rs = r.mesh("SF4_Rahmen"), radsatz(M).mesh("SF4_Radsatz"); out = []
     for nr, (x, w) in enumerate(((MA.DREHZAPFEN, 0.0), (-MA.DREHZAPFEN, math.pi)), 1):
         ob = bpy.data.objects.new(f"Drehgestell{nr}", rn); sc.objects.link(ob); ob.parent = parent; ob.location = (x, 0, 0); ob.rotation_euler = (0, 0, w); saetze = []
         for j, q in enumerate((A, -A), 1): r = bpy.data.objects.new(f"Drehgestell{nr}_Radsatz{j}", rs); sc.objects.link(r); r.parent = ob; r.location = (q, 0, R); saetze.append(r)
