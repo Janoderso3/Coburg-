@@ -79,6 +79,7 @@ def materialien(art):
     M["raeumer"] = P("Bahnraeumer blank", srgb(150, 146, 140), rough=0.42, metal=0.75)
     M["gitterrost"] = P("Gitterrost", srgb(150, 152, 152), rough=0.45, metal=0.8)
     M["rad"] = P("Rad Stahl", srgb(98, 86, 76), rough=0.50, metal=0.60)
+    M["bremsscheibe"] = P("Radbremsscheibe", srgb(116, 108, 100), rough=0.42, metal=0.65)
     M["unterflur_dunkel"] = P("Unterflur Kasten dunkel", srgb(44, 44, 45), rough=0.62)
     M["trafo"] = P("Transformator", srgb(50, 50, 50), rough=0.55, metal=0.10)
     M["federn"] = P("Schraubenfeder", srgb(42, 42, 43), rough=0.45, metal=0.2)
@@ -89,7 +90,10 @@ def materialien(art):
     M["dach_oben"] = M["fase"] if art != "railpool" else P("Dach Fuehrerraum", srgb(44, 45, 48), rough=0.62)
     M["regenleiste"] = M["gummi"] if art == "railpool" else M["lack"]
     M["antenne_weiss"] = P("Antenne weiss", srgb(228, 230, 230), rough=0.4); M["antenne_dunkel"] = P("Antenne dunkel", srgb(30, 31, 32), rough=0.5); M["unterlage"] = P("Unterlegscheibe", srgb(190, 150, 120), rough=0.45, metal=0.6); M["horn"] = P("Makrofon Trichter", srgb(24, 24, 25), rough=0.4, metal=0.3); M["schlauch_weiss"] = P("Luftschlauch weiss", srgb(214, 216, 214), rough=0.45)
-    M["raeumer_rost"] = P("Schienenraeumer Fuss", srgb(120, 62, 52), rough=0.6, metal=0.2); M["daempfer_dunkel"] = P("Daempfer dunkel", srgb(46, 46, 47), rough=0.40, coat=0.2); M["daempfer"] = P("Daempfer grau", srgb(88, 90, 92) if art != "mrce" else srgb(58, 59, 60), rough=0.40, coat=0.2); M["kabel"] = P("Kabel", (0.016, 0.016, 0.017), rough=0.6)
+    M["raeumer_rost"] = P("Schienenraeumer Fuss", srgb(84, 50, 44), rough=0.65, metal=0.2); M["daempfer_dunkel"] = P("Daempfer dunkel", srgb(46, 46, 47), rough=0.40, coat=0.2); M["daempfer"] = P("Daempfer grau", srgb(88, 90, 92) if art != "mrce" else srgb(58, 59, 60), rough=0.40, coat=0.2); M["kabel"] = P("Kabel", (0.016, 0.016, 0.017), rough=0.6)
+    M["blech_grau"] = P("Geraetekasten grau", srgb(*{"db": (84, 85, 86), "mrce": (38, 38, 39)}.get(art, (88, 90, 92))), rough=0.50, coat=0.1); M["schild_rot"] = P("Schild rot", srgb(202, 22, 20), rough=0.35, coat=0.3); M["tasche"] = P("Schild weiss", srgb(226, 228, 226), rough=0.45); M["ventil_braun"] = P("Ventiltafel", srgb(82, 66, 54), rough=0.5, metal=0.4)
+    M["schau_rot"] = P("Schauzeichen rot", srgb(214, 28, 24), rough=0.3, coat=0.5); M["schau_gruen"] = P("Schauzeichen gruen", srgb(110, 190, 40), rough=0.3, coat=0.5); M["glas_blau"] = P("Wasserabscheider", srgb(70, 96, 120), rough=0.15, coat=0.8)
+    M["feld_grau"] = P("Feld MRCE grau", srgb(122, 117, 110), rough=0.28, coat=0.8, coat_rough=0.05); M["feld_gelb"] = P("Feld MRCE gelb", srgb(240, 168, 40), rough=0.28, coat=0.8, coat_rough=0.05); M["feld_blau"] = P("Feld Railpool blau", srgb(0, 98, 204), rough=0.24, coat=0.9, coat_rough=0.05); M["feld_schrift"] = P("Schriftzug Railpool", srgb(74, 78, 80), rough=0.32, metal=0.2, coat=0.8, coat_rough=0.05)
     M["tuer_innenseite"] = P("Tuer Innenseite", srgb(196, 198, 194), rough=0.5)
     if A["anzeige"]: M["zugziel"] = bau.image_material("Zugziel", bau.image_from_array("Zugziel", anzeige_bild()), rough=0.35, emit_strength=MH.LICHTER["Zugziel"][1])
     for k in [k for k, m in M.items() if not _lebt(m)]: del M[k]

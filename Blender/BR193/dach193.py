@@ -35,7 +35,7 @@ def baue_fst_dach(mb, M):
     for sg in (1, -1):
         k = np.array([1, sg, 1.0]); netz(mb, P[:3] * k, L, (0, 0, 1.0)); netz(mb, P[3:, :4] * k, L, (0, 0, 1.0)); netz(mb, P[3:, 3:] * k, L, (0, 0, 1.0)); netz(mb, P[2:4, :5] * k, L, (-0.3, 0, 1.0)); netz(mb, P[2:4, 4:] * k, L, (0, 0, 1.0))
         # Fase mit gerundeten Kanten, passend zum Bug
-        n = 7; t = np.linspace(0, 1, n); xo, xu = XV + (XH_O - XV) * t, XV + (XH_U - XV) * t; zo = np.interp(t, [0, 0.16, 0.22, 1], [_wolbung(np.array([float(FL.y_rand(0.0))]))[0], 3.780, 3.780, 3.780]); O = np.column_stack([xo, yo(xo), zo]); U = np.column_stack([xu, FL.wand_y(xu), np.full(n, 3.302)]); d = U - O; d /= np.linalg.norm(d, axis=1, keepdims=True); A, B = O + d * W_O, U - d * W_U; q = np.linspace(0, 1, 5)[None, :, None]; G = A[:, None] * (1 - q) + B[:, None] * q; N = np.cross(np.array([1.0, 0, 0]), d); N *= np.where(N[:, 1:2] < 0, -1, 1); N /= np.linalg.norm(N, axis=1, keepdims=True); G = G + N[:, None] * 0.004 * 4 * q * (1 - q)
+        xo = np.array([XV, 7.66, 7.60, 7.53, 7.00, 6.50, XH_O]); n = len(xo); t = (XV - xo) / (XV - XH_O); xu = XV + (XH_U - XV) * t; zo = np.interp(xo, xs[::-1], [h[-1] for h in z][::-1]) - 0.006; zo[0] = _wolbung(np.array([float(FL.y_rand(0.0))]))[0]; O = np.column_stack([xo, yo(xo), zo]); U = np.column_stack([xu, FL.wand_y(xu), np.full(n, 3.302)]); d = U - O; d /= np.linalg.norm(d, axis=1, keepdims=True); A, B = O + d * W_O, U - d * W_U; q = np.linspace(0, 1, 5)[None, :, None]; G = A[:, None] * (1 - q) + B[:, None] * q; N = np.cross(np.array([1.0, 0, 0]), d); N *= np.where(N[:, 1:2] < 0, -1, 1); N /= np.linalg.norm(N, axis=1, keepdims=True); G = G + N[:, None] * 0.004 * 4 * q * (1 - q)
         netz(mb, G * k, M["fase"], N[:, None] * k); a = O - [0, W_O, 0]; a[:, 2] = np.interp(xo, xs[::-1], [h[-1] for h in z][::-1]); b = U - [0, 0, W_U]; _kantenstreifen(mb, M["fase"], a * k, A * k, O * k, np.tile([0, 0.06, 1.0], (n, 1)) * k, N * k); _kantenstreifen(mb, M["fase"], B * k, b * k, U * k, N * k, np.tile([0.05, 1.0, 0], (n, 1)) * k)
         w = np.column_stack([xu, FL.wand_y(xu) - 0.0, np.full(n, 3.255)]); netz(mb, np.stack([b, w], 1) * k - [0, sg * 0.003, 0], M["fuge"], (0, sg * 1.0, 0))
         # Regenleiste über der Tür
@@ -45,9 +45,14 @@ def baue_fst_dach(mb, M):
     ebene_z(mb, M["lack_innen"], box(XH_U, -1.36, XV, 1.36), 3.245, -1)
     # Antennen: weißer Stab, flache Haube
     T = mat4(None, (7.640, 0.690, float(np.interp(0.69, ys(7.6), z[2])) - 0.004)); add_box(mb, M["antenne_weiss"], (0.090, 0.090, 0.010), (7.640, 0.690, T[2, 3] + 0.005), r=0.003); add_lathe(mb, M["antenne_weiss"], [(0.0, 0.160), (0.020, 0.156), (0.029, 0.140), (0.034, 0.030), (0.038, 0.008)], 20, T)
-    H = np.array([[(6.90, 0, 0), (6.90, 0, 0), (6.90, 0, 0)], [(6.84, 0.028, 0), (6.84, 0, 0.018), (6.84, -0.028, 0)], [(6.74, 0.036, 0), (6.745, 0, 0.052), (6.74, -0.036, 0)], [(6.67, 0.030, 0), (6.680, 0, 0.066), (6.67, -0.030, 0)], [(6.655, 0.0, 0), (6.655, 0, 0.0), (6.655, 0.0, 0)]]) + [0, -0.15, 3.760]; netz(mb, H, M["antenne_dunkel"], (0, 0, 1.0))
+    _haube(mb, M["antenne_dunkel"], (6.755, -0.150, 3.759), 1, 0.240, 0.040, 0.070)
     for s in (1, -1):
         for x in (6.30, 7.25): add_lathe(mb, M["schraube_dunkel"], [(0.0, 0.012), (0.045, 0.010), (0.055, 0.0)], 20, mat4(None, (x, s * 0.60, 3.761)))
+
+
+def _haube(mb, mat, p, e, l, b, h):
+    """Flache Antennenhaube (Haifischflosse): vorn auslaufend, hinten steil; e = Richtung der Spitze in x."""
+    t = np.array([0.0, 0.10, 0.25, 0.45, 0.65, 0.82, 0.94, 1.0]); w = np.array([0.02, 0.45, 0.72, 0.92, 1.0, 0.95, 0.72, 0.35]) * b; z = np.array([0.02, 0.10, 0.24, 0.50, 0.80, 1.0, 0.96, 0.55]) * h; c = np.linspace(0, math.pi, 13); P = np.array([[(e * l * (0.5 - q), a * math.copysign(abs(math.cos(v)) ** 0.8, math.cos(v)), k * math.sin(v)) for v in c] for q, a, k in zip(t, w, z)]) + np.asarray(p, float); netz(mb, P, mat, (0, 0, 1.0)); r = P[-1]; mb.add(r, [tuple(range(len(r)))], mat, flip_to=np.tile([-e * 1.0, 0, 0], (len(r), 1)))
 
 
 # ================================================================== Maschinenraumdach
@@ -58,13 +63,14 @@ def baue_dachteile(mb, M, art):
     """Drei Dachteile; Lüftungsgitter liegen nach halber Drehung auf der Gegenseite."""
     G, D = M["maschinendach"], M["dachboden"]; teile = [(-XH_U + 0.012, -MA.X_DACH_M - 0.004, MA.Z_DACH_A), (-MA.X_DACH_M + 0.004, MA.X_DACH_M - 0.004, MA.Z_DACH_M), (MA.X_DACH_M + 0.004, XH_U - 0.012, MA.Z_DACH_A)]
     gi = [(s * v, *sorted((e * x0, e * x1))) for s, x0, x1, e in GITTER[art] for v in (1, -1) for e in [e * v]]
+    xe = lambda z: float(np.interp(z, [3.302, 3.78], [XH_U, XH_O])) - 0.012          # Ende schräg wie die Rückkante des Führerraumdachs
     for x0, x1, zd in teile:
-        ebene_z(mb, D, box(x0, -MA.Y_DACH + 0.020, x1, MA.Y_DACH - 0.020), zd, 1)
+        o0, u0 = (-xe(zd), -xe(ZF)) if x0 < -3 else (x0, x0); o1, u1 = (xe(zd), xe(ZF)) if x1 > 3 else (x1, x1); ebene_z(mb, D, box(o0, -MA.Y_DACH + 0.020, o1, MA.Y_DACH - 0.020), zd, 1)
         for x, d in ((x0, -1), (x1, 1)):
             if abs(x) < 2: ebene_x(mb, G, Polygon([(-MA.Y_DACH, zd), (MA.Y_DACH, zd), (YF, ZF), (YF, ZF - 0.08), (-YF, ZF - 0.08), (-YF, ZF)]), x, d)
         for s in (1, -1):
-            a, b = np.array([0, s * MA.Y_DACH, zd]), np.array([0, s * YF, ZF]); L = np.linalg.norm(b - a); e = (b - a) / L; n = np.cross([1.0, 0, 0], e); n = n * (1 if n[2] > 0 else -1); E = FL.Ebene(a, (1.0, 0, 0), e, n); f = box(x0, 0.018, x1, L); loch = [box(p, 0.075, q, L - 0.075) for t, p, q in gi if t == s and p > x0 - 0.01 and q < x1 + 0.01]; region(mb, E, f.difference(unary_union(loch)) if loch else f, G, KEIN, KEIN)
-            k = np.array([[(x, s * (MA.Y_DACH - 0.020), zd), (x, s * (MA.Y_DACH - 0.004), zd - 0.003), (x, *(a + e * 0.018)[1:])] for x in (x0, x1)]); netz(mb, k, G, (0, s * 0.5, 1.0)); u = np.array([[(x, *b[1:]), (x, *(b + [0, -s * 0.010, -0.012])[1:]), (x, *(b + [0, -s * 0.030, -0.012])[1:])] for x in (x0, x1)]); netz(mb, u, G, (0, s * 1.0, -0.5))
+            a, b = np.array([0, s * MA.Y_DACH, zd]), np.array([0, s * YF, ZF]); L = np.linalg.norm(b - a); e = (b - a) / L; n = np.cross([1.0, 0, 0], e); n = n * (1 if n[2] > 0 else -1); E = FL.Ebene(a, (1.0, 0, 0), e, n); q = 0.018 / L; f = Polygon([(o0 + (u0 - o0) * q, 0.018), (o1 + (u1 - o1) * q, 0.018), (u1, L), (u0, L)]); loch = [box(p, 0.075, r, L - 0.075) for t, p, r in gi if t == s and p > x0 - 0.01 and r < x1 + 0.01]; region(mb, E, f.difference(unary_union(loch)) if loch else f, G, KEIN, KEIN)
+            k = np.array([[(x, s * (MA.Y_DACH - 0.020), zd), (x, s * (MA.Y_DACH - 0.004), zd - 0.003), (x2, *(a + e * 0.018)[1:])] for x, x2 in ((o0, o0 + (u0 - o0) * q), (o1, o1 + (u1 - o1) * q))]); netz(mb, k, G, (0, s * 0.5, 1.0)); u = np.array([[(x, *b[1:]), (x, *(b + [0, -s * 0.010, -0.012])[1:]), (x, *(b + [0, -s * 0.030, -0.012])[1:])] for x in (u0, u1)]); netz(mb, u, G, (0, s * 1.0, -0.5))
             for g in loch: _gitter(mb, M, E, g)
     for s in (1, -1): _leiste(mb, M, s)
 
@@ -128,7 +134,7 @@ def _allgemein(mb, M):
         for y in (1.125, -1.125): [_erdung(mb, M, e * x, y, za) for x in (2.60, 3.02, 3.44, 3.86, 4.28, 4.70)]
         _erdung(mb, M, e * 5.750, e * 0.460, za, 0.9); _erdung(mb, M, e * 1.05, e * -1.05, zm); _erdung(mb, M, e * 0.20, e * 1.02, zm)
         for x, y, z in ((5.430, 1.085, za), (5.360, -1.085, za), (1.600, -1.010, zm)): _oese(mb, M, e * x, e * y - 0.006, z)
-        add_lathe(mb, M["dach_hell"], [(0.0, 0.030), (0.072, 0.028), (0.080, 0.020), (0.082, 0.0)], 24, mat4(None, (e * 5.790, e * -0.430, za))); H = np.array([[(0.10, 0, 0)] * 3, [(0.05, 0.022, 0), (0.05, 0, 0.022), (0.05, -0.022, 0)], [(-0.05, 0.030, 0), (-0.05, 0, 0.058), (-0.05, -0.030, 0)], [(-0.075, 0, 0)] * 3]) * [e, e, 1] + [e * 1.690, e * -0.970, zm]; netz(mb, H, M["antenne_dunkel"], (0, 0, 1.0))
+        add_lathe(mb, M["dach_hell"], [(0.0, 0.030), (0.072, 0.028), (0.080, 0.020), (0.082, 0.0)], 24, mat4(None, (e * 5.790, e * -0.430, za))); _haube(mb, M["antenne_dunkel"], (e * 1.690, e * -0.970, zm - 0.001), e, 0.200, 0.034, 0.062)
         for y in (0.90, -0.90): tube(mb, M["schraube"], fillet_path(np.array([(e * 2.55, y, za), (e * 2.55, y, za + 0.045), (e * 2.70, y, za + 0.045), (e * 2.70, y, za)]), 0.015, 3), 0.007, 6)
 
 
