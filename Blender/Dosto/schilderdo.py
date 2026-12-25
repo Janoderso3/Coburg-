@@ -7,6 +7,7 @@ import numpy as np
 import flaechendo as FL
 import bau
 import beschriftungdo as BD
+import innenbilder as IB
 import massedo as MA
 import materialhc as MH
 
@@ -20,6 +21,15 @@ class Schilder:
     def __init__(self, M, wagen, ziele=ZIELE):
         A, self.masse = BD.baue_atlas(wagen); self.F = A.felder; self.n = len(ziele); self.ziele = ziele; self.mat = bau.image_material("Dosto Schilder", bau.image_from_pil("Dosto_Schilder", A.img), rough=.36, alpha_mode="CLIP", coat=.35)
         self.ziel = bau.image_material("Zugziel Wagen", bau.image_from_pil("Zugziel_Wagen", BD.zugziel_bild(ziele)), rough=.35, emit_strength=MH.LICHTER["Zugziel"][1])
+        B, self.masse_i = IB.baue_innenatlas(); self.F_i = B.felder; self.mat_i = bau.image_material("Dosto Schilder innen", bau.image_from_pil("Dosto_Schilder_innen", B.img), rough=.4, alpha_mode="CLIP")
+
+    def innen(self, mb, name, o, u, v, n=None, k=1.0):
+        """Schild aus dem Innenatlas: Mitte o, u nach rechts und v nach oben aus Sicht des Betrachters."""
+        W, H = self.masse_i[name]; o, u, v = (np.asarray(q, float) for q in (o, u, v)); self._flaeche(mb, FL.Ebene(o, u, v), 0.0, 0.0, None, (W * k, H * k), 0.0, self.mat_i, self.F_i[name], 1, 9)
+
+    def anzeige_innen(self, mb, o, u, w, h):
+        """Leuchtpunktanzeige im Fahrgastraum, Bildzeile des ersten Ziels."""
+        e = .0006; r = 1 / self.n; self._flaeche(mb, FL.Ebene(np.asarray(o, float), np.asarray(u, float), np.array([0, 0, 1.0])), 0.0, 0.0, None, (w, h), 0.0, self.ziel, (BD.FELD_SEITE[0], 1 - r * BD.HOCH_SEITE + e, BD.FELD_SEITE[1], 1 - e), 1, 9)
 
     # ------------------------------------------------------------------ Flächen
     @staticmethod

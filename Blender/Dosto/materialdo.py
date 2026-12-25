@@ -1,9 +1,13 @@
 """Stoffe der Doppelstockwagen. Grundstock sind die Stoffe der Lok (material193); hier kommen Lack, Fahrgastraum und Anzeigen dazu."""
 import bpy
+import numpy as np
 import flaechendo          # noqa: F401  setzt die Suchpfade
 import bau
+from bau import image_from_array, image_material
 from material import srgb
 from materialhc import neu
+import sitze612 as S6
+import innenbilder as IB
 
 ROT, HELL, DUNKEL, DACH = (203, 12, 19), (205, 208, 205), (82, 86, 90), (118, 123, 126)
 
@@ -29,4 +33,27 @@ def stoffe(M):
         m = M[k] if n is None else bpy.data.materials.get(n)
         if m is None: m = M[k].copy(); m.name = n; m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.0
         D[k + "_h"] = m
-    return D
+    return innenstoffe(D)
+
+
+# ======================================================================= Innenraum
+def stoffmuster(grund, hell, akzent, n=192, seed=4):
+    """Sitzstoff, eigene Zeichnung: dunkler Grund mit versetzten kurzen Strichen und kleinen Punkten; kachelbar."""
+    r = np.random.default_rng(seed); A = np.ones((n, n, 3)) * np.array(grund, float); t = n // 8; Y, X = np.mgrid[0:n, 0:n]
+    for i in range(8):
+        for j in range(8):
+            cx, cy = (j + .5 * (i % 2)) * t + t / 2, i * t + t / 2; dx, dy = (X - cx + n / 2) % n - n / 2, (Y - cy + n / 2) % n - n / 2; f = np.array(akzent if (i * 3 + j * 5) % 11 == 0 else hell, float)
+            m = np.clip(1.4 - np.abs(dx) / 1.6, 0, 1) * np.clip(5.5 - np.abs(dy), 0, 1) if (i + j) % 2 else np.clip(2.6 - np.hypot(dx, dy), 0, 1) * .8; A = A + (f - A) * m[..., None]
+    faden = 1 + .05 * ((np.add.outer(np.arange(n), np.arange(n)) % 2) * 2 - 1); return np.clip(A * faden[..., None] + r.normal(0, 2.2, (n, n, 1)), 0, 255).astype(np.uint8)
+
+
+def innenstoffe(D):
+    """Stoffe des Fahrgastraums; Schlüssel wie bei den anderen Zügen, damit deren Bausteine passen."""
+    P = lambda n, *a, **k: neu("Dosto " + n, *a, **k); B = lambda n, img, **k: image_material("Dosto " + n, image_from_array("Dosto_" + n.replace(" ", "_").replace(".", ""), img), **k)
+    D["sitz2"] = B("Sitzstoff 2. Klasse", stoffmuster((27, 34, 88), (96, 134, 208), (214, 92, 60)), rough=.92); D["sitz1"] = B("Sitzstoff 1. Klasse", stoffmuster((46, 50, 72), (134, 142, 168), (196, 168, 96), seed=6), rough=.92)
+    D["kopf2"] = P("Kopfpolster 2. Klasse", srgb(33, 44, 104), rough=.62); D["kopf1"] = P("Kopfpolster 1. Klasse", srgb(150, 156, 168), rough=.62); D["sitz_schale"] = P("Sitzschale", srgb(118, 123, 127), rough=.55); D["sitz_fuss_do"] = P("Sitzgestell", srgb(74, 78, 82), rough=.5, metal=.2); D["armlehne_do"] = P("Armlehne", srgb(52, 55, 60), rough=.6); D["sitz_griff_do"] = P("Sitzgriff", srgb(204, 207, 206), rough=.4)
+    D["tisch_do"] = P("Tischplatte", srgb(204, 206, 201), rough=.42, coat=.2); D["tischkante_do"] = P("Tischkante", srgb(112, 117, 120), rough=.5); D["innen_wand"] = P("Innenwand", srgb(221, 220, 212), rough=.5); D["innen_decke"] = P("Innendecke", srgb(233, 233, 228), rough=.55); D["creme"] = P("Treppenwange creme", srgb(216, 203, 170), rough=.45, coat=.15); D["holz"] = B("Trennwand Holz", S6.holzbild(), rough=.42, coat=.25)
+    D["innen_grau"] = P("Innen grau", srgb(150, 154, 155), rough=.5); D["innen_dunkel"] = P("Innen dunkel", srgb(50, 53, 57), rough=.55); D["treppe_grau"] = P("Treppenwand grau", srgb(120, 124, 126), rough=.5); D["innen_schwarz"] = P("Innen schwarz", srgb(20, 21, 23), rough=.5); D["handlauf"] = P("Handlauf dunkel", srgb(38, 44, 60), rough=.38, coat=.3); D["innen_kante"] = P("Trittkante", srgb(226, 202, 92), rough=.5); D["innen_leiste"] = P("Innenleiste", srgb(186, 189, 188), rough=.4, metal=.3)
+    D["boden"] = B("Bodenbelag", IB.boden((72, 78, 90), (150, 158, 172), (40, 44, 52)), rough=.45); D["boden_dunkel"] = B("Bodenbelag dunkel", IB.boden((37, 39, 42), (150, 152, 150), (18, 19, 21), 700, 256, 8), rough=.55); D["bodenzeichen"] = P("Bodenzeichen", srgb(216, 218, 214), rough=.6); D["lochblech"] = B("Decke Lochblech", IB.lochblech(), rough=.6)
+    D["monitor"] = P("Monitorrahmen", srgb(16, 17, 19), rough=.32, coat=.4); D["keramik"] = P("Keramik weiss", srgb(240, 241, 239), rough=.18, coat=.6); D["spiegel"] = P("Spiegel", (.86, .88, .89), rough=.03, metal=1.0); D["wc_wand"] = P("WC Wand", srgb(206, 210, 208), rough=.45); D["wc_boden"] = P("WC Boden", srgb(84, 90, 96), rough=.6); D["glas_milch"] = P("Glas Dosto Milchglas", srgb(214, 220, 220), rough=.65, alpha=.55)
+    D["klappsitz"] = D["sitz2"]; return D

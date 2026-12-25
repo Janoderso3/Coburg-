@@ -21,8 +21,8 @@ def sp(p): p = [tuple(q) for q in p]; return Polygon(p + [(-a, b) for a, b in p[
 
 
 EINHEIT = sp(MA.SCHEIBE + MA.TRAEGER)
-GRAU = sp(MA.GRAU + [(0.0, 3.600)])
-GRAU_S = Polygon(MA.GRAU_O + [(MA.X_K - .1, MA.GRAU_O[-1][1]), (MA.X_K - .1, 5.0), (14.0, 5.0), (14.0, 3.600)])
+GRAU = sp(MA.GRAU[:1] + [tuple(q) for q in FL.glatt(MA.GRAU[1:], 4)] + [(0.0, MA.GRAU[-1][1])])
+GRAU_S = Polygon([tuple(q) for q in FL.glatt([(12.432, 3.829)] + MA.GRAU_O, 4)[4:]] + [(MA.X_K - .1, MA.GRAU_O[-1][1]), (MA.X_K - .1, 5.0), (14.0, 5.0), (14.0, MA.GRAU_O[0][1])])
 _s = sp(MA.SCHEIBE + [(0.0, 2.180)]); RAND = .030
 G_ANZEIGE = _s.buffer(-RAND, join_style=2).intersection(box(-2, MA.TEILER[1], 2, 5))
 G_FRONT = _s.buffer(-RAND, join_style=2).intersection(box(-2, 2.212, 2, MA.TEILER[0])).difference(unary_union([box(s * .560 if s > 0 else -2, 2.0, 2 if s > 0 else -.560, 2.292) for s in (1, -1)]))
