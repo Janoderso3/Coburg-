@@ -89,7 +89,7 @@ def schuettbild(art, saat=5):
 def haufen(mb, mat, x0, x1, b, zr, kuppen, hoehe, saat, nx=56, ny=13, tief=.10):
     """Schüttkegel im Trog: Fläche x0..x1, |y| <= b, am Rand tief unter zr; Kuppen an den x-Lagen."""
     X, Y = np.linspace(x0, x1, nx + 1), np.linspace(-b, b, ny + 1); XX, YY = np.meshgrid(X, Y, indexing="ij"); H = np.zeros_like(XX)
-    for c in kuppen: H = np.maximum(H, hoehe - np.hypot((XX - c) * .52, YY * .98) * .62)
+    for c in kuppen: H = np.maximum(H, hoehe - (np.sqrt(((XX - c) * .52) ** 2 + (YY * .98) ** 2 + .30 ** 2) - .30) * .74)
     r = _rauschen(nx + 1, ny + 1, 6, saat, 3); Z = zr - tief + np.maximum(H, 0) + (r - .5) * .075; rand = np.minimum(np.minimum(XX - x0, x1 - XX), b - np.abs(YY)); Z = np.where(rand < 1e-6, zr - tief - .02, Z); gx, gy = np.gradient(Z, X, Y); N = np.stack([-gx, -gy, np.ones_like(Z)], -1); N /= np.linalg.norm(N, axis=-1, keepdims=True); P = np.stack([XX, YY, Z], -1).reshape(-1, 3); c = ny + 1; F = [(i * c + j, (i + 1) * c + j, (i + 1) * c + j + 1, i * c + j + 1) for i in range(nx) for j in range(ny)]; N = N.reshape(-1, 3); mb.add(P, F, mat, normals=N, uvs=P[:, :2] / 1.35, flip_to=N)
 
 

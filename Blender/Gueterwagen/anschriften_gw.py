@@ -62,6 +62,18 @@ def raster(s, f, sterne=2, cm=None, ppm=PPM):
     return B
 
 
+def raster_cm(k, v, f, ppm=PPM):
+    """Zusätzliche Lastgrenzen der DB für die Klassen CM2 bis CM4 bei 100 km/h."""
+    n = len(k); c, h, l = .140, .074, .110; w = l + n * c; B = Blatt(w + .006, 2 * h + .006, ppm); b = .0045; [B.rechteck(.002, .002 + i * h, w, .002 + (i + 1) * h, None, rand=f, b=b) for i in (0, 1)]; [B.linie([(l + i * c, .002), (l + i * c, .002 + 2 * h)], f, b) for i in range(n)]; B.text(l / 2, .002 + h * .80, "DB", .046, f, DIN, anker="m"); B.text(l / 2, .002 + h * 1.80, "100", .044, f, DIN, anker="m")
+    for i in range(n): B.text(l + (i + .5) * c, .002 + h * .80, k[i], .044, f, DIN, anker="m", breite=c * .84); B.text(l + (i + .5) * c, .002 + h * 1.80, v[i], .046, f, DIN, anker="m", breite=c * .80)
+    return B
+
+
+def db_silber(h, ppm=430):
+    """DB-Zeichen für helle Wagen: rotes Zeichen mit rotem Rahmen, ohne weiße Außenlinie."""
+    im = BS.logo_bild("Deutsche_Bahn_AG-Logo.png"); w = h * im.width / im.height; B = Blatt(w, h, ppm); B.bild(im, 0, 0, w, h); return B
+
+
 def _mass(B, x0, x1, y, f, h=.030, b=.0050, pfeil=True):
     """Maßlinie mit Endstrichen."""
     B.linie([(x0, y - h), (x0, y + h)], f, b); B.linie([(x1, y - h), (x1, y + h)], f, b)
@@ -171,6 +183,12 @@ class Tafel:
         W, H = self.M[name]; H = H * w / W if w else H; W = w or W; P = np.asarray(profil, float); a, b = xv - W / 2, xv + W / 2; X = np.unique(np.concatenate([[a, b], P[(P[:, 0] > a) & (P[:, 0] < b), 0]])); Y = np.interp(X, P[:, 0], P[:, 1]); f = self.F[name]
         for i in range(len(X) - 1):
             d = np.array([X[i + 1] - X[i], Y[i + 1] - Y[i]]); nn = np.array([-d[1], d[0]]) / np.linalg.norm(d); n = np.array([-side * nn[0], side * nn[1], 0]); Q = np.array([[-side * X[k], side * Y[k], q] for k, q in ((i, z - H / 2), (i + 1, z - H / 2), (i + 1, z + H / 2), (i, z + H / 2))]) + n * OFF; u = [f[0] + (X[k] - a) / W * (f[2] - f[0]) for k in (i, i + 1)]; mb.add(Q, [(0, 1, 2, 3)], self.mat, normals=np.tile(n, (4, 1)), uvs=np.array([[u[0], f[1]], [u[1], f[1]], [u[1], f[3]], [u[0], f[3]]]), flip_to=np.tile(n, (4, 1)))
+
+    def drehgestell(self, mb, art):
+        """Achsstand und Raddurchmesser auf den Rahmenwangen."""
+        for s in (1, -1):
+            if art == "Y25": self.seite(mb, "achse18", s, 0, .5265, 1.011, .165, anker="m"); [self.seite(mb, "rad920", s, x, .764, 1.011, .205, anker="m") for x in (-.915, .915)]
+            else: self.seite(mb, "achse18", s, 0, .640, .930, .300, anker="m"); self.seite(mb, "rad920", s, 0, .480, .930, .270, anker="m")
 
 
 def typschilder(T, typ, kennung, f, halterzeilen, werk):

@@ -74,7 +74,7 @@ def _bock(mb, M, la):
 
 
 def _ende(M, la):
-    mb = MeshBuilder(); EN.zug_stoss(mb, M, la, XK, XP, zh=.880); EN.kopfstueck(mb, la, XK, 1.330, .820, Z_OK)
+    mb = MeshBuilder(); EN.zug_stoss(mb, M, la, XK, XP, zh=.880); EN.kopfstueck(mb, la, XK, 1.330, .820, Z_OK - .016)
     EN.rost(mb, M, (XK - .100, XK + .240), (-1.360, -1.060), .420); quader(mb, M["gw_grau"], (XK - .020, XK + .012), (-1.135, -1.075), (.405, .860)); EN.griffbuegel(mb, M, XK + .045, -1.345, 1.300, 2.120, .230, .0165, 1, fuss=.560, la=M["gw_zink"]); quader(mb, la, (XK - .05, XK + .075), (-1.360, -1.300), (.900, 1.010)); quader(mb, la, (XK - .05, XK + .030), (-1.42, -1.32), (.560, .870))
     for z in (.760, .630): rohr(mb, la, [(XK + .030, .30, z), (XK + .030, 1.290, z), (XK - .10, 1.320, z)], .0125, .05, 8)          # Griffstangen unter dem Puffer
     rohr(mb, la, [(XK + .030, .72, .630), (XK + .030, .72, .470), (XK + .030, 1.04, .470), (XK + .030, 1.04, .630)], .0125, .03, 8); EN.luftbehaelter(mb, M, (XK - .19, -.88, .610), (XK - .19, .16, .610), .190, "bock_rot")

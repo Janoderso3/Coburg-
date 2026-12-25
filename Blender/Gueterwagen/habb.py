@@ -92,7 +92,8 @@ def kasten(M, rot):
     F = box(-X1, -1.375, X1, 1.375); ebene_z(mb, M["habb_boden"], F, Z_BODEN, 1); ebene_z(mb, rot, F, 1.150, -1); [ebene_y(mb, rot, box(-X1, 1.150, X1, Z_BODEN), s * 1.375, s) for s in (1, -1)]; [ebene_z(mb, M["gw_schwarz"], box(x - .002, -1.37, x + .002, 1.37), Z_BODEN + .0006, 1) for x in np.arange(-10.8, 10.9, 1.2)]; [ebene_z(mb, M["gw_rost"], box(min(e * 10.95, e * X1), -1.37, max(e * 10.95, e * X1), 1.37), Z_BODEN + .0012, 1) for e in (1, -1)]
     for s in (1, -1): [quader(mb, M["gw_zink"], (x - .05, x + .05), (s * 1.27, s * 1.33), (Z_BODEN, Z_BODEN + .012)) for x in np.arange(-10.2, 10.3, 1.2) if abs(x) > .2]
     # Dachlängsträger mit Laufrost oben, darunter Dichtgummi zu den Wänden
-    laengs(mb, si, Polygon(doppelt_yz([(.336, 4.270), (.454, 4.200), (.454, 3.963)]) + [(.420, 3.963), (.420, 4.180), (.325, 4.238), (-.325, 4.238), (-.420, 4.180), (-.420, 3.963)]), -11.565, 11.565); ebene_z(mb, i, box(-11.42, -.42, 11.42, .42), 4.000, -1); [ebene_x(mb, si, Polygon([(-.45, 3.97), (.45, 3.97), (.45, 4.195), (.335, 4.265), (-.335, 4.265), (-.45, 4.195)]), e * 11.560, e) for e in (1, -1)]
+    laengs(mb, si, Polygon(doppelt_yz([(.336, 4.270), (.454, 4.200), (.454, 3.963)]) + [(.420, 3.963), (.420, 4.180), (.325, 4.238), (-.325, 4.238), (-.420, 4.180), (-.420, 3.963)]), -11.565, 11.565); ebene_z(mb, i, box(-11.42, -.42, 11.42, .42), 4.000, -1); KS = Polygon([(-.470, 3.950), (.470, 3.950), (.470, 4.205), (.345, 4.277), (-.345, 4.277), (-.470, 4.205)])
+    for e in (1, -1): laengs(mb, rot, KS.difference(box(-.120, 4.010, .120, 4.170)), e * 11.500, e * 11.700); ebene_x(mb, M["gw_schwarz"], box(-.125, 4.005, .125, 4.175), e * 11.640, e)
     for s in (1, -1): laengs(mb, M["gw_gummi"], Polygon([(s * .452, 3.968), (s * .500, 3.985), (s * .505, 4.055), (s * .452, 4.070)]), -11.42, 11.42)
     for x in (10.2, 5.72, 1.35, -1.35, -5.72, -10.2): quader(mb, M["gw_schwarz"], (x - .12, x + .12), (-.30, .30), (4.2695, 4.2720))
     # Mittelbügel mit Fuß
@@ -125,12 +126,15 @@ def stoffe(M, wandfarbe=None):
     M["habb_silber"] = neu("GW Aluminium", srgb(190, 193, 195), rough=.30, metal=.55, coat=.2); M["habb_feld"] = neu("GW Wandfeld", srgb(*(wandfarbe or (164, 167, 168))), rough=.36, metal=.35 if wandfarbe is None else .0, coat=.2); M["habb_innen"] = neu("GW Innenwand", srgb(196, 198, 196), rough=.62); M["habb_boden"] = neu("GW Ladeboden", srgb(120, 92, 64), rough=.80); return M
 
 
-def schilder_links(T, mb, k, nr, logo, h_logo=.62):
+PROFIL = [(-12.0, 1.430)] + [q for x in RIPPEN[::-1] for q in ((-x - .126, 1.430), (-x - .106, 1.456), (-x + .106, 1.456), (-x + .126, 1.430))] + [(0.0, 1.430)]          # Rippen der linken Wand für Zeichen, die darüber kleben
+
+
+def schilder_links(T, mb, k, nr, logo, h_logo=.60):
     """Anschriften auf der aus Sicht des Betrachters linken Wand; gebaut für die Seite +y (Hälfte e = 1)."""
     s, y, r = 1, 1.430, 1.462; S = lambda n, x, z, b=None, h=None, yy=y: T.seite(mb, n, s, x, z, yy, b, h)
-    S(k("raster"), -11.02, 2.740, .66); S(nr, -11.02, 2.330, .70); S(k("flaeche"), -11.02, 1.890, .28); S(k("raum"), -10.66, 1.900, .29); S(k("eigen"), -11.02, 1.680, .28); S(k("lade"), -10.70, 1.690, .33); S(k("lueb"), -10.72, 1.530, .33); S("zettel", -10.06, 1.660, .30); S(logo, -9.06, 2.300, None, h_logo); S(k("bremse"), -8.15, 1.900, .40); S(k("gewicht"), -8.15, 1.700, .32); S(k("rev"), -7.24, 1.700, .54); S(k("halter"), -6.32, 1.560, .58); S("ablauf", -5.36, 2.200, .30); S(k("berg"), -9.86, 1.300, .20, yy=r); S(k("bogen"), -9.50, 1.300, .22, yy=r); S(k("rampe"), -9.20, 1.300, .22, yy=r); S(k("dz"), -7.90, 1.290, .36, yy=r); S(k("aufsetz"), -6.60, 1.300, .13, yy=r)
+    S(k("raster"), -11.02, 2.740, .66); S(nr, -11.02, 2.330, .70); S(k("flaeche"), -11.02, 1.890, .28); S(k("raum"), -10.66, 1.900, .29); S(k("eigen"), -11.02, 1.680, .28); S(k("lade"), -10.70, 1.690, .33); S(k("lueb"), -10.72, 1.530, .33); S("zettel", -10.06, 1.660, .30); w = h_logo * T.M[logo][0] / T.M[logo][1]; T.welle(mb, logo, PROFIL, s, -8.560 if w < 1.2 else -9.20 + w / 2, 2.420, w); S(k("bremse"), -8.15, 1.900, .40); S(k("gewicht"), -8.15, 1.700, .32); S(k("rev"), -7.24, 1.700, .54); S(k("halter"), -6.32, 1.560, .58); S("ablauf", -4.55, 2.200, .30); S(k("berg"), -9.86, 1.300, .20, yy=r); S(k("bogen"), -9.50, 1.300, .22, yy=r); S(k("rampe"), -9.20, 1.300, .22, yy=r); S(k("dz"), -7.90, 1.290, .36, yy=r); S(k("aufsetz"), -6.60, 1.300, .13, yy=r)
 
 
-def schilder_rechts(T, mb, k, logo, h_logo=.62):
+def schilder_rechts(T, mb, k):
     """Rechte Wand (Seite +y, Hälfte e = -1)."""
-    s, y = 1, 1.430; S = lambda n, x, z, b=None, h=None: T.seite(mb, n, s, x, z, y, b, h); S("ablauf", 7.30, 2.200, .30); S(logo, 8.62, 2.300, None, h_logo); S("blitz", 10.62, 2.740, .15); S("zettel", 10.44, 1.660, .30)
+    s, y = 1, 1.430; S = lambda n, x, z, b=None, h=None: T.seite(mb, n, s, x, z, y, b, h); S("ablauf", 7.30, 2.200, .30); S("blitz", 10.62, 2.740, .15); S("zettel", 10.44, 1.660, .30)

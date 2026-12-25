@@ -85,3 +85,14 @@ def _bremse(mb, M, la):
     for s in (1, -1):
         handrad(mb, M["gw_gelb"], (-s * 2.560, s * 1.345, .760), (0, s, 0), .190); cylinder(mb, la, (-s * 2.560, s * 1.24, .760), (-s * 2.560, s * 1.300, .760), .045, 14); EN.umstellhebel(mb, M, la, s * -1.080 + 0, s, Y_ST + .002, .820, "gw_rot", 30); EN.loeseruf(mb, M, s, -s * .100, 1.300, .400)
         x = s * 1.050; [quader(mb, la, (x + d - .011, x + d + .011), (s * 1.244, s * 1.300), (.420, 1.060)) for d in (-.210, .210)]; [cylinder(mb, la, (x - .210, s * 1.286, z), (x + .210, s * 1.286, z), .0125, 8) for z in (.480, .720, .960)]
+
+
+# (Name, Lage aus Sicht des Betrachters (linke Kante), Höhe der Mitte, Breite); wie am Werkfoto: Nummer in der Mitte, Zeichen rechts davon
+SCHILDER = [("rampe", -8.760, 1.030, .22), ("bogen", -8.500, 1.030, .22), ("halter", -5.300, 1.010, .62), ("raster", -4.300, .800, .74), ("nr", -.440, .690, .90), ("eigen", 3.290, .880, .30), ("lueb", 3.680, .885, .34), ("lade", 3.680, .765, .34), ("dz", 3.290, .755, .32), ("rev", 4.420, .950, .44), ("bremse", 5.020, 1.020, .38), ("berg", 6.900, 1.020, .16), ("rampe", 8.300, 1.030, .22), ("bogen", 8.560, 1.030, .22), ("aufsetz", 5.500, 1.020, .13)]
+
+
+def schilder(T, mb, k, nr, logo, hoehe=.40):
+    """Anschriften an beiden Langträgern."""
+    for s in (1, -1):
+        for n, x, z, b in SCHILDER: T.seite(mb, nr if n == "nr" else k(n), s, x, z, Y_ST, b)
+        W, H = T.M[logo]; T.seite(mb, logo, s, 1.900, .760, Y_ST, h=min(hoehe, .560 * H / W), anker="m"); T.seite(mb, "zettel", s, -2.560, .720, Y_ST, .300, anker="m"); T.seite(mb, "tafel", s, -1.900, .720, Y_ST, .400, anker="m")
