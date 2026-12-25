@@ -62,7 +62,7 @@ def loch(q, r=MA.F_R, n=5): return Polygon(ringpunkte(q, r, 0.0, n))
 
 def fenster(mb, gl, M, S, q, r=MA.F_R, punkt=False):
     """Fenster mit Gummirahmen, hellem Klemmprofil und zurückliegender Scheibe."""
-    m = 5 if q[2] > 3.15 else 0; R = lambda d: ringpunkte(q, r, d, 5, m); G = [(0.0, -.002), (.002, .005), (.007, .009), (.018, .009), (.024, .003)]; gezogen(mb, S, [(R(d), h) for d, h in G], M["gummi"]); gezogen(mb, S, [(R(d), h) for d, h in ((.024, .003), (.0255, .0055), (.0335, .0055), (.035, .002))], M["klemmprofil"]); gezogen(mb, S, [(R(d), h) for d, h in ((.035, .002), (.043, -.006), (.043, -.012))], M["gummi"])
+    m = 5 if q[2] > 3.15 else 0; R = lambda d: ringpunkte(q, r, d, 5, m); G = [(0.0, -.002), (.002, .005), (.007, .009), (.017, .009), (.022, .003)]; gezogen(mb, S, [(R(d), h) for d, h in G], M["gummi"]); gezogen(mb, S, [(R(d), h) for d, h in ((.022, .003), (.0235, .0058), (.0345, .0058), (.036, .002))], M["klemmprofil"]); gezogen(mb, S, [(R(d), h) for d, h in ((.036, .002), (.043, -.006), (.043, -.012))], M["gummi"])
     s = Polygon(R(.043)); region(gl, S, s, M["glas"], KEIN, GB, off=-.009); laibung(mb, S, s, .045, M["rahmen"], step=.12 if m else .5, off0=-.012)
     if punkt: x, z = (q[0] + q[1]) / 2, q[3] - .085; punktmarke(mb, M, S, x, z)
 
@@ -129,6 +129,8 @@ def seitenwand(mbs, w, M, side):
     for q in w.nischen(side): _nische(mb, M, S, q)
     for g, fuell in ausschnitt: fuell(mb, M, S, g)
     for e in _klappen(w, side): _schaltschrank(mb, M, S, e)
+    if w.steuer: [_taster(mb, M, S, MA.TASTER_ROLLI[0], z) for z in MA.TASTER_ROLLI[1:]]
+    if w.steuer and side > 0: _wc_klappen(mb, M, S)
     _kanten(mb, M, S, U, side, w)
     for e in (1, -1):
         if w.ecke(side, e) != "S": _bandkasten(mbs, M, S, e, w.ecke(side, e))
@@ -157,11 +159,21 @@ def _gitterloecher(w, side):
     """Ausschnitte mit zugehöriger Füllung: Klimagitter in der Dachschräge, Lüftungsgitter, Führerstandsklima."""
     out = []
     for e in (1, -1):
-        c = w.ecke(side, e); s = lambda q: tuple(sorted((e * q[0], e * q[1]))) + tuple(q[2:]); q = s(MA.KLIMA); out.append((box(q[0], q[2], q[1], q[3]), lambda mb, M, S, g, q=q: _klima(mb, M, S, q)))
-        if c in "CG": q = s(MA.KLIMA_FEIN); out.append((rrect(q[0], q[2], q[1], q[3], .02, 3), lambda mb, M, S, g, q=q: _feingitter(mb, M, S, g, q)))
+        c = w.ecke(side, e); s = lambda q: tuple(sorted((e * q[0], e * q[1]))) + tuple(q[2:]); q = s(MA.KLIMA_ST if c == "S" else MA.KLIMA); out.append((box(q[0], q[2], q[1], q[3]), lambda mb, M, S, g, q=q: _klima(mb, M, S, q)))
+        if c in "CG" or c == "S" and side > 0: q = s(MA.KLIMA_FEIN if c != "S" else MA.KLIMA_FEIN_ST); out.append((rrect(q[0], q[2], q[1], q[3], .02, 3), lambda mb, M, S, g, q=q: _feingitter(mb, M, S, g, q)))
         if c == "G": q = s(MA.GITTER); out.append((box(q[0], q[2], q[1], q[3]), lambda mb, M, S, g, q=q: _lueftung(mb, M, S, g, q)))
-        if c == "S": out.append((Polygon(MA.KUEHLER), _kuehler)); a, b, z0, z1 = MA.SCHLITZE_ST; h = (z1 - z0) / 9; out += [(box(a, z0 + 2 * k * h, b, z0 + (2 * k + 1) * h), _schlitz) for k in range(5)]
+        if c == "S": out.append((Polygon(MA.KUEHLER), _kuehler)); out += [(box(a, z0 + 2 * k * (z1 - z0) / 9, b, z0 + (2 * k + 1) * (z1 - z0) / 9), _schlitz) for a, b, z0, z1 in ((MA.SCHLITZE_ST, MA.SCHLITZE_WC) if side > 0 else (MA.SCHLITZE_ST,)) for k in range(5)]
     return out
+
+
+def _wc_klappen(mb, M, S):
+    """Versorgungsklappen des WC links am Steuerwagen: Steckdose im Band, Klappe auf der Schürze, Füll- und Entleerungsklappe."""
+    a, b, z0, z1 = MA.WC_DOSE; g = rrect(a, z0, b, z1, .006, 2); region(mb, S, g.buffer(.008, join_style=1), M["fuge_grau"], KEIN, KEIN, off=.002); region(mb, S, g, M["nische"], KEIN, KEIN, off=.003)
+    for (a, b, z0, z1), f, t in zip(MA.WC_KLAPPEN, ("fuge", "fuge_rot", "fuge_grau"), ("schuerze", "lack", "band")):
+        g = rrect(a, z0, b, z1, .010, 2); region(mb, S, rand_innen(g, .008), M[f], KEIN, KEIN, off=.0012); region(mb, S, g.buffer(-.008), M[t], KEIN, KEIN, off=.0016); _schraube(mb, M["schraube"], S, (a + b) / 2, z0 + .035, .0016, .012, .003)
+
+
+def _taster(mb, M, S, x, z): T = mat4(frame_from_axis(nn(S, x, z)), at(S, x, z)); add_lathe(mb, M["rahmen"], [(.030, .010), (.037, .007), (.040, 0.0)], 20, T); add_lathe(mb, M["taster_gruen"], [(0.0, .013), (.022, .012), (.030, .009)], 20, T)
 
 
 def _schlitz(mb, M, S, g): laibung(mb, S, g, .030, M["lack_innen"], step=.6); region(mb, S, g, M["nische"], KEIN, KEIN, off=-.028)
@@ -174,11 +186,11 @@ def _stab(mb, mat, S, x0, x1, z, b=.012, d=.022, off=-.004, kipp=.35):
 
 def _klima(mb, M, S, q):
     """Offene Luftansaugung des Klimageräts: drei Lamellenfelder, darunter fünf Klappen mit Schnappern."""
-    x0, x1, z0, z1 = q; e = 1 if x0 > 0 else -1; m = M["dach"]; g = box(x0, z0, x1, z1); laibung(mb, S, g, .080, m, step=.4); region(mb, S, g, M["nische"], KEIN, GB_FEIN, off=-.078); region(mb, S, g.buffer(.022, join_style=2).difference(g), m, KEIN, GB_FEIN, off=.006); laibung(mb, S, g.buffer(.022, join_style=2), .006, m, step=.5, off0=.006); a = lambda d: x0 + d if e > 0 else x1 - d; F = [(.020, .635), (.675, 1.255), (1.295, x1 - x0 - .020)]; zl = z0 + .112
+    x0, x1, z0, z1 = q; e = 1 if x0 > 0 else -1; m = M["dach"]; g = box(x0, z0, x1, z1); laibung(mb, S, g, .080, m, step=.4); region(mb, S, g, M["nische"], KEIN, GB_FEIN, off=-.078); region(mb, S, g.buffer(.022, join_style=2).difference(g), m, KEIN, GB_FEIN, off=.006); laibung(mb, S, g.buffer(.022, join_style=2), .006, m, step=.5, off0=.006); a = lambda d: x0 + d if e > 0 else x1 - d; b3 = (x1 - x0) / 1.97; F = [(.020, .635 * b3), (.675 * b3, 1.255 * b3), (1.295 * b3, x1 - x0 - .020)]; zl = z0 + .112
     for f in F:
         u, v = sorted((a(f[0]), a(f[1])))
         for z in np.linspace(zl + .022, z1 - .022, 8): _stab(mb, m, S, u, v, z, b=.010, d=.034, off=.004, kipp=-.55)
-    for d in (.0, .645, 1.265, x1 - x0 - .010): u = a(d + .005); _steg(mb, m, S, u, zl, z1, .030)
+    for d in (.0, .645 * b3, 1.265 * b3, x1 - x0 - .010): u = a(d + .005); _steg(mb, m, S, u, zl, z1, .030)
     _steg_quer(mb, m, S, x0, x1, zl, .022)
     n = 5; b = (x1 - x0) / n
     for k in range(n):
@@ -201,7 +213,7 @@ def _steg_quer(mb, m, S, x0, x1, z, b): add_box(mb, m, (x1 - x0, .040, b), at(S,
 def _feingitter(mb, M, S, g, q):
     """Feines Gitter aus stehenden Lamellen im verschraubten Rahmen (Fortluft)."""
     x0, x1, z0, z1 = q; m = M["dach"]; laibung(mb, S, g, .040, m, step=.4); region(mb, S, g, M["nische"], KEIN, GB_FEIN, off=-.038); a = g.buffer(.030, join_style=1); region(mb, S, a.difference(g), m, KEIN, GB_FEIN, off=.004); laibung(mb, S, a, .004, M["fuge_dach"], step=.5, off0=.004)
-    n = nn(S, 12, (z0 + z1) / 2); p0, p1 = at(S, 0, z0 + .002, -.009), at(S, 0, z1 - .002, -.009); d = p1 - p0; L = np.linalg.norm(d); d /= L; c = (p0 + p1) / 2; k = 45; t = (x1 - x0) / k; R = np.column_stack([np.cross(n, d), n, d])
+    n = nn(S, 12, (z0 + z1) / 2); p0, p1 = at(S, 0, z0 + .002, -.009), at(S, 0, z1 - .002, -.009); d = p1 - p0; L = np.linalg.norm(d); d /= L; c = (p0 + p1) / 2; k = round((x1 - x0) / .0388); t = (x1 - x0) / k; R = np.column_stack([np.cross(n, d), n, d])
     for i in range(k): add_box(mb, M["gitterlamelle"], (t * .46, .014, L), c + [x0 + (i + .5) * t, 0, 0], r=0.0, rot=R)
     for x in np.linspace(x0, x1, 6):
         for z in (z0 - .015, z1 + .015): _schraube(mb, M["schraube"], S, x, z, .004)
@@ -223,9 +235,9 @@ def _lueftung(mb, M, S, g, q):
 
 def _kuehler(mb, M, S, g):
     """Klimagitter des Führerstands: aufgesetzter roter Rahmen mit zwei Scharnieren und stehenden Lamellen."""
-    m = M["lack"]; P = np.array(MA.KUEHLER); a = g.buffer(.055, join_style=2); laibung(mb, S, g, .050, M["lack_innen"], step=.10); region(mb, S, g, M["lack_innen"], KEIN, GB, off=-.048); region(mb, S, a.difference(g), m, KEIN, GB, off=.014); laibung(mb, S, a, .014, m, step=.10, off0=.014); laibung(mb, S, g, .014, m, step=.10, off0=.014)
+    m = M["lack"]; P = np.array(MA.KUEHLER); a = g.buffer(.055, join_style=2); laibung(mb, S, g, .050, M["lack_innen"], step=.10); region(mb, S, g, M["nische"], KEIN, GB, off=-.048); region(mb, S, a.difference(g), m, KEIN, GB, off=.014); laibung(mb, S, a, .014, m, step=.10, off0=.014); laibung(mb, S, g, .014, m, step=.10, off0=.014)
     for t in np.linspace(0, 1, 22)[1:-1]:
-        p, q = P[0] + (P[1] - P[0]) * t, P[3] + (P[2] - P[3]) * t; zz = np.linspace(0, 1, 7); X, Z = p[0] + (q[0] - p[0]) * zz, p[1] + (q[1] - p[1]) * zz; A, B = S.place(X - .008, Z, -.004), S.place(X + .008, Z, -.016); N = S.normal(X, Z); mb.add(np.concatenate([A, B]), [(i, i + 1, 7 + i + 1, 7 + i) for i in range(6)], m, normals=np.concatenate([N, N]), flip_to=np.concatenate([N, N]))
+        p, q = P[0] + (P[1] - P[0]) * t, P[3] + (P[2] - P[3]) * t; zz = np.linspace(0, 1, 7); X, Z = p[0] + (q[0] - p[0]) * zz, p[1] + (q[1] - p[1]) * zz; A, B = S.place(X - .0075, Z, -.004), S.place(X + .0075, Z, -.012); N = S.normal(X, Z); mb.add(np.concatenate([A, B]), [(i, i + 1, 7 + i + 1, 7 + i) for i in range(6)], m, normals=np.concatenate([N, N]), flip_to=np.concatenate([N, N]))
     for x in (P[3][0] + .10, P[2][0] - .10): c = at(S, x, P[3][1] + .045, .016); add_box(mb, M["rahmen"], (.120, .040, .032), c, r=.006, rot=_rahmen(S, x, P[3][1] + .045))
     for t in (.12, .5, .88): x = P[0][0] + (P[1][0] - P[0][0]) * t; _schraube(mb, M["fuge_rot"], S, x, P[0][1] - .030, .014, .010)
 
@@ -263,9 +275,9 @@ def dach(mbs, w, M):
     mb = mbs["dach"]; x1 = MA.X_K if w.steuer else X_S; g = box(-X_S, -YT, x1, YT); nx = [x for x in np.arange(-11.2, 11.3, 2.8)]; fg = unary_union([box(x - .003, -YT, x + .003, YT) for x in nx]); region(mb, O, g.difference(fg), M["dach"], KEIN, GY); region(mb, O, g.intersection(fg), M["fuge_dach"], KEIN, GY, off=-.002)
     for s in (1, -1):          # Anschlagpunkte an der Dachkante
         S = FL.Seite(s)
-        for x in (9.0, 8.02, 7.14) if w.steuer else (9.05,): _stutzen(mb, M, S, x, 4.43)
-        if not w.steuer: _stutzen(mb, M, S, -9.05, 4.43)
-    for x in (-3.6, 3.6): p = O.surface(x, 0.0); add_lathe(mb, M["dach"], [(0.0, .070), (.085, .066), (.110, .050), (.116, .012), (.128, 0.0)], 20, mat4(np.eye(3), p))          # Lüfterpilze
+        for x in ((7.14,) if s > 0 else (8.50, 7.98)) if w.steuer else (9.05,): _stutzen(mb, M, S, x, 4.465)
+        if w.steuer and s > 0: _antenne(mb, M, S)
+        if not w.steuer: _stutzen(mb, M, S, -9.05, 4.465)
 
 
 def _stutzen(mb, M, S, x, z):
@@ -273,6 +285,11 @@ def _stutzen(mb, M, S, x, z):
 
 
 # ======================================================================= Wagenende: gerundete Kante
+def _antenne(mb, M, S):
+    """Schräg nach hinten geneigter Stab zwischen den Gittern der linken Dachschräge."""
+    p, n = at(S, 8.930, 4.465), nn(S, 8.930, 4.465); q = p + np.array([-.130, 0.0, .150]); add_box(mb, M["fuge_dach"], (.095, .070, .016), p + n * .006, r=.004, rot=_rahmen(S, 8.930, 4.465)); cylinder(mb, M["rahmen"], p, q, .0135, 12); add_lathe(mb, M["rahmen"], [(0.0, .012), (.009, .010), (.0135, 0.0)], 12, mat4(frame_from_axis((q - p) / np.linalg.norm(q - p)), q))
+
+
 def _randlinie(z0):
     """Umriss des Querschnitts von rechts unten über das Dach nach links unten: Punkte (y, z), Normalen."""
     zs = np.unique(np.concatenate([[z0, MA.BAND[1], MA.STREIFEN[0], MA.STREIFEN[1], MA.Z_ROT - .010], GB[GB > z0], [FL.Z_T]])); y, z = FL.breite(zs), zs; yo = np.array([v for v in GY if 0 < v][::-1] + [0.0]); P = np.vstack([np.stack([y, z], 1), np.stack([yo, FL.dach_z(yo)], 1)]); N = np.vstack([np.stack([np.interp(zs, FL.PZ, FL.PN[:, 0]), np.interp(zs, FL.PZ, FL.PN[:, 1])], 1), np.stack([FL._dach_n(yo, 0), FL._dach_n(yo, 1)], 1)]); N /= np.linalg.norm(N, axis=1, keepdims=True); return np.vstack([P * [-1, 1], P[-2::-1]]), np.vstack([N * [-1, 1], N[-2::-1]])
@@ -301,18 +318,31 @@ def boden(mbs, w, M):
 
 
 # ======================================================================= Türen
+TUER_VOR = .014                           # so weit steht das Türblatt vor der Seitenwand
+
+
+class Versetzt(FL._Flaeche):
+    """Fläche f um d nach außen versetzt."""
+
+    def __init__(self, f, d): self.f, self.d = f, d
+
+    def surface(self, a, b): return self.f.place(a, b, self.d)
+
+    def normal(self, a, b): return self.f.normal(a, b)
+
+
 def tuerblatt(M, t, side, teil):
     """Ein Türblatt in Wagenkoordinaten; teil = +1 vorderes, -1 hinteres Blatt. Rückgabe (Blatt, Tasterlicht)."""
-    S = FL.Seite(side); mb, li = MeshBuilder(), MeshBuilder(); c = (t[0] + t[1]) / 2; f = .006; g = box(c + f, MA.TUER[2] + .012, t[1] - .012, MA.TUER[3] - .012) if teil > 0 else box(t[0] + .012, MA.TUER[2] + .012, c - f, MA.TUER[3] - .012); b, z0, z1 = MA.TFENSTER; xf = c + teil * MA.TFENSTER_X; q = (xf - b / 2, xf + b / 2, z0, z1); r = b / 2 - .002; blatt = g.difference(Polygon(ringpunkte(q, r, 0.0, 9))); zb = box(-30, 0, 30, MA.BAND_T[0]); kante = box(c - .024, 0, c + .024, 9); G = [(blatt.intersection(kante), "gummi"), (blatt.difference(kante).intersection(zb), "schuerze"), (blatt.difference(kante).difference(zb), "tuer")]
+    S = Versetzt(FL.Seite(side), TUER_VOR); mb, li = MeshBuilder(), MeshBuilder(); c = (t[0] + t[1]) / 2; f = .006; g = box(c + f, MA.TUER[2] + .012, t[1] - .012, MA.TUER[3] - .012) if teil > 0 else box(t[0] + .012, MA.TUER[2] + .012, c - f, MA.TUER[3] - .012); b, z0, z1 = MA.TFENSTER; xf = c + teil * MA.TFENSTER_X; q = (xf - b / 2, xf + b / 2, z0, z1); r = b / 2 - .002; blatt = g.difference(Polygon(ringpunkte(q, r, 0.0, 9))); zb = box(-30, 0, 30, MA.BAND_T[0]); kante = box(c - .030, 0, c + .030, 9); G = [(blatt.intersection(kante), "gummi"), (blatt.difference(kante).intersection(zb), "schuerze"), (blatt.difference(kante).difference(zb), "tuer")]
     for a, k in G: region(mb, S, a, M[k], KEIN, KEIN, off=-.003); region(mb, S, a, M["gummi" if k == "gummi" else "tuer_innen"], KEIN, KEIN, off=-.048, innen=True)
     for p in bau.as_polys(g):          # Schmalseiten
         d = np.asarray(shapely.geometry.polygon.orient(p, 1.0).exterior.coords)[:-1]; n = len(d); A, B = S.place(d[:, 0], d[:, 1], -.003), S.place(d[:, 0], d[:, 1], -.048); v = np.stack([d[:, 0] - (g.bounds[0] + g.bounds[2]) / 2, 0 * d[:, 0], (d[:, 1] - 1.7) * .3], 1); mb.add(np.concatenate([A, B]), [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], M["gummi"], flip_to=np.concatenate([v, v]))
     R = lambda d: ringpunkte(q, r, d, 9); gezogen(mb, S, [(R(d), h) for d, h in ((0.0, -.003), (.003, .002), (.018, .002), (.024, -.004), (.024, -.012))], M["rahmen"]); s = Polygon(R(.024)); region(mb, S, s, M["glas"], KEIN, KEIN, off=-.009); laibung(mb, S, s, .038, M["rahmen"], step=.4, off0=-.010); region(mb, S, Polygon(ringpunkte(q, r, -.012, 9)).difference(s), M["rahmen"], KEIN, KEIN, off=-.0495, innen=True)
     n = np.array([0.0, side, 0.0]); links = teil == side          # vom Bahnsteig aus linkes Blatt
-    x = c + teil * .095; g2 = rrect(x - .030, 1.385, x + .030, 1.545, .012, 2); region(mb, S, g2, M["klemmprofil"], KEIN, KEIN, off=-.0005); region(mb, S, rrect(x - .013, 1.402, x + .013, 1.528, .010, 2), M["fuge"], KEIN, KEIN, off=.0003)          # Griffleiste
+    x = c + teil * .095; g2 = rrect(x - .030, 1.298, x + .030, 1.458, .012, 2); region(mb, S, g2, M["klemmprofil"], KEIN, KEIN, off=-.0005); region(mb, S, rrect(x - .013, 1.315, x + .013, 1.441, .010, 2), M["fuge"], KEIN, KEIN, off=.0003)          # Griffleiste
     if links:
-        region(mb, S, rrect(x - .026, 1.725, x + .026, 1.795, .006, 2), M["fuge"], KEIN, KEIN, off=-.0012); add_lathe(mb, M["rahmen"], [(0.0, .010), (.026, .010), (.036, .006), (.041, 0.0)], 20, mat4(frame_from_axis(n), at(S, x, 1.655, -.003))); add_lathe(li, M["licht_taster"], [(0.0, .0135), (.014, .013), (.022, .0102)], 18, mat4(frame_from_axis(n), at(S, x, 1.655, -.003)))
-    else: add_lathe(mb, M["fuge"], [(0.0, .001), (.017, .001)], 14, mat4(frame_from_axis(n), at(S, c + teil * .47, .905, -.003)), smooth=False); region(mb, S, box(x - .016, 1.735, x + .016, 1.780), M["fuge_grau"], KEIN, KEIN, off=-.0015)
+        region(mb, S, rrect(x - .026, 1.632, x + .026, 1.702, .006, 2), M["fuge"], KEIN, KEIN, off=-.0012); add_lathe(mb, M["rahmen"], [(0.0, .010), (.026, .010), (.036, .006), (.041, 0.0)], 20, mat4(frame_from_axis(n), at(S, x, 1.575, -.003))); add_lathe(li, M["licht_taster"], [(0.0, .0135), (.014, .013), (.022, .0102)], 18, mat4(frame_from_axis(n), at(S, x, 1.575, -.003)))
+    else: add_lathe(mb, M["fuge"], [(0.0, .001), (.017, .001)], 14, mat4(frame_from_axis(n), at(S, c + teil * .47, .905, -.003)), smooth=False); region(mb, S, box(x - .016, 1.650, x + .016, 1.695), M["fuge_grau"], KEIN, KEIN, off=-.0015)
     y = -n; xg = c + teil * .115; P = [at(S, xg, 1.02, -.048), at(S, xg, 1.02, -.100), at(S, xg, 1.88, -.100), at(S, xg, 1.88, -.048)]; bau.tube(mb, M["edelstahl"], bau.fillet_path(P, .03), .013, 8)          # Haltestange innen
     if links: add_lathe(mb, M["rahmen"], [(0.0, .012), (.030, .011), (.038, .004), (.040, 0.0)], 18, mat4(frame_from_axis(y), at(S, c + teil * .060, 1.44, -.048))); add_lathe(li, M["licht_taster"], [(0.0, .0155), (.016, .015), (.022, .0125)], 18, mat4(frame_from_axis(y), at(S, c + teil * .060, 1.44, -.048)))
     return mb, li

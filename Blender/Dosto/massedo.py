@@ -57,7 +57,11 @@ ST_LINKS = [(4.271, 5.515), (2.873, 4.117), (1.918, 2.720), (-1.155, 0.089), (-2
 X_STREIFEN_ST = 10.515                    # hier endet der lichtgraue Streifen am Steuerwagen
 X_K = 11.100                              # ab hier ersetzt die Kopffläche das Wagenrohr
 KUEHLER = [(10.285, 3.395), (10.930, 3.395), (10.945, 3.975), (10.330, 3.990)]          # Klimagitter des Führerstands (x, z)
+KLIMA_ST, KLIMA_FEIN_ST = (9.240, 11.030, 4.170, 4.575), (7.930, 9.000, 4.115, 4.350)          # Dachschräge am Führerstandsende; das feine Gitter gibt es nur links
 SCHLITZE_ST = (10.545, 11.040, 2.885, 3.060)          # fünf Lüftungsschlitze am Ende des Streifens
+SCHLITZE_WC = (-0.654, -0.407, 2.168, 2.357)          # Abluft des WC links unter der Zugzielanzeige
+WC_DOSE = (-1.042, -0.884, 0.915, 1.030); WC_KLAPPEN = [(-1.150, -0.780, 0.625, 0.752), (-1.666, -1.467, 1.240, 1.420), (-1.657, -1.455, 0.795, 0.955)]          # Steckdose, Klappe auf der Schürze, Klappen für Frisch- und Abwasser
+TASTER_ROLLI = (8.423, 1.619, 1.247)          # Taster über und unter dem Rollstuhlzeichen (x, z, z)
 FUGE_ST = [(11.697, 3.122), (11.860, 3.100), (12.010, 3.020), (12.153, 2.885), (12.290, 2.682), (12.400, 2.447), (12.485, 2.165), (12.555, 1.890), (12.594, 1.600), (12.600, 1.330), (12.575, 1.170), (12.520, 1.060), (12.430, 0.975), (12.310, 0.930)]; X_FUGE_ST = 11.147          # Fuge zwischen Kasten und Kopfmodul: senkrecht vom Dach bis zum Seitenfenster, dann um das Fenster herum nach unten
 FENSTER_FST = [(11.146, 3.053), (11.420, 3.053), (11.705, 3.048), (11.860, 3.012), (12.014, 2.909), (12.157, 2.738), (12.287, 2.503), (12.390, 2.156)]; Z_FENSTER_FST = 2.350; TEILUNG_FST = (11.766, 11.857)          # Seitenfenster des Führerstands: Oberkante, hintere untere Ecke, Mittelsteg
 Z_SPALT, Z_BAND_K = 1.185, 0.914          # Unterkante des roten Kopfs, Unterkante des lichtgrauen Bands am Kopf
