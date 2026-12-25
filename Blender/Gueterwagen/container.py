@@ -118,7 +118,7 @@ def beschrifte(T, mb, firma, nr, art, P, tuer=1):
     L, H = MASS[art]; h, w = KURZ[firma][1:]; W, Q = T.M["logo_" + firma]; w = w or W * h / Q
     if art == "20": w = min(w, 4.4)
     f = "d" if firma in DUNKEL else "h"
-    for s in (1, -1): T.welle(mb, "logo_" + firma, P, s, 0.0 if firma != "msc" else -L / 2 + 1.05, H * .56 if firma != "msc" else H * .60, w); T.welle(mb, "nr_" + nr, P, s, L / 2 - .92, H - .34, .98)
+    for s in (1, -1): Q = P if s < 0 else [(-a, d) for a, d in P[::-1]]; T.welle(mb, "logo_" + firma, Q, s, 0.0 if firma != "msc" else -L / 2 + 1.05, H * .56 if firma != "msc" else H * .60, w); T.welle(mb, "nr_" + nr, Q, s, L / 2 - .92, H - .34, .98)          # Sickenzug aus Sicht des Betrachters
     n = np.array([tuer, 0, 0.0]); u = np.array([0, tuer, 0.0]); x = lambda t: tuer * (L / 2 - t); o = lambda a, z, t=.0215: np.array([x(t), 0, z]) + u * a; T.flach(mb, "nr_" + nr, o(.532, H - .345), u, (0, 0, 1), n, .74); T.flach(mb, "zahl_" + art + f, o(.532, H - .72), u, (0, 0, 1), n, .46); T.flach(mb, "csc", o(-.532, .275), u, (0, 0, 1), n, .115)
     if w < 3.0: T.flach(mb, "logo_" + firma, o(-.532, H - .40), u, (0, 0, 1), n, min(.62, .40 * w / h))
     else: T.flach(mb, "logo_" + firma, o(-.532, H - .36), u, (0, 0, 1), n, .74)

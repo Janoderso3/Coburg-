@@ -95,4 +95,4 @@ def schilder(T, mb, k, nr, logo, hoehe=.40):
     """Anschriften an beiden Langträgern."""
     for s in (1, -1):
         for n, x, z, b in SCHILDER: T.seite(mb, nr if n == "nr" else k(n), s, x, z, Y_ST, b)
-        W, H = T.M[logo]; T.seite(mb, logo, s, 1.900, .760, Y_ST, h=min(hoehe, .560 * H / W), anker="m"); T.seite(mb, "zettel", s, -2.560, .720, Y_ST, .300, anker="m"); T.seite(mb, "tafel", s, -1.900, .720, Y_ST, .400, anker="m")
+        W, H = T.M[logo]; T.seite(mb, logo, s, 1.930, .760, Y_ST, h=min(hoehe, .500 * H / W), anker="m"); T.seite(mb, "zettel", s, -2.560, .720, Y_ST, .300, anker="m"); T.seite(mb, "tafel", s, -1.900, .720, Y_ST, .400, anker="m")

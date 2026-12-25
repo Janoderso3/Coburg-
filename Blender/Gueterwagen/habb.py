@@ -132,9 +132,9 @@ PROFIL = [(-12.0, 1.430)] + [q for x in RIPPEN[::-1] for q in ((-x - .126, 1.430
 def schilder_links(T, mb, k, nr, logo, h_logo=.60):
     """Anschriften auf der aus Sicht des Betrachters linken Wand; gebaut für die Seite +y (Hälfte e = 1)."""
     s, y, r = 1, 1.430, 1.462; S = lambda n, x, z, b=None, h=None, yy=y: T.seite(mb, n, s, x, z, yy, b, h)
-    S(k("raster"), -11.02, 2.740, .66); S(nr, -11.02, 2.330, .70); S(k("flaeche"), -11.02, 1.890, .28); S(k("raum"), -10.66, 1.900, .29); S(k("eigen"), -11.02, 1.680, .28); S(k("lade"), -10.70, 1.690, .33); S(k("lueb"), -10.72, 1.530, .33); S("zettel", -10.06, 1.660, .30); w = h_logo * T.M[logo][0] / T.M[logo][1]; T.welle(mb, logo, PROFIL, s, -8.560 if w < 1.2 else -9.20 + w / 2, 2.420, w); S(k("bremse"), -8.15, 1.900, .40); S(k("gewicht"), -8.15, 1.700, .32); S(k("rev"), -7.24, 1.700, .54); S(k("halter"), -6.32, 1.560, .58); S("ablauf", -4.55, 2.200, .30); S(k("berg"), -9.86, 1.300, .20, yy=r); S(k("bogen"), -9.50, 1.300, .22, yy=r); S(k("rampe"), -9.20, 1.300, .22, yy=r); S(k("dz"), -7.90, 1.290, .36, yy=r); S(k("aufsetz"), -6.60, 1.300, .13, yy=r)
+    S(k("raster"), -11.02, 2.740, .66); S(nr, -11.02, 2.330, .70); S(k("flaeche"), -11.02, 1.890, .28); S(k("raum"), -10.66, 1.900, .29); S(k("eigen"), -11.02, 1.680, .28); S(k("lade"), -10.70, 1.690, .33); S(k("lueb"), -10.72, 1.530, .33); S("zettel", -10.06, 1.660, .30); w = h_logo * T.M[logo][0] / T.M[logo][1]; T.welle(mb, logo, PROFIL, s, -8.560 if w < 1.2 else -9.20 + w / 2, 2.420, w); S(k("bremse"), -8.15, 1.900, .40); S(k("gewicht"), -8.15, 1.700, .32); S(k("rev"), -7.24, 1.700, .54); S(k("halter"), -6.32, 1.560, .52); S("ablauf", -4.425, 2.200, .30); S(k("berg"), -9.86, 1.300, .20, yy=r); S(k("bogen"), -9.50, 1.300, .22, yy=r); S(k("rampe"), -9.20, 1.300, .22, yy=r); S(k("dz"), -7.90, 1.290, .36, yy=r); S(k("aufsetz"), -6.60, 1.300, .13, yy=r)
 
 
 def schilder_rechts(T, mb, k):
     """Rechte Wand (Seite +y, Hälfte e = -1)."""
-    s, y = 1, 1.430; S = lambda n, x, z, b=None, h=None: T.seite(mb, n, s, x, z, y, b, h); S("ablauf", 7.30, 2.200, .30); S("blitz", 10.62, 2.740, .15); S("zettel", 10.44, 1.660, .30)
+    s, y = 1, 1.430; S = lambda n, x, z, b=None, h=None: T.seite(mb, n, s, x, z, y, b, h); S("ablauf", 6.870, 2.200, .30); S("blitz", 10.62, 2.740, .15); S("zettel", 10.44, 1.660, .30)
