@@ -160,7 +160,7 @@ def _kopfstueck(mb, M):
         for y, z in ((0.410, 1.170), (0.535, 1.170), (0.410, 0.955)): KU.bolzen_x(mb, M["schraube"], 9.105 if z > 1 else 9.085, s * y, z, 0.0175, 0.014)
         tube(mb, m, fillet_path(np.array([(9.150, s * 0.700, 0.900), (9.215, s * 0.700, 0.852), (9.215, s * 1.050, 0.852), (9.150, s * 1.050, 0.900)]), 0.030, 4), 0.0135, 9)          # Kupplergriff
         for y, f, bg in ((0.445, "rot", 0.03), (0.596, "gelb", 0.06)):
-            p = np.array([9.150, s * y, 1.118]); cylinder(mb, m, p - [0.10, 0, 0], p - [0.05, 0, 0], 0.024, 12); q = KU.absperrhahn(mb, M, p, f, s=-1 if s > 0 else 1); e = np.array([9.170, s * (y - 0.030 + (0.02 if f == "gelb" else 0)), 0.590]); (s < 0 or f != "rot") and KU.schlauch(mb, M, _haenge(q, s, y, bg, e), f, kopfachse=(1, 0, 0)); tube(mb, m, np.array([(9.090, e[1], 0.905), (9.110, e[1], 0.640), e + [-0.036, 0, 0.0]]), 0.008, 7)
+            p = np.array([9.150, s * y, 1.118]); cylinder(mb, m, p - [0.10, 0, 0], p - [0.05, 0, 0], 0.024, 12); q = KU.absperrhahn(mb, M, p, f, s=-1 if s > 0 else 1); e = np.array([9.170, s * (y - 0.030 + (0.02 if f == "gelb" else 0)), 0.590]); (s > 0 or f != "rot") and KU.schlauch(mb, M, _haenge(q, s, y, bg, e), f, kopfachse=(1, 0, 0)); tube(mb, m, np.array([(9.090, e[1], 0.905), (9.110, e[1], 0.640), e + [-0.036, 0, 0.0]]), 0.008, 7)
         quader(mb, m, (9.050, 9.130), (s * 0.475, s * 0.570), (0.755, 0.860), r=0.010); KU.bolzen_x(mb, M["schraube_dunkel"], 9.130, s * 0.522, 0.845, 0.010, 0.006); T = [(s * 0.522 - 0.022, 0.783), (s * 0.522 + 0.022, 0.783), (s * 0.522, 0.821)]; ebene_x(mb, M["gelb"], Polygon(T), 9.1312, 1)
         _dose(mb, M, s)
         KU.puffer(mb, M, MA.X_PUFFER, s * MA.Y_PUFFER, x_fuss=9.140)
@@ -175,10 +175,10 @@ def _haenge(q, s, y, bg, e):
 
 
 def kuppelteile(M, gekuppelt=False):
-    """Schraubenkupplung und Schlauch der Hauptluftleitung (y > 0) als eigenes Netz: abgelegt oder mit dem Nachbarfahrzeug verbunden."""
-    mb = MeshBuilder(); xp = MA.X_PUFFER; q = np.array([9.150, 0.445, 1.118]) + [0.034, 0, -0.098]
-    if gekuppelt: KU.kupplung_fest(mb, M, xp); KU.schlauch_verbunden(mb, M, q, xp)
-    else: KU.kupplung_frei(mb, M, xp); KU.schlauch(mb, M, _haenge(q, 1, 0.445, 0.03, np.array([9.170, 0.415, 0.590])), "rot", kopfachse=(1, 0, 0))
+    """Schraubenkupplung und Schlauch der Hauptluftleitung (y < 0, wie an den Wagen) als eigenes Netz: abgelegt oder verbunden."""
+    mb = MeshBuilder(); xp = MA.X_PUFFER; q = np.array([9.150, -0.445, 1.118]) + [0.034, 0, -0.098]
+    if gekuppelt: KU.kupplung_fest(mb, M, xp); KU.schlauch_verbunden(mb, M, q, xp, s=-1)
+    else: KU.kupplung_frei(mb, M, xp); KU.schlauch(mb, M, _haenge(q, -1, 0.445, 0.03, np.array([9.170, -0.415, 0.590])), "rot", kopfachse=(1, 0, 0))
     return mb
 
 

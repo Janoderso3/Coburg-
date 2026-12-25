@@ -80,10 +80,10 @@ def schlauch(mb, M, pfad, farbe="rot", kopf=True, r=0.0195, kopfachse=None):
     if kopf: kupplungskopf(mb, M, P[-1], d, farbe, kopfachse)
 
 
-def schlauch_verbunden(mb, M, q, xp, farbe="rot", tief=0.585):
-    """Hälfte einer verbundenen Hauptluftleitung: vom Hahn q bis zur Pufferebene xp in Wagenmitte; die andere Hälfte liefert das
-    Nachbarfahrzeug (halbe Drehung um die Mitte der Kupplung)."""
-    q = np.asarray(q, float); m = np.array([xp, 0.0, tief]); d = np.array([0.55, -0.84, 0.0]); d /= np.linalg.norm(d); k = m - d * 0.036; e = k - d * 0.060; a = e - d * 0.100 + [0, 0, 0.012]; schlauch(mb, M, [q, q + [0.012, -0.004, -0.120], (q + [0.020, -0.030, -0.300]) * 0.72 + a * 0.28 + [0, 0, -0.020], a, e + [0, 0, 0.001], k], farbe, kopf=False); m_ = M[f"hahn_{farbe}"]; R = np.column_stack([np.cross(d, Z_), Z_, d]); add_lathe(mb, m_, [(0.0, -0.004), (0.022, -0.004), (0.026, 0.006), (0.036, 0.014), (0.038, 0.030), (0.030, 0.0355), (0.0, 0.036)], 16, mat4(R, k)); add_box(mb, m_, (0.050, 0.012, 0.050), k + d * 0.030 + [0, 0, 0.036], r=0.004, rot=R)
+def schlauch_verbunden(mb, M, q, xp, farbe="rot", tief=0.585, s=1):
+    """Hälfte einer verbundenen Hauptluftleitung: vom Hahn q (Seite s) bis zur Pufferebene xp in Wagenmitte; die andere Hälfte liefert
+    das Nachbarfahrzeug (halbe Drehung um die Mitte der Kupplung), dessen Hahn im eigenen Bild auf derselben Seite liegt."""
+    q = np.asarray(q, float); m = np.array([xp, 0.0, tief]); d = np.array([0.55, -0.84 * s, 0.0]); d /= np.linalg.norm(d); k = m - d * 0.036; e = k - d * 0.060; a = e - d * 0.100 + [0, 0, 0.012]; schlauch(mb, M, [q, q + [0.012, -0.004 * s, -0.120], (q + [0.020, -0.030 * s, -0.300]) * 0.72 + a * 0.28 + [0, 0, -0.020], a, e + [0, 0, 0.001], k], farbe, kopf=False); m_ = M[f"hahn_{farbe}"]; R = np.column_stack([np.cross(d, Z_), Z_, d]); add_lathe(mb, m_, [(0.0, -0.004), (0.022, -0.004), (0.026, 0.006), (0.036, 0.014), (0.038, 0.030), (0.030, 0.0355), (0.0, 0.036)], 16, mat4(R, k)); add_box(mb, m_, (0.050, 0.012, 0.050), k + d * 0.030 + [0, 0, 0.036], r=0.004, rot=R)
 
 
 Z_ = np.array([0, 0, 1.0])
