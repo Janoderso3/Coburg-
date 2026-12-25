@@ -7,8 +7,12 @@ Aus einer Tonaufnahme der Vectron werden hier saubere Schleifen fürs Spiel. **D
 | --- | --- |
 | `saeubern.py aufnahme.wav ordner` | verfolgt den Motorton, ersetzt Knarzen, Knackser und Rauschlücken, trennt Motor und Grundgeräusch |
 | `schleifen.py ordner ziel` | schneidet neun Motorschleifen (46 bis 107 km/h), Stand- und Rollgeräusch, baut zwei Pfeifen nach, rechnet eine ganze Anfahrt |
-| `klang_glb.py ein.glb ziel aus.glb` | bettet die Töne in eine GLB ein (`KHR_audio_emitter`, Khronos-Entwurf); nach gltfpack ausführen |
+| `klang_glb.py ein.glb ziel aus.glb [Knoten,…] [ordner]` | bettet die Töne in eine GLB ein (`KHR_audio_emitter`, Khronos-Entwurf); nach gltfpack ausführen |
 | `klang193.js` | Abspieler für WebAudio, mit oder ohne three.js |
+
+Bei `klang_glb.py` nennt `Knoten` die Loks im Zug (Vorgabe `Lok`, zwei Loks: `Lok,Lok2`), `ordner` weitere Klänge wie in
+[`../../Dosto/ton/klaenge`](../../Dosto/ton/klaenge). Ein `-` statt `ziel` bettet nur diese weiteren Klänge ein. Für ganze Züge mit Türen, Bremsen und Gong
+spielt [`../../Dosto/ton/zugklang.js`](../../Dosto/ton/zugklang.js) alles ab.
 
 ```js
 import { klangAusGLB } from "./klang193.js";

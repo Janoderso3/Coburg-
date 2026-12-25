@@ -122,7 +122,7 @@ def dach(mb, li, E):
 
 # ======================================================================= Rückwand, Schränke, Konsolen
 def rueckwand(mb, E):
-    wd, al = E["tf_wand"], E["alu"]; loch = box(TUER[0], Z_B - .1, TUER[1], ZTF); ebene_x(mb, wd, box(-YS - .01, Z_B, YS + .01, 3.47).difference(loch), XR1, 1); platte_x(mb, al, loch.buffer(.032, join_style=2).difference(loch).intersection(box(-2, Z_B, 2, 5)), XR1, .010); [quader(mb, al, (XR0, XR1), tuple(sorted((s * .345, s * .352))), (Z_B, ZTF)) for s in (1, -1)]; quader(mb, al, (XR0, XR1), (-.352, .352), (ZTF, ZTF + .008)); ebene_z(mb, al, box(XR0, -.345, XR1, .345), Z_B + .003, 1)
+    wd, al = E["tf_wand"], E["alu"]; loch = box(TUER[0], Z_B - .1, TUER[1], ZTF); ebene_x(mb, wd, box(-YS - .01, Z_B, YS + .01, 3.47).difference(loch), XR1, 1); platte_x(mb, al, loch.buffer(.032, join_style=2).difference(loch).intersection(box(-2, Z_B, 2, 5)), XR1, .010); [quader(mb, al, (XR0, XR1), tuple(sorted((s * .345, s * .352))), (Z_B, ZTF)) for s in (1, -1)]; quader(mb, al, (XR0, XR1), (-.352, .352), (ZTF, ZTF + .008)); quader(mb, al, (XR0 - .003, XR1 + .003), (-.345, .345), (Z_B - .030, Z_B + .003))
     f = Fl(mb, [XR1, 0, 0], [0, 1, 0], [1, 0, 0])          # Blick zurück: links ist die rechte Wagenseite
     f.kasten(E["konsole"], 660, 3000, 330, 34, 0, 14, 2)
     for a in (550, 660, 770): f.rohr(E["edelstahl"], [(a, 3000, 14), (a, 2996, 52), (a, 3014, 58)], 6, 8); f.dreh(E["edelstahl"], a, 3000, [(13, 14), (11, 18), (0, 18)], 12)
@@ -170,9 +170,9 @@ def _tuerblatt(f, E, a, b, c, d):
 
 
 def konsole(mb, E, s):
-    """Seitenkonsole zwischen Pultende und Wagenwand."""
-    y0 = 1.02 if s > 0 else .80; g = innenriss(2.250, TIEF - .010).intersection(box(12.070, *sorted((s * y0, s * 1.40))[:1], 12.70, sorted((s * y0, s * 1.40))[1])); ebene_z(mb, E["konsole"], g, 2.250, 1); w = [float(FL.kopf_y(np.array(12.07), np.array(z))) - TIEF + .012 for z in (Z_B, 2.25)]; ebene_x(mb, E["schrank_grau"], Polygon([(s * .905, Z_B), (s * w[0], Z_B), (s * w[1], 2.236), (s * .905, 2.236)]), 12.078, -1); quader(mb, E["konsole"], (12.066, 12.080), (s * .985, s * w[1]), (2.232, 2.250), r=.004)
-    if s > 0: T = mat4(np.eye(3), (12.190, 1.262, 2.250)); add_lathe(mb, E["griff_schwarz"], [(.046, 0), (.046, .006), (.040, .008), (.037, .002), (.036, .0015)], 22, T); ebene_z(mb, E["innen_dunkel"], Point(12.190, 1.262).buffer(.037, 6), 2.2515, 1)
+    """Seitenkonsole zwischen Pultende und Wagenwand; stößt an die Außenseite der blauen Wange."""
+    xk = 12.110; o, d, e = PU.pultende(s); a = o + e * .097; ya = abs(a[1] + (xk - .012 - a[0]) / d[0] * d[1]); yi = abs(PU.SCHRANK_AUSSEN[s][-1][1]); g = innenriss(2.250, TIEF - .010).intersection(box(xk - .008, min(0, s * 1.4), 12.70, max(0, s * 1.4))).difference(Polygon([a - 2 * d, a + 2 * d, a + 2 * d - 2 * e, a - 2 * d - 2 * e]))
+    ebene_z(mb, E["konsole"], g, 2.250, 1); w = [float(FL.kopf_y(np.array(xk), np.array(z))) - TIEF + .012 for z in (Z_B, 2.25)]; ebene_x(mb, E["schrank_grau"], Polygon([(s * yi, Z_B), (s * w[0], Z_B), (s * w[1], 2.236), (s * yi, 2.236)]), xk, -1); quader(mb, E["konsole"], (xk - .012, xk + .002), (s * ya, s * w[1]), (2.232, 2.250), r=.004)
 
 
 # ======================================================================= Führersitz
@@ -223,4 +223,4 @@ def baue(M, H):
     """Führerstand: (Raum mit Pult und Sitz, Leuchten, bewegliche Teile)."""
     E = stoffe(M); mb, li = MeshBuilder(), MeshBuilder(); schale(mb, E, H); dach(mb, li, E); rueckwand(mb, E); schraenke(mb, E); sitz(mb, E)
     for s in (1, -1): seitenwand(mb, E, s); nebenpult(mb, E, s); konsole(mb, E, s)
-    ebene_z(mb, E["boden_dunkel"], innenriss(Z_B + .02, TIEF - .02).intersection(box(XR1 - .005, -2, 12.70, 2)), Z_B, 1, .5); T = PU.baue(mb, E); return mb, li, T
+    ebene_z(mb, E["boden_dunkel"], innenriss(Z_B + .02, TIEF - .02).union(box(XR1 - .005, -1.356, 11.05, 1.356)).intersection(box(XR1 - .005, -2, 12.70, 2)), Z_B, 1, .5); T = PU.baue(mb, E); return mb, li, T

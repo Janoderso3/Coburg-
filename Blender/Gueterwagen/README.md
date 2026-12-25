@@ -147,7 +147,8 @@ Im Modell steckt kein Foto als Textur.
 
 ## Ton
 
-Die Züge haben noch keinen Ton. Echte Aufnahmen der Vectron mit freier Lizenz gibt es auf Wikimedia Commons:
+Die Güterzüge haben noch keinen Ton. Das Werkzeug dafür liegt in [`../BR193/ton`](../BR193/ton/README.md); wie ein ganzer Zug klingt, zeigt der RE 19 in
+[`../Dosto`](../Dosto/README.md#ton). Echte Aufnahmen der Vectron mit freier Lizenz gibt es auf Wikimedia Commons:
 
 - [EU46 of PKP Cargo.webm](https://commons.wikimedia.org/wiki/File:EU46_of_PKP_Cargo.webm): Anfahrt einer Vectron MS in Ostrava-Svinov,
   9,8 s, Karel Furiš / Wikimedia Commons, CC BY-SA 3.0

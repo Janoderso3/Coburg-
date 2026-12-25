@@ -121,11 +121,22 @@ def abdeckung():
     return R, D, np.array(Q)
 
 
+def _seitlich(x, y, z):
+    """Seitenlage höchstens bis knapp hinter die Verkleidung, damit nichts im Seitenfenster steht."""
+    g = float(FL.kopf_y(np.array(x), np.array(z))) - TIEF + .006 if abs(y) > 1.0 else 9.0; return min(g, max(-g, y))
+
+
+def pultende(s):
+    """Oberer Endpunkt des Grats, Richtung nach vorn und nach außen am linken (s = 1) oder rechten (-1) Pultende, im Grundriss."""
+    k = 0 if s > 0 else -1; R = grat(); d = -_quer(R)[k]; return R[k], d, np.array([d[1], -d[0]]) * -s
+
+
 # ======================================================================= Blauer Körper
-def wange(mb, mat, C, e, dicke, r=.020, r1=.008):
-    """Abgerundete Wange am Pultende. C: Randlinie in der Endebene (n, 3), e: Richtung nach außen, dicke(z) in Metern."""
+def wange(mb, mat, C, e, dicke, naht, r=.020, r1=.008):
+    """Abgerundete Wange am Pultende. C: Randlinie in der Endebene (n, 3), e: Richtung nach außen, dicke(z) in Metern, naht: Punkte, an denen die Abdeckung anstößt."""
     e = np.asarray(e, float); d = np.gradient(C, axis=0); d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9); q = np.cross(d, e); m = C.mean(0); q = -q if ((m - C) * q).sum() < 0 else q; w = np.maximum(dicke(C[:, 2]) - r, .012)[:, None]
     F = np.array([C + q * r1 * (1 - math.sin(t)) + e * r1 * (1 - math.cos(t)) for t in (0.0, .8, math.pi / 2)] + [C + e * w + q * r * (1 - math.cos(t)) + e * r * math.sin(t) for t in (0.0, .5, 1.05, math.pi / 2)]); k = len(C) // 2; gitter(mb, F, mat, None, (False, False), 1.0 if np.cross(F[2, k] - F[0, k], d[k]) @ (C[k] - m) > 0 else -1.0)
+    for v in (1.0, -1.0): gitter(mb, np.array([C[naht], F[0][naht]]), mat, None, (False, False), v)          # Grund der Fuge zwischen Abdeckung und Wange
     for P, n in ((F[0], -e), (F[-1], e)):          # Stirnflächen
         x = P[-1] - P[0]; x[2] = 0; x /= np.linalg.norm(x); eb = np.column_stack([(P - P[0]) @ x, P[:, 2]]); flat_shape(mb, mat, Polygon(eb), lambda ab, h, P=P, eb=eb: P[np.linalg.norm(eb[None] - ab[:, None], axis=2).argmin(1)], normal=n)
 
@@ -144,9 +155,10 @@ def koerper(mb, E):
     # halbrunde Lasche unter der Blende rechts
     i = int(np.argmin(np.abs(V[:, 1] + .445))); u = [(56 * math.cos(t), -17 * math.sin(t)) for t in np.linspace(0, math.pi, 15)]; Fl(mb, [*V[i], float(z[i, 0] - h[i, 0])], [*(V[i + 1] - V[i]), 0], [*q[i], 0]).koerper(B, Polygon([(56, 6)] + u + [(-56, 6)]), -16, .4)
     # Abdeckung mit Grat; Wangen führen den Querschnitt an beiden Enden bis zur Blende hinunter
-    R, D, Q = abdeckung(); m = len(R) // 2; gitter(mb, Q, B, None, (False, False), 1.0 if np.cross(Q[m + 1, 8] - Q[m, 8], Q[m, 9] - Q[m, 8])[2] > 0 else -1.0)
-    for k, s, ub in ((0, -1, -.074), (-1, 1, -.126)):
-        d = np.array([*D[k], 0]); e = np.array([d[1], -d[0], 0]) * s; o = np.array([*R[k], 0]); lippe = Q[k, 3:]; zu = 2.128; hint = [(ub, zu), (ub - .002, 2.170), (ub, 2.225), (ub * .86, 2.285), (ub * .45, 2.390), (ub * .12, 2.468)]; C = np.vstack([[o + d * u + Z_ * z for u, z in hint], lippe, [o + d * ((lippe[-1] - o) @ d) + Z_ * zu]]); wange(mb, B, C, e, lambda z: np.interp(z, [2.128, 2.24, 2.50], [.115, .105, .056]))
+    R, D, Q = abdeckung(); Q[..., 1] = [[_seitlich(*p) for p in q_] for q_ in Q]; m = len(R) // 2; gitter(mb, Q, B, None, (False, False), 1.0 if np.cross(Q[m + 1, 8] - Q[m, 8], Q[m, 9] - Q[m, 8])[2] > 0 else -1.0)
+    for k, s, ub in ((0, -1, -.090), (-1, 1, -.146)):
+        d = np.array([*D[k], 0]); e = np.array([d[1], -d[0], 0]) * s; o = np.array([*R[k], 0]); lippe = Q[k, 3:]; zu = 2.128; hint = [(ub, zu), (ub - .002, 2.170), (ub, 2.225), (ub * .86, 2.285), (ub * .45, 2.390), (ub * .12, 2.468)]; C = np.vstack([[o + d * u + Z_ * z for u, z in hint], lippe, [o + d * ((lippe[-1] - o) @ d) + Z_ * zu]]); i0 = len(mb.verts); wange(mb, B, C, e, lambda z: np.interp(z, [2.128, 2.24, 2.50], [.115, .105, .056]), slice(len(hint), -1))
+        for v in mb.verts[i0:]: v[1] = _seitlich(*v)
     # Unterseite der Platte
     g = Polygon(np.vstack([innen, [(12.60, -1.0), (13.0, -.6), (13.0, .6), (12.60, 1.1)]])).buffer(0); flat_shape(mb, E["innen_dunkel"], g, lambda ab, h: np.column_stack([ab, np.full(len(ab), 2.186)]), normal=(0, 0, -1.0))
 
@@ -274,6 +286,7 @@ def wendel(mb, mat, P, r, d, gang):
 E_L = np.array([.5121, -.8589])          # Richtung der linken Schrankfläche im Grundriss, von außen zur Mitte
 L_0 = np.array([12.302, .543])
 YK = .295                             # halbe Breite des Fußraums
+SCHRANK_AUSSEN = {1: [(12.1484, .8007), (12.110, .915)], -1: [(12.1996, -.7148), (12.187, -.790), (12.110, -.838)]}          # Grundriss der äußeren Schrankwände links und rechts
 
 
 def schrankflaeche(mb, s):
@@ -284,8 +297,10 @@ def schrankflaeche(mb, s):
 def unterbau(mb, E, T):
     G, F, S, W = E["schrank_grau"], E["fuge"], E["griff_schwarz"], E["edelstahl"]; zo = 2186; zu = Z_B * 1000
     # ---- Fronten; rechts mit Nische für Wischerventil und Notbremse
-    nische = Polygon([(-40, 1968), (72, 1968), (94, 1946), (94, 1588), (-160, 1588), (-182, 1610), (-182, 1775), (-62, 1954)]); f = schrankflaeche(mb, 1); f.flach(G, box(-360, zu, 254, zo)); r = schrankflaeche(mb, -1); innen = nische.buffer(-10, join_style=1); r.flach(G, box(-254, zu, 360, zo).difference(innen))
-    for g, st, (a, b, h) in ((f, (-53, 237, 242), (-330, -53, 2075)), (r, (118, -227, -232), (118, 330, 2089))): [g.kasten(F, q, (zu + zo) / 2, 1.6, zo - zu, 0, .5) for q in st]; g.kasten(F, (a + b) / 2, h, b - a, 1.6, 0, .5)          # Fugen der Klappen
+    nische = Polygon([(-40, 1968), (72, 1968), (94, 1946), (94, 1588), (-160, 1588), (-182, 1610), (-182, 1775), (-62, 1954)]); f = schrankflaeche(mb, 1); f.flach(G, box(-300, zu, 254, zo)); r = schrankflaeche(mb, -1); innen = nische.buffer(-10, join_style=1); r.flach(G, box(-254, zu, 200, zo).difference(innen))
+    for P in SCHRANK_AUSSEN.values():          # äußere Schrankwände: hinter der Pultkante zurückgesetzt bis zur Wand der Seitenkonsole
+        for a, b in zip(P, P[1:]): V = np.array([(*a, Z_B), (*b, Z_B), (*b, zo / 1000), (*a, zo / 1000)]); mb.add(V, [(0, 1, 2, 3)], G, flip_to=np.tile([-1.0, -np.sign(a[1]) * .2, 0], (4, 1)))
+    for g, st, (a, b, h) in ((f, (-53, 237, 242), (-300, -53, 2075)), (r, (118, -227, -232), (118, 200, 2089))): [g.kasten(F, q, (zu + zo) / 2, 1.6, zo - zu, 0, .5) for q in st]; g.kasten(F, (a + b) / 2, h, b - a, 1.6, 0, .5)          # Fugen der Klappen
     f.kasten(F, -4, 2076, 98, 5, 0, .8); r.kasten(F, 68, 2090, 100, 5, 0, .8)
     for g, L in ((f, ((-95, 2024), (-1, 2025))), (r, ((66, 2038), (160, 2037)))):
         for a, b in L: g.dreh(W, a, b, [(19, 0), (19, 2.4), (16.5, 3.8), (10, 3.8), (9, 1.6), (0, 1.6)], 20); g.kasten(W, a, b, 8.5, 8.5, 1.6, 3.6)

@@ -69,6 +69,7 @@ def ende(M, sch, w, spiegel=False):
     # Einstieg: Boden, Decken, Türsäulen
     x1 = X_AB[-1]; ebene_z(hu, M["boden_dunkel"], unary_union([box(XG, -W, x1, W), box(x1 - .001, 0, XT, W)]), ZE, 1, .5); xd = XH + (DT - DU) / .300 * (XO - XH); ebene_z(hu, M["innen_decke"], unary_union([box(XG, -1.0, XH, 1.0), box(XH - .001, 0, XT, 1.0)]), DU, -1); ebene_z(hu, M["innen_decke"], box(XG, 1.0, XT, 1.352), DT, -1); ebene_z(hu, M["innen_decke"], box(XG, -1.352, xd, -1.0), DT, -1)
     ebene_y(hu, M["innen_wand"], box(XG, DU, XT, DT), 1.0, 1); ebene_y(hu, M["innen_wand"], Polygon([(XG, DU), (XH, DU), (xd, DT), (XG, DT)]), -1.0, -1)
+    for y0 in (-1.352, .999): ebene_x(hu, M["innen_wand"], box(y0, DU - .002, y0 + .353, DT + .002), XG, 1)          # Absatz der Decke über den Türen
     for s, art in ((1, "notruf"), (-1, "griff")): RD.saeule(hu, au, sm, M, sch, s, XG, MA.TUER[0] - .004, .105, ZE, DT, 1, art); quader(hu, M["innen_wand"], (MA.TUER[1] + .004, XT + (.050 if s < 0 else .012)), (s * (W - .105), s * (W + .010)), (ZE, DT))
     for s in (1, -1):
         c = MA.TUER_M; tube(au, M["edelstahl"], bau.fillet_path([(MA.TUER[0] - .030, s * (W - .100), ZE + .75), (MA.TUER[0] - .030, s * (W - .185), ZE + .75), (MA.TUER[0] - .030, s * (W - .185), ZE + 1.62), (MA.TUER[0] - .030, s * (W - .100), ZE + 1.62)], .05, 3), .016, 8)
@@ -84,7 +85,7 @@ def ende(M, sch, w, spiegel=False):
     # Zwischendeck: Boden, Decke, Seitenwände (Seite der Oberdecktreppe ganz, andere Seite bis zum Schrank)
     ebene_z(hu, M["boden"], unary_union([box(XF, -W, xe, 0.0), box(XA, -.001, xe, W)]), ZZ, 1, IB.BODEN); RD.zwischendecke(hu, li, M, XB, xe)
     fl, fr = _fenster(w, -1 if spiegel else 1, lambda f: f[0] > 8), _fenster(w, 1 if spiegel else -1, lambda f: f[0] > 8)
-    _wand(q, M, 1, Polygon([(XO, 2.10), (XO, 4.060), (xs(4.060), 4.060), (XB, DZ + .045), (xe, DZ + .045), (xe, ZZ), (8.40, ZZ)]), fl, sch); _wand(q, M, -1, Polygon([(XT, ZE), (XT, DT + .05), (XO, DT + .20), (XO, 4.060), (xs(4.060), 4.060), (XB, DZ + .045), (xe if spiegel else XW, DZ + .045), (xe if spiegel else XW, ZZ), (XF, ZZ), (XF - .30, ZE)]), fr, sch)
+    _wand(q, M, 1, Polygon([(XO, 2.10), (XO, 4.060), (xs(4.060) + .070, 4.060), (XB, DZ + .045), (xe, DZ + .045), (xe, ZZ), (8.40, ZZ)]), fl, sch); _wand(q, M, -1, Polygon([(XT, ZE), (XT, DT + .05), (XO, DT + .20), (XO, 4.060), (xs(4.060) + .070, 4.060), (XB, DZ + .045), (xe if spiegel else XW, DZ + .045), (xe if spiegel else XW, ZZ), (XF, ZZ), (XF - .30, ZE)]), fr, sch)
     if not spiegel: RD.endwand(hu, au, sm, M, sch); quader(hu, M["innen_grau"], (7.700, 8.640), (-(W - .026), -(W + .010)), (1.100, 1.560), r=.004); quader(hu, M["schraube"], (8.560, 8.590), (-(W - .026), -(W - .030)), (1.300, 1.360))          # Klappe vor den Bremshähnen
     return q
 
@@ -235,7 +236,7 @@ def oberdeck_1(M, sch, G):
     """1. Klasse: links zu zweit, rechts einzeln; Gepäckregal am vorderen Ende."""
     q = Satz(); sz, au = q["sz"], q["au"]
     for c in OBEN_1: vierer(sz, au, G["k1d"], G["tisch"], c, ZO, 1, .84); vierer(sz, au, G["k1e"], G["tisch_e"], c, ZO, -1, .84)
-    reihe(sz, G["k1e"], 5.440, ZO, 1, -1); au.extend(SD.regal(M, .95, .74), np.array([[1.0, 0, 0, 6.05], [0, 1.0, 0, W - .76], [0, 0, 1.0, ZO], [0, 0, 0, 1.0]])); return q
+    reihe(sz, G["k1e"], 5.440, ZO, 1, -1); au.extend(SD.regal(M, .95, .74, h=1.10), np.array([[1.0, 0, 0, 6.05], [0, 1.0, 0, W - .84], [0, 0, 1.0, ZO], [0, 0, 0, 1.0]])); return q
 
 
 # ======================================================================= Führerstandsende
