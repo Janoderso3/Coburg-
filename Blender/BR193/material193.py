@@ -85,6 +85,11 @@ def materialien(art):
     M["stromabnehmer"] = P("Stromabnehmer rot", srgb(198, 20, 20), rough=0.34, coat=0.5, coat_rough=0.08); M["stromabnehmer_alu"] = P("Stromabnehmer Alu", srgb(182, 184, 184), rough=0.34, metal=0.85)
     M["isolator"] = P("Isolator grau", srgb(186, 190, 192), rough=0.40, coat=0.3); M["isolator_blau"] = P("Isolator blau", srgb(38, 92, 178), rough=0.35, coat=0.5); M["isolator_gruen"] = P("Isolator gruen", srgb(48, 112, 62), rough=0.35, coat=0.5)
     M["dachboden"] = P("Dach rutschfest", srgb(52, 53, 56) if art != "mrce" else srgb(26, 27, 29), rough=0.82); M["dach_hell"] = P("Dach Platte hell", srgb(206, 208, 206), rough=0.5); M["gitter_dach"] = P("Dach Lueftungsgitter", srgb(26, 26, 27), rough=0.5, metal=0.4)
+    M["lamelle_dach"] = P("Dach Lamelle", srgb(74, 75, 77) if art == "db" else srgb(40, 41, 43), rough=0.45, metal=0.5); M["lochblech_hell"] = bau.image_material("Lochblech Dach", bau.image_from_array("Lochblech_hell", 255 - (255 - _lochblech()) // 3 - 40), rough=0.55)
+    M["dach_oben"] = M["fase"] if art != "railpool" else P("Dach Fuehrerraum", srgb(44, 45, 48), rough=0.62)
+    M["regenleiste"] = M["gummi"] if art == "railpool" else M["lack"]
+    M["antenne_weiss"] = P("Antenne weiss", srgb(228, 230, 230), rough=0.4); M["antenne_dunkel"] = P("Antenne dunkel", srgb(30, 31, 32), rough=0.5); M["unterlage"] = P("Unterlegscheibe", srgb(190, 150, 120), rough=0.45, metal=0.6); M["horn"] = P("Makrofon Trichter", srgb(24, 24, 25), rough=0.4, metal=0.3); M["schlauch_weiss"] = P("Luftschlauch weiss", srgb(214, 216, 214), rough=0.45)
+    M["raeumer_rost"] = P("Schienenraeumer Fuss", srgb(120, 62, 52), rough=0.6, metal=0.2); M["daempfer_dunkel"] = P("Daempfer dunkel", srgb(46, 46, 47), rough=0.40, coat=0.2); M["daempfer"] = P("Daempfer grau", srgb(88, 90, 92) if art != "mrce" else srgb(58, 59, 60), rough=0.40, coat=0.2); M["kabel"] = P("Kabel", (0.016, 0.016, 0.017), rough=0.6)
     M["tuer_innenseite"] = P("Tuer Innenseite", srgb(196, 198, 194), rough=0.5)
     if A["anzeige"]: M["zugziel"] = bau.image_material("Zugziel", bau.image_from_array("Zugziel", anzeige_bild()), rough=0.35, emit_strength=MH.LICHTER["Zugziel"][1])
     for k in [k for k, m in M.items() if not _lebt(m)]: del M[k]
