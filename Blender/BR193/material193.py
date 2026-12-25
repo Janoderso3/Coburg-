@@ -30,23 +30,39 @@ def _lochblech(n=64):
     c = 46 * (1 - a) + 9 * a; return np.repeat(c[..., None], 3, 2).astype("uint8")
 
 
-ANZEIGE = ["RAILPOOL", "DGS 41857", "Güterzug", "Bitte nicht einsteigen"]          # umschaltbare Zeilen der Frontanzeige (Railpool)
+# Umschaltbare Zeilen der Frontanzeige (Railpool); „|“ trennt die große Liniennummer vom Ziel. Vorbild: 193 801 und 802 im RE 19, Rödental und Sonneberg
+ANZEIGE = ["RAILPOOL", "DGS 41857", "Güterzug", "RE19|Sonneberg Hbf", "RE19|Nürnberg Hbf", "Bitte nicht einsteigen"]          # im Güterzug
+ANZEIGE_RE19 = ["RE19|Sonneberg Hbf", "RE19|Nürnberg Hbf", "RE19|Coburg", "RE29|Erfurt Hbf", "RAILPOOL", "Bitte nicht einsteigen"]          # im Franken-Thüringen-Express
 ANZEIGE_FELD = (160, 24)                               # Leuchtpunkte breit, hoch
+ORANGE = (255, 112, 34)                                # Farbe der Leuchtpunkte nach den Fotos
 
 
-def anzeige_bild(q=5):
-    """Textur der LED-Anzeige: je Zeile ein Text, weiße Leuchtpunkte auf dunklem Grund."""
+def _hoch(text, h=22):
+    """Liniennummer über fast die ganze Feldhöhe: Punktschrift GROSS mit gestreckten Strichen, zwei Punkte breit."""
+    import numpy as np
+    import ledschrift650 as LS
+    Z = []
+    for c in text: A = LS.gross(c, True, True); z = np.round(np.arange(h) * (LS.H_GROSS - 1) / (h - 1)).astype(int); Z += [A[z], np.zeros((h, 2), bool)]
+    return np.concatenate(Z[:-1], 1)
+
+
+def anzeige_bild(zeilen, q=5):
+    """Textur der LED-Anzeige: je Zeile ein Text, orange Leuchtpunkte auf dunklem Grund. Linie links groß, Ziel rechts daneben unten bündig."""
     import numpy as np
     import beschriftunghc as BH
     import ledschrift650 as LS
     w, h = ANZEIGE_FELD; Z = []
-    for t in ANZEIGE:
-        k = LS.zeile_gross(t, breit=len(t) < 12, fett=len(t) < 12, abstand=2 if len(t) < 14 else 1); k = k if k.shape[1] <= w else LS.zeile_klein(t); F = np.zeros((h, w), bool); y, x = (h - k.shape[0]) // 2, (w - k.shape[1]) // 2; F[y:y + k.shape[0], x:x + k.shape[1]] = k; Z.append(BH.matrixbild(F, q, (255, 250, 236), (30, 31, 33), (9, 9, 10)))
+    for t in zeilen:
+        F = np.zeros((h, w), bool); linie, _, ziel = t.partition("|")
+        if ziel:
+            k = _hoch(linie); F[1:1 + k.shape[0], 1:1 + k.shape[1]] = k; k = LS.zeile_gross(ziel, fett=True, abstand=2); x = 53 + max(0, (w - 54 - k.shape[1]) // 6); F[22 - k.shape[0]:22, x:x + k.shape[1]] = k
+        else: k = LS.zeile_gross(t, breit=len(t) < 12, fett=len(t) < 12, abstand=2 if len(t) < 14 else 1); k = k if k.shape[1] <= w else LS.zeile_klein(t); y, x = (h - k.shape[0]) // 2, (w - k.shape[1]) // 2; F[y:y + k.shape[0], x:x + k.shape[1]] = k
+        Z.append(BH.matrixbild(F, q, ORANGE, (44, 38, 34), (14, 13, 12)))
     return np.concatenate(Z)
 
 
-def materialien(art):
-    A = AUSFUEHRUNG[art]; alt = sys.modules.get("innenbilder"); sys.modules["innenbilder"] = None
+def materialien(art, zeilen=None):
+    A = dict(AUSFUEHRUNG[art]); A["zeilen"] = list(zeilen or ANZEIGE); alt = sys.modules.get("innenbilder"); sys.modules["innenbilder"] = None
     try: M, L = MH.materialien()
     finally:
         if alt is None: sys.modules.pop("innenbilder", None)
@@ -66,7 +82,7 @@ def materialien(art):
     M["leuchte_platte"] = P("Leuchte Platine", srgb(206, 208, 206), rough=0.45)
     M["reflektor"] = P("Reflektor", (0.86, 0.87, 0.88), rough=0.09, metal=1.0)
     M["reflektor_rot"] = P("Rueckstrahler rot", srgb(168, 24, 20), rough=0.2, coat=0.8)
-    M["kasten_front"] = P("Kameragehaeuse", srgb(92, 90, 86), rough=0.45, metal=0.15)
+    M["kasten_front"] = P("Kameragehaeuse", srgb(60, 61, 64), rough=0.45, metal=0.15)
     M["gewebe_dunkel"] = P("Makrofon dunkel", (0.020, 0.021, 0.022), rough=0.6, metal=0.4)
     M["wischer"] = P("Wischer schwarz", (0.014, 0.0145, 0.0155), rough=0.38, coat=0.3)
     M["lochblech"] = bau.image_material("Lochblech Front", bau.image_from_array("Lochblech", _lochblech()), rough=0.55, metal=0.3)
@@ -96,7 +112,7 @@ def materialien(art):
     M["feld_grau"] = P("Feld MRCE grau", srgb(122, 117, 110), rough=0.28, coat=0.8, coat_rough=0.05); M["feld_gelb"] = P("Feld MRCE gelb", srgb(240, 168, 40), rough=0.28, coat=0.8, coat_rough=0.05); M["feld_blau"] = P("Feld Railpool blau", srgb(0, 98, 204), rough=0.24, coat=0.9, coat_rough=0.05); M["feld_schrift"] = P("Schriftzug Railpool", srgb(74, 78, 80), rough=0.32, metal=0.2, coat=0.8, coat_rough=0.05)
     M["rollo_sand"] = P("Rollo sand", srgb(208, 193, 156), rough=0.85)
     M["tuer_innenseite"] = P("Tuer Innenseite", srgb(196, 198, 194), rough=0.5)
-    if A["anzeige"]: M["zugziel"] = bau.image_material("Zugziel", bau.image_from_array("Zugziel", anzeige_bild()), rough=0.35, emit_strength=MH.LICHTER["Zugziel"][1])
+    if A["anzeige"]: M["zugziel"] = bau.image_material("Zugziel", bau.image_from_array("Zugziel", anzeige_bild(A["zeilen"])), rough=0.35, emit_strength=MH.LICHTER["Zugziel"][1])
     for k in [k for k, m in M.items() if not _lebt(m)]: del M[k]
     return M, L, A
 

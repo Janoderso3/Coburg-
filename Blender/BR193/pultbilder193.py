@@ -103,7 +103,7 @@ def technikbild(name, w=640, h=480):
     return im.resize((w, h), Image.LANCZOS)
 
 
-def ebulabild(zug, w=640, h=480):
+def ebulabild(zug, w=640, h=480, fuss="Tfz 193   Mbr 65   100 km/h   ZF GSM-R"):
     """Elektronischer Buchfahrplan (eigene Darstellung): zug = (Nummer, Laufweg, [(km, Ort, Ankunft, Abfahrt, V)])."""
     im = Image.new("RGB", (w, h), (228, 232, 226)); d = ImageDraw.Draw(im); S, G = (24, 28, 30), (124, 130, 130)
     for x0, x1, t in ((0, 130, zug[0]), (130, 400, "Fahrplan gültig"), (400, 520, "25.12."), (520, w - 1, "14:32:08")): d.rectangle((x0, 0, x1, 34), outline=G, width=2); d.text(((x0 + x1) / 2, 17), t, font=_f(20), fill=S, anchor="mm")
@@ -111,7 +111,7 @@ def ebulabild(zug, w=640, h=480):
     for i, (km, ort, an, ab, v) in enumerate(zug[2][:8]):
         y = 398 - i * 42; d.text((46, y), v, font=_f(20, False), fill=S, anchor="mm"); d.text((134, y), km, font=_f(18, False), fill=G, anchor="mm"); d.text((190, y), ort, font=_f(19, i == 0), fill=S, anchor="lm"); d.text((493, y), an, font=_f(19, False), fill=S, anchor="mm"); d.text((588, y), ab, font=_f(19, False), fill=S, anchor="mm")
         if i == 0: d.polygon([(100, y - 9), (116, y), (100, y + 9)], fill=(30, 60, 170))
-    d.rectangle((0, 418, w - 1, 448), fill=(238, 222, 120)); d.text((12, 433), "Tfz 193   Mbr 65   100 km/h   ZF GSM-R", font=_f(18), fill=S, anchor="lm")
+    d.rectangle((0, 418, w - 1, 448), fill=(238, 222, 120)); d.text((12, 433), fuss, font=_f(18), fill=S, anchor="lm")
     for i, t in enumerate(("Zug", "FSD", "La", "Zeit", "GW", "Tag")): d.rectangle((i * w / 6, 448, (i + 1) * w / 6 - 1, h - 1), outline=G, width=2); d.text(((i + .5) * w / 6, 464), t, font=_f(17), fill=S, anchor="mm")
     return im
 
@@ -127,4 +127,5 @@ def funkbild(zug, name, w=480, h=260):
 # Zugnummern und Fahrzeiten sind erfunden, die Reihenfolge der Bahnhöfe stimmt; Kilometer gerundet
 ZUEGE = {"db": ("GA 41857", "GA 41857   Maschen Rbf – Nürnberg Rbf", [("62,4", "Bamberg", "", "14.36", "100"), ("55,1", "Strullendorf", "", "14.41", "100"), ("51,2", "Hirschaid", "", "14.44", "100"), ("44,6", "Eggolsheim", "", "14.49", "100"), ("38,8", "Forchheim", "", "14.53", "100"), ("30,8", "Baiersdorf", "", "14.58", "100"), ("23,6", "Erlangen", "", "15.03", "90"), ("0,0", "Nürnberg Rbf", "15.21", "", "60")]),
          "mrce": ("DGS 42117", "DGS 42117   Hamburg Hafen – München Riem", [("", "Würzburg Hbf", "", "14.38", "80"), ("", "Rottendorf", "", "14.45", "100"), ("", "Kitzingen", "", "14.55", "100"), ("", "Iphofen", "", "15.02", "100"), ("", "Neustadt (Aisch)", "", "15.14", "100"), ("", "Siegelsdorf", "", "15.26", "100"), ("", "Fürth (Bay)", "", "15.32", "80"), ("", "München Riem", "17.55", "", "60")]),
-         "railpool": ("DGS 41857", "DGS 41857   Bremerhaven – Passau", [("31,9", "Lichtenfels", "", "14.35", "90"), ("25,2", "Bad Staffelstein", "", "14.40", "100"), ("19,1", "Ebensfeld", "", "14.45", "100"), ("13,9", "Zapfendorf", "", "14.50", "100"), ("8,2", "Breitengüßbach", "", "14.54", "100"), ("62,4", "Bamberg", "", "15.00", "80"), ("38,8", "Forchheim", "", "15.21", "100"), ("", "Passau", "18.40", "", "60")])}
+         "railpool": ("DGS 41857", "DGS 41857   Bremerhaven – Passau", [("31,9", "Lichtenfels", "", "14.35", "90"), ("25,2", "Bad Staffelstein", "", "14.40", "100"), ("19,1", "Ebensfeld", "", "14.45", "100"), ("13,9", "Zapfendorf", "", "14.50", "100"), ("8,2", "Breitengüßbach", "", "14.54", "100"), ("62,4", "Bamberg", "", "15.00", "80"), ("38,8", "Forchheim", "", "15.21", "100"), ("", "Passau", "18.40", "", "60")]),
+         "re19": ("RE 4989", "RE 4989   Nürnberg Hbf – Sonneberg (Thür) Hbf", [("0,0", "Nürnberg Hbf", "", "14.37", "80"), ("7,6", "Fürth (Bay) Hbf", "14.43", "14.44", "160"), ("23,6", "Erlangen", "14.51", "14.52", "160"), ("38,8", "Forchheim", "14.59", "15.00", "160"), ("62,4", "Bamberg", "15.12", "15.14", "160"), ("", "Coburg", "15.44", "15.48", "120"), ("", "Neustadt (b Coburg)", "16.02", "16.03", "120"), ("", "Sonneberg (Thür) Hbf", "16.09", "", "60")])}

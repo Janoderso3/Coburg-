@@ -174,7 +174,7 @@ def baue_zug(art, fst=True, nur=None):
     B.zugschluss(W, xk, c["t"]); print(f"  Wagen nach {time.time() - t0:.1f} s", flush=True)
     xl = lok.location.x; root["titel"] = Z["titel"]; root["laenge"] = round(L, 3); root["wagen"] = [dict(name="Lok", nummer=A["name"], art="Siemens Vectron BR 193", halter=A["halter"], mitte=round(xl, 4), drehzapfenabstand=2 * MA.DREHZAPFEN, gedreht=False)] + B.wagen
     root["drehgestelle"] = [dict(name=f.name, art="SF4", x=round(xl + f.location.x, 4), wagen=["Lok"], achsstand=MA.RADSTAND, radius=MA.R_RAD) for f, _ in TL["drehgestelle"]] + B.dgs; root["ladung"] = {k: v for k, v in B.ladung.items()}; root["kupplung"] = {"vorn": [L / 2, 1.060, 0.0], "hinten": [-L / 2, 1.060, 0.0], "laenge_ueber_kupplung": round(L, 3), "art": "Schraubenkupplung mit Puffern"}
-    if art == "railpool": root["zugziele"] = MT.ANZEIGE
+    if art == "railpool": root["zugziele"] = [z.replace("|", " ") for z in MT.ANZEIGE]
     for _, w in TL["drehgestelle"]:
         for q in w: q["radius"] = MA.R_RAD
     print("Lacke zusammengefasst:", gleiche_stoffe()); print("Palette:", ZH.palettiere(), flush=True); da = {m.name for o in bpy.data.objects if o.type == "MESH" for m in o.data.materials if m}; root["lichter"] = _lichter(da); _, root["stoffe_fuehrerstand"] = ZH.stoffgruppen(); print(f"  gebaut nach {time.time() - t0:.1f} s", flush=True); return root, TL, B

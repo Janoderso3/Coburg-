@@ -232,13 +232,13 @@ def baue_wischer(M):
     return out
 
 
-def _anzeige(mbs, M):
+def _anzeige(mbs, M, zeilen):
     """LED-Zugzielanzeige im Frontklappenfeld (nur Railpool)."""
     mb, zv = mbs["kasten"], mbs["zugziel"]; g = uz(Polygon([(-0.634, 2.203), (-0.604, 1.975), (0.604, 1.975), (0.634, 2.203)]).buffer(-0.02, join_style=1).buffer(0.02, join_style=1)); region(mb, UT, g, M["siebdruck"], GU, GZ, off=0.0008); region(mb, UT, rand_innen(g, 0.004), M["fuge"], GU, GZ, off=0.0014)
-    u = np.linspace(-0.580, 0.580, 21); z = np.array([1.990, 2.170]); U, Z = np.meshgrid(u, z, indexing="ij"); P, N = UT.place(U.ravel(), Z.ravel(), 0.0016), UT.normal(U.ravel(), Z.ravel()); zv.add(P, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(20)], M["zugziel"], normals=N, flip_to=N, uvs=np.stack([(U.ravel() + 0.58) / 1.16, 1 - (1 - (Z.ravel() - 1.99) / 0.18) / len(MT.ANZEIGE)], 1))
+    u = np.linspace(-0.580, 0.580, 21); z = np.array([1.990, 2.170]); U, Z = np.meshgrid(u, z, indexing="ij"); P, N = UT.place(U.ravel(), Z.ravel(), 0.0016), UT.normal(U.ravel(), Z.ravel()); zv.add(P, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(20)], M["zugziel"], normals=N, flip_to=N, uvs=np.stack([(U.ravel() + 0.58) / 1.16, 1 - (1 - (Z.ravel() - 1.99) / 0.18) / zeilen], 1))
 
 
 def baue_kopf(mbs, M, A):
     """Alles Feste am Bug. A = Ausführung (material193.AUSFUEHRUNG)."""
     mb = mbs["kasten"]; _unterteil(mbs, M, A); _leuchten(mbs, M); _scheibenpartie(mbs, M, A); _dachlicht(mbs, M); _fase(mb, mbs, M); _griffe(mb, M)
-    if A["anzeige"]: _anzeige(mbs, M)
+    if A["anzeige"]: _anzeige(mbs, M, len(A["zeilen"]))

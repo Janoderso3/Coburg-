@@ -333,9 +333,9 @@ def stoffe(M):
     return E
 
 
-def baue_fuehrerstand(M, art, parent, name="Fuehrerstand"):
+def baue_fuehrerstand(M, art, parent, name="Fuehrerstand", zug=None):
     """Führerstand unter dem Knoten parent (Ende +x). Rückgabe: Liste der Objekte (Raum mit Pult, Leuchten)."""
     import material193 as MT
-    E = stoffe(M); L = MT.MH.LICHTER; Z = PB.ZUEGE[art]; nr = {"db": "193 300", "mrce": "193 642", "railpool": "193 802"}[art]; b = lambda n, im: bau.image_material(n, bau.image_from_pil(n, im), rough=0.18, emit_strength=L[n][1]); bi = dict(tacho=b("Licht_Anzeige_Tacho", PB.fahrbild(160 if art != "mrce" else 200)), technik=b("Licht_Anzeige_Technik", PB.technikbild(nr)), ebula=b("Licht_Anzeige_EBuLa", PB.ebulabild(Z)), funk=b("Licht_Anzeige_Zugfunk", PB.funkbild(Z[0], nr)))
+    E = stoffe(M); L = MT.MH.LICHTER; Z = PB.ZUEGE[zug or art]; nr = {"db": "193 300", "mrce": "193 642", "railpool": "193 802"}[art]; b = lambda n, im: bau.image_material(n, bau.image_from_pil(n, im), rough=0.18, emit_strength=L[n][1]); bi = dict(tacho=b("Licht_Anzeige_Tacho", PB.fahrbild(160 if art != "mrce" and zug is None else 200)), technik=b("Licht_Anzeige_Technik", PB.technikbild(nr)), ebula=b("Licht_Anzeige_EBuLa", PB.ebulabild(Z, fuss="Tfz 193   Mbr 130   160 km/h   ZF GSM-R") if zug else PB.ebulabild(Z)), funk=b("Licht_Anzeige_Zugfunk", PB.funkbild(Z[0], nr)))
     B = PB.tafeln(); im = bau.image_material("Pulttafeln", bau.image_from_pil("Pulttafeln", B.im), rough=0.46); mb, li = MeshBuilder(), MeshBuilder(); pult(mb, bi, E, B, im); raum(mb, li, E, B, im); sitz(mb, E, 7.405, -0.625, True); sitz(mb, E, 7.390, 0.695, False)
     out = [mb.build(name, None, parent), li.build(name + "_Licht", None, parent)]; print(f"  Führerstand: {sum(len(f) - 2 for f in mb.faces)} Dreiecke", flush=True); return out
