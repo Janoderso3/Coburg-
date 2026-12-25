@@ -94,6 +94,7 @@ def materialien(art):
     M["blech_grau"] = P("Geraetekasten grau", srgb(*{"db": (84, 85, 86), "mrce": (38, 38, 39)}.get(art, (88, 90, 92))), rough=0.50, coat=0.1); M["schild_rot"] = P("Schild rot", srgb(202, 22, 20), rough=0.35, coat=0.3); M["tasche"] = P("Schild weiss", srgb(226, 228, 226), rough=0.45); M["ventil_braun"] = P("Ventiltafel", srgb(82, 66, 54), rough=0.5, metal=0.4)
     M["schau_rot"] = P("Schauzeichen rot", srgb(214, 28, 24), rough=0.3, coat=0.5); M["schau_gruen"] = P("Schauzeichen gruen", srgb(110, 190, 40), rough=0.3, coat=0.5); M["glas_blau"] = P("Wasserabscheider", srgb(70, 96, 120), rough=0.15, coat=0.8)
     M["feld_grau"] = P("Feld MRCE grau", srgb(122, 117, 110), rough=0.28, coat=0.8, coat_rough=0.05); M["feld_gelb"] = P("Feld MRCE gelb", srgb(240, 168, 40), rough=0.28, coat=0.8, coat_rough=0.05); M["feld_blau"] = P("Feld Railpool blau", srgb(0, 98, 204), rough=0.24, coat=0.9, coat_rough=0.05); M["feld_schrift"] = P("Schriftzug Railpool", srgb(74, 78, 80), rough=0.32, metal=0.2, coat=0.8, coat_rough=0.05)
+    M["rollo_sand"] = P("Rollo sand", srgb(208, 193, 156), rough=0.85)
     M["tuer_innenseite"] = P("Tuer Innenseite", srgb(196, 198, 194), rough=0.5)
     if A["anzeige"]: M["zugziel"] = bau.image_material("Zugziel", bau.image_from_array("Zugziel", anzeige_bild()), rough=0.35, emit_strength=MH.LICHTER["Zugziel"][1])
     for k in [k for k, m in M.items() if not _lebt(m)]: del M[k]
