@@ -298,7 +298,7 @@ function ansicht(k, i) {
   const X = wurzel.userData, a = camera.aspect, letzter = wagen.length - 1; let P, T, winkel = 42, innen = 0; letzteAnsicht = k; gewaehlt = i ?? null; weit = false;
   if (k === "ganz") {                                                // ganzer Zug: breit von der Seite, im Hochformat schräg an der Lok entlang
     bezug = X.wagen.reduce((b, w, j) => (Math.abs(w.mitte) < Math.abs(X.wagen[b].mitte) ? j : b), 0); weit = true; const m = X.wagen[bezug].mitte, L = X.laenge;
-    if (a > 1.25) { T = V3(-m, 2, 0); P = V3(-m, 26, (L / 2 + 6) / (Math.tan(THREE.MathUtils.degToRad(21)) * a)); } else { T = V3(L * 0.17 - m, 0, 0); P = V3(L / 2 + 30 - m, 24, 40); }
+    if (a > 1.25) { T = V3(-m, 2, 0); P = V3(-m, 26, (L / 2 + 14) / (Math.tan(THREE.MathUtils.degToRad(21)) * a)); } else { T = V3(L * 0.17 - m, 0, 0); P = V3(L / 2 + 30 - m, 24, 40); }
   } else if (k === "wagen") {                                        // einzelner Wagen schräg von vorn
     bezug = i; const w = X.wagen[i], halb = /vordere Hälfte/.test(w.art), l = halb ? 17 : w.drehzapfenabstand / 2 + 2.8, d = l * 1.05 + 5.5; T = V3(halb ? -7.1 : 0, 2.0, 0); P = V3(T.x + l * 0.62, 3.9, d * 1.22);
   } else if (k === "schluss") { bezug = letzter; const w = X.wagen[letzter]; T = V3(-w.drehzapfenabstand / 2 - 1.2, 1.7, 0); P = V3(T.x - 9.5, 2.9, 6.0); }
