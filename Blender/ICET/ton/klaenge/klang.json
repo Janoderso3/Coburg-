@@ -1,0 +1,43 @@
+{
+ "hz_je_kmh": 4.87,
+ "motor_voll": 13,
+ "motor": [
+  {
+   "datei": "motor_anfahren.wav",
+   "kmh": 9.259259,
+   "bis": 17,
+   "fest": true
+  },
+  {
+   "datei": "motor_15.wav",
+   "kmh": 24.884259,
+   "bis": 33
+  },
+  {
+   "datei": "motor_09.wav",
+   "kmh": 43.981481,
+   "bis": 55
+  },
+  {
+   "datei": "motor_05.wav",
+   "kmh": 71.759259,
+   "bis": 90
+  },
+  {
+   "datei": "motor_03.wav",
+   "kmh": 118.055556,
+   "bis": 148
+  },
+  {
+   "datei": "motor_01.wav",
+   "kmh": 189.814815,
+   "bis": 999
+  }
+ ],
+ "grund_stand": "grund_stand.wav",
+ "grund_fahrt": {
+  "datei": "grund_fahrt.wav",
+  "kmh": 160
+ },
+ "pfeifen": []
+}

@@ -375,9 +375,10 @@ def kueche(N, sch):
 BAU = dict(W1=w1, W2=w2, W3=w3, W4=w4, W5=w5, W6=w6, W7=w7)
 
 
-def im_kasten(mb, luft=.006, z0=0.0, z=(.60, .75, .90, 1.0, 1.10, 1.25, 1.60, 2.0, 2.4, 2.6, 2.8, 2.9, 3.0, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8)):
-    """Schneidet alles ab, was über die Innenseite der Außenhaut hinausragt (Schrankseiten, Säulen und Teppiche werden gerade gebaut)."""
-    h = FL.halbprofil(.55, None, 400); i = np.argsort(h[:, 1]); hz, hy = h[i, 1], h[i, 0] - luft; V = np.asarray(mb.verts, float); hz = hz - z0; z = np.array(z) - z0; weit = np.abs(V[:, 1]) - np.interp(V[:, 2], hz, hy) > 1e-6; ab = []; z = np.array([-9, *z, 9.0]); g = np.interp(z, hz, hy); g[-1] = g[-2] - 5 * (g[-3] - g[-2]) / .1
+def im_kasten(mb, luft=.006, z0=0.0, wand=.031, z=(.60, .75, .90, 1.0, 1.10, 1.25, 1.60, 2.0, 2.4, 2.6, 2.8, 2.9, 3.0, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8)):
+    """Schneidet alles ab, was über die Innenseite der Außenhaut hinausragt (Schrankseiten, Säulen und Teppiche werden gerade gebaut).
+    Querwände enden früher (wand): Genau von der Kante gesehen ist ihre Tiefe im Bild ungenau, dicht an der Haut schienen sie als feine Linien durch."""
+    h = FL.halbprofil(.55, None, 400); i = np.argsort(h[:, 1]); hz, hy = h[i, 1] - z0, h[i, 0]; V = np.asarray(mb.verts, float); z = np.array([-9, *(np.array(z) - z0), 9.0]); ab = []; d_ = np.abs(V[:, 1]) - np.interp(V[:, 2], hz, hy); g0 = np.interp(z, hz, hy); g0[-1] = g0[-2] - 5 * (g0[-3] - g0[-2]) / .1
 
     def teile(P, d):          # Ecken mit Abstand d >= 0 behalten (Ort, Normale, Bildlage zusammen)
         out = []
@@ -387,8 +388,9 @@ def im_kasten(mb, luft=.006, z0=0.0, z=(.60, .75, .90, 1.0, 1.10, 1.25, 1.60, 2.
             if db >= 0: out.append(b)
         return np.array(out)
     for k, f in list(enumerate(mb.faces)):
-        if not weit[f].any(): continue
-        ab.append(k); uv = mb.uvs[k]; P = np.column_stack([V[f], np.asarray(mb.lnorm[k], float), np.asarray(uv, float) if uv is not None else np.zeros((len(f), 2))])
+        n = np.mean(np.asarray(mb.lnorm[k], float), axis=0); l = wand if abs(n[0]) > .9 or n[1] * V[f[0], 1] > .9 * abs(V[f[0], 1]) else luft          # Querwände und Rückseiten
+        if not (d_[list(f)] > 1e-6 - l).any(): continue
+        g = g0 - l; ab.append(k); uv = mb.uvs[k]; P = np.column_stack([V[f], np.asarray(mb.lnorm[k], float), np.asarray(uv, float) if uv is not None else np.zeros((len(f), 2))])
         for a, b, ga, gb in zip(z[:-1], z[1:], g[:-1], g[1:]):
             if P[:, 2].max() < a or P[:, 2].min() > b: continue
             Q = P

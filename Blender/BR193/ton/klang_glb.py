@@ -5,7 +5,8 @@
 Programme ohne diese Erweiterung überlesen den Ton; das Modell bleibt dasselbe. An jedem genannten Knoten (Vorgabe: Lok) hängt ein räumlicher Sender
 mit allen Schleifen; die Klangdaten liegen nur einmal in der Datei. Welche Quelle wozu dient, steht zusätzlich in
 extensions.KHR_audio_emitter.extras.klang (Bezugsgeschwindigkeiten, Hz je km/h). Der Zusatzordner (zusatz.json, z. B. aus Dosto/ton/zusatzklang.py)
-bringt einmalige Klänge für Türen, Bremsen, Stromabnehmer und Ansagen mit; sie hängen an Loks und Wagen. Klangordner "-" = nur Zusatzklänge.
+bringt einmalige Klänge für Türen, Bremsen, Stromabnehmer und Ansagen mit; sie hängen an Loks und Wagen. Klangordner "-" = nur Zusatzklänge. Sind die Motorwagen eines Triebzugs selbst
+Wagen (W2,W3), teilen sich beide Arten von Quellen einen Sender.
 Nach gltfpack ausführen, denn das wirft fremde Erweiterungen weg."""
 import json
 import re
@@ -36,7 +37,9 @@ def main(ein, ordner, aus, knoten="Lok", zusatz=None):
     def quelle(pfad, name, schleife, pegel=1.0, vor=""): E["sources"].append(dict(name=vor + name[:-4], audio=ton(pfad, name), gain=pegel, loop=schleife, autoplay=False)); return len(E["sources"]) - 1
     def sender(k, name, q, nah):
         E["emitters"].append(dict(name=name, type="positional", gain=1.0, sources=q, positional=dict(shapeType="omnidirectional", distanceModel="inverse", refDistance=nah, maxDistance=1500.0, rolloffFactor=1.0)))
-        assert k in namen, f"Knoten {k} fehlt"; n = j["nodes"][namen[k]].setdefault("extensions", {}); assert "KHR_audio_emitter" not in n, f"{k} hat schon einen Sender"; n["KHR_audio_emitter"] = dict(emitter=len(E["emitters"]) - 1)
+        assert k in namen, f"Knoten {k} fehlt"; n = j["nodes"][namen[k]].setdefault("extensions", {})
+        if "KHR_audio_emitter" in n: assert E["emitters"][n["KHR_audio_emitter"]["emitter"]]["name"] == name; E["emitters"].pop(); E["emitters"][n["KHR_audio_emitter"]["emitter"]]["sources"] += q
+        else: n["KHR_audio_emitter"] = dict(emitter=len(E["emitters"]) - 1)
     dateien = [q["datei"] for q in K["motor"]] + ([K["grund_stand"], K["grund_fahrt"]["datei"], *K["pfeifen"]] if K["motor"] else []); loks = knoten.split(","); Z = json.load(open(f"{zusatz}/zusatz.json"))["klaenge"] if zusatz else {}; lokton = {k: q for k, q in Z.items() if q["ort"] == "lok"}; tabelle = {}; wo = {}
     for i, k in enumerate(loks):
         vor = "" if i == 0 else k + "_"; q = [quelle(f"{ordner}/{f}", f, not f.startswith("pfeife"), 1.0, vor) for f in dateien]; q += [quelle(f"{zusatz}/{z['datei']}", z["datei"], z["schleife"], z["pegel"], vor) for z in lokton.values()]; sender(k, k + "_Klang", q, 12.0)
@@ -45,7 +48,7 @@ def main(ein, ordner, aus, knoten="Lok", zusatz=None):
     for i, k in enumerate(w):
         q = [quelle(f"{zusatz}/{z['datei']}", z["datei"], z["schleife"], z["pegel"], k + "_") for z in rest.values()]; sender(k, k + "_Klang", q, 8.0)
         if i == 0: tabelle.update(dict(zip(rest, q)))
-    E["extras"] = dict(klang=dict(hz_je_kmh=K["hz_je_kmh"], loks=loks, wagen=w, motor=[dict(quelle=wo[q["datei"]], kmh=q["kmh"]) for q in K["motor"]], **(dict(grund_stand=wo[K["grund_stand"]], grund_fahrt=dict(quelle=wo[K["grund_fahrt"]["datei"]], kmh=K["grund_fahrt"]["kmh"])) if K["motor"] else {}), pfeifen=[wo[f] for f in K["pfeifen"]], zusatz={k: dict(quelle=tabelle[k], pegel=q["pegel"], schleife=q["schleife"], ort=q["ort"], wozu=q["wozu"]) for k, q in Z.items()}))
+    E["extras"] = dict(klang=dict(hz_je_kmh=K["hz_je_kmh"], loks=loks, wagen=w, motor=[dict(quelle=wo[q["datei"]], **{k: v for k, v in q.items() if k != "datei"}) for q in K["motor"]], **({"motor_voll": K["motor_voll"]} if "motor_voll" in K else {}), **(dict(grund_stand=wo[K["grund_stand"]], grund_fahrt=dict(quelle=wo[K["grund_fahrt"]["datei"]], kmh=K["grund_fahrt"]["kmh"])) if K["motor"] else {}), pfeifen=[wo[f] for f in K["pfeifen"]], zusatz={k: dict(quelle=tabelle[k], pegel=q["pegel"], schleife=q["schleife"], ort=q["ort"], wozu=q["wozu"]) for k, q in Z.items()}))
     j.setdefault("extensions", {})["KHR_audio_emitter"] = E; j["extensionsUsed"] = sorted(set(j.get("extensionsUsed", [])) | {"KHR_audio_emitter"}); schreibe(aus, j, b); print(aus, len(b) // 1024, "KiB,", len(E["audio"]), "Klänge,", len(E["sources"]), "Quellen,", len(E["emitters"]), "Sender an", ", ".join(loks + w))
 
 

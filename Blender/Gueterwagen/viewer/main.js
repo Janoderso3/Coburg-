@@ -274,7 +274,7 @@ renderer.domElement.addEventListener("pointerdown", (e) => { druck = [e.clientX,
 renderer.domElement.addEventListener("pointerup", (e) => {
   if (!zug || !druck || Math.hypot(e.clientX - druck[0], e.clientY - druck[1]) > 6) return;
   const r = renderer.domElement.getBoundingClientRect(), frei = r.height - el("dock").offsetHeight; if (e.clientY - r.top > frei) return;
-  maus.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / frei) * 2 + 1); strahl.setFromCamera(maus, camera);
+  maus.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); strahl.setFromCamera(maus, camera);
   const t = strahl.intersectObject(zug, true).find((q) => sichtbar(q.object) && !/^(Kopf\d_Glas|Lok_Glas)$/.test(teilname(q.object))); if (t) tippe(t.object);
 });
 const sichtbar = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };

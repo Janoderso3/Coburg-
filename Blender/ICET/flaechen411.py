@@ -5,6 +5,7 @@ import math
 import os
 import sys
 import numpy as np
+import shapely
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 for _p in (os.path.join(os.path.dirname(HIER), n) for n in ("BR1440", "BR612", "DesiroHC", "Dosto")):
@@ -150,3 +151,21 @@ def gitter(G):
     """Punktfeld (a, b, 3) in Dreiecke zerlegen; entartete fallen weg, Umlaufsinn nach außen."""
     a, b = G.shape[:2]; V = G.reshape(-1, 3); I = np.arange(a * b).reshape(a, b); p, q, r, s = I[:-1, :-1].ravel(), I[1:, :-1].ravel(), I[1:, 1:].ravel(), I[:-1, 1:].ravel(); k = np.linalg.norm(V[p] - V[r], axis=1) <= np.linalg.norm(V[q] - V[s], axis=1)
     T = np.concatenate([np.stack([p, q, np.where(k, r, s)], 1), np.stack([np.where(k, p, q), r, s], 1)]); P = V[T]; n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); T = T[np.linalg.norm(n, axis=1) > 1e-8]; P = V[T]; n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); um = np.einsum("ij,ij->i", n, n_kopf(P.mean(1))) < 0; T[um] = T[um][:, ::-1]; return Haut(V, T.tolist())
+
+
+def stufe(mb, S, g, tiefe, mat, A, G, off0=0.0, aussen=False):
+    """Wände längs der Ränder von g von der Lage off0 um tiefe nach innen, Normalen in g hinein (aussen=True: heraus). Geteilt wird an denselben
+    Gitterlinien A, G wie die Flächen daneben, damit die Kanten auf der gewölbten Wand genau passen; sonst schiene nachts Innenlicht durch die Spalte."""
+    for p in bau.as_polys(g):
+        p = shapely.geometry.polygon.orient(p, 1.0)
+        for ring in [p.exterior, *p.interiors]:
+            r = np.asarray(ring.coords); c = []
+            for a, b in zip(r[:-1], r[1:]):
+                t = [0.0]
+                for k, L in ((0, A), (1, G)):
+                    if len(L) and abs(b[k] - a[k]) > 1e-7: q = (np.asarray(L) - a[k]) / (b[k] - a[k]); t += q[(q > 1e-5) & (q < 1 - 1e-5)].tolist()
+                c += [a + (b - a) * q for q in sorted(t)]
+            c = np.array(c); n = len(c)
+            if n < 3: continue
+            j = (np.arange(n) + 1) % n; d = c[j] - c; m = (c + c[j]) / 2; q = m + np.stack([-d[:, 1], d[:, 0]], 1) / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9) * 1e-3; w = (S.surface(q[:, 0], q[:, 1]) - S.surface(m[:, 0], m[:, 1])) * (-1.0 if aussen else 1.0); P = S.place(c[:, 0], c[:, 1], off0); Q = S.place(c[:, 0], c[:, 1], off0 - tiefe)
+            for i in range(n): mb.add(np.array([P[i], P[j[i]], Q[j[i]], Q[i]]), [(0, 1, 2, 3)], mat, flip_to=np.tile(w[i], (4, 1)))
