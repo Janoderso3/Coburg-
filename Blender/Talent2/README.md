@@ -7,12 +7,12 @@ Lichter und Zugziele sind beweglich oder schaltbar. Das Modell entsteht komplett
 
 | Datei | Größe | Wofür |
 | --- | --- | --- |
-| `modelle/br442_ftx_voll.glb` | 27 MB | volle Fassung ohne Kompression: Unity, Godot, Blender, three.js |
-| `modelle/br442_ftx.glb` | 7 MB | gleiche Geometrie, meshopt-komprimiert, für den Browser |
+| `modelle/br442_ftx_voll.glb` | 34 MB | volle Fassung ohne Kompression: Unity, Godot, Blender, three.js |
+| `modelle/br442_ftx.glb` | 8,6 MB | gleiche Geometrie, meshopt-komprimiert, für den Browser |
 | `viewer/index.html` | | 3D-Betrachter mit Türen, Licht, Zugzielen und Fahrt |
 
 Beide Dateien bestehen den Khronos-Validator mit 0 Fehlern und 0 Warnungen. Sie haben rund
-755 000 Dreiecke, 163 Netzteile und 42 Materialien.
+967 000 Dreiecke, 330 Zeichenaufrufe und 53 Materialien.
 
 ![Talent 2 442 770](bilder/aussen.jpg)
 
@@ -34,7 +34,7 @@ Beide Dateien bestehen den Khronos-Validator mit 0 Fehlern und 0 Warnungen. Sie 
 | Breite, Höhe | 2,925 m, 4,26 m | Einsatzmerkblatt, Wikipedia |
 | Drehgestellmitten | 4,24 m hinter der Kupplung, dann alle 15,81 / 16,10 m | Seitenzeichnung 8442 |
 | Achsstand | Triebdrehgestell 2,30 m, Jakobsdrehgestell 2,80 m | Wikipedia |
-| Raddurchmesser | 840 / 770 mm | Wikipedia |
+| Raddurchmesser | 840 mm | Wikipedia, Herstellerzeichnung |
 | Fußboden | 695 mm, hinter dem Führerstand 1250 mm | Wikipedia |
 | Einstieg | 800 mm, am Wagen mit WC 600 mm, zwei ausfahrbare Trittstufen | Wikipedia (Ausführung FTX) |
 | Türen | 1,30 × 2,00 m im Lichten | Wikipedia |
@@ -51,7 +51,8 @@ gemessen: Kameras wurden aus den Fotos berechnet und die Umrisse auf das Modell 
 | `W3` | 443 270 | WC, zwei Rollstuhlplätze, Mehrzweckbereich, tiefer Einstieg |
 | `W4` | 442 270 | Führerstand, 2. Klasse, Mehrzweckbereich |
 
-Gebaut sind 158 feste Sitze und 41 Klappsitze.
+Gebaut sind 200 feste Sitze und 21 Klappsitze. Die Quellen nennen für den vierteiligen Zug rund 250 Plätze
+einschließlich der Klappsitze.
 
 ## Im Spiel verwenden
 
@@ -116,19 +117,19 @@ RB Coburg, „Nicht einsteigen“, „Sonderzug“ und eine dunkle Anzeige. Die 
 
 ## Was gemessen ist und was angenommen
 
-Gemessen oder belegt sind Außenform, Fenster- und Türlagen, Dachgeräte, Drehgestelle, Beschriftung der
-rechten Seite und der Front, Fußbodenhöhen und die FTX-Besonderheiten (Rampen an den Wagenübergängen,
-Einstieg mit 600 mm am WC-Wagen, Leder in der 1. Klasse, Kopfstützen in V- und A-Form).
+Gemessen oder belegt sind Außenform, Fenster- und Türlagen, Dachgeräte, Beschriftung der rechten Seite und
+der Front, Fußbodenhöhen und die FTX-Besonderheiten (Rampen an den Wagenübergängen, Einstieg mit 600 mm
+am WC-Wagen, Leder in der 1. Klasse, Kopfstützen in V- und A-Form). Dazu kommen:
 
-Für Fahrgastraum, WC und Führerstand lagen nur Beschreibungen und einzelne Fotos aus den Einsatzmerkblättern
-vor. Angenommen sind:
+- Drehgestelle mit Außenrahmen nach der Herstellerzeichnung
+- Fahrgastraum nach Fotos von DB Regio und aus der Zeitschrift SIGNAL: Lichtbänder, Decke, Gepäckablagen,
+  orange Haltestangen, Sitzbezug, Mehrzweckbereich
+- Führerstand nach Fotos und nach dem Handbuch zum Simulator: Pult, Bildschirme, Hebel, Schaltfelder
 
-- 1. Klasse im 442 770 und die Bestuhlung 2+1; Sitzplan und Sitzzahl (Wikipedia nennt für vierteilige
-  Talent 2 allgemein 225 bis 250 Plätze)
-- Lage der Trennwände, Schränke, Haltestangen, Gepäckablagen, Bildschirme und Laufschriften
-- Einrichtung des WCs
-- Anordnung der Hebel, Taster und Bildschirme im Führerstand und die Schalttafel im rechten Schrank
-- der 600-mm-Einstieg am 443 270
+Angenommen sind:
+
+- genauer Sitzplan der 1. und 2. Klasse und die Einrichtung des WCs
+- Schalttafel im rechten Schrank des Führerstands und Einzelheiten der Rückwand
 - kleine Anschriften, die auf den Fotos nicht lesbar sind; die linke Seite ist wie die rechte beschriftet
 - Unterseite des Zuges
 
@@ -174,6 +175,17 @@ npx esbuild viewer/main.js --bundle --minify --format=iife --outfile=viewer/tale
 - [ÖPNV-Info: Talent 2 bei DB Regio Bayern](https://www.oepnv-info.de/reisen/bahnreisen/informationen-zur-barrierefreiheit-und-ausstattung-von-zuegen/fahrzeuginformationen-nahverkehr/talent-2-db-regio-bayern)
 - [VGN-Fahrplan 2022](https://www.vgn.de/bf542a71-35c4-218d-94f2-a64a277f2205) für Linien und Halte
 - [Zusi-Forum: Führerstand des ET 442](https://forum.zusi.de/viewtopic.php?t=13341&start=80)
+- [inFranken: Testfahrt des Franken-Thüringen-Express](http://www.infranken.de/regional/bamberg/Franken-Thueringen-Express-auf-grosser-Testfahrt;art212,324408),
+  [DMM: Testfahrt](https://www.dmm.travel/nc/news/dmm-auf-testfahrt-nit-dem-neuen-franken-thueringen-express),
+  [PRO BAHN: FTX](https://www.pro-bahn.de/mittel-oberfranken/pdf/FTX.pdf)
+- [Fischer, Schienenfahrzeugtagung 2013](https://www.schienenfahrzeugtagung.at/download/PDF2013/07_Fischer.pdf) für die Drehgestelle
+- [SIGNAL 3/2012](https://signalarchiv.de/Meldungen/10000913),
+  [DB Elektronetz Oberelbe](https://microsites.bahn.de/regional-de/regionen/sachsen/wir/elektronetz_oberelbe/Fahrzeuge),
+  [elektrolok.de](https://www.elektrolok.de/news/news.php?news_id=1325),
+  [mobil.nrw: Talent 2](https://infoportal.mobil.nrw/technik/spnv-fahrzeuge/elektrotriebwagen-br-442-talent-2.html)
+- Führerstand: [Handbuch BR 442 (Dovetail Games)](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/258656/manuals/DB_BR_442_Talent_2_Manual.pdf?t=1742286943),
+  [Anleitung zum BR 442](https://gameplay.tips/guides/train-sim-world-4-definitive-db-br-442-guide-procedures-unique-features-cab-controls.html);
+  daraus ist nur die Anordnung abgelesen, kein Bild übernommen
 - Fotos zum Abmessen (Wikimedia Commons, nicht im Repository enthalten):
   [442 769 in Schweinfurt](https://commons.wikimedia.org/wiki/File:442_769_Franken-Th%C3%BCringen-Express_Schweinfurt.JPG),
   [442 270 in Zapfendorf](https://commons.wikimedia.org/wiki/File:Zapfendorf_Bahnsteig_DBAG_Class_442_270-20170731-RM-155030.jpg)
@@ -182,5 +194,6 @@ npx esbuild viewer/main.js --bundle --minify --format=iife --outfile=viewer/tale
 ## Marken
 
 DB-Logo, „Franken-Thüringen-Express“, „Bahnland Bayern“ und die übrigen Zeichen gehören ihren Inhabern.
-Laut Auftraggeber liegt die Lizenz für die DB-Marken vor. Das Landeswappen von Thüringen darf nur mit
+Laut Auftraggeber liegt die Lizenz für die DB-Marken vor. „Talent“ ist eine Marke des Herstellers
+(Bombardier, heute Alstom). Das Landeswappen von Thüringen darf nur mit
 Genehmigung des Freistaats verwendet werden; vor einer Veröffentlichung des Spiels klären.

@@ -282,7 +282,7 @@ def raum(mb, li, M, rollo, gm, F):
     for q in (2.92, 3.72): add_box(mb, g, (.30, .30, .016), (X(q), 0, Z_DECKE - .012), r=.005, seg=1); add_box(li, M["licht_fst"], (.26, .26, .006), (X(q), 0, Z_DECKE - .022))
     add_lathe(mb, g, [(0.0, .004), (.075, .003), (.082, 0.0)], 20, mat4(np.column_stack([[1, 0, 0], [0, -1, 0], [0, 0, -1.0]]), (X(3.32), 0, Z_DECKE - .003)), smooth=False)
     # Boden mit Trittmulden an den Türen
-    a, b, c, _ = MA.FST_TUER; ti = 1.120; mulden = [box(X(b), ti, X(a), 1.60), box(X(b), -1.60, X(a), -ti)]; R.boden(mb, M, box(X(S_RW + .02), -1.40, X(1.75), 1.40).difference(mulden[0]).difference(mulden[1]), Z_FB, "boden_dunkel")
+    a, b, c, _ = MA.FST_TUER; ti = 1.120; mulden = [box(X(b), ti, X(a), 1.60), box(X(b), -1.60, X(a), -ti)]; q = np.linspace(S_RW + .02, 1.75, 12); u = np.minimum(1.40, FL.y_wand(q, Z_FB, True) - .045); R.boden(mb, M, Polygon([(X(e), v) for e, v in zip(q, u)] + [(X(e), -v) for e, v in zip(q[::-1], u[::-1])]).difference(mulden[0]).difference(mulden[1]), Z_FB, "boden_dunkel")
     for s in (1, -1):
         zt = c + .020; R.boden(mb, M, box(X(b), *sorted((s * ti, s * 1.36))[:1], X(a), sorted((s * ti, s * 1.36))[1]), zt, "boden_dunkel"); R.senkrecht(mb, g, [(X(b), s * ti), (X(a), s * ti)], zt, Z_FB, (X((a + b) / 2), s * 9)); [R.senkrecht(mb, g, [(X(q), s * ti), (X(q), s * 1.36)], zt, Z_FB, (X((a + b) / 2), s * 1.3)) for q in (a, b)]; add_box(mb, M["innen_kante"], (b - a, .035, .004), (X((a + b) / 2), s * (ti - .017), Z_FB + .002))
     schraenke(mb, M)

@@ -120,7 +120,7 @@ def _fenster(mb, gl, M, S, q, p, kipp, anzeige):
     """Bündig geklebtes Fenster mit schwarzem Siebdruckrand; Klappflügel oben mit eigenem Rahmen; Zugzielanzeige hinter dem oberen Glasrand."""
     r = MA.F_RAHMEN; x0, x1, z0, z1 = q[:4]; i = rrect(x0 + r, z0 + r, x1 - r, z1 - r, MA.F_R - 0.018, 5); rundkante(mb, S, p, M["band"]); region(mb, S, p.buffer(-0.003).difference(i), M["rahmen"], KEIN, GB, off=-0.0045); glas = i
     if kipp:
-        zt = z1 - 0.300; k0 = box(x0, zt - 0.018, x1, z1).intersection(i); k1 = rrect(x0 + r + 0.030, zt + 0.022, x1 - r - 0.030, z1 - r - 0.026, 0.030, 4); region(mb, S, k0.difference(k1), M["rahmen"], KEIN, GB, off=0.004); laibung(mb, S, k1, 0.010, M["rahmen"], step=0.3, off0=0.004)
+        zt = z1 - 0.300; k0 = box(x0, zt - 0.018, x1, z1).intersection(i); k1 = rrect(x0 + r + 0.030, zt + 0.022, x1 - r - 0.030, z1 - r - 0.026, 0.030, 4); region(mb, S, k0.difference(k1), M["rahmen"], KEIN, GB, off=0.004); laibung(mb, S, k1, 0.010, M["rahmen"], step=0.3, off0=0.004); laibung_aussen(mb, S, k0, 0.010, M["rahmen"], 0.004)
         for g in (rand_innen(k1.buffer(0.014, join_style=1), 0.004), box(x0 + r, zt - 0.018, x1 - r, zt - 0.013)): region(mb, S, g, M["alu"], KEIN, GB, off=0.0052)
         glas = i.difference(k0).union(k1)
     region(gl, S, glas, M["glas_hc"], KEIN, GB, off=-0.0035); region(gl, S, glas, M["glas_klar"], KEIN, GB, off=-0.024, innen=True); laibung(mb, S, i, 0.050, M["rahmen"], step=0.3, off0=-0.0035)

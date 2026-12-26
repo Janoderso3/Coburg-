@@ -278,7 +278,7 @@ renderer.domElement.addEventListener("pointerup", (e) => {
 // ------------------------------------------------------------------ Kameras: [Wagen (-1 = Zugmitte), Ort, Blickpunkt, innen, Bildwinkel]; Wagenkoordinaten x nach vorn, y hoch, z rechts
 const KAMERA = {
   aussen: [0, [25.8, 2.5, 10.6], [4.0, 2.15, 0]], front: [0, [21.0, 2.1, 2.2], [11.0, 2.15, 0]], heck: ["B", [24.6, 2.4, -9.8], [4.6, 2.15, 0]], seite: [-1, [0, 3.0, 1], [0, 2.2, 0]], dach: [0, [1.5, 10.8, 9.8], [-3.4, 4.0, 0]], dg: [0, [10.6, 1.0, 5.2], [7.9, 0.75, 0.8]], jakob: [0, [-6.6, 1.1, 5.6], [-7.95, 0.75, 0.6]],
-  klasse1: [0, [7.3, 2.75, 0.0], [0, 1.85, 0], 1, 66], mehrzweck: [2, [0.95, 2.45, -0.35], [-6.0, 1.35, 0.45], 1, 68], sitze: [1, [6.6, 2.35, 0.0], [-4, 1.45, 0], 1, 66], wc: [2, [1.50, 2.35, 0.15], [3.2, 1.10, 1.1], 1, 85], fst: [0, [9.36, 2.70, 0.0], [10.75, 2.32, 0.0], 1, 82],
+  klasse1: [0, [7.3, 2.75, 0.0], [0, 1.85, 0], 1, 66], mehrzweck: [2, [0.95, 2.45, -0.35], [-6.0, 1.35, 0.45], 1, 68], sitze: [1, [6.6, 2.35, 0.0], [-4, 1.45, 0], 1, 66], wc: [2, [1.60, 2.45, -0.30], [3.05, 1.00, -0.80], 1, 86], fst: [0, [9.36, 2.70, 0.0], [10.75, 2.32, 0.0], 1, 82],
 };
 let bezug = 0, drinnen = false;
 const flach = new THREE.Object3D(), mitte = () => { const n = wagen.length; flach.position.copy(wagen[n / 2 - 1].position).add(wagen[n / 2].position).multiplyScalar(0.5); flach.position.y = 0; const p = wagen[n / 2 - 1].position, q = wagen[n / 2].position; flach.quaternion.setFromAxisAngle(Y, Math.atan2(-(p.z - q.z), p.x - q.x)); return flach; };

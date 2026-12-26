@@ -194,8 +194,10 @@ def podest(mb, M, xg, d, z_vorn, zg, zp, tuer, stufe=None):
     else: ef = vorn + .560; H = lambda e: min(zg, ez + (ef - e) * steig); er = ef - eo; pr = [(X(ef), .500, ez), (X(vorn), ye - .004, H(vorn)), (X(ek), Y_KANTE - .004, H(ek)), (X(er), Y_KANTE - .004, zg)]
     rampe(mb, M, pr, None); mb_ = pr[-1]; rampe(mb, M, [mb_, (X(g_), Y_KANTE - .004, zg)], None)
     if not tuer: rampe(mb, M, pr[:2], z_vorn, kante=False)
+    unten = (lambda e: (min(zg, ez + (el - e) * steig) if e < el else z_vorn) - .02) if tuer else (lambda e: H(e) - .02)          # Sockel folgt dem Gangboden und ragt nicht in die Drehgestellbucht
     for s in (1, -1):
-        P = [(X(g_), s * Y_KANTE), (X(ek), s * Y_KANTE), (X(vorn), s * ye), (X(vorn), s * yb(zp)), (X(g_), s * yb(zp))]; g = Polygon(P).buffer(0); ebene_z(mb, M["boden"], g, zb, 1, .80); senkrecht(mb, M["sockel"], P[:3], min(z_vorn, zg) - .02, zb, (X(1.5), 0)); senkrecht(mb, M["sockel"], P[2:4], z_vorn, zb, (X(9), s))
+        P = [(X(g_), s * Y_KANTE), (X(ek), s * Y_KANTE), (X(vorn), s * ye), (X(vorn), s * yb(zp)), (X(g_), s * yb(zp))]; g = Polygon(P).buffer(0); ebene_z(mb, M["boden"], g, zb, 1, .80); ebene_x(mb, M["sockel"], querschnitt(s, ye, z_vorn, TIEF, -.012, zb), X(vorn), d); E = sorted({g_, vorn, *(e for e in (er, ek, el if tuer else vorn) if g_ < e < vorn)})
+        for a, b in zip(E[:-1], E[1:]): V = np.array([(X(a), s * K(a), unten(a + 1e-6)), (X(b), s * K(b), unten(b - 1e-6)), (X(b), s * K(b), zb), (X(a), s * K(a), zb)]); mb.add(V, [(0, 1, 2, 3)], M["sockel"], flip_to=np.tile([0, -s, 0.0], (4, 1)))
         o = [(X(g_ + .10), s * Y_KANTE), (X(ek), s * Y_KANTE), (X(vorn + .006), s * ye), (X(vorn + .006), s * (ye + STREIFEN)), (X(ek - .02), s * (Y_KANTE + STREIFEN)), (X(g_ + .10), s * (Y_KANTE + STREIFEN))]; R.saeulenkoerper(mb, M["stange"], Polygon(o).buffer(0), zp - .022, zp + .008); add_box(mb, M["innen_kante"], (.012, yb(zp) - ye - STREIFEN, .034), (X(vorn + .004), s * (yb(zp) + ye + STREIFEN) / 2, zp - .012))
         if tuer: add_box(mb, M["stange"], (.095, .080, .150), (X(vorn + .030), s * (ye + .026), zp - .060), r=.012, seg=1)          # Fuß der Haltestange
         else: extrude_2d(mb, M["stange"], rrect(s * (ye + STREIFEN / 2) - STREIFEN / 2, zp - .140, s * (ye + STREIFEN / 2) + STREIFEN / 2, zp + .008, .020, 3), .012, plane_map((X(vorn + .004), 0, 0), Y_, Z_, X_ * d))
@@ -277,6 +279,7 @@ def tuerschrank(mb, sm, M, sch, side, xt, d, z0, laenge, voll=True):
     gelboranger Griffstange, Luftgitter, bei voll dazu Notbremse, Notentriegelung, Schlüsselschalter und Sprechstelle; zum Sitzraum cremefarben."""
     a = lambda q: xt + d * q; n = np.array([-d, 0, 0.0]); u = np.array([0, -d, 0.0]); B = np.column_stack([u, Z_, n]); D = TIEF; F = querschnitt(side, Y_S, z0, D, aussen=lambda z: float(FL.W(min(z, 2.87))) - .034); mu = spiegel(rrect(1.075, z0 + .490, 1.262, z0 + 1.660, .030, 4), side); platte_x(mb, M["saeule"], F.difference(mu), a(.080), -d * .065); ebene_x(mb, M["saeule_hell"], mu.buffer(.004), a(.0795), -d)
     senkrecht(mb, M["saeule"], [(a(.015), side * Y_S), (a(min(.210, laenge)), side * Y_S)], z0, D.z(Y_S), (a(0), 0))
+    bahn(mb, M["innen_schwarz"], [(float(FL.W(z)) - .099, z) for z in np.linspace(z0 - .06, 2.950, 16)], *sorted((a(-.0005), a(.0160))), side, von=(0, 1.9))          # Gummileiste zwischen Türlaibung und Schrank
     if laenge > .211: senkrecht(mb, M["innen_wand"], [(a(.210), side * Y_S), (a(laenge), side * Y_S)], z0, D.z(Y_S), (a(0), 0))
     o = lambda y, z, h=0.0: np.array([a(.015) - d * h, side * y, z0 + z]); yq = 1.168; tube(mb, M["stange_gelb"], np.array([o(yq, .560, -.004), o(yq, 1.600, -.004)]), .0150, 10); [cylinder(mb, M["innen_schwarz"], o(yq, z - .016, -.004), o(yq, z + .016, -.004), .0190, 10) for z in (.548, 1.612)]
     for i in range(6): add_box(mb, M["innen_schwarz"], (.330, .0075, .0012), o(1.070, .085 + i * .022, .0004), rot=B)

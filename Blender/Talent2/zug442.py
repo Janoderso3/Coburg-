@@ -43,6 +43,7 @@ import drehgestell442 as DG
 import unterflur442 as UF
 import schilder442 as SH
 import zughc as ZH
+from naht import naehte
 from zug import leeren, _nla, _key, exportiere
 
 FPS = 24
@@ -67,7 +68,7 @@ def kopf_kopie(vorlage, mbs, tausch):
 
 
 def baue_zug(nr=270, teile=ALLES):
-    t0 = time.time(); M, L = MT.materialien(); W = MA.wagen(nr); root = bau.empty("BR442_ftx", size=1.0); T = {k: [] for k in ("tueren", "tritte", "fst_tueren", "innentueren", "wischer", "ekontakt", "stromabnehmer")}; sch = SH.Schilder(M, W, innen="innen" in teile); lz = MA.LAENGE
+    bau.NAHT = 4e-4; t0 = time.time(); M, L = MT.materialien(); W = MA.wagen(nr); root = bau.empty("BR442_ftx", size=1.0); T = {k: [] for k in ("tueren", "tritte", "fst_tueren", "innentueren", "wischer", "ekontakt", "stromabnehmer")}; sch = SH.Schilder(M, W, innen="innen" in teile); lz = MA.LAENGE
     root["titel"] = f"BR 442 Franken-Thüringen-Express {W[-1].nummer} / {W[0].nummer}"; root["laenge"] = lz; root["lichter"] = MT.lichter_liste(); root["radius_rad"] = [MA.R_RAD_T, MA.R_RAD_J]
     for k, v in sch.extras().items(): root[k] = v
     root["wagen"] = [dict(name=w.name, nummer=w.nummer, art="Endwagen" if w.end else "Mittelwagen", mitte=round(w.mitte, 4), drehzapfenabstand=round(MA.DZ_EW if w.end else MA.DZ_MW, 4), gedreht=bool(w.gedreht)) for w in W]; vorlage = None; wo = {}
@@ -78,7 +79,7 @@ def baue_zug(nr=270, teile=ALLES):
         if w.end:
             if vorlage is None: vorlage = {k: bau.MeshBuilder() for k in NAMEN}; KF.baue_kopf(vorlage, M, w); KF.baue_kupplung(vorlage["kupplung"], vorlage["ekontakt"], M)
             kopf_kopie(vorlage, mbs, {M[k].name: E[k] for k in ("licht_spitze", "licht_schluss", "licht_fern")})
-        WA.baue_kasten(mbs, w, E); DA.baue_dach(mbs, w, E); UF.baue_unterflur(mbs, w, E)
+        WA.baue_kasten(mbs, w, E); DA.baue_dach(mbs, w, E); UF.baue_unterflur(mbs, w, E); naehte([mbs[k] for k in ("kasten", "glas") if len(mbs[k])])          # Haarrisse zwischen Blech und Glas
         for k, m in mbs.items():
             if not len(m): continue
             o = m.build(f"{n}_{NAMEN[k]}", None, ka)
