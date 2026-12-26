@@ -7,7 +7,7 @@ import sys
 import numpy as np
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-for _p in (os.path.join(os.path.dirname(HIER), n) for n in ("BR1440", "BR612", "DesiroHC")):
+for _p in (os.path.join(os.path.dirname(HIER), n) for n in ("BR1440", "BR612", "DesiroHC", "Dosto")):
     if _p not in sys.path: sys.path.append(_p)
 if HIER not in sys.path: sys.path.insert(0, HIER)
 import bau

@@ -98,7 +98,6 @@ def _scheibe(mb, gl, M):
     laibung(mb, KV, SCHEIBE, 0.030, M["fuge"], step=0.05); g = versatz(KV, SCHEIBE, -0.012); i = versatz(KV, SCHEIBE, -0.055); flaeche(mb, KV, SCHEIBE.difference(g), M["rahmen_grau"], GY, GZ, off=-0.004)
     st = FL.glatt(MA.SCHEIBE_STEG, 6); L = np.vstack([st[::-1] * [-1, 1], st[1:]]); steg = LineString(L).buffer(0.011, cap_style=2).intersection(g); oben = Polygon(list(map(tuple, L)) + [(1.5, 4), (-1.5, 4)]).buffer(0); flaeche(mb, KV, g.difference(i).difference(steg).difference(oben), M["siebdruck"], GY, GZ, off=-0.003)
     flaeche(mb, KV, steg, M["steg_grau"], GY, GZ, off=-0.0025); flaeche(gl, KV, i.difference(oben).difference(steg), M["glas_front"], GY, GZ, off=-0.003); flaeche(gl, KV, g.intersection(oben).difference(steg), M["glas_oben"], GY, GZ, off=-0.003)
-    flaeche(mb, KV, versatz(KV, SCHEIBE, 0.05).difference(i.difference(oben)), M["fuge"], GY, GZ, off=-0.050, innen=True)          # Rahmen von innen
 
 
 def led_feld(mbs, M, mitte, n, r, rot=True, teilung=0.0215, tiefe=0.020):
