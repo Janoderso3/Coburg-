@@ -238,8 +238,9 @@ def baue_kupplung(mb, me, M):
     """Scharfenbergkupplung Typ 10 (Stirnfläche bei s = 0, ausgefahren) aus dem Talent-2-Baukasten, dazu das lange Führungshorn."""
     p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../Talent2"); p in sys.path or sys.path.append(p); import kopf442 as K2, masse442 as M2
     alt = K2.XV, M2.Z_KUPPLUNG; K2.XV, M2.Z_KUPPLUNG = XN, Z_KUPPLUNG
-    try: K2.baue_kupplung(mb, me, M)
+    try: K2.baue_kupplung(mb, me, M, horn=False)
     finally: K2.XV, M2.Z_KUPPLUNG = alt
+    fuehrungshorn(mb, M)
 
 
 Z_KUPPLUNG = 1.025
@@ -247,6 +248,6 @@ KLAPPE_WEG = [(0.0, 0.0, 0.0), (0.0, -0.05, 0.0), (4.0, -0.10, 0.05), (8.0, -0.1
 EINFAHREN = 0.420                                      # Weg der Kupplung beim Einfahren
 
 
-def hornspitze(mb, M):
-    """Spitze des Führungshorns, die bei geschlossener Klappe durch die Öffnung schaut."""
-    bau.tube(mb, M["edelstahl"], np.array([(XN - 0.30, 0.020, 0.905), (XN - 0.06, 0.066, 0.812), (XN + 0.095, 0.112, 0.700)]), 0.0145, 10)
+def fuehrungshorn(mb, M):
+    """Langes Führungshorn der Kupplung (ausgefahrene Lage); eingefahren schaut seine Spitze durch die Öffnung der Bugklappe."""
+    e = EINFAHREN; bau.tube(mb, M["edelstahl"], bau.fillet_path([(XN - 0.050, 0.010, Z_KUPPLUNG - 0.140), (XN + 0.060, 0.012, Z_KUPPLUNG - 0.128), (XN - 0.06 + e, 0.066, 0.812), (XN + 0.095 + e, 0.112, 0.700)], 0.10, 6), 0.0145, 10)

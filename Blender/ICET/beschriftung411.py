@@ -113,10 +113,12 @@ def gelb1():
 
 
 def notgriff():
-    """Zwei kleine Bildfelder unter dem roten Notgriff: Drehpfeil und Ziehpfeil."""
-    B = Blatt(0.140, 0.064, 1000)
-    for i in range(2): x = 0.002 + 0.070 * i; B.rechteck(x, 0.002, x + 0.062, 0.062, (240, 242, 240), rand=(40, 42, 44), b=0.0022); (B.bogen(x + 0.031, 0.034, 0.017, 200, 340, (40, 42, 44), 0.006), B.flaeche([(x + 0.052, 0.036), (x + 0.040, 0.028), (x + 0.054, 0.020)], (40, 42, 44))) if i == 0 else (B.linie([(x + 0.012, 0.032), (x + 0.040, 0.032)], (40, 42, 44), 0.007), B.flaeche([(x + 0.054, 0.032), (x + 0.036, 0.020), (x + 0.036, 0.044)], (40, 42, 44)))
-    return B
+    """Zwei kleine Bildfelder übereinander unter dem Tasterfeld: Drehpfeil (dunkel) und Ziehpfeil (hell)."""
+    B = Blatt(0.078, 0.150, 1000); D, H = (30, 32, 34), (240, 242, 240); B.rechteck(0.002, 0.002, 0.076, 0.072, D); B.bogen(0.038, 0.042, 0.020, 200, 340, H, 0.007); B.flaeche([(0.064, 0.044), (0.049, 0.034), (0.066, 0.025)], H); B.rechteck(0.002, 0.078, 0.076, 0.148, H, rand=D, b=0.0022); B.linie([(0.014, 0.113), (0.048, 0.113)], D, 0.008); B.flaeche([(0.064, 0.113), (0.046, 0.102), (0.046, 0.124)], D); return B
+
+
+def gepaeck():
+    B = _tafel(); W = WEISS; B.rechteck(0.026, 0.046, 0.094, 0.100, W, r=0.006); B.linie([(0.047, 0.046), (0.047, 0.031), (0.073, 0.031), (0.073, 0.046)], W, 0.007); B.linie([(0.040, 0.049), (0.040, 0.097)], BLAU, 0.004); B.linie([(0.080, 0.049), (0.080, 0.097)], BLAU, 0.004); return B
 
 
 def bordrestaurant(s, w, h, cap, ppm):
@@ -147,7 +149,7 @@ DATEN = {"W1": (53, 41), "W2": (54, 49), "W3": (52, 0), "W4": (45, 63), "W5": (5
 
 
 def baue_atlas(W):
-    S = dict(db=db(), name=name(), k1=ziffer("1"), k2=ziffer("2"), wlan=wlan(), klima=klima(), psst=psst(), dreieck=dreieck(), rolli=rolli(), rad=rad(), ruhe=ruhe(), kind=kind(), restaurant=restaurant(), aufkleber=aufkleber(), gelb1=gelb1(), notgriff=notgriff(), bord_r=bordrestaurant("Bordrestaurant", 5.06, 0.46, 0.365, 380), bord_l=bordrestaurant("BordRestaurant", 2.56, 0.26, 0.205, 700), hoch=hochspannung(), betreten=betreten())
+    S = dict(db=db(), name=name(), k1=ziffer("1"), k2=ziffer("2"), wlan=wlan(), klima=klima(), psst=psst(), dreieck=dreieck(), rolli=rolli(), rad=rad(), ruhe=ruhe(), gepaeck=gepaeck(), kind=kind(), restaurant=restaurant(), aufkleber=aufkleber(), gelb1=gelb1(), notgriff=notgriff(), bord_r=bordrestaurant("Bordrestaurant", 5.06, 0.46, 0.365, 380), bord_l=bordrestaurant("BordRestaurant", 2.56, 0.26, 0.205, 700), hoch=hochspannung(), betreten=betreten())
     for w in W:
         S["nr_" + w.name] = nummer(w.reihe); S["an_" + w.name] = anschriften(w.end, *DATEN[w.name])
         for i, t in enumerate(PLAETZE.get(w.name, ())):

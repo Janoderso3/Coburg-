@@ -134,8 +134,8 @@ def _tuerumfeld(mbs, w, M, S, side):
     mb = mbs["kasten"]; at = lambda x, z, o=0.0: S.place(np.array([x]), np.array([z]), o)[0]
     for t in w.tuer(side):
         d = -t[3] if len(t) > 3 else -1; x = t[0] + d * (t[1] / 2 + MA.TASTER)          # auf der Seite, zu der das Blatt nicht schiebt
-        n = S.normal(np.array([x]), np.array([1.6]))[0]; R = neigung(S, 1.60); add_box(mb, M["rahmen"], (0.082, 0.010, 0.128), at(x, 1.632, 0.001), r=0.010, rot=R); T = mat4(bau.frame_from_axis(n), at(x, 1.632, 0.004)); add_lathe(mb, M["schraube"], [(0.0, 0.012), (0.020, 0.011), (0.024, 0.006)], 20, T); add_lathe(mb, M["rahmen"], [(0.034, 0.0085), (0.038, 0.007), (0.040, 0.001)], 20, T); add_lathe(mbs["licht_taster"], M["licht_taster"], [(0.024, 0.0075), (0.029, 0.0095), (0.034, 0.0085)], 20, T)
-        g = rrect(x - 0.040, 1.398, x + 0.040, 1.540, 0.012, 3); laibung(mb, S, g, 0.022, M["griff_rot"], step=0.1); region(mb, S, g, M["griff_rot"], KEIN, KEIN, off=-0.022); bau.tube(mb, M["griff_rot"], np.array([at(x, 1.408, -0.006), at(x, 1.530, -0.006)]), 0.010, 8)          # Notentriegelung mit Griffmulde
+        n = S.normal(np.array([x]), np.array([1.6]))[0]; R = neigung(S, 1.60); add_box(mb, M["griff_rot"], (0.082, 0.008, 0.184), at(x, 1.600, 0.001), r=0.006, rot=R); add_box(mb, M["rahmen"], (0.056, 0.010, 0.150), at(x, 1.600, 0.003), r=0.006, rot=R); T = mat4(bau.frame_from_axis(n), at(x, 1.600, 0.006))          # rot gerahmtes Tasterfeld in Streifenhöhe
+        add_lathe(mb, M["schraube"], [(0.0, 0.0085), (0.015, 0.0080), (0.018, 0.004)], 18, T); add_lathe(mb, M["rahmen"], [(0.025, 0.0065), (0.027, 0.005), (0.0275, 0.001)], 18, T); add_lathe(mbs["licht_taster"], M["licht_taster"], [(0.018, 0.0055), (0.021, 0.0072), (0.025, 0.0065)], 18, T)
         add_lathe(mbs["licht_tuersignal"], M["licht_tuersignal"], [(0.0, 0.007), (0.012, 0.005), (0.016, 0.0)], 14, mat4(bau.frame_from_axis(S.normal(np.array([x]), np.array([1.90]))[0]), at(x, 1.900, 0.0)))
 
 
@@ -196,12 +196,12 @@ def trittkasten(mb, M, t, side):
 # ====================================================================== Türblatt
 def tuerblatt(M, w, side, t):
     """Schwenkschiebetür (ein Blatt) in Wagenkoordinaten mit Streifen, ovalem Fenster, Griff. Rückgabe Netz, Tasterlicht."""
-    S = FL.Seite(side, w.end); mb, li, gl = MeshBuilder(), MeshBuilder(), MeshBuilder(); g = tuer_polygon(t, 0.009); f, r = oval(t[0]), oval(t[0], 0.036); blatt = g.difference(r); st = unary_union([p for p, _ in streifen(w, side)]); mat = "streifen_kopf" if w.end else "streifen_rot"; A = ga(w)
+    S = FL.Seite(side, w.end); mb, li, gl = MeshBuilder(), MeshBuilder(), MeshBuilder(); g = tuer_polygon(t, 0.009); f, r = oval(t[0]), oval(t[0], 0.036); d = t[3] if len(t) > 3 else 1; xs = t[0] - d * (t[1] / 2 - 0.075); q = rrect(xs - 0.034, 1.500, xs + 0.034, 1.706, 0.033, 5); blatt = g.difference(r).difference(q); st = unary_union([p for p, _ in streifen(w, side)]); mat = "streifen_kopf" if w.end else "streifen_rot"; A = ga(w)
     region(mb, S, blatt.intersection(st), M[mat], A, GB); region(mb, S, blatt.difference(st), M["tuer"], A, GB); region(mb, S, g.difference(f), M["tuer_innenseite"], A, GB, off=-BLATT, innen=True); laibung_aussen(mb, S, g, BLATT, M["gummi"], 0.0)
     region(mb, S, r.difference(oval(t[0], 0.030)), M["fuge"], A, GB, off=-0.002); region(mb, S, oval(t[0], 0.030).difference(f), M["tuer_rahmen"], A, GB, off=0.0005); laibung(mb, S, f, BLATT, M["rahmen"], step=0.2, off0=-0.0005); region(gl, S, f, M["glas_hc"], A, GB, off=-0.004); region(gl, S, f, M["glas_klar"], A, GB, off=-0.036, innen=True)
-    at = lambda x, z, o=0.0: S.place(np.array([x]), np.array([z]), o)[0]; nrm = lambda x, z: S.normal(np.array([x]), np.array([z]))[0]; d = t[3] if len(t) > 3 else 1; xs = t[0] - d * (t[1] / 2 - 0.075)          # Schließkante (Tasterseite)
+    at = lambda x, z, o=0.0: S.place(np.array([x]), np.array([z]), o)[0]; nrm = lambda x, z: S.normal(np.array([x]), np.array([z]))[0]
     n = nrm(t[0] + d * 0.30, 1.93); add_lathe(mb, M["fuge"], [(0.0, 0.0010), (0.013, 0.0010)], 12, mat4(bau.frame_from_axis(n), at(t[0] + d * 0.36, 1.930)), smooth=False)          # Vierkantverschluss
-    q = rrect(xs - 0.026, 1.455, xs + 0.026, 1.735, 0.024, 4); laibung(mb, S, q, 0.026, M["griff_rot"], step=0.1); region(mb, S, q, M["griff_rot"], A, KEIN, off=-0.026)          # rote Griffmulde des Nothandgriffs
+    laibung(mb, S, q, 0.026, M["griff_rot"], step=0.1); region(mb, S, q, M["griff_rot"], A, KEIN, off=-0.026)          # rote Griffmulde des Nothandgriffs
     # innen: Griffstange, Taster
     zs = np.linspace(1.45, 2.25, 5); xg = t[0] - d * 0.40; P = S.place(np.full(5, xg), zs, -BLATT - 0.050); bau.tube(mb, M["edelstahl"], bau.fillet_path([at(xg, 1.45, -BLATT)] + list(P) + [at(xg, 2.25, -BLATT)], 0.03), 0.014, 8)
     return mb, gl, li

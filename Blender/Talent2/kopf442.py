@@ -221,7 +221,7 @@ def baue_wischer(M):
 
 
 # ====================================================================== Scharfenbergkupplung
-def baue_kupplung(mb, me, M):
+def baue_kupplung(mb, me, M, horn=True):
     """Scharfenbergkupplung Typ 10 (Fotos 442 270 und 442 769): Stirnplatte mit Kegel (rechts am Zug) und Trichter, schräges Führungshorn,
     lange Führungsleiste, Kontaktwalze mit Lagerböcken und Klappdeckel (eigenes Netz me). Stirnfläche bei s = 0."""
     z = MA.Z_KUPPLUNG; X = lambda d: XV + d; to = bau.plane_map((X(0), 0, z), (0, 1, 0), (0, 0, 1), (1, 0, 0)); K = M["kupplung_hell"]; hinten = bau.plane_map((X(-0.050), 0, z), (0, 1, 0), (0, 0, 1), (1, 0, 0))
@@ -231,7 +231,7 @@ def baue_kupplung(mb, me, M):
     add_box(mb, M["schraube_dunkel"], (0.12, 0.150, 0.022), (X(-0.075), 0.085, z), r=0.006); add_box(mb, M["kupplung_hell"], (0.05, 0.050, 0.030), (X(-0.10), 0.150, z + 0.004), r=0.004)          # Kuppelbügel im Trichter
     prof = [(0.108, 0.0), (0.107, 0.018), (0.100, 0.050), (0.085, 0.085), (0.064, 0.112), (0.045, 0.128), (0.0, 0.132)]; add_lathe(mb, M["kegel"], prof, 28, mat4(bau.rot_y(math.pi / 2), (X(0), kc[0], z))); add_box(mb, M["fuge"], (0.09, 0.075, 0.070), (X(0.088), kc[0] + 0.030, z)); add_box(mb, M["kupplung"], (0.05, 0.034, 0.084), (X(0.112), kc[0] + 0.004, z), r=0.006); add_box(mb, M["kupplung"], (0.10, 0.075, 0.018), (X(0.060), kc[0] + 0.090, z), r=0.004)
     for a in (0.112, -0.122): add_lathe(mb, M["messing"], [(0.0, -0.02), (0.012, -0.02), (0.013, 0.006), (0.021, 0.006), (0.021, -0.01)], 20, mat4(bau.rot_y(math.pi / 2), (X(0.0), 0.004, z + a)))
-    bau.tube(mb, K, bau.fillet_path([(X(-0.03), 0.020, z - 0.150), (X(0.05), 0.040, z - 0.165), (X(0.17), 0.110, z - 0.230), (X(0.275), 0.205, z - 0.330)], 0.06), 0.0175, 10)          # Führungshorn
+    if horn: bau.tube(mb, K, bau.fillet_path([(X(-0.03), 0.020, z - 0.150), (X(0.05), 0.040, z - 0.165), (X(0.17), 0.110, z - 0.230), (X(0.275), 0.205, z - 0.330)], 0.06), 0.0175, 10)          # Führungshorn
     bau.extrude_2d(mb, K, smooth_poly([(-0.225, -0.100), (-0.420, -0.158), (-0.440, -0.172), (-0.400, -0.182), (-0.225, -0.146)], 0.007, 3), 0.032, hinten)          # Führungsleiste
     add_box(mb, M["kupplung"], (0.24, 0.42, 0.25), (X(-0.170), 0.01, z), r=0.03); bau.cylinder(mb, M["kupplung"], (X(-0.25), 0, z), (X(-1.60), 0, z - 0.02), 0.088, 20); bau.cylinder(mb, M["kupplung"], (X(-0.62), 0, z), (X(-0.68), 0, z), 0.150, 24); bau.cylinder(mb, M["schraube_dunkel"], (X(-0.68), 0, z), (X(-0.74), 0, z), 0.110, 20)
     for s in (-1, 1):

@@ -43,6 +43,11 @@ class Schilder:
         W, H = (b, h) if b else [q * k for q in self.masse[name]]; kopf = w.end and x + W / 2 > XN - FL.S_ROHR; m = max(2, int(W / (0.08 if kopf else 9.0)) + 2); n = max(2, int(H / 0.09) + 2); a, c = np.meshgrid(np.linspace(-W / 2, W / 2, m), np.linspace(-H / 2, H / 2, n), indexing="ij"); a, c = a.ravel(), c.ravel(); X, Z = x + a, z + c; S = FL.Seite(side, w.end); P, N = S.place(X, Z, off), S.normal(X, Z); f = feld or self.F[name]; s = (a + W / 2) / W; s = 1 - s if side > 0 else s
         mb.add(P, [(i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1) for i in range(m - 1) for j in range(n - 1)], mat or self.mat, normals=N, uvs=np.stack([f[0] + s * (f[2] - f[0]), f[1] + (c + H / 2) / H * (f[3] - f[1])], 1), flip_to=N)
 
+    def front(self, mb, name, y, z0, z1, b):
+        """Schild auf dem Bug (Mitte y, Höhen z0 bis z1), Leserichtung von vorn."""
+        a, c = np.meshgrid(np.linspace(-b / 2, b / 2, 7), np.linspace(0, 1, 6), indexing="ij"); a, c = a.ravel(), c.ravel(); K = FL.KopfVorn(); P, N = K.place(y + a, z0 + c * (z1 - z0), OFF), K.normal(y + a, z0 + c * (z1 - z0)); f = self.F[name]
+        mb.add(P, [(i * 6 + j, (i + 1) * 6 + j, (i + 1) * 6 + j + 1, i * 6 + j + 1) for i in range(6) for j in range(5)], self.mat, normals=N, uvs=np.stack([f[0] + (a / b + 0.5) * (f[2] - f[0]), f[1] + c * (f[3] - f[1])], 1), flip_to=N)
+
     def _zeichen(self, mb, w, side, x, z0, k, mat):
         """ICE-Schriftzug als Fläche: linke untere Ecke für den Betrachter, k = Maßstab."""
         S = FL.Seite(side, w.end); g = lambda p: shapely.affinity.translate(shapely.affinity.scale(p, xfact=(k if side < 0 else -k), yfact=k, origin=(0, 0)), x + (ICE_B * k / 2) * (1 if side > 0 else -1), z0)
@@ -57,6 +62,7 @@ class Schilder:
                 z = "1" if (w.klasse == (1,) or (w.klasse == (1, 2) and x > 0)) else "2"; self.seite(mb, "k" + z, w, side, x, 2.582); pl = BE.PLAETZE[w.name]; self.seite(mb, f"pl_{w.name}_{i if len(pl) > i and pl[i] else 0}", w, side, x, 2.094)
                 S = FL.Seite(side, w.end); region(mb, S, box(x - 0.2205, 2.180, x + 0.2205, 2.412).difference(box(x - 0.189, 2.202, x + 0.189, 2.391)), M["rahmen_anzeige"], KEIN, KEIN, off=0.0008); self.seite(zv, None, w, side, x, 2.2965, 0.0010, 0.378, 0.189, self.ziel, F(0))
             (self._ende if w.end else self._mitte)(mb, w, side); self._tueren(mb, w, side)
+        if w.end: self.front(mb, "db", 0.0, 1.506, 1.668, 0.285)
         self._dach(mb, w); mb.build(name + "_Schilder", coll, parent); o = zv.build(name + "_Zugziel", coll, parent) if zv.verts else None
         if o: o["zugziel_zeilen"] = self.zeilen
         out["ziel"] = o
@@ -81,8 +87,8 @@ class Schilder:
     def _tueren(self, mb, w, side):
         """Bildzeichen zwischen Fensterband und Tür, kleine Felder unter dem Notgriff."""
         for t in w.tuer(side):
-            d = t[3]; xg = t[0] - d * (t[1] / 2 + MA.TASTER); a = "rolli" if w.name == "W6" and abs(t[0]) < 9 else "rad" if w.name == "W4" and abs(t[0]) < 9 else "kind" if w.name == "W3" else "ruhe" if w.end else None; self.seite(mb, "notgriff", w, side, xg, 1.365)
-            for i, n in enumerate(["restaurant", "kind"] if w.name == "W3" else [a] if a else []): self.seite(mb, n, w, side, xg, 2.690 - 0.135 * i if w.name != "W3" or side > 0 else 3.040 - 0.135 * i)
+            d = t[3]; xg = t[0] - d * (t[1] / 2 + MA.TASTER); a = "rolli" if w.name == "W6" and abs(t[0]) < 9 else "rad" if w.name == "W4" and abs(t[0]) < 9 else "kind" if w.name == "W3" else None; self.seite(mb, "notgriff", w, side, xg, 1.395)
+            for i, n in enumerate(["restaurant", "kind"] if w.name == "W3" else ["ruhe", "gepaeck"] if w.end else [a, "gepaeck"] if a else ["gepaeck"]): self.seite(mb, n, w, side, xg, 2.690 - 0.135 * i if w.name != "W3" or side > 0 else 3.040 - 0.135 * i)
 
     def _dach(self, mb, w):
         """Warnzeichen auf dem Dach."""
