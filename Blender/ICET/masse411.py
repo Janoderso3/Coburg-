@@ -109,7 +109,8 @@ def wagen(tz=1176):
 # Streifen (Vorbild: heutiges Aussehen mit grünem Bugteil); Endwagen in s, Mittelwagen in x
 STREIFEN_EW = dict(vorn=(3.987, 4.255), kopf=(5.854, 12.840), schild=(13.500, 17.020), luecke=(17.020, 17.750), rot=(17.750, S_KANTE))
 DB_EW = (12.840, 13.432)                               # Feld mit dem DB-Zeichen
-DB_MW = {"W2": 1.395, "W3": -7.05, "W4": -1.395, "W5": -1.395, "W6": -1.395}
+DB_MW = {"W2": (1.395, -6.930), "W3": (9.240, -9.400), "W4": (6.930, -1.395), "W5": (6.930, -1.395), "W6": (6.930, -1.395)}          # x links, rechts (Zeichnung, Fotos DB169069 und DB175478)
+RESTAURANT_L = (-3.475, -0.805)                        # Lücke im linken Streifen des 411.2 für „BordRestaurant“
 ICE_S = (4.411, 5.757, 1.180, 1.820)                   # Schriftzug ICE am Endwagen
 LAMELLEN_EW = (23.400, 23.900)                         # Lüftungsgitter im Glasband
 GELB_EW = (8.644, 8.744, 2.780, 3.440)                 # gelber Streifen der 1. Klasse neben der Tür

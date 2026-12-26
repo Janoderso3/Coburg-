@@ -22,6 +22,9 @@ def zr(y): return float(np.interp(abs(y), _y, _z))
 def xe(s): return XN - s
 
 
+C_VENT = (0.919, 1.152)                                # Querlage der seitlichen Dachlüfter
+
+
 def neig(y):
     n = D.normal(np.array([0.0]), np.array([float(y)]))[0]; return rot_x(-math.atan2(n[1], n[2]))
 
@@ -30,7 +33,7 @@ def neig(y):
 def klappen(w):
     """Klappen (x0, x1, Art) auf dem Dach."""
     if w.end: return [(xe(7.103), xe(5.150), "front"), (xe(15.175), xe(13.151), "klein")]
-    s = -1 if w.name in ("W4", "W5", "W6") else 1; f = lambda a, b, k: (min(s * a, s * b), max(s * a, s * b), k); return [f(9.030, 10.447, "luefter"), f(7.621, 9.030, "zwei")]
+    s = 1 if w.name == "W2" else -1; f = lambda a, b, k: (min(s * a, s * b), max(s * a, s * b), k); return [f(9.030, 10.447, "luefter"), f(7.621, 9.030, "zwei")]
 
 
 def oeffnungen(w):
@@ -40,8 +43,9 @@ def oeffnungen(w):
         m = (a + b) / 2
         if k == "front": out.append((box(b - 1.10, -0.80, b - 0.35, 0.80), "gitter"))
         elif k == "klein": out += [(box(m - 0.27, -0.88, m + 0.27, -0.76), "gitter")] + [(box(x - 0.025, y - 0.14, x + 0.025, y + 0.14), "schlitz") for x in (a + 0.07, b - 0.07) for y in (-0.52, 0.62)]
-        elif k == "luefter": out += [(Point(m + d, 0).buffer(0.315, quad_segs=9), "luefter") for d in (-0.345, 0.345)] + [(box(a + 0.16, *sorted((s * 0.60, s * 0.87))[:1], b - 0.16, sorted((s * 0.60, s * 0.87))[1]), "gitter") for s in (1, -1)]
+        elif k == "luefter": out += [(Point(m + d, 0).buffer(0.315, quad_segs=9), "luefter") for d in (-0.345, 0.345)]
         else: out += [(box(m - 0.03, y - 0.20, m + 0.03, y + 0.20), "schlitz") for y in (-0.55, 0.55)]
+    if not w.end: d = 1 if w.name == "W2" else -1; x0, x1 = sorted((d * 7.950, d * 9.010)); out += [(box(x0, min(s * C_VENT[0], s * C_VENT[1]), x1, max(s * C_VENT[0], s * C_VENT[1])), "gitter") for s in (1, -1)]          # seitliche Dachlüfter (Zeichnung z 3,50 bis 3,70)
     return out
 
 

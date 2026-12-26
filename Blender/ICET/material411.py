@@ -50,6 +50,8 @@ def materialien():
     M["glas_scheinwerfer"] = P("Glas Scheinwerfer", (0.42, 0.29, 0.25), rough=0.02, alpha=0.11, spec=1.0, coat=1.0, coat_rough=0.0)          # bedampfte Heizscheibe, schimmert kupfern
     M["reflektor"] = P("Reflektor", (0.86, 0.87, 0.88), rough=0.09, metal=1.0)
     M["schriftgrau"] = P("Schrift ICE", srgb(134, 149, 152), rough=0.3, coat=0.8, coat_rough=0.05)
+    M["schriftgrau_hell"] = P("Schrift ICE hell", srgb(172, 176, 176), rough=0.3, coat=0.8, coat_rough=0.05)
+    M["rahmen_anzeige"] = P("Anzeige Rahmen", (0.022, 0.020, 0.026), rough=0.25, coat=0.6)
     M["gelb_klasse"] = P("Lack Streifen 1. Klasse", srgb(240, 182, 24), rough=0.30, coat=0.7, coat_rough=0.05)
     M["glas_hc"] = P("Glas Fenster", (0.013, 0.016, 0.019), rough=0.010, alpha=0.55, spec=1.0, coat=1.0, coat_rough=0.0)
     M["glas_klar"] = P("Glas Fenster innen", (0.30, 0.33, 0.33), rough=0.02, alpha=0.06, spec=0.6)

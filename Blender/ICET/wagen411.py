@@ -66,12 +66,9 @@ def streifen(w, side):
         K = MA.STREIFEN_EW; f = XN; out.append((Polygon([(f - 3.99, z0), (f - 3.99, z1), (f - 4.232, z1), (f - 4.278, z0)]), "streifen_kopf"))
         for k, m in (("kopf", "streifen_kopf"), ("schild", "streifen_kopf"), ("rot", "streifen_rot")): out.append((box(f - K[k][1], z0, f - K[k][0], z1), m))
         return out
-    a, b = -MA.X_KANTE, MA.X_KANTE; x = MA.DB_MW[w.name]; weg = [box(x - 0.335, 0, x + 0.335, 9)]
-    if w.art == "rest" and side > 0: weg.append(box(*RESTAURANT_L, 9))
+    a, b = -MA.X_KANTE, MA.X_KANTE; x = MA.DB_MW[w.name][0 if side > 0 else 1]; weg = [box(x - 0.335, 0, x + 0.335, 9)]
+    if w.art == "rest" and side > 0: weg.append(box(MA.RESTAURANT_L[0], 0, MA.RESTAURANT_L[1], 9))
     return [(box(a, z0, b, z1).difference(unary_union(weg)), "streifen_rot")]
-
-
-RESTAURANT_L = (-4.950, 0, 1.450)                      # Lücke im Streifen für den Schriftzug BordRestaurant (linke Seite, 411.2)
 
 
 # ====================================================================== Seitenwand

@@ -1,6 +1,8 @@
 """Kopf des ICE T: GFK-Haut mit Frontscheibe, seitlichem Glasband, Leuchten, Spitzenlicht, zweiteiliger Bugklappe, Kuppelraum mit
 Scharfenbergkupplung, Bahnräumer, Wischer. Umrisse (y, z) und (s, z) aus den Pressefotos und der DB-Zeichnung (masse411)."""
 import math
+import os
+import sys
 import numpy as np
 import shapely
 import shapely.affinity
@@ -234,13 +236,14 @@ def wischerbock(mb, M):
 # ====================================================================== Kupplung
 def baue_kupplung(mb, me, M):
     """Scharfenbergkupplung Typ 10 (Stirnfläche bei s = 0, ausgefahren) aus dem Talent-2-Baukasten, dazu das lange Führungshorn."""
-    import kopf442 as K2, masse442 as M2
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../Talent2"); p in sys.path or sys.path.append(p); import kopf442 as K2, masse442 as M2
     alt = K2.XV, M2.Z_KUPPLUNG; K2.XV, M2.Z_KUPPLUNG = XN, Z_KUPPLUNG
     try: K2.baue_kupplung(mb, me, M)
     finally: K2.XV, M2.Z_KUPPLUNG = alt
 
 
 Z_KUPPLUNG = 1.025
+KLAPPE_WEG = [(0.0, 0.0, 0.0), (0.0, -0.05, 0.0), (4.0, -0.10, 0.05), (8.0, -0.15, 0.10), (52.0, -0.85, 0.80)]          # Bahn der linken Klappenhälfte um (XN, 0): Drehwinkel, Weg x, Weg y (rechnerisch ohne Berührung)
 EINFAHREN = 0.420                                      # Weg der Kupplung beim Einfahren
 
 
