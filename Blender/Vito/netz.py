@@ -171,12 +171,12 @@ class Netz:
         if deckel: pr += [(0, L)]
         return self.dreh(mat, pr, p0, p1 - p0, n, mx=mx)
 
-    def dreh(self, mat, profil, ort=(0, 0, 0), achse=(0, 0, 1), n=24, a0=0.0, a1=360.0, winkel=30.0, mx=None, uv=False):
+    def dreh(self, mat, profil, ort=(0, 0, 0), achse=(0, 0, 1), n=24, a0=0.0, a1=360.0, winkel=30.0, mx=None, uv=False, wende=False):
         """Drehkörper: profil [(r, h)…] um die Achse; Profil von unten nach oben mit der Außenseite rechts."""
         pr = A(profil, float); voll = abs(a1 - a0 - 360) < 1e-6; k = n if voll else n + 1
         w = np.radians(a0 + (a1 - a0) * np.arange(k) / n); m = basis(achse); m[:3, 3] = ort
         P = np.stack([np.outer(pr[:, 0], np.cos(w)), np.outer(pr[:, 0], np.sin(w)), np.repeat(pr[:, 1:2], k, 1)], -1)
-        T = gitter_t(len(pr), k, ring_v=voll)[:, [0, 2, 1]]; P = P.reshape(-1, 3); U = None
+        T = gitter_t(len(pr), k, ring_v=voll); T = T if wende else T[:, [0, 2, 1]]; P = P.reshape(-1, 3); U = None
         if uv: rm = max(pr[:, 0].max(), 1e-9); U = .5 + .5 * P[:, :2] / rm
         P = P @ m[:3, :3].T + m[:3, 3]; q = Netz().dazu(P, T, mat, U=U, winkel=winkel); return self.anhang(q, mx)
 
@@ -209,9 +209,13 @@ class Netz:
             o0 = T2; o1 = T2[:, [0, 2, 1]] + (len(W) - 1) * k; Tf = np.concatenate([Tf, o0, o1])
         q.dazu(Pf, Tf, mat, U=U, winkel=winkel); return self.anhang(q, mx)
 
-    def flaeche(self, mat, P, uv=None, wende=False, ring_u=False, ring_v=False, winkel=None, N=None):
-        """Gitterfläche P (nu,nv,3) als Dreiecke; Normalen aus Nachbarn (glatt) oder mit Knickwinkel."""
-        P = A(P, float); nu, nv = P.shape[:2]; T = gitter_t(nu, nv, ring_u, ring_v); T = T[:, [0, 2, 1]] if wende else T
+    def flaeche(self, mat, P, uv=None, wende=False, ring_u=False, ring_v=False, winkel=None, N=None, nach=None):
+        """Gitterfläche P (nu,nv,3) als Dreiecke; Normalen aus Nachbarn (glatt) oder mit Knickwinkel.
+        nach = Richtung, in die die Vorderseite zeigen soll ('aus' = weg von der Mitte); ersetzt wende."""
+        P = A(P, float); nu, nv = P.shape[:2]; T = gitter_t(nu, nv, ring_u, ring_v)
+        if nach is not None:
+            q = P.reshape(-1, 3); g = np.cross(q[T[:, 1]] - q[T[:, 0]], q[T[:, 2]] - q[T[:, 0]]); d = q[T].mean(1) - q.mean(0) if isinstance(nach, str) else A(nach, float); wende = (g * d).sum() < 0
+        T = T[:, [0, 2, 1]] if wende else T
         U = None if uv is None else A(uv, float).reshape(-1, 2)
         return self.dazu(P.reshape(-1, 3), T, mat, None if N is None else A(N).reshape(-1, 3), U, winkel=80 if winkel is None else winkel)
 

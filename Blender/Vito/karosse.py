@@ -38,6 +38,18 @@ def maul(P):
     x, z = np.abs(P[..., 0]), P[..., 2]; g = np.interp(z, [.40, .44, .47, .50, .55, .60, .66, .72], [.10, .285, .345, .385, .425, .452, .478, .50]); return .009 * F.stufe(g - .004, g + .008, x) * F.stufe(.62, .54, z) + .009 * F.stufe(.456, .444, z) * F.stufe(g + .012, g - .012, x)
 
 
+def _oberkante(th, fein):
+    """Oberer Teil des Hecks ab z = 1,50: Strahlen je Spalte so verteilt, dass die Reihen der Kante Heck/Dach folgen."""
+    O = A([0, F.YN_H, 1.50]); D = lambda ph: np.stack([np.sin(th) * np.cos(ph), -np.cos(th) * np.cos(ph), np.sin(ph)], -1)
+    def g1(P): x = np.abs(P[..., 0]); b = F._yt(P[..., 2]) - .052 * np.minimum(x, 1.1) ** 2 - .108 * np.minimum(x, 1.1) ** 4; return F.smax(-P[..., 1] - b, x - F.seite(P[..., 1], P[..., 2]), .075)
+    def g2(P): return P[..., 2] - F.dach(P[..., 0], P[..., 1]) - .004
+    lo, hi = np.full(len(th), .3), np.full(len(th), 1.25)
+    for _ in range(22):
+        m = (lo + hi) / 2; d = D(m); r1 = np.linalg.norm(strahl(g1, O, d, .02, 1.6, 60)[0] - O, axis=-1); r2 = np.linalg.norm(strahl(g2, O, d, .02, 1.6, 60)[0] - O, axis=-1); w = r1 < r2; lo = np.where(w, m, lo); hi = np.where(w, hi, m)
+    pe = (lo + hi) / 2; t = np.r_[np.linspace(.08, .72, int(7 / fein)), np.linspace(.77, .96, int(6 / fein)), 1.0]; o = np.r_[np.linspace(.05, .30, int(5 / fein)), .5, .75, 1.0]
+    ph = np.r_[t[:, None] * pe, pe + o[:, None] * (np.radians(72) - pe)]; d = np.stack([np.sin(th) * np.cos(ph), -np.cos(th) * np.cos(ph), np.sin(ph)], -1); P, _ = strahl(F.f_heck, O, d, .02, 1.6, 80); return P, gradient(F.f_heck, P, 2e-3)
+
+
 def rohflaechen(fein=1.0):
     """S Seite, V Front, H Heckklappe mit D-Säule, B Stoßfänger hinten: jeweils Netz der rechten Hälfte."""
     P, y, k1, k2 = F.netz_seite(fein); S = Netz()
@@ -50,8 +62,8 @@ def rohflaechen(fein=1.0):
     if e.any(): Nv = np.where(e > 1e-6, einheit(np.cross(np.gradient(Pv, axis=1), np.gradient(Pv, axis=0))), Nv); Nv *= np.sign((Nv * [0, 1, 0]).sum(-1, keepdims=True) + (Nv * [1, 0, 0]).sum(-1, keepdims=True))
     Pv[:, -1] = _auf(Pv[:, -1], z, sv); V = Netz().flaeche('plaste', Pv, N=Nv)
     # Heckklappe und D-Säule
-    zu = np.r_[np.arange(.345, 1.50, .026 * fein)]; m = int(13 / fein); z = np.r_[zu, np.full(m, 1.50)]; ph = np.radians(np.r_[np.zeros(len(zu)), np.linspace(5, 69, m)]); th = np.radians(np.r_[np.linspace(0, 58, int(15 / fein)), np.linspace(58, 90, int(20 / fein))[1:]])
-    Ph, Nh = F.strahlen(F.f_heck, F.YN_H, z, th, -1, ph); H = Netz().flaeche('lack_h', Ph, N=Nh, wende=True)
+    zu = np.arange(.345, 1.50, .026 * fein); th = np.radians(np.r_[np.linspace(0, 58, int(15 / fein)), np.linspace(58, 90, int(20 / fein))[1:]]); Pu, Nu = F.strahlen(F.f_heck, F.YN_H, np.r_[zu, 1.50], th, -1); Po, No = _oberkante(th, fein)
+    Ph = np.r_[Pu, Po]; Nh = np.r_[Nu, No]; H = Netz().flaeche('lack_h', Ph, N=Nh, wende=True)
     z = np.r_[.165, .172, np.arange(.18, .76, .018 * fein)]; th = np.radians(np.r_[np.linspace(0, 58, int(14 / fein)), np.linspace(58, 90, int(20 / fein))[1:]]); Pb, Nb = F.strahlen(F.f_stoss, F.YN_H, z, th, -1); Pb[:, -1] = _auf(Pb[:, -1], z, sh); B = Netz().flaeche('plaste', Pb, N=Nb, wende=True)
     return S, V, H, B
 
@@ -133,19 +145,24 @@ def _x_auf(f, y, z):
     y, z = np.broadcast_arrays(A(y, float), A(z, float)); O = np.stack([np.zeros_like(y), y, z], -1); P, _ = strahl(f, O, A([1., 0, 0]), .0, 1.2, 120); return P
 
 
+def _gap_x():
+    hf = U.haubenfuge(); w = (hf[:, 0] > 2.0) & (hf[:, 1] > .87) & (hf[:, 0] < 2.45); P = _x_auf(F.f_vorn, hf[w, 0], hf[w, 1]); return P[:, :2]
+
+
 def haube(nu=6, nv=5):
-    hf = U.haubenfuge(); yo = np.interp; z = lambda y: np.interp(y, hf[:, 0], hf[:, 1])
-    C = [(2.517, .893), (2.506, .922), (2.480, .953), (2.41, .998), (2.27, 1.055), (2.08, 1.119), (1.90, 1.168), (1.765, 1.193)]
-    K = [(.500, 2.466, .888), (.505, 2.456, .905), (.516, 2.436, .921), (.556, 2.376, .948), (.640, 2.240, 1.008), (.722, 2.030, 1.074), (.772, 1.820, 1.119), (.797, 1.655, 1.186)]
-    ye = [2.418, 2.404, 2.384, 2.33, 2.19, 1.98, 1.78, 1.6155]; E = _x_auf(F.f_vorn, ye, [float(z(q)) for q in ye]); N = []
-    for (cy, cz), k, e in zip(C, K, E):
+    """Motorhaube, rechte Hälfte als Gitter [vorn→hinten][Mitte→rechts]; der Außenrand liegt genau auf der Haubenfuge."""
+    hf = U.haubenfuge(); z = lambda y: np.interp(y, hf[:, 0], hf[:, 1])
+    C = [(2.517, .893), (2.506, .922), (2.480, .953), (2.41, .998), (2.27, 1.055), (2.08, 1.119), (1.93, 1.161), (1.835, 1.182), (1.765, 1.194)]
+    K = [(.500, 2.466, .888), (.505, 2.456, .905), (.516, 2.436, .921), (.553, 2.376, .945), (.640, 2.235, 1.014), (.715, 2.030, 1.079), (.768, 1.860, 1.124), (.800, 1.740, 1.151), (.824, 1.640, 1.174)]
+    ye = list(np.r_[np.interp([.575, .592, .613, .665], *(lambda q: (q[::-1, 0], q[::-1, 1]))(_gap_x())), 2.18, 1.98, 1.82, 1.70, 1.6155]); E = _x_auf(F.f_vorn, ye, [float(z(q)) for q in ye]); N = []
+    for i, ((cy, cz), k, e) in enumerate(zip(C, K, E)):
         k = A(k); c = A([0, cy, cz]); r = [c]
         for t in (.36, .70): r.append(A([t * k[0], cy + (k[1] - cy) * t ** 2, cz + (k[2] - cz) * t ** 2.4]))
-        r.append(k); m = (k + e) / 2; q = einheit(np.cross(e - k, [0, 1, 0])); r.append(m + (q if q[2] > 0 else -q) * .0045); r.append(e); N.append(r)
+        r.append(k); m = (k + e) / 2; q = einheit(np.cross(e - k, [0, 1, 0])); r.append(m + (q if q[2] > 0 else -q) * .06 * np.linalg.norm(e - k)); r.append(e); N.append(r)
     P, u, v = netzflaeche(N, nu, nv, knick_v=(3,), spiegel=True)
     # Rand genau auf die Fuge legen, Unterschied bis zur Haubensicke auslaufen lassen; Fugenbreite freilassen
-    m = P.shape[1]; c = (m - 1) // 2; kn = c + 3 * nv; yk = P[:, -1, 1]; R = _x_auf(F.f_vorn, yk, z(yk)); NN = gradient(F.f_vorn, R, 3e-3); ta = np.gradient(R, axis=0); q = einheit(np.cross(ta, NN)); q = np.where((q[:, 2:] < 0), -q, q); R = R + q * .0020
-    d = R - P[:, -1]; w = np.clip((np.arange(m) - kn) / (m - 1 - kn), 0, 1); P = P + d[:, None] * w[None, :, None]; dl = d * [-1, 1, 1]; P = P + dl[:, None] * w[::-1][None, :, None]; return P
+    m = P.shape[1]; kn = 3 * nv; yk = P[:, -1, 1]; R = _x_auf(F.f_vorn, yk, z(yk)); NN = gradient(F.f_vorn, R, 3e-3); ta = np.gradient(R, axis=0); q = einheit(np.cross(ta, NN)); q = np.where((q[:, 2:] < 0), -q, q); R = R + q * .0020
+    d = R - P[:, -1]; w = np.clip((np.arange(m) - kn) / (m - 1 - kn), 0, 1); return P + d[:, None] * w[None, :, None]
 
 
 def scheibe(nu=5, nv=18):
@@ -161,3 +178,31 @@ def dachgitter(ny=44):
     P = np.zeros((len(t), len(x), 3)); P[..., 0] = x; P[..., 1] = yv + (yh - yv) * t[:, None]; P[..., 2] = F.dach(P[..., 0], P[..., 1])
     si = lambda a: F.stufe(a - .0125, a - .006, x) * F.stufe(a + .0125, a + .006, x); y = P[..., 1]; lang = F.stufe(.47, .42, y) * F.stufe(-2.36, -2.30, y); P[..., 2] -= .0055 * (si(.4275) + si(.547)) * lang
     z0 = np.interp(x, s[:, 0], s[:, 2]); P[0, :, 2] = z0 - .004; P[1, :, 2] = np.minimum(P[1, :, 2], z0 + .004); return P
+
+
+def ganz(n):
+    """Rechte Hälfte um die gespiegelte linke ergänzen und in der Mitte verschweißen."""
+    q = Netz(); q += n; q += n.gespiegelt(); return verschweisse(q)
+
+
+def scheibenteile():
+    """Frontscheibe: klares Glas, schwarzer Siebdruckrand, Leiste unten; ganze Breite."""
+    P = scheibe(); n = Netz().flaeche('glas', P); Q = np.stack(np.meshgrid(np.linspace(0, 1, P.shape[0]), np.linspace(0, 1, P.shape[1]), indexing='ij'), -1).reshape(-1, 2)
+    q = lambda p: np.c_[np.abs(p[:, 0]), p[:, 2]]; r = A([[.752, 1.198], [.738, 1.322], [.722, 1.468], [.706, 1.594], [.690, 1.692]])
+    x = np.linspace(0, .92, 13); unten = np.c_[x * .707, 1.262 - .020 * x ** 2.1]; oben = np.c_[.14 + (.648 - .14) * x, 1.671 - .015 * ((.14 + .508 * x) / .648) ** 2.1]
+    ecke = rund([oben[-1], (.650, 1.656), (.707, 1.2415), unten[-1]], [0, .030, .035, 0]); innen_ = Polygon(np.r_[[(0, 1.590), (.070, 1.590), (.094, 1.602), (.124, 1.664)], oben[:-1], ecke, unten[::-1][1:]])
+    g, rand = schneide(n, innen_, q)[:2]; return ganz(g), ganz(rand.umbenannt(glas='scheibenrand'))
+
+
+def dachkanal():
+    """Kanal zwischen Dach und Seitenwand mit Leiste (rechts); vorn schwarz, dahinter in Wagenfarbe."""
+    n = Netz(); y = np.r_[np.linspace(1.56, .80, 26), np.linspace(.72, -2.440, 36), -2.468]; s = scheibe(1, 25)[-1]; hr = F.holm(np.minimum(y, 1.60)); ob = np.interp(y, *(lambda e: (e[::-1, 1], e[::-1, 0]))(scheibe(6, 3)[:, -1])); zs = np.interp(y, *(lambda e: (e[::-1, 1], e[::-1, 2]))(scheibe(6, 3)[:, -1]))
+    v = y > .79; xi = np.where(v, ob, .662); zi = np.where(v, zs, F.dach(.662, y)); xa = hr[:, 0] - F.verjuengung(y, hr[:, 1]) * (y < 0); za = hr[:, 1]
+    t = .012; P = np.stack([np.stack([xi, y, zi], -1), np.stack([xi + .003, y, zi - t], -1), np.stack([xa - .003, y, za - t - .002], -1), np.stack([xa, y, za], -1)], 1)
+    k = int(np.argmax(y < .35)) + 1; n.flaeche('glanz', P[:k], winkel=40); n.flaeche('lack_o', P[k - 1:], winkel=40); return n
+
+
+def windlauf():
+    """Schwarze Abdeckung zwischen Haube und Frontscheibe (ganze Breite)."""
+    h = haube()[-1]; h = h[h[:, 0] >= -1e-9]; s = scheibe(1, len(h))[0]; x = h[:, 0]; sx = np.interp(np.linspace(0, 1, len(h)), np.linspace(0, 1, len(s)), s[:, 0]); a = h + [0, -.004, -.006]; f = lambda i: np.interp(x * .752 / .835, s[:, 0], s[:, i]); e = np.stack([x * .752 / .835, f(1), f(2)], -1)
+    P = np.stack([a + [0, 0, -.03], a, a * .72 + e * .28 + [0, 0, -.020], a * .35 + e * .65 + [0, 0, -.018], e + [0, .010, -.004], e + [0, .002, .0015]], 0); n = Netz().flaeche('plaste', P, winkel=50); E = A([[(.700, 1.700, 1.165), (.836, 1.632, 1.170)], [(.735, 1.545, 1.190), (.836, 1.560, 1.196)]]); n.flaeche('plaste', E, wende=True); return ganz(n)

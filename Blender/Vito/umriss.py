@@ -36,9 +36,12 @@ BOGEN_V, BOGEN_H = bogen(F.YV, F.ZBV), bogen(F.YH, F.ZBH)
 BLINK = Polygon([(1.315 + .034 * np.cos(t), .747 + .0215 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 29)[:-1]])
 
 
-def haubenfuge(n=60):
-    """Haubenfuge in der Seitenansicht: von der Scheibenecke nach vorn bis über den Kühlergrill."""
-    y = np.linspace(1.6, 2.3, n); a = np.c_[y, F.holm(y)[:, 1]]; return np.r_[a, kurve([(2.3, .925), (2.36, .905), (2.395, .888), (2.42, .8785), (2.455, .8785), (2.5, .884), (2.75, .888)], 3)[1:]]
+def haubenfuge(n=60, _m={}):
+    """Haubenfuge in der Seitenansicht: von der Scheibenecke nach vorn; der vordere Teil folgt der Linie der Vorderansicht (Oberkante Scheinwerfer)."""
+    if 'f' not in _m:
+        zf = F.spline1([.50, .5735, .60, .64, .695, .80, .86], [.8785, .8785, .8885, .9055, .9265, .9640, .985]); x = np.linspace(.800, .5735, 24); O = np.stack([x, np.full(24, 1.65), zf(x)], -1); P, _ = F.strahl(F.f_vorn, O, np.array([0, 1., 0]), 0, 1.0, 120); v = P[:, 1:3]
+        y = np.linspace(1.6, v[0, 0] - .10, n); a = np.c_[y, F.holm(y)[:, 1]]; e = v[-1]; _m['f'] = np.r_[a, v, [(e[0] + .03, .8785), (2.5, .884), (2.75, .888)]]
+    return _m['f']
 
 
 LAMPE_HINTEN = kurve([(1.950, .9855), (1.990, .945), (2.020, .905), (2.050, .880), (2.082, .857), (2.106, .840)], 4)      # Kotflügel / Scheinwerfer in der Seitenansicht
