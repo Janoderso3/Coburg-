@@ -150,12 +150,12 @@ def bedienteile(mb, E, T):
     """Hebel, Schalter, Taster und Schilder auf der Platte, Lagen aus den Fotos."""
     A = lambda x, y, w=0.0: auf(mb, x, y, w); L = lambda x, y, n, a, b, w=0.0: schild(A(x, y, w), E, n, a, b)
     taster(A(11.849, .623), E); knebel(A(11.869, .575, 38), E); knebel(A(11.907, .544, 34), E, "kugel"); knebel(A(11.989, .551, 32), E); knebel(A(12.022, .513, 30), E); L(11.849, .623, "druck_l", 0, -21, 38); L(11.869, .575, "kipp_1", 0, -19, 38); L(11.907, .544, "kipp_2", 0, -20, 34); L(11.989, .551, "kipp_3", 0, -20, 32); L(12.022, .513, "kipp_4", 0, -20, 30)
-    T.append(fahrhebel(A(11.9885, .3805), E, "AFB", -.785, von=-.785, bis=.785, titel="AFB: Sollgeschwindigkeit, hinten 0, vorn 230 km/h")); L(11.934, .352, "vsoll", 4, -10)
+    T.append(fahrhebel(A(11.9885, .3805), E, "AFB", .785, von=.785, bis=-.785, titel="AFB: Sollgeschwindigkeit, hinten 0, vorn 230 km/h")); L(11.934, .352, "vsoll", 4, -10)
     f = A(12.076, .348); f.dreh(E["pult_rand"], 0, 0, [(19, 0), (19, 1.6), (17, 2.6), (0, 2.6)], 22, False); m = MeshBuilder(); g = Fl(m, (0, 0, 0), (1, 0, 0), (0, 0, 1)); g.dreh(E["griff_dunkel"], 0, 0, [(15, 0), (14, 11), (12, 13), (0, 13)], 20); g.kasten(E["griff_dunkel"], 0, 4, 9, 36, 2, 20, 2.5); g.kasten(E["rot"], 0, 17, 9.2, 8, 6, 20.3, 1.5); T.append(("Richtungsschalter", m, (f.p(0, 0, 2.6), f.R), dict(achse="z", von=.8, bis=-.8, stand=0.0, stufen=[[-1, .8], [0, 0.0], [1, -.8]], titel="Richtungsschalter: rückwärts, 0, vorwärts"))); L(12.076, .348, "richtung", 0, -27)
-    T.append(fahrhebel(A(12.0265, .233), E, "Fahrschalter", -.785, von=-.785, bis=.785, titel="Zugkraftsteller: hinten 0, vorn volle Zugkraft")); L(11.974, .203, "fahren", 2, -12)
+    T.append(fahrhebel(A(12.0265, .233), E, "Fahrschalter", .785, von=.785, bis=-.785, titel="Zugkraftsteller: hinten 0, vorn volle Zugkraft")); L(11.974, .203, "fahren", 2, -12)
     for y, art, n in ((.105, "platt", "makro"), (.052, "platt", "pult"), (-.053, "kugel", "sand"), (-.108, "platt", "raum")): knebel(A(12.183, y), E, art); L(12.183, y, n, 0, -20)
     for y in (.145, 0.0, -.147): klammer(A(12.152, y), E)
-    T.append(fahrhebel(A(12.0235, -.247), E, "Zugbremse", .74, kopf=17.5, silber=True, von=.74, bis=-.80, titel="Führerbremshebel: vorn Fahren, hinten Voll- und Schnellbremse")); L(11.969, -.214, "bremse", 2, -14)
+    T.append(fahrhebel(A(12.0235, -.247), E, "Zugbremse", -.74, kopf=17.5, silber=True, von=-.74, bis=.80, titel="Führerbremshebel: vorn Fahren, hinten Voll- und Schnellbremse")); L(11.969, -.214, "bremse", 2, -14)
     drehknopf(A(12.142, -.283), E, "schwarz", 0, 10); taster(A(12.132, -.330), E, "weiss", 8.5); drehknopf(A(12.094, -.427, -24), E, "grau", 25); drehknopf(A(11.995, -.573, -38), E, "grau", -20); taster(A(11.959, -.607, -40), E, "weiss"); drehknopf(A(11.929, -.646, -42), E, "hell", 15); L(12.142, -.283, "ep", 0, -21); L(12.132, -.330, "sifa", 0, -20); L(12.094, -.427, "wischer", 0, -25, -24); L(11.995, -.573, "signal", 0, -25, -38); L(11.959, -.607, "scheibe", 0, -22, -40); L(11.929, -.646, "fern", 0, -25, -42)
 
 
