@@ -74,6 +74,7 @@ def _spiegel(p): p = [tuple(q) for q in p]; return p + [(-a, b) for a, b in p[::
 def saal(): return Polygon(_spiegel([(yi(z), z) for z in [FB - .02] + list(WAND[1:10, 0])] + BLENDE + HELL + KEHLE[1:] + SEITE_D[1:] + MITTE_D)).buffer(0)
 def vorraum(): return Polygon(_spiegel([(yi(z), z) for z in [FB - .02] + list(WAND[1:10, 0])] + VORRAUM)).buffer(0)
 def halb(g, side, ya=0.0): return g.intersection(box(ya, 0, 9, 9) if side > 0 else box(-9, 0, -ya, 9))
+def quer(g, side): return g if side > 0 else shapely.affinity.scale(g, -1, 1, origin=(0, 0))          # Querschnitt (y, z) der rechten Seite
 
 
 # ====================================================================== Fenster
@@ -152,7 +153,7 @@ def saaldecke(N, xa, xb, band=True, stege=None, erste=False):
     n = max(1, int(round((xb - xa) / 1.02))); X = np.linspace(xa, xb, n + 1)
     for i, x in enumerate(X[1:-1] if stege is None else stege):
         for s in (1, -1):
-            bahn(hu, M["ablage_steg"], [(a, b - .002) for a, b in GLAS_U[::2] + [GLAS_U[-1]]], x - .007, x + .007, s, von=unten); [bahn(hu, M["fuge_i"], [(a - .001 * (a > 0), b - .001) for a, b in p], x - .0018, x + .0018, s, von=unten) for p in ((KEHLE[0], KEHLE[-1]), (SEITE_D[0], SEITE_D[-1])) if i % 2 == 0]
+            bahn(hu, M["ablage_steg"], [(a, b - .003) for a, b in GLAS_U], x - .007, x + .007, s, von=unten); [bahn(hu, M["fuge_i"], [(a - .001 * (a > 0), b - .001) for a, b in p], x - .0018, x + .0018, s, von=unten) for p in ((KEHLE[0], KEHLE[-1]), (SEITE_D[0], SEITE_D[-1])) if i % 2 == 0]
             if erste and i % 3 == 0: [cylinder(hu, M["ablage_rohr"], (x + d, s * .800, 3.004), (x + d + .05, s * 1.155, 3.052), .0055, 6, caps=False) for d in (-.10, 0, .10)]
             if i % 4 == 1: [bahn(hu, M["schwarz_i"], [(.690, 3.2975), (.670, 3.3085)], x + .55 + .014 * k, x + .558 + .014 * k, s, von=unten) for k in range(5)]          # Lautsprecherschlitze
 
@@ -204,7 +205,7 @@ def vorraumdecke(N, xa, xb, spots=(), mat="wand_i"):
         T = sorted(tuerfeld(t) for t in w.tuer(s) if xa < t[0] < xb); G = [xa] + [q for a, b in T for q in (a - .02, b + .02)] + [xb]
         for a, b in zip(G[::2], G[1::2]): glatt_bahn(N.hu, M["decke_i"], VORRAUM, a, b, s, (0, 1.5)); region(N.hu, N.seite[s], box(a, 2.772, b, 2.950), M[mat], KEIN, GZ, innen=True, uvmap=uv)
         kappe = Polygon(_STURZ + [(STURZ_Y, 3.6), (1.330, 3.6)]).intersection(halb(vorraum(), 1, .5))
-        for a, b in T: glatt_bahn(N.hu, M["decke_i"], [_STURZ[-1], (.990, 3.225), (.840, 3.268), (.680, ZD_V), (0.0, ZD_V)], a - .02, b + .02, s, (0, 1.5)); [ebene_x(N.hu, M["grau_i"], gespiegelt(kappe, s), x, n) for x, n in ((a - .02, -1), (b + .02, 1))]
+        for a, b in T: glatt_bahn(N.hu, M["decke_i"], [_STURZ[-1], (.990, 3.225), (.840, 3.268), (.680, ZD_V), (0.0, ZD_V)], a - .02, b + .02, s, (0, 1.5)); [ebene_x(N.hu, M["grau_i"], quer(kappe, s), x, n) for x, n in ((a - .02, -1), (b + .02, 1))]
     for x, y in spots: T = mat4(np.diag([1.0, -1, -1]), (x, y, ZD_V)); add_lathe(N.hu, M["stahl_blank"], [(.052, .006), (.064, .004), (.066, .0)], 14, T); add_lathe(N.li, M["innenlicht"], [(0.0, .0035), (.052, .0035)], 14, T)
 
 
@@ -236,7 +237,7 @@ def einstieg(N, sch, t, side):
     for z, p, q in ((zs, ym, yo), (zm, ya, ym)): y0, y1 = ab(p, q); ebene_z(hu, M["gummiboden"], box(x0, y0, x1, y1), z, 1, .12)
     for y, z0, z1 in ((ym, zs, zm), (ya, zm, FB)): ebene_y(hu, M["dunkel_i"], box(x0, z0, x1, z1), s * y, s)
     for y, z in ((ym, zm), (ya, FB)): y0, y1 = ab(y - .035, y); ebene_z(hu, M["trittkante"], box(x0, y0, x1, y1), z + .0015, 1); ebene_y(hu, M["trittkante"], box(x0, z - .022, x1, z + .0015), s * (y + .0010), s)
-    for x, n in ((x0, 1), (x1, -1)): ebene_x(hu, M["grau_i"], Polygon([(s * ya, FB), (s * ya, zm), (s * ym, zm), (s * ym, zs), (s * yo, zs), (s * yo, FB)]), x, n)
+    for x, n in ((x0 + .002, 1), (x1 - .002, -1)): ebene_x(hu, M["grau_i"], Polygon([(s * ya, FB), (s * ya, zm), (s * ym, zm), (s * ym, zs), (s * yo, zs), (s * yo, FB)]), x, n)
     # Sturz: Kasten mit Türantrieb, unten Leuchte über der Stufe
     zu = STURZ_U; bahn(hu, M["grau_i"], _STURZ, x0 - .02, x1 + .02, s, von=(.6, 2.0)); bahn(hu, M["dunkel_i"], [(1.150, zu), (1.150, 3.480)], x0 - .02, x1 + .02, s, von=(1.6, 3.2)); y0, y1 = ab(1.092, 1.128); ebene_z(N.li, M["innenlicht"], box(t[0] - .30, y0, t[0] + .30, y1), zu - .0012, -1); add_box(N.au, M["licht_tuersignal"], (.070, .012, .026), (t[0] + .34, s * 1.038, zu + .052)); [add_box(N.au, M["schwarz_i"], (.10, .004, .0035), (t[0] - .34, s * (1.036 - .002 * k), zu + .034 + .010 * k)) for k in range(5)]
 
@@ -308,9 +309,10 @@ def _mantel(mb, mat, g, z0, z1, uv=None):
 def querwand(N, x, ya, h=1.500, side=-1, yb=1.300):
     """Zwischenwand hinter den Rückenlehnen: Buche mit Mittelfuge, Edelstahlkante mit Leuchte, zwei Knöpfe zum Aufhängen."""
     M = N.M; a, b = sorted((side * ya, side * yb)); m = (a + b) / 2; l = b - a; z = FB + h; r = lambda z0: float(yi(z0))
+    a_, b_ = (a - .045, b) if side < 0 else (a, b + .045)          # hinter die gewölbte Wandverkleidung
     for d in (1, -1):
-        ebene_x(N.hu, M["buche_erste"], box(a, FB + .02, b, z - .100), x + d * .020, d, IB.HOLZ); ebene_x(N.hu, M["dunkel_i"], box(m - .0015, FB + .1, m + .0015, z - .1), x + d * .0206, d); ebene_x(N.hu, M["stahl_blank"], box(a, z - .100, b, z), x + d * .021, d); add_box(N.hu, M["stahl_matt"], (.085, l, .010), (x + d * .052, m, z - .004)); add_box(N.hu, M["dunkel_i"], (.030, .46, .016), (x + d * .040, m, z - .045)); add_box(N.li, M["licht_ablage"], (.020, .42, .004), (x + d * .040, m, z - .055)); [add_lathe(N.au, M["stahl_blank"], [(0.0, .030), (.014, .028), (.017, .022), (.013, .014), (.007, .010), (.007, 0.0)], 12, mat4(bau.frame_from_axis(np.array([d, 0.0, 0])), (x + d * .0205, m + q, z - .215))) for q in (-.075, .075)]
-    ebene_z(N.hu, M["stahl_matt"], box(x - .021, a, x + .021, b), z, 1)
+        ebene_x(N.hu, M["buche_erste"], box(a_, FB + .02, b_, z - .100), x + d * .020, d, IB.HOLZ); ebene_x(N.hu, M["dunkel_i"], box(m - .0015, FB + .1, m + .0015, z - .1), x + d * .0206, d); ebene_x(N.hu, M["stahl_blank"], box(a_, z - .100, b_, z), x + d * .021, d); add_box(N.hu, M["stahl_matt"], (.085, l, .010), (x + d * .052, m, z - .004)); add_box(N.hu, M["dunkel_i"], (.030, .46, .016), (x + d * .040, m, z - .045)); add_box(N.li, M["licht_ablage"], (.020, .42, .004), (x + d * .040, m, z - .055)); [add_lathe(N.au, M["stahl_blank"], [(0.0, .030), (.014, .028), (.017, .022), (.013, .014), (.007, .010), (.007, 0.0)], 12, mat4(bau.frame_from_axis(np.array([d, 0.0, 0])), (x + d * .0205, m + q, z - .215))) for q in (-.075, .075)]
+    ebene_z(N.hu, M["stahl_matt"], box(x - .021, a_, x + .021, b_), z, 1)
 
 
 def laufschrift(N, sch, o, d):
@@ -332,7 +334,7 @@ def schrank(N, x0, x1, side, ya, mat="buche_erste", fugen=(), enden=(True, True)
     """Deckenhoher Schrank zwischen |y| = ya und der Seitenwand; fugen = x-Lagen der Türfugen, enden = sichtbare Stirnseiten (hinten, vorn)."""
     M, s = N.M, side; g = halb(schnitt or vorraum(), 1, ya).intersection(box(0, z0, 9, 9)); zo = max(q[1] for q in np.asarray(g.intersection(box(ya - .001, 0, ya + .001, 9)).exterior.coords)); uv = IB.HOLZ
     for x, n, e in ((x0, -1, enden[0]), (x1, 1, enden[1])):
-        if e: ebene_x(N.hu, M[mat], gespiegelt(g, s), x, n, uv)
+        if e: ebene_x(N.hu, M[mat], quer(g, s), x, n, uv)
     ebene_y(N.hu, M[mat], box(x0, z0, x1, zo), s * ya, -s, uv); ebene_y(N.hu, M["stahl_matt"], box(x0, z0, x1, z0 + .100), s * (ya - .0015), -s)
     for x in fugen: ebene_y(N.hu, M["dunkel_i"], box(x - .0022, z0 + .10, x + .0022, zo - .02), s * (ya - .0012), -s)
     if griffe:
@@ -371,11 +373,11 @@ def wc(M, sch, s=1):
     pr = _wcprofil(); f = Polygon([(0, 1.275), (0, .039)] + bog(.053, WC_L, WC_RAD - .040, 11) + [(WC_L, 1.275)]).buffer(0); ebene_z(hu, M["wc_boden"], f, .004, 1); ebene_z(hu, M["decke_i"], f.intersection(box(0, 0, 9, pr[-1][0] + .001)), H, -1); add_lathe(li, M["innenlicht"], [(0.0, .004), (.080, .004)], 16, mat4(np.diag([1.0, -1, -1]), (.60, .70, H))); glatt_bahn(hu, Wd, pr, 0, WC_L, 1, (.6, 1.0))
     quer = lambda y0: Polygon([(y0, 0)] + pr + [(y0, H)]); ebene_x(hu, Wd, quer(.045), .004, 1); ebene_x(hu, Wd, quer(.540), WC_L - .004, -1)
     # Toilette schräg in der Ecke an der Stirnwand (Sitzplan), dahinter Verkleidung mit Spültaste
-    c = np.array([.900, .945]); w = math.radians(225); u = np.array([math.cos(w), math.sin(w)]); v = np.array([-u[1], u[0]]); R3 = np.column_stack([[u[0], u[1], 0], [v[0], v[1], 0], [0, 0, 1.0]]); ecke = Polygon([(WC_L - .005, .78), (WC_L - .005, 1.300), (.72, 1.300)]); saeulenkoerper(hu, M["grau_i"], ecke, 0, .980); t = np.linspace(0, 2 * math.pi, 18, endpoint=False); sitz = lambda k: Polygon([(c + u * ((.225 if math.cos(a) > 0 else .165) * k * math.cos(a)) + v * .180 * k * math.sin(a)).tolist() for a in t])
+    c = np.array([.900, .945]); w = math.radians(225); u = np.array([math.cos(w), math.sin(w)]); v = np.array([-u[1], u[0]]); R3 = np.column_stack([[u[0], u[1], 0], [v[0], v[1], 0], [0, 0, 1.0]]); ecke = bau.smooth_poly([(WC_L - .005, .78), (WC_L - .005, 1.300), (.72, 1.300), (.70, 1.262)], .012, 2); saeulenkoerper(hu, M["grau_i"], ecke, 0, .980); t = np.linspace(0, 2 * math.pi, 30, endpoint=False); sitz = lambda k: Polygon([(c + u * ((.225 if math.cos(a) > 0 else .165) * k * math.cos(a)) + v * .180 * k * math.sin(a)).tolist() for a in t])
     for (z0, k0), (z1, k1) in zip(((.0, .52), (.10, .55), (.28, .78), (.385, 1.0)), ((.10, .55), (.28, .78), (.385, 1.0), (.400, 1.0))): a, b = (np.asarray(sitz(k).exterior.coords)[:-1] for k in (k0, k1)); n = len(a); V = np.vstack([np.column_stack([a, np.full(n, z0)]), np.column_stack([b, np.full(n, z1)])]); hu.add(V, [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], M["keramik"], flip_to=V - [*c, .2])
     saeulenkoerper(hu, M["dunkel_i"], sitz(1.03).difference(sitz(.66)), .400, .424); ebene_z(hu, M["keramik"], sitz(.66), .300, 1); add_box(hu, M["dunkel_i"], (.030, .340, .400), np.array([*(c - u * .205), .620]), rot=R3 @ bau.rot_y(-.12)); add_box(hu, M["stahl_matt"], (.012, .110, .070), np.array([*(c - u * .262), .900]), rot=R3)
     # Waschtisch in der Ecke an der Trennwand: rundes Becken, Armatur, Spiegel, Spender
-    wt = Polygon([(.004, .700), (.180, .700), (.290, .760), (.420, .930), (.560, 1.040), (.600, 1.130), (.600, 1.300), (.004, 1.300)]); b = shapely.geometry.Point(.270, 1.010).buffer(.165, 8); saeulenkoerper(hu, M["wc_blau"], wt.difference(b), .820, .850); saeulenkoerper(hu, M["grau_i"], wt.buffer(-.030), .100, .820, caps=False); add_lathe(hu, M["keramik"], [(.166, .0), (.150, -.060), (.100, -.110), (.030, -.125), (0.0, -.125)], 20, mat4(np.eye(3), (.270, 1.010, .848)), frei=True); tube(hu, M["stahl_blank"], bau.fillet_path([(.110, 1.190, .850), (.110, 1.190, .990), (.200, 1.090, .990)], .03, 3), .013, 8); ebene_x(hu, M["spiegel"], box(.740, 1.02, 1.200, 1.66), .0065, 1); add_box(hu, M["stahl_matt"], (.180, .050, .260), (.480, 1.262, 1.05)); add_box(hu, M["stahl_matt"], (.012, .120, .120), (.012, .620, .980))
+    wt = bau.smooth_poly([(.004, .700), (.180, .700), (.290, .760), (.420, .930), (.560, 1.040), (.600, 1.130), (.600, 1.300), (.004, 1.300)], .055, 3); b = shapely.geometry.Point(.270, 1.010).buffer(.165, 8); saeulenkoerper(hu, M["wc_blau"], wt.difference(b), .820, .850); saeulenkoerper(hu, M["grau_i"], wt.buffer(-.030), .100, .820, caps=False); add_lathe(hu, M["keramik"], [(.180, .0), (.178, .006), (.170, .009), (.160, .006), (.150, -.058), (.120, -.098), (.070, -.120), (.022, -.125), (.022, -.130), (0.0, -.130)], 32, mat4(np.eye(3), (.270, 1.010, .850)), frei=True); tube(hu, M["stahl_blank"], bau.fillet_path([(.110, 1.190, .850), (.110, 1.190, .990), (.200, 1.090, .990)], .03, 3), .013, 8); ebene_x(hu, M["spiegel"], box(.740, 1.02, 1.200, 1.66), .0065, 1); add_box(hu, M["stahl_matt"], (.180, .050, .260), (.480, 1.262, 1.05)); add_box(hu, M["stahl_matt"], (.012, .120, .120), (.012, .620, .980))
     tube(hu, M["stahl_blank"], bau.fillet_path([(WC_L - .004, .640, .78), (1.170, .640, .78), (1.170, .640, 1.10), (WC_L - .004, .640, 1.10)], .03, 2), .012, 6); [add_box(hu, M["stahl_blank"], (.030, .020, .050), (1.222, .600 + .05 * i, 1.62)) for i in range(2)]
     # Tür im Bogen
     n = 6; ra, ri = WC_RAD - .012, WC_RAD - .034; wand_(tu, ta - .02, tb + .02, ra, n, .012, 1.955, "buche_erste", aussen); wand_(tu, ta - .02, tb + .02, ri, n, .012, 1.955, "wc_wand", innen_); P, I = bog(ta - .02, tb + .02, ra, n), bog(ta - .02, tb + .02, ri, n); [senkrecht(tu, M["stahl_matt"], [P[k], I[k]], .012, 1.955, np.array(P[k]) + np.subtract(P[k], P[-1 - k])) for k in (0, -1)]
@@ -389,7 +391,7 @@ def wc_weg(): return wc_winkel(WC_TUER[0] - WC_SCHUB) - wc_winkel(WC_TUER[0])   
 
 
 # ====================================================================== Rollstuhlgerechtes WC (Wagen 22)
-ROLLI = np.array([(-9.748, .000), (-9.400, -.016), (-9.276, -.070), (-9.159, -.177), (-9.030, -.250), (-8.695, -.439), (-8.410, -.470), (-8.125, -.448), (-7.506, .110), (-7.420, .300), (-7.376, .442), (-7.348, .610), (-7.341, .790), (-7.341, 1.290)])
+ROLLI = np.array([(-9.748, .000), (-9.400, -.016), (-9.276, -.070), (-9.159, -.177), (-9.030, -.250), (-8.695, -.439), (-8.410, -.470), (-8.125, -.448), (-7.506, .110), (-7.420, .300), (-7.376, .442), (-7.348, .610), (-7.341, .790), (-7.341, 1.345)])
 ROLLI_M, ROLLI_R, ROLLI_W = np.array([-8.257, .321]), .780, (math.radians(-81), math.radians(-15.5))          # Drehachse, Halbmesser und Winkelbereich der Bogentür
 ROLLI_WEG = math.radians(-60)
 
@@ -403,7 +405,7 @@ def wc_rolli(M, sch):
     b = lambda r, n, w=ROLLI_W: np.array([ROLLI_M + r * np.array([math.cos(t), math.sin(t)]) for t in np.linspace(*w, n)]); st = b(ROLLI_R + .004, 8); bogenwand(hu, M["stahl_matt"], st, 1.945, 2.034, -_sinn(st, ROLLI_M)); k = b(ROLLI_R - .034, 8); bogenwand(hu, Wd, k, 1.945, H, _sinn(k, ROLLI_M)); f = innen.union(Polygon(np.vstack([b(ROLLI_R - .030, 8), [ROLLI_M]]))).buffer(0); ebene_z(hu, M["wc_boden"], f, .004, 1); kante = Polygon(np.vstack([st, [ROLLI_M]])).difference(f); ebene_z(hu, M["stahl_matt"], kante, .006, 1); pr = _wcprofil(); ebene_z(hu, M["decke_i"], f.intersection(box(-99, -9, 9, pr[-1][0])), H, -1); glatt_bahn(hu, Wd, pr, -9.713, -7.376, 1, (.4, 1.0)); [ebene_x(hu, Wd, Polygon([(y, 0)] + pr + [(y, H)]), x, n) for x, n, y in ((-9.713, 1, .03), (-7.376, -1, .74))]
     [add_lathe(li, M["innenlicht"], [(0.0, .004), (.090, .004)], 16, mat4(np.diag([1.0, -1, -1]), (x, y, H))) for x, y in ((-8.95, .35), (-8.05, .30))]
     # Toilette an der hinteren Wand, Stützgriffe beiderseits
-    c = np.array([-9.230, .976]); t = np.linspace(0, 2 * math.pi, 20, endpoint=False); sitz = lambda k: Polygon([(c[0] + (.310 if math.cos(a) > 0 else .170) * k * math.cos(a), c[1] + .185 * k * math.sin(a)) for a in t])
+    c = np.array([-9.230, .976]); t = np.linspace(0, 2 * math.pi, 30, endpoint=False); sitz = lambda k: Polygon([(c[0] + (.310 if math.cos(a) > 0 else .170) * k * math.cos(a), c[1] + .185 * k * math.sin(a)) for a in t])
     for (z0, k0), (z1, k1) in zip(((.0, .50), (.12, .54), (.32, .80), (.455, 1.0)), ((.12, .54), (.32, .80), (.455, 1.0), (.470, 1.0))): a, q = (np.asarray(sitz(k).exterior.coords)[:-1] for k in (k0, k1)); n = len(a); V = np.vstack([np.column_stack([a, np.full(n, z0)]), np.column_stack([q, np.full(n, z1)])]); hu.add(V, [(j, (j + 1) % n, n + (j + 1) % n, n + j) for j in range(n)], M["keramik"], flip_to=V - [*c, .2])
     saeulenkoerper(hu, M["dunkel_i"], sitz(1.02).difference(sitz(.66)), .470, .494); ebene_z(hu, M["keramik"], sitz(.66), .350, 1); quader(hu, M["grau_i"], (-9.713, -9.480), (.600, 1.300), (0, 1.020)); add_box(hu, M["dunkel_i"], (.040, .360, .380), (-9.440, .976, .700), rot=bau.rot_y(-.10)); add_box(hu, M["stahl_matt"], (.010, .130, .080), (-9.476, .976, .940))
     for y in (1.206, .746): tube(hu, M["stahl_blank"], bau.fillet_path([(-9.480, y, .84), (-8.900, y, .84), (-8.900, y, .70), (-9.480, y, .70)], .05, 3), .0155, 10)

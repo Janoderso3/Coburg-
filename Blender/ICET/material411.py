@@ -58,7 +58,7 @@ def materialien():
     for k in ("glas_hc", "glas_klar"): M[k].use_backface_culling = True
     M["glas_fst"] = P("Glas Fuehrerstand Seite", (0.012, 0.015, 0.018), rough=0.010, alpha=0.50, spec=1.0, coat=1.0, coat_rough=0.0); M["glas_fst"].use_backface_culling = True
     M["glas_front"] = P("Glas Front", (0.022, 0.028, 0.034), rough=0.008, alpha=0.26, spec=0.9, coat=1.0, coat_rough=0.0)
-    M["glas_oben"] = P("Glas Front oben", (0.010, 0.014, 0.022), rough=0.008, alpha=0.86, spec=1.0, coat=1.0, coat_rough=0.0)
+    M["glas_oben"] = P("Glas Front oben", (0.010, 0.014, 0.022), rough=0.008, alpha=0.86, spec=1.0, coat=1.0, coat_rough=0.0); M["glas_oben"].use_backface_culling = True
     M["tuer"] = P("Lack Tuer ICE", RAL7035, rough=0.24, coat=1.0, coat_rough=0.03)
     M["tuer_innenseite"] = P("Tuer Innenseite", srgb(196, 201, 203), rough=0.45)
     M["tuer_rahmen"] = P("Tuerrahmen", srgb(158, 163, 165), rough=0.42, metal=0.3)

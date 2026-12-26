@@ -73,7 +73,7 @@ class Schilder:
     def _db(self, mb, w, side, x): self.seite(mb, "db", w, side, x, 1.631)
 
     def _ende(self, mb, w, side):
-        x = MA.xe; self._db(mb, w, side, x(sum(MA.DB_EW) / 2)); s0, s1, z0, z1 = MA.ICE_S; self._zeichen(mb, w, side, x((s0 + s1) / 2), z0, 1.0, self.M["schriftgrau"]); self.seite(mb, "name", w, side, x(11.75), 2.952); self.seite(mb, "psst", w, side, x(6.02), 3.165); self.seite(mb, "wlan", w, side, x(9.085), 2.375); self.seite(mb, "aufkleber", w, side, x(10.079), 2.610, k=0.9)
+        x = MA.xe; self._db(mb, w, side, x(sum(MA.DB_EW) / 2)); s0, s1, z0, z1 = MA.ICE_S; self._zeichen(mb, w, side, x((s0 + s1) / 2), z0, 1.0, self.M["schriftgrau"]); self.seite(mb, "name", w, side, x(11.75), 2.952); self.seite(mb, "psst", w, side, x(6.02), 3.165, off=OFF + 0.0015); self.seite(mb, "wlan", w, side, x(9.085), 2.375); self.seite(mb, "aufkleber", w, side, x(10.079), 2.610, k=0.9)
         self.seite(mb, "nr_" + w.name, w, side, x(14.35), 1.090); self.seite(mb, "an_" + w.name, w, side, x(16.10), 1.105); [self.seite(mb, "dreieck", w, side, x(s), 1.135) for s in (7.60, 21.20)]; k = "1" if w.klasse == (1,) else "2"; self.seite(mb, "k" + k, w, side, x(26.30), 2.360, k=0.62); self.seite(mb, "ruhe", w, side, x(26.30), 2.170, k=0.7)
         if w.klasse == (1,): self.seite(mb, "gelb1", w, side, x(sum(MA.GELB_EW[:2]) / 2), 2.900, off=OFF + 0.0008)
 
@@ -83,7 +83,7 @@ class Schilder:
             if side > 0: self.seite(mb, "bord_l", w, side, sum(MA.RESTAURANT_L) / 2, 1.631)
             else: self._zeichen(mb, w, side, -1.95, 1.910, 1.22 / 0.634, self.M["schriftgrau_hell"]); self.seite(mb, "bord_r", w, side, -2.00, 2.550, off=OFF + 0.0010)
             return
-        d = 1 if w.name == "W2" else -1; f = [q[0] for q in w.fenster(side)]; f = sorted(f, key=lambda q: -d * q); f = [q for q in f if abs(q) < 10.0 and d * q < 5.6]; self.seite(mb, "aufkleber", w, side, f[0], 2.610, k=0.9); self.seite(mb, "wlan", w, side, d * 5.500, 2.375); self.seite(mb, "psst", w, side, d * (-8.9 if side > 0 else -8.7), 3.165)
+        d = 1 if w.name == "W2" else -1; f = [q[0] for q in w.fenster(side)]; f = sorted(f, key=lambda q: -d * q); f = [q for q in f if abs(q) < 10.0 and d * q < 5.6]; self.seite(mb, "aufkleber", w, side, f[0], 2.610, k=0.9); self.seite(mb, "wlan", w, side, d * 5.500, 2.375); self.seite(mb, "psst", w, side, d * (-8.9 if side > 0 else -8.7), 3.165, off=OFF + 0.0015)
 
     def _tueren(self, mb, w, side):
         """Bildzeichen zwischen Fensterband und Tür, kleine Felder unter dem Notgriff."""

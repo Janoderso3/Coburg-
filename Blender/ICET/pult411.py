@@ -97,7 +97,7 @@ def _netz(mb, G, mat, blick):
 
 
 W_TIEF = -83.0                        # die Wange liegt 83 mm hinter der äußeren Gerätefront (Zwei-Bild-Auswertung)
-W_AUSSEN = [(12.030, .915), (12.136, .965), (12.290, 1.025), (12.510, 1.088)]          # Fuß der Seitenwand auf der Konsole
+W_AUSSEN = [(12.030, .915), (12.136, .965), (12.290, 1.025), (12.510, 1.088), (12.620, 1.110), (12.720, 1.120)]          # Fuß der Seitenwand auf der Konsole
 
 
 def wangen(mb, E, G):

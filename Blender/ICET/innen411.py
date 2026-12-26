@@ -3,10 +3,12 @@ Schränke, Gepäckregale, WC, Bordrestaurant mit Küche, Kinderabteil, Dienstabt
 x vorn, y links, z über Schiene; Blickrichtung +1 = nach vorn (+x)."""
 import math
 import numpy as np
+import shapely
 import shapely.affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
+import flaechen411 as FL
 import masse411 as MA
 import raum411 as RA
 import sitze411 as SI
@@ -120,7 +122,7 @@ def feuerloescher(N, sch, x, y, n):
 # ====================================================================== Schränke und Kabinen
 def koerper(N, pts, side, mat="buche_erste", z1=None, uv=True, sockel=True):
     """Einbau mit Grundriss pts (x, y) bis zur Decke; Holz mit Maserung längs der Wand."""
-    z1 = z1 or RA.ZD_V - .002; g = pts if hasattr(pts, "exterior") else Polygon(pts).buffer(0); g = shapely.geometry.polygon.orient(g, 1.0); c = np.asarray(g.exterior.coords); m = np.asarray(g.representative_point().coords)[0]; l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]); t = np.diff(c, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); no = np.stack([t[:, 1], -t[:, 0]], 1); k = len(no)
+    z1 = z1 or RA.ZD_V - .002; g = pts if hasattr(pts, "exterior") else Polygon(pts).buffer(0); g = shapely.transform(g, lambda q: np.column_stack([q[:, 0], np.where(abs(q[:, 1]) > 1.284, np.sign(q[:, 1]) * 1.345, q[:, 1])])); g = shapely.geometry.polygon.orient(g, 1.0); c = np.asarray(g.exterior.coords); m = np.asarray(g.representative_point().coords)[0]; l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]); t = np.diff(c, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); no = np.stack([t[:, 1], -t[:, 0]], 1); k = len(no)
     for i in range(k):
         a, b = c[i], c[i + 1]
         if abs(a[1]) > 1.24 and abs(b[1]) > 1.24: continue
@@ -148,7 +150,7 @@ def schacht(N, x0, x1, side):
 
 def wcwand(N, x, side, n, ya=.560, d=.0):
     """Glatte Stirnseite einer WC-Kabine oder eines Schranks zum Gang."""
-    ebene_x(N.hu, N.M["buche_erste"], gespiegelt(RA.halb(RA.vorraum(), 1, ya).intersection(box(0, FB, 9, 9)), side), x, n, IB.HOLZ)
+    ebene_x(N.hu, N.M["buche_erste"], RA.quer(RA.halb(RA.vorraum(), 1, ya).intersection(box(0, FB, 9, 9)), side), x, n, IB.HOLZ)
 
 
 def gepaeckregal(N, x0, x1, side, ya, yb): N.au.extend(SI.regal(N.M, x1 - x0, yb - ya), mat4(np.eye(3) if side > 0 else bau.rot_z(math.pi), ((x0 + x1) / 2, side * ya, FB)))
@@ -264,7 +266,7 @@ def endwagen(N, sch, L, erste):
     w = N.w; x0, xs = -12.330, -9.012; tor = TOR_1 if erste else (-.450, .450); ya, yb = (.535, .545) if erste else (.551, .542); k = "1" if erste else "2"; RA.stirnwand(N, sch, x0, 1, "Ende"); vorraum(N, sch, x0, xs, [(x, 0) for x in (-11.9, -11.1, -10.3, -9.5)], ohne=(((x0, xs),), ((-11.269 if erste else x0, xs),))); RA.schrank(N, x0 + .002, xs, 1, ya, fugen=(-11.67, -11.01, -10.35, -9.69)); RA.schrank(N, -11.269 if erste else x0 + .002, xs, -1, yb, fugen=(-10.51, -9.76) if erste else (-11.67, -11.01, -10.35, -9.69)); RA.absatz(N, xs, 1)
     if erste: gepaeckregal(N, -12.292, -11.317, -1, .556, 1.168)
     aushang(N, sch, (-10.02, ya - .0015), np.cross(Z_, -Y_), -Y_, ("netz",), (1.55,)); aushang(N, sch, (-10.02 if not erste else -10.13, -yb + .0015), np.cross(Z_, Y_), Y_, ("blatt0", "blatt1"), (1.68, 1.34)); feuerloescher(N, sch, -9.25, -yb, Y_)
-    (saal_1 if erste else saal_2)(N, sch, L, xs, 5.610); RA.glaswand(N, sch, 5.610, -1, "Saal_vorn", k, tor, 1); laufrueck(N, sch, xs); vorraum(N, sch, 5.610, 7.150, [(6.515, .45), (6.515, -.45)], saeulen=[(5.493, 5.968, 1, 1, "taster", 5.610), (5.493, 5.968, -1, 1, "notruf", 5.610), (7.035, 7.508, 1, -1, "notruf", 7.150), (7.035, 7.508, -1, -1, "taster", 7.150)]); RA.glaswand(N, sch, 7.150, 1, "Lounge", k, tor, 1, lauf=())
+    (saal_1 if erste else saal_2)(N, sch, L, xs, 5.610); RA.glaswand(N, sch, 5.610, -1, "Saal_vorn", k, tor, 1); laufrueck(N, sch, xs); vorraum(N, sch, 5.610, 7.150, [(6.515, .45), (6.515, -.45)], saeulen=[(5.493, 5.971, 1, 1, "taster", 5.610), (5.493, 5.971, -1, 1, "notruf", 5.610), (7.035, 7.508, 1, -1, "notruf", 7.150), (7.035, 7.508, -1, -1, "taster", 7.150)]); RA.glaswand(N, sch, 7.150, 1, "Lounge", k, tor, 1, lauf=())
     for s in (1, -1): RA.saalwand(N, s, 7.150, 10.187); q = [f for f in w.fenster(s) if f[0] > 7.5][0]; sch.innenwand(N.sm, "ruhezone", N.seite[s], q[0] - .10, 2.731)
     RA.saaldecke(N, 7.150, 10.187, not erste, erste=erste); RA.boden(N, 7.150, 10.187); garderobe(N, 0.0 if erste else -.022)
     for s in (1, -1): g = Polygon([(10.187, s * 1.300), (9.914, s * 1.300), (9.910, s * .330), (10.050, s * .292), (10.187, s * .292)]).buffer(0); saeulenkoerper(N.hu, N.M["dunkel_i"], g.buffer(-.018), FB, FB + .080, caps=False); RA._mantel(N.hu, N.M["buche_erste"], g, FB + .080, FB + .640); SI.platte(N.hu, N.M, g.buffer(.004, join_style=1), FB + .665, "buche_tisch", "buche_kante", .025, .006)
@@ -306,19 +308,19 @@ def w3(N, sch, L):
     # Restaurant
     for s in (1, -1): RA.saalwand(N, s, 3.165, 11.274, "holz"); fensterschilder(N, sch, s, 3.165, 11.274)
     RA.restaurantdecke(N, 3.165, 11.274, (5.173, 7.212, 9.249), TISCH_R); RA.boden(N, 3.165, 11.274, mat="teppich_blau"); RA.absatz(N, 3.165, 1, RA.restaurant()); RA.absatz(N, 11.274, -1, RA.restaurant())
-    for x, d in BAENKE: [N.sz.extend(L("bank", a, b), mat4(np.diag([float(d), float(s), 1.0]), (x, 0, FB))) for s, a, b in ((1, .674, 1.300), (-1, .042, 1.300))]
+    for x, d in BAENKE: [N.sz.extend(L("bank", a, b), mat4(np.diag([float(d), float(s), 1.0]), (x + d * .003, 0, FB))) for s, a, b in ((1, .674, 1.300), (-1, .042, 1.300))]
     for i, x in enumerate(TISCH_R):
         for s, a, b in ((1, .671, 1.285), (-1, .041, 1.285)):
-            N.sz.extend(L("tisch_restaurant", a, b), mat4(np.diag([1.0, float(s), 1.0]), (x, 0, FB))); z = FB + .7362; SI.lampe(N.li, M, x + .02, s * 1.205, FB + .735); SI.menage(N.au, M, x - .16, s * 1.150, FB + .735); add_box(N.au, M["stahl_matt"], (.10, .030, .006), (x + .17, s * 1.170, FB + .738)); sch.innen(N.sm, f"heft{i % 3}", (x + .17, s * 1.170, FB + .845), -X_ * s, Z_, (0, -s, 0)); sch.innen(N.sm, f"heft{(i + 1) % 3}", (x + .17, s * 1.173, FB + .845), X_ * s, Z_, (0, s, 0))
+            N.sz.extend(L("tisch_restaurant", a, b), mat4(np.diag([1.0, float(s), 1.0]), (x, 0, FB))); z = FB + .7362; SI.lampe(N.li, M, x + .02, s * 1.205, FB + .735); SI.menage(N.au, M, x - .16, s * 1.150, FB + .735); add_box(N.au, M["stahl_matt"], (.10, .030, .006), (x + .17, s * 1.170, FB + .738)); sch.innen(N.sm, f"heft{i % 3}", (x + .17, s * 1.170, FB + .845), X_ * s, Z_, (0, -s, 0)); sch.innen(N.sm, f"heft{(i + 1) % 3}", (x + .17, s * 1.173, FB + .845), -X_ * s, Z_, (0, s, 0))
             for y in ((.30, .82) if b - a > .9 else (.90,)):
-                for d in (1, -1): sch.innen(N.sm, f"karte{(i + (d > 0)) % 2}", (x - d * .196, s * y, z), (0, d * 1.0, 0), (d * 1.0, 0, 0), Z_, .84)
+                for d in (1, -1): sch.innen(N.sm, f"karte{(i + (d > 0)) % 2}", (x - d * .196, s * y, z), (0, -d * 1.0, 0), (d * 1.0, 0, 0), Z_, .84)
     RA.schrank(N, 11.274, 12.288, 1, .559, H, fugen=(11.60, 11.935)); RA.schrank(N, 11.298, 12.288, -1, .552, H, fugen=(11.63, 11.96)); feuerloescher(N, sch, 11.45, .559, -Y_); aushang(N, sch, (12.11, .5575), np.cross(Z_, -Y_), -Y_, ("blatt0",), (1.55,))
 
 
 def kinderabteil(N, sch, L):
     """Kleinkindabteil: Buchenwände mit runden Ecken, zweiflügelige Glastür zum Gang, sechs Plätze um einen Tisch."""
     M = N.M; H = RA.ZD_V
-    r = Polygon([(-7.407, -1.60), (-7.407, -.050), (-7.880, .451), (-10.450, .451), (-10.800, .090), (-10.800, -1.60)]).buffer(-.12).buffer(.12, quad_segs=4); a, b = -9.400, -8.450; innen = r.buffer(-.040); um = box(-20, -1.29, 0, 2); t = box(a, .30, b, .60)
+    r = Polygon([(-7.407, -1.60), (-7.407, -.050), (-7.880, .451), (-10.450, .451), (-10.800, .090), (-10.800, -1.60)]).buffer(-.12).buffer(.12, quad_segs=4); a, b = -9.400, -8.450; innen = r.buffer(-.040); um = box(-20, -1.345, 0, 2); t = box(a, .30, b, .60)
     def wand(g, z0, z1, aussen):
         """Senkrechte Flächen des Umrisses g, soweit sie im Bereich um liegen."""
         l = shapely.geometry.polygon.orient(g, 1.0).exterior.intersection(um if z1 > FB + RA.TUER_H + .02 and z0 > FB + 1 else um.difference(t))
@@ -372,10 +374,38 @@ def kueche(N, sch):
 BAU = dict(W1=w1, W2=w2, W3=w3, W4=w4, W5=w5, W6=w6, W7=w7)
 
 
+def im_kasten(mb, luft=.006, z0=0.0, z=(.60, .75, .90, 1.0, 1.10, 1.25, 1.60, 2.0, 2.4, 2.6, 2.8, 2.9, 3.0, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8)):
+    """Schneidet alles ab, was über die Innenseite der Außenhaut hinausragt (Schrankseiten, Säulen und Teppiche werden gerade gebaut)."""
+    h = FL.halbprofil(.55, None, 400); i = np.argsort(h[:, 1]); hz, hy = h[i, 1], h[i, 0] - luft; V = np.asarray(mb.verts, float); hz = hz - z0; z = np.array(z) - z0; weit = np.abs(V[:, 1]) - np.interp(V[:, 2], hz, hy) > 1e-6; ab = []; z = np.array([-9, *z, 9.0]); g = np.interp(z, hz, hy); g[-1] = g[-2] - 5 * (g[-3] - g[-2]) / .1
+
+    def teile(P, d):          # Ecken mit Abstand d >= 0 behalten (Ort, Normale, Bildlage zusammen)
+        out = []
+        for k in range(len(P)):
+            a, b, da, db = P[k - 1], P[k], d[k - 1], d[k]
+            if (da >= 0) != (db >= 0): out.append(a + (b - a) * (da / (da - db)))
+            if db >= 0: out.append(b)
+        return np.array(out)
+    for k, f in list(enumerate(mb.faces)):
+        if not weit[f].any(): continue
+        ab.append(k); uv = mb.uvs[k]; P = np.column_stack([V[f], np.asarray(mb.lnorm[k], float), np.asarray(uv, float) if uv is not None else np.zeros((len(f), 2))])
+        for a, b, ga, gb in zip(z[:-1], z[1:], g[:-1], g[1:]):
+            if P[:, 2].max() < a or P[:, 2].min() > b: continue
+            Q = P
+            for d in (lambda q: q[:, 2] - a, lambda q: b - q[:, 2], lambda q: ga + (q[:, 2] - a) / (b - a) * (gb - ga) - q[:, 1], lambda q: ga + (q[:, 2] - a) / (b - a) * (gb - ga) + q[:, 1]):
+                if len(Q) >= 3: Q = teile(Q, d(Q))
+            if len(Q) < 3: continue
+            q = [Q[j] for j in range(len(Q)) if np.linalg.norm(Q[j, :3] - Q[j - 1, :3]) > 1e-6]
+            if len(q) < 3: continue
+            q = np.array(q); n = len(mb.verts); mb.verts.extend(q[:, :3].tolist()); mb.faces.append(list(range(n, n + len(q)))); mb.fmat.append(mb.fmat[k]); mb.lnorm.append(list(q[:, 3:6])); mb.uvs.append(None if uv is None else [tuple(e) for e in q[:, 6:]])
+    ab = set(ab)
+    for l in ("faces", "fmat", "lnorm", "uvs"): setattr(mb, l, [e for k, e in enumerate(getattr(mb, l)) if k not in ab])
+
+
 def baue_innen(w, M, sch, L=None):
     """Innenraum eines Wagens (ohne Führerstand). Rückgabe Netze."""
     N = Netze(M, w); L = L or Lager(M)
     if w.name in BAU: BAU[w.name](N, sch, L)
+    for m in (N.hu, N.au, N.li, N.sm): im_kasten(m)
     return N
 
 
@@ -387,7 +417,7 @@ class Geteilt:
 
     def __call__(self, art):
         if art not in self.d:
-            m = [RA.glastuer(self.M)] if art == "tuer2" else [RA.glastuer(self.M, RA.TUER_1)] if art == "tuer1" else RA.wc_rolli(self.M, self.sch) if art == "rolli" else RA.wc(self.M, self.sch, art); self.d[art] = [q.mesh(f"{'WC' if art not in ('tuer1', 'tuer2') else 'Innentuer'}_{art}_{i}") for i, q in enumerate(m)]
+            m = [RA.glastuer(self.M)] if art == "tuer2" else [RA.glastuer(self.M, RA.TUER_1)] if art == "tuer1" else RA.wc_rolli(self.M, self.sch) if art == "rolli" else RA.wc(self.M, self.sch, art); im_kasten(m[0], z0=FB) if art not in ("tuer1", "tuer2") else None; self.d[art] = [q.mesh(f"{'WC' if art not in ('tuer1', 'tuer2') else 'Innentuer'}_{art}_{i}") for i, q in enumerate(m)]
         return self.d[art]
 
 
