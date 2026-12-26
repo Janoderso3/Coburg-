@@ -84,6 +84,7 @@ def koerper(mb, E):
     P, H = E["pult_hell"], E["haube"]; K = _spiegel(kurve(KANTE, 15)); r = .020; q = np.gradient(K, axis=0); q /= np.linalg.norm(q, axis=1, keepdims=True); q = np.column_stack([q[:, 1], -q[:, 0]]); q *= np.where(q[:, :1] > 0, -1, 1)          # q zeigt zum Führer
     innen = K - q * r; hint = _spiegel(np.vstack([UNTEN[:, :2] + [.012, 0], [ENDE]])); g = Polygon(np.vstack([innen, hint[::-1]])).buffer(0); bau.flat_shape(mb, P, g, lambda ab, h: np.column_stack([ab, z_pl(ab[:, 0])]), normal=(0, 0, 1.0))
     z = z_pl(K[:, 0])[:, None]; R = [np.hstack([innen, z])] + [np.hstack([innen + q * r * math.sin(t), z - r + r * math.cos(t)]) for t in np.linspace(0, math.pi, 7)[1:]]; _netz(mb, R, P, (11.2, 0, 1.6)); u = np.vstack([innen, hint[::-1]]); bau.flat_shape(mb, E["pult_dunkel"], Polygon(u).buffer(0), lambda ab, h: np.column_stack([ab, z_pl(ab[:, 0]) - 2 * r]), normal=(0, 0, -1.0))
+    for i, t in ((0, K[0] - K[1]), (-1, K[-1] - K[-2])): c = np.array([k[i] for k in R]); mb.add(c, [tuple(range(len(c)))], P, flip_to=np.tile([*t, 0], (len(c), 1)))
     for s in (1, -1):          # Stirnkante am Pultende
         a, b = np.array([innen[0], ENDE]) * [1, s]; V = np.array([[*a, z_pl(a[0])], [*b, z_pl(b[0])], [*b, z_pl(b[0]) - 2 * r], [*a, z_pl(a[0]) - 2 * r]]); mb.add(V, [(0, 1, 2, 3)], P, flip_to=np.tile([-1.0, s * .8, 0], (4, 1)))
     # Haube: dunkle Unterseite von der Lippe bis zu den Gerätefronten, Lippe
@@ -95,11 +96,20 @@ def _netz(mb, G, mat, blick):
     from fuehrerstand411 import netz; netz(mb, np.array(G), mat, blick=blick)
 
 
-def wangen(mb, E):
-    """Wangen am Pultende: Platte neben der äußeren Gerätefront, Stirnseite mit heller Kante zum Führer."""
+W_TIEF = -83.0                        # die Wange liegt 83 mm hinter der äußeren Gerätefront (Zwei-Bild-Auswertung)
+W_AUSSEN = [(12.030, .915), (12.136, .965), (12.290, 1.025), (12.510, 1.088)]          # Fuß der Seitenwand auf der Konsole
+
+
+def wangen(mb, E, G):
+    """Ende des Pultgehäuses: Rücksprung neben der äußeren Gerätefront, Wange mit heller Kante, Seitenwand unter der Ablage bis zur Verkleidung; G = Netz der Ablage."""
+    e = G[:, -1]; ai = lambda b: 346 + (b - 20) * 9 / 235; af = lambda b: 346 + (b + 22) * 24 / 247; D = E["pult_unten"]
     for s in (1, -1):
-        m = np.array([1, s, 1.0]); V = lambda *p: np.array(p) * m; I = [V(11.803, .765, 2.030), V(11.893, .892, 2.262)]; w = V(.137, .765, -.629); P = [V(11.867, .743, 2.030), V(11.963, .876, 2.262)]; K = [I[0] + w * .009 + V(-.004, 0, .002), I[1] + w * .009 + V(-.004, 0, .002)]; A = [K[0] + w * .044, K[1] + w * .038]; H = [A[0] + V(.26, .05, 0), A[1] + V(.24, .05, 0)]; q = lambda a, b, mt, n: mb.add(np.array([a[0], a[1], b[1], b[0]]), [(0, 1, 2, 3)], mt, flip_to=np.tile(V(*n), (4, 1)))
-        q(P, I, E["mulde"] if s < 0 else E["haube"], (-.3, -1, 0)); q(I, K, E["pult_rand"], (-1, -.4, .3)); q(K, A, E["pult_wange"], (-1, -.2, -.2)); q(A, H, E["pult_wange"], (0, 1, 0)); u = np.array([P[0], I[0], K[0], A[0], H[0]]); mb.add(u, [(0, 1, 2, 3, 4)], E["pult_dunkel"], flip_to=np.tile([0, 0, -1.0], (5, 1)))
+        f = aussen(mb, s); p = lambda a, b, h=W_TIEF: f.p(-s * a, b, h); v = lambda P, mt, n: mb.add(np.array(P), [tuple(range(len(P)))], mt, flip_to=np.tile(np.asarray(n, float), (len(P), 1))); aus = -s * f.r
+        v([p(af(-22), -22, 0), p(af(225), 225, 0), p(ai(258), 258), p(ai(-22), -22)], E["mulde"] if s < 0 else E["haube"], aus); v([p(af(-22), -22, 0), p(ai(-22), -22), p(ai(-130), -130)], D, aus)
+        for b0, b1, hell in ((-130, 8, False), (8, 258, True)): v([p(ai(b0), b0), p(ai(b0) + 12, b0, W_TIEF + 3), p(ai(b1) + 12, b1, W_TIEF + 3), p(ai(b1), b1)], E["pult_rand"] if hell else D, f.n); v([p(ai(b0) + 12, b0, W_TIEF + 3), p(ai(b0) + 50, b0), p(ai(b1) + 50, b1), p(ai(b1) + 12, b1, W_TIEF + 3)], E["pult_wange"] if hell else D, f.n)
+        x = np.array([w[0] for w in W_AUSSEN]); o = np.column_stack([x, np.interp(x, e[:, 0], e[:, 1]) - .010, np.interp(x, e[:, 0], e[:, 2]) - .024]) * [1, s, 1]; u = np.array([(a, s * b, 1.905) for a, b in W_AUSSEN]); O, U = np.vstack([p(ai(258) + 50, 258), o]), np.vstack([p(ai(-130) + 50, -130), u])
+        for i in range(len(O) - 1): v([U[i], U[i + 1], O[i + 1], O[i]], E["tf_konsole"], aus)
+        c = np.array([p(ai(-130), -130), U[0], U[1], (12.030, s * .879, 1.905), (12.000, s * .860, 1.905), (11.885, s * .690, 1.905)]); c[:, 2] = 1.9045; v(c, D, (0, 0, -1))
 
 
 def _schirm(f, E, q, name, tief=3.0):
@@ -157,10 +167,10 @@ def unterbau(mb, E, T):
     """Dunkle Schrankfronten unter der Platte, zurückgesetzt; Fußraum mit Pedalplatte; Schubkästen mit Griffen."""
     D, F, S = E["pult_unten"], E["fuge"], E["edelstahl"]; zo = 2.020; K = kurve(KANTE, 40); q = np.gradient(K, axis=0); q /= np.linalg.norm(q, axis=1, keepdims=True); q = np.column_stack([-q[:, 1], q[:, 0]]); q *= np.where(q[:, :1] > 0, 1, -1); V = K + q * .100; V = V[V[:, 1] > YF - .02]
     for s in (1, -1):
-        P = np.vstack([[(12.575, YF), (V[0, 0] + .018, YF)], V[1:], [(11.885, .690), (12.000, .860)]]) * [1, s]; P = bau.fillet_path(P, .018, 3); G = np.array([np.column_stack([P, np.full(len(P), z)]) for z in (FB, zo)]); _netz(mb, G, D, (11.0, s * .45, 1.7)) if False else senkrecht(mb, D, [tuple(p) for p in P], FB, zo, (11.55, s * .30))
+        P = np.vstack([[(12.575, YF), (V[0, 0] + .018, YF)], V[1:], [(11.885, .690), (12.000, .860), (12.070, .950)]]) * [1, s]; P = bau.fillet_path(P, .018, 3); G = np.array([np.column_stack([P, np.full(len(P), z)]) for z in (FB, zo)]); _netz(mb, G, D, (11.0, s * .45, 1.7)) if False else senkrecht(mb, D, [tuple(p) for p in P], FB, zo, (11.55, s * .30))
         a, b = V[3] * [1, s], V[-1] * [1, s]; r = (b - a) if s < 0 else (a - b); l = np.linalg.norm(r) * 1000; r = r / np.linalg.norm(r); o = (a + b) / 2; n = np.array([-abs(r[1]), r[0] * np.sign(r[1]) * 1.0]); n = np.array([r[1], -r[0]]); n = n if n[0] < 0 else -n; f = Fl(mb, [o[0], o[1], FB], [r[0], r[1], 0], [n[0], n[1], 0])          # Schubkästen
         for b0, b1 in ((70, 340), (346, 560), (566, 735)): f.kasten(D, 0, (b0 + b1) / 2, l * .84, b1 - b0 - 6, 0, 16, 3); f.rohr(S, [(-45, b1 - 34, 16), (-45, b1 - 34, 40), (45, b1 - 34, 40), (45, b1 - 34, 16)], 4.5, 8)
-    x0, x1 = 12.10, 12.575; mb.add(np.array([[x1, -YF, FB], [x1, YF, FB], [x1, YF, zo], [x1, -YF, zo]]), [(0, 1, 2, 3)], E["pult_dunkel"], flip_to=np.tile([-1.0, 0, 0], (4, 1)))
+    x0, x1 = 12.10, 12.575; mb.add(np.array([[x1, -YF, FB], [x1, YF, FB], [x1, YF, zo], [x1, -YF, zo]]), [(0, 1, 2, 3)], E["pult_dunkel"], flip_to=np.tile([-1.0, 0, 0], (4, 1))); mb.add(np.array([[12.18, -YF, 2.012], [12.18, YF, 2.012], [x1, YF, 2.012], [x1, -YF, 2.012]]), [(0, 1, 2, 3)], E["pult_dunkel"], flip_to=np.tile([0, 0, -1.0], (4, 1)))
     w = math.radians(24); R = np.array([[0, -math.sin(w), -math.sin(w)]]); f = Fl(mb, [12.205, 0, FB + .040], [0, -1, 0], [-math.sin(w), 0, math.cos(w)]); f.kasten(E["riffel"], 0, 175, 470, 350, -14, 0, 4); [f.kasten(E["griff_dunkel"], a, 175, 6, 340, 0, 2) for a in np.arange(-220, 221, 22)]
     m = MeshBuilder(); g = Fl(m, (0, 0, 0), (1, 0, 0), (0, 0, 1)); g.kasten(E["griff_dunkel"], 0, -60, 190, 118, 0, 9, 2); g.kasten(S, 0, -124, 190, 10, 0, 11, 2); [g.kasten(E["pult_dunkel"], a, -60, 5, 108, 9, 10.5) for a in np.arange(-80, 81, 20)]; T.append(("Sifa_Pedal", m, (f.p(-40, 285, 8), f.R), dict(achse="x", von=0.0, bis=.10, stand=0.0, titel="Sifa-Pedal")))
     for a in (110, 190): f.dreh(E["griff_dunkel"], a, 215, [(26, 0), (26, 10), (22, 15), (0, 16)], 18)          # Fußtaster Makrofon und Sanden
@@ -168,4 +178,4 @@ def unterbau(mb, E, T):
 
 def baue(mb, E):
     """Ganzes Pult; Rückgabe (Vorderkante der Haube, bewegliche Teile (Name, Netz, (Ort, Achsen), Angaben))."""
-    T = []; L = koerper(mb, E); wangen(mb, E); fronten(mb, E, T); bedienteile(mb, E, T); unterbau(mb, E, T); return L, T
+    T = []; L = koerper(mb, E); fronten(mb, E, T); bedienteile(mb, E, T); unterbau(mb, E, T); return L, T

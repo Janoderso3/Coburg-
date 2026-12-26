@@ -211,9 +211,9 @@ def bogen(mb, E):
 
 # ======================================================================= Nische der Seitenfenster
 def nische(mb, gl, E):
-    A, B, C = KO.kopffenster(); innen = unary_union([A, B, C]).buffer(.10).buffer(-.085, quad_segs=4); ni = Polygon(NISCHE).buffer(-.03).buffer(.03, quad_segs=4); r = shapely.geometry.polygon.orient(ni, 1.0).exterior; n = 72; c = np.array([r.interpolate(k / n, normalized=True).coords[0] for k in range(n)]); w = innen.exterior; d = np.array([w.interpolate(w.project(Point(q))).coords[0] for q in c]); posten = Polygon(d).buffer(0)
+    A, B, C = KO.kopffenster(); voll = unary_union([A, B, C]).buffer(.10).buffer(-.085, quad_segs=4); vorn = Polygon([(10, 1.5), (12.355, 1.5), (12.728, 2.160), (12.728, 3), (10, 3)]); innen = voll.intersection(vorn).buffer(-.014).buffer(.014, quad_segs=3); ni = Polygon(NISCHE).buffer(-.03).buffer(.03, quad_segs=4); r = shapely.geometry.polygon.orient(ni, 1.0).exterior; n = 72; c = np.array([r.interpolate(k / n, normalized=True).coords[0] for k in range(n)]); w = innen.exterior; d = np.array([w.interpolate(w.project(Point(q))).coords[0] for q in c]); posten = Polygon(d).buffer(0)
     for s in (1, -1):
-        S, H = SCH[s], KO.KS[s]; a = S.surface(c[:, 0], c[:, 1]); b = H.place(d[:, 0], d[:, 1], -.052); m = np.array([np.append(a.mean(0)[:1], [0, 2.3])]); G = np.array([a, a * .5 + b * .5, b]); G = np.concatenate([G, G[:, :1]], 1); z = np.array([a[:, 0].mean(), s * 1.18, 2.30]); netz(mb, G, E["tf_nische"], blick=z, zu=(False, True)); KO.flaeche(mb, H, posten.difference(unary_union([A, B, C.buffer(-.034, join_style=1)])), E["tf_gummi"], KO.GX, KO.GZ, off=-.052, innen=True)
+        S, H = SCH[s], KO.KS[s]; a = S.surface(c[:, 0], c[:, 1]); b = H.place(d[:, 0], d[:, 1], -.052); m = np.array([np.append(a.mean(0)[:1], [0, 2.3])]); G = np.array([a, a * .5 + b * .5, b]); G = np.concatenate([G, G[:, :1]], 1); z = np.array([a[:, 0].mean(), s * 1.18, 2.30]); netz(mb, G, E["tf_nische"], blick=z, zu=(False, True)); KO.flaeche(mb, H, posten.difference(unary_union([A, B, C.buffer(-.034, join_style=1)])), E["tf_gummi"], KO.GX, KO.GZ, off=-.052, innen=True); KO.flaeche(mb, H, voll.difference(innen.buffer(-.004)), E["tf_gummi"], KO.GX, KO.GZ, off=-.046, innen=True)
 
 
 # ======================================================================= Ablage unter der Scheibe, Konsolen, Schränke
@@ -222,12 +222,13 @@ def ablage(mb, E, L):
     W = E["tf_ablage"]; k = len(L) // 2 + 1; l = L[:k][::-1]; S = SCH[1]; zb = 2.0; x = np.linspace(13.14, 12.05, 9); r = S.surface(x, np.array([_zu(S, a, zb) for a in x])); r[:, 2] = zb
     rand = np.vstack([[(*p[:2], zb) for p in BANK[3][:1] + BANK[3][1:]], [(13.330, .872, zb)], r]); d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(rand, axis=0), axis=1))]); t = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(l, axis=0), axis=1))]); t = t / t[-1]; ende = .80 * d[-1]; u = np.interp(t, [0, .42, 1], [0, .30 * d[-1], ende]); u[np.argmin(abs(u - d[5]))] = d[5]; u[np.argmin(abs(u - d[6]))] = d[6]; B = np.column_stack([np.interp(u, d, rand[:, i]) for i in range(3)]); aus = B - l; aus[:, 2] = 0; aus /= np.linalg.norm(aus, axis=1, keepdims=True); B = B + aus * .020
     G = [l, l + [0, 0, .006] + aus * .003, l + [0, 0, .010] + aus * .012]; f0 = l + aus * .030 + [0, 0, .006]
-    for f in (.0, .23, .46, .69): p = f0 + (B - f0) * f; p[:, 2] = f0[:, 2] + (zb - f0[:, 2]) * f / .69; G.append(p)
-    p = f0 + (B - f0) * .69; p[:, 2] = zb; G += [B]; G = np.array(G); beide(mb, G[:6], W, blick=(13.2, 0, 3.2)); beide(mb, G[5:], W, blick=(13.2, 0, 3.2))
+    h = np.interp(np.arange(len(l)), [len(l) - 6, len(l) - 1], [1.0, 1.9])          # am Ende bleibt die Ablage erst flach, vom Führer aus verdeckt
+    for f in np.linspace(0, .69, 7): p = f0 + (B - f0) * f; p[:, 2] = f0[:, 2] + (zb - f0[:, 2]) * (f / .69) ** h; G.append(p)
+    G = np.array(G + [B]); beide(mb, G, W, blick=(13.2, 0, 3.2))
     # feine Fugen der mittleren Platte
     v = np.array([(*p[:2], 0) for p in BANK[3]]) - [.024, 0, 0]; v[-1, 1] = .640; for_ = np.vstack([v, np.column_stack([np.linspace(13.36, 12.36, 9), np.interp(np.linspace(13.36, 12.36, 9), [12.36, 13.46], [.399, .640]), np.zeros(9)])]); j = np.array([_hoehe(G, *p[:2]) for p in for_]); band(mb, j[:6], E["tf_fuge"], b=.0035, h=.0010, blick=(13.2, 0, 4.0)); band(mb, j[5:], E["tf_fuge"], b=.0035, h=.0010, blick=(13.2, 0, 4.0))
-    # Schürze am seitlichen Ende und Lochreihen hinter der Scheibe
-    e = G[:, -1]; beide(mb, np.array([e, e * [1, 1, 0] + [0, 0, 1.90]]), E["tf_wand_d"], blick=(11.6, .9, 2.1))
+    # Stirnkante und Unterseite am seitlichen Ende, Lochreihen hinter der Scheibe
+    d = np.interp(np.arange(len(G)), [0, 5], [.021, .027])[:, None] * [0, 0, 1.0]; beide(mb, np.array([G[:, -1], G[:, -1] - d]), W, blick=(11.6, 1.4, 2.1)); beide(mb, np.array([G[:, -1] - d, G[:, -2] - d]), W, blick=(12.0, .9, 0))
     for i, xx in enumerate((13.30, 13.34, 13.38)):
         for y in np.arange(-.54, .541, .06): add_lathe(mb, E["fuge"], [(.0042, .0006), (0, .0006)], 6, mat4(np.eye(3), (xx - .10 * y * y, y, zb)), smooth=False)
     return G
@@ -258,9 +259,10 @@ Z_KON = 1.905
 
 def konsolen(mb, E):
     """Konsolen unter den Seitenfenstern und niedrige Schränke an der Glaswand."""
+    import pult411 as PU
     W, D, F = E["tf_konsole"], E["tf_schrank"], E["fuge"]; P = np.array(FL.glatt(np.array(INNEN), 3)); a = SCH[1].surface(P[:, 0], np.full(len(P), Z_KON + .02)); a = np.column_stack([a[:, 0], a[:, 1] + .02])
     for s in (1, -1):
-        m = [1, s]; ebene_z(mb, W, Polygon(np.vstack([P, a[::-1]]) * m).buffer(0), Z_KON, 1); q = np.array([np.column_stack([P + n * o, np.full(len(P), z)]) for n, o, z in ((_quer(P), 0, Z_KON), (_quer(P), -.003, Z_KON - .003), (_quer(P), -.004, Z_KON - .022), (_quer(P), .010, Z_KON - .026))]) * [1, s, 1]; netz(mb, q, W, blick=(11.4, 0, 1.9)); senkrecht(mb, D, [tuple(p) for p in (P + _quer(P) * .010) * m], FB, Z_KON - .024, (11.4, 0))
+        m = [1, s]; v = np.array(PU.W_AUSSEN); xv = np.array([12.10, 12.20, 12.30, 12.40, 12.51]); av = SCH[1].surface(xv, np.full(5, Z_KON + .02))[:, :2] + [0, .02]; ebene_z(mb, W, Polygon(np.vstack([v[::-1], P, a[::-1], av]) * m).buffer(0), Z_KON, 1); q = np.array([np.column_stack([P + n * o, np.full(len(P), z)]) for n, o, z in ((_quer(P), 0, Z_KON), (_quer(P), -.003, Z_KON - .003), (_quer(P), -.004, Z_KON - .022), (_quer(P), .010, Z_KON - .026))]) * [1, s, 1]; netz(mb, q, W, blick=(11.4, 0, 1.9)); senkrecht(mb, D, [tuple(p) for p in (P + _quer(P) * .010) * m], FB, Z_KON - .024, (11.4, 0))
         # Schrank in der Ecke
         g = Polygon(np.array([(10.215, 1.40), (10.779, 1.40), (10.779, 1.153), (10.608, 1.153), (10.535, 1.047), (10.529, .955), (10.529, .341), (10.215, .341)]) * m).buffer(0); c = np.array([(10.779, 1.141), (10.608, 1.141), (10.545, 1.047), (10.539, .955), (10.539, .351), (10.225, .351)]) * m; ecke = bau.fillet_path(c, .022, 3); u = np.array([a_ for a_ in SCH[s].surface(np.array([10.20, 10.50, 10.79]), np.full(3, 1.97))[:, :2]]); pl = Polygon(np.vstack([ecke, u + [0, s * .02]])).buffer(0); saeulenkoerper(mb, E["tf_platte"], pl.intersection(box(10.215, -2, 10.80, 2)), 1.930, 1.955, caps=False); ebene_z(mb, E["tf_platte"], pl.intersection(box(10.215, -2, 10.80, 2)), 1.955, 1); i = bau.fillet_path(np.array([(10.770, 1.160), (10.600, 1.160), (10.525, 1.050), (10.519, .955), (10.519, .371), (10.225, .371)]) * m, .02, 3); senkrecht(mb, D, [tuple(p) for p in i], FB, 1.932, (11.6, 0)); f = Fl(mb, [10.5192, 0, FB], [0, 1, 0], [1, 0, 0])
         for y0, y1 in ((.385, .660), (.668, .943)): b0, b1 = sorted((s * y0 * 1000, s * y1 * 1000)); f.flach(F, box(b0, 30, b1, 660).difference(box(b0 + 3, 33, b1 - 3, 657)), .4); f.dreh(E["edelstahl"], b1 - 32 if s < 0 else b0 + 32, 380, [(14, 0), (14, 3), (10, 4), (0, 4)], 14)
@@ -307,7 +309,7 @@ def decke_boden(mb, li, E):
     """Leuchten im Dachfeld, Gummiboden."""
     for s in (1, -1):
         for x0, x1 in ((10.62, 11.18),): x = np.linspace(x0, x1, 5); y = np.array([.34, .44, .54]) * s; P = np.array([SCH[0].place(np.full(3, a), y, -.004) for a in x]); netz(li, P, E["licht_fst"], blick=(11, 0, 2)); r = np.vstack([P[0], P[1:, 2], P[-1, 1::-1], P[-2:0:-1, 0]]); tube(mb, E["alu"], np.vstack([r, r[:2]]), .006, 6, caps=False)
-    P = np.array([SCH[1].surface(x, _zu(SCH[1], x, FB + .01))[0] for x in np.linspace(10.19, 12.55, 14)]); ebene_z(mb, E["tf_boden"], Polygon(np.vstack([P[:, :2], (P[:, :2] * [1, -1])[::-1]])).buffer(0), FB, 1, .5)
+    P = np.array([SCH[1].surface(x, _zu(SCH[1], x, FB + .01))[0] for x in np.linspace(10.19, 12.55, 14)]); ebene_z(mb, E["tf_boden"], Polygon(np.vstack([P[:, :2], [(12.62, .70), (12.62, -.70)], (P[:, :2] * [1, -1])[::-1]])).buffer(0), FB, 1, .5)
 
 
 # ======================================================================= Stoffe, Zusammenbau
@@ -356,4 +358,4 @@ def sitz(mb, E, x=11.42):
 def baue(M):
     """Führerstand für beide Endwagen: dict(raum, licht, glas = Netze; teile = [(Name, Netz, (Ort, Achsen), Angaben)]; tuer = (Netz, Glas, Drehpunkt))."""
     import pult411 as PU
-    E = stoffe(M); mb, li, gl = MeshBuilder(), MeshBuilder(), MeshBuilder(); r = verkleidung(mb, E); oberlicht(gl, E, r); rahmen(mb, E); bogen(mb, E); nische(mb, gl, E); H, T = PU.baue(mb, E); ablage(mb, E, H); konsolen(mb, E); tuer = rueckwand(mb, gl, E, M); decke_boden(mb, li, E); sitz(mb, E); return dict(raum=mb, licht=li, glas=gl, teile=T, tuer=tuer[:3], stoffe=E)
+    E = stoffe(M); mb, li, gl = MeshBuilder(), MeshBuilder(), MeshBuilder(); r = verkleidung(mb, E); oberlicht(gl, E, r); rahmen(mb, E); bogen(mb, E); nische(mb, gl, E); H, T = PU.baue(mb, E); PU.wangen(mb, E, ablage(mb, E, H)); konsolen(mb, E); tuer = rueckwand(mb, gl, E, M); decke_boden(mb, li, E); sitz(mb, E); return dict(raum=mb, licht=li, glas=gl, teile=T, tuer=tuer[:3], stoffe=E)
