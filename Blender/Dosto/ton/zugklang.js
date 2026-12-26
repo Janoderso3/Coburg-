@@ -35,7 +35,7 @@ export class Zugklang {
   spiele(name, { abstand = 4, links = 0, pegel = 1, dumpf = false, nach = 0, rate = 1 } = {}) {          // einmaliger Klang; dumpf: durch die Wand gehört
     const q = this.liste[name]; if (!q || this.ctx.state === "closed") return null; const c = this.ctx, d = Math.max(3, abstand), k = this.kanal(this.aus), s = c.createBufferSource(); s.buffer = puffer(c, this.daten, q.quelle); s.playbackRate.value = rate; k.ein.gain.value = q.pegel * LAUT * pegel * Math.min(1.2, 7 / d) * (dumpf ? .5 : 1); k.f.frequency.value = dumpf ? 900 : Math.max(900, 11000 / (1 + d / 120)); if (k.p.pan) k.p.pan.value = grenze(links, -.8, .8); s.connect(k.ein); s.onended = () => k.p.disconnect(); s.start(c.currentTime + nach); return s;
   }
-  pfeife(i = 0, lok = 0) { return this.loks[Math.min(lok, this.loks.length - 1)]?.pfeife(i); }
+  pfeife(i = 0, lok = 0) { const k = this.loks[Math.min(lok, this.loks.length - 1)]; return k?.P[i] ? k.pfeife(i) : this.spiele(i ? "pfeife_hoch" : "pfeife_tief", { abstand: 6, pegel: 1.9 }); }          // Pfeifen der Lok oder aus den Zusatzklängen
   laut(x) { this.aus.gain.setTargetAtTime(x, this.ctx.currentTime, .05); }
   ende() { this.loks.forEach(k => k.ende()); for (const q of [this.rollen, this.reiben, this.luft]) if (q) q.s.stop(); this.aus.disconnect(); }
 }

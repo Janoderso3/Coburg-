@@ -46,7 +46,7 @@ export class Klang193 {
   hoerer({ abstand = 10, links = 0, innen = false }) {
     const t = this.ctx.currentTime, d = Math.max(3, abstand); this.weite.gain.setTargetAtTime(innen === "wagen" ? Math.min(.5, 5 / d) : innen ? .62 : Math.min(1.25, 12 / d + .02), t, .12); this.filter.frequency.setTargetAtTime(innen === "wagen" ? 800 : innen ? 2600 : Math.max(900, 12000 / (1 + d / 140)), t, .12); if (this.pan.pan) this.pan.pan.setTargetAtTime(innen ? 0 : Math.max(-.8, Math.min(.8, links)), t, .12);
   }
-  pfeife(i = 0) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.P[i]; g.gain.value = .9; s.connect(g).connect(this.weite); s.start(); return s; }
+  pfeife(i = 0) { if (!this.P[i]) return null; const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.P[i]; g.gain.value = .9; s.connect(g).connect(this.weite); s.start(); return s; }
   laut(x) { this.aus.gain.setTargetAtTime(x * PEGEL, this.ctx.currentTime, .05); }
   ende() { [...this.M, this.stand, this.fahrt].forEach(q => q.s.stop()); this.aus.disconnect(); }
 }
