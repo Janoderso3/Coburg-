@@ -119,7 +119,7 @@ Streifen in den Extras `ausfuehrung.rot` nachsehen: Farbe des Materials `Streife
 
 ## Ton
 
-Die GLB enthält 20 Schleifen für das Fahrgeräusch und 22 einmalige Klänge: Türen mit Warnton, Innentüren, Bremsen, Neigetechnik,
+Die GLB enthält 20 Schleifen für das Fahrgeräusch und 22 weitere Klänge: Türen mit Warnton, Innentüren, Bremsen, Neigetechnik,
 Bugklappen, Stromabnehmer, Hauptschalter, Schienenstöße, Wischer, Gong und zwei Pfeifen. `ton/icetklang.py` rechnet alles selbst.
 Es steckt keine Aufnahme darin.
 

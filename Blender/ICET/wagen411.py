@@ -171,7 +171,7 @@ def _lamelle(mb, M, P, I):
 
 def _schott(mb, M, x, d):
     """Schräges dunkles Stirnschott der Wanne zum Drehgestell hin."""
-    u = np.linspace(-U_SCH, U_SCH, 41); y, z = FO.kontur_u(np.abs(u)); y = np.sign(u) * y; g = Polygon(np.column_stack([y, z])).union(box(-1.24, 0.90, 1.24, 1.05)).buffer(0); p, t = bau.triangulate_2d(g); mb.add(np.column_stack([np.full(len(p), x - d * 0.002), p]), t.tolist(), M["schott"], flip_to=np.tile([d, 0, 0], (len(p), 1)))
+    u = np.linspace(-U_SCH, U_SCH, 41); y, z = FO.kontur_u(np.abs(u)); y = np.sign(u) * y; g = Polygon(np.column_stack([y, z])).union(Polygon([(-1.263, 0.90), (1.263, 0.90), (1.279, 1.00), (1.291, 1.012), (1.291, 1.068), (-1.291, 1.068), (-1.291, 1.012), (-1.279, 1.00)])).buffer(0); p, t = bau.triangulate_2d(g); mb.add(np.column_stack([np.full(len(p), x - d * 0.002), p]), t.tolist(), M["schott"], flip_to=np.tile([d, 0, 0], (len(p), 1)))
 
 
 def unterboden(mb, w, M):
@@ -194,11 +194,25 @@ def trittkasten(mb, M, t, side):
     for f, n in (((3, 2, 6, 7), (0, side, 0)), ((0, 1, 2, 3), (0, 0, -1)), ((4, 5, 6, 7), (0, 0, 1)), ((0, 3, 7, 4), (1, 0, 0)), ((1, 2, 6, 5), (-1, 0, 0))): mb.add(P, [f], M["nische"], flip_to=np.tile(np.array(n, float), (8, 1)))
 
 
+def nischenhaut(mb, M, w, t, side):
+    """Dunkle Außenseite der Trittnische; ohne sie wären ihre hellen Innenwände über dem Drehgestell und in der Schürzenfuge zu sehen."""
+    h, yi, z = t[1] / 2 + 0.0235, 1.1065, np.linspace(0.9235, 1.066, 4); y = np.array([float(W(q)) for q in z]) - 0.002; x0, x1 = t[0] - h, t[0] + h
+    for x, d in ((x0, -1.0), (x1, 1.0)): mb.add(np.array([(x, side * a, q) for a, q in zip(y, z)] + [(x, side * yi, q) for q in z]), [(i, i + 1, 5 + i, 4 + i) for i in range(3)], M["schott"], flip_to=np.tile([d, 0, 0], (8, 1)))
+    if w.bauch[0] < t[0] < w.bauch[1]:          # über der Wanne reicht das; neben den schmalen Türen im Bordrestaurant dazu die Rückwand der Fuge bis an die Tür
+        zf = MA.Z_FUGE[0]; ya, yb = float(W(zf)) - 0.050, float(W(0.98)) - 0.050
+        for a, b in ((t[0] - 0.547, x0), (x1, t[0] + 0.547)):
+            if b - a > 0.003: mb.add(np.array([(a, side * ya, zf - 0.02), (b, side * ya, zf - 0.02), (b, side * yb, 1.03), (a, side * yb, 1.03)]), [(0, 1, 2, 3)], M["schott"], flip_to=np.tile([0, side * 1.0, 0], (4, 1)))
+        return
+    platte = lambda xa, xb, ya, yb, q: mb.add(np.array([(xa, side * ya, q), (xb, side * ya, q), (xb, side * yb, q), (xa, side * yb, q)]), [(0, 1, 2, 3)], M["schott"], flip_to=np.tile([0, 0, -1.0], (4, 1)))
+    mb.add(np.array([(x0, side * yi, z[0]), (x1, side * yi, z[0]), (x1, side * yi, z[-1]), (x0, side * yi, z[-1])]), [(0, 1, 2, 3)], M["schott"], flip_to=np.tile([0, -side * 1.0, 0], (4, 1))); platte(x0, x1, yi, y[0], z[0]); ya = float(W(1.02)) - 0.040
+    for a, b, c, d in ((x0 - 0.014, x0, yi - 0.014, ya), (x1, x1 + 0.014, yi - 0.014, ya), (x0, x1, yi - 0.014, yi)): platte(a, b, c, d, 1.0635)          # Rand unter der Abdeckung des Kastens
+
+
 # ====================================================================== Türblatt
 def tuerblatt(M, w, side, t):
     """Schwenkschiebetür (ein Blatt) in Wagenkoordinaten mit Streifen, ovalem Fenster, Griff. Rückgabe Netz, Tasterlicht."""
     S = FL.Seite(side, w.end); mb, li, gl = MeshBuilder(), MeshBuilder(), MeshBuilder(); g = tuer_polygon(t, 0.009); f, r = oval(t[0]), oval(t[0], 0.036); d = t[3] if len(t) > 3 else 1; xs = t[0] - d * (t[1] / 2 - 0.075); q = rrect(xs - 0.034, 1.500, xs + 0.034, 1.706, 0.033, 5); blatt = g.difference(r).difference(q); st = unary_union([p for p, _ in streifen(w, side)]); mat = "streifen_kopf" if w.end else "streifen_rot"; A = ga(w)
-    region(mb, S, blatt.intersection(st), M[mat], A, GB); region(mb, S, blatt.difference(st), M["tuer"], A, GB); region(mb, S, g.difference(f), M["tuer_innenseite"], A, GB, off=-BLATT, innen=True); stufe(mb, S, g, BLATT, M["gummi"], A, GB, aussen=True)
+    region(mb, S, blatt.intersection(st), M[mat], A, GB); region(mb, S, blatt.difference(st), M["tuer"], A, GB); unten = box(-99, 0, 99, 1.066); region(mb, S, g.difference(f).difference(unten), M["tuer_innenseite"], A, GB, off=-BLATT, innen=True); region(mb, S, g.intersection(unten), M["schott"], A, GB, off=-BLATT, innen=True); stufe(mb, S, g, BLATT, M["gummi"], A, GB, aussen=True)
     fu = r.difference(oval(t[0], 0.030)); region(mb, S, fu, M["fuge"], A, GB, off=-0.002); stufe(mb, S, fu, 0.0025, M["fuge"], A, GB, off0=0.0005); region(mb, S, oval(t[0], 0.030).difference(f), M["tuer_rahmen"], A, GB, off=0.0005); stufe(mb, S, f, BLATT, M["rahmen"], A, GB, off0=0.0005); region(gl, S, f, M["glas_hc"], A, GB, off=-0.004); region(gl, S, f, M["glas_klar"], A, GB, off=-0.036, innen=True)
     at = lambda x, z, o=0.0: S.place(np.array([x]), np.array([z]), o)[0]; nrm = lambda x, z: S.normal(np.array([x]), np.array([z]))[0]
     n = nrm(t[0] + d * 0.30, 1.93); add_lathe(mb, M["fuge"], [(0.0, 0.0010), (0.013, 0.0010)], 12, mat4(bau.frame_from_axis(n), at(t[0] + d * 0.36, 1.930)), smooth=False)          # Vierkantverschluss
@@ -291,3 +305,4 @@ def baue_kasten(mbs, w, M):
     for s in (1, -1):
         for t in w.tuer(s):
             if w.bauch[0] < t[0] < w.bauch[1]: trittkasten(mbs["kasten"], M, t, s)
+            nischenhaut(mbs["kasten"], M, w, t, s)
