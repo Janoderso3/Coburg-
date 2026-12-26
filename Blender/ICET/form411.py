@@ -2,7 +2,7 @@
 
 Koordinaten: s = Abstand hinter der Bugspitze (Kupplungsebene, nach hinten positiv), y halbe Breite, z über Schienenoberkante.
 Beide Formen hängen an Winkeln um die Achse (y = 0, z = 0,95 m):  Kastenkontur R(theta);  Kopf s = S(phi, theta) mit
-Abstand von der Achse r = R0 sin(phi) + (R - R0) sin(phi)^3 (R0 = glatter Grundumriss, damit die Bugspitze rund ist).  phi = 0 ist die Bugspitze, bei phi = 90° geht der Kopf ohne Knick in den Kasten über.
+Abstand von der Achse r = c u + a sin(theta) u^2 + (R - c - a sin(theta)) u^3, u = sin(phi) (an der Spitze rund, am Rand die Kastenkontur).  phi = 0 ist die Bugspitze, bei phi = 90° geht der Kopf ohne Knick in den Kasten über.
 Die Tafel kopfform411.json stammt aus einem Bündelausgleich dreier Pressefotos und der DB-Zeichnung (siehe README)."""
 import json
 import os
@@ -65,21 +65,19 @@ def kontur_u(u):
 
 
 # ------------------------------------------------------------------ Kopf
-_GR = _T["grund"]
-
-
-def _grund(theta): return sum(c * np.cos(k * (theta - np.pi / 2)) for k, c in enumerate(_GR))
+_CI, _AI = _T["innen"]
 
 
 def abstand(phi, theta):
     """Abstand von der Achse zu den Polarwinkeln."""
-    u = np.sin(phi); G = _grund(theta); return G * u + (radius(theta) - G) * u ** 3
+    u = np.sin(phi); b = _AI * np.sin(theta); return _CI * u + b * u * u + (radius(theta) - _CI - b) * u ** 3
 
 
 def winkel(r, theta):
     """phi zum Abstand r (Umkehrung von abstand)."""
-    R = radius(theta); G = _grund(theta); u = np.clip(r / R, 0, 1)
-    for _ in range(9): u = np.clip(u - (G * u + (R - G) * u ** 3 - r) / (G + 3 * (R - G) * u * u), 0, 1)
+    R = radius(theta); b = _AI * np.sin(theta); d = R - _CI - b; r = np.minimum(r, R); u = np.clip(r / R, 0, 1); lo, hi = np.zeros(np.shape(u)), np.ones(np.shape(u))
+    for _ in range(26):          # Newton, eingegrenzt durch Halbierung
+        f = _CI * u + b * u * u + d * u ** 3 - r; hi = np.where(f > 0, u, hi); lo = np.where(f > 0, lo, u); v = u - f / np.maximum(_CI + 2 * b * u + 3 * d * u * u, 1e-6); u = np.where((v > lo) & (v < hi), v, (lo + hi) / 2)
     return np.arcsin(u)
 
 
