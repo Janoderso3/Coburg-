@@ -16,6 +16,7 @@ import dach411 as DA
 import bau
 from bau import MeshBuilder
 import beschriftung411 as BE
+import innenbilder411 as IB
 from flaechen411 import region, XN
 
 OFF = 0.0015
@@ -105,5 +106,22 @@ class Schilder:
             aussen, innen = bogen(0.440, -0.020, 0.270), bogen(0.385, 0.055, 0.205); st = [box(s0 + 0.420, zm + d - 0.038, s0 + 0.610, zm + d + 0.038) for d in (0.122, -0.128)]; um = lambda g: shapely.affinity.scale(shapely.affinity.translate(g, -XN), xfact=-1, origin=(0, 0)); region(k, S, um(unary_union([aussen] + st).difference(innen)), self.M["streifen_kopf"], KEIN, G, off=OFF + 0.0006); region(k, S, um(innen), self.M["lack"], KEIN, G, off=OFF)
             a, b = MA.STREIFEN_EW["schild"]; self.seite(k, "klima", w, side, x((a + 0.10 + 1.39)), zm - 0.006, off=OFF + 0.0010); region(r, S, box(x(MA.STREIFEN_EW["luecke"][1]), MA.STREIF[0], x(MA.STREIFEN_EW["luecke"][0]), MA.STREIF[1]), self.M["streifen_rot"], KEIN, G, off=0.0006)
         ko = k.build(name + "_Klimaschutz", coll, parent); ko["ausfuehrung"] = "gruen"; lo = r.build(name + "_Streifen_Luecke", coll, parent); lo["ausfuehrung"] = "rot"; lo.scale = (0.0, 0.0, 0.0); return dict(klima=ko, luecke=lo)
+
+    # ------------------------------------------------------------------ innen
+    def innenstoffe(self, paare):
+        """Tafeln, Reservierungsanzeigen (paare = alle Platzgruppen des Zuges) und Laufschrift."""
+        L = MT.LICHTER; A, self.masse_i = IB.baue_innenatlas(); self.Fi = A.felder; self.mat_i = bau.image_material("Innenschilder", _pil("Innenschilder", A.img), rough=0.35, alpha_mode="MASK", coat=0.3); t, self.Fr = IB.reservierungen(sorted(set(paare))); self.mat_r = bau.image_material("Reservierung", _pil("Reservierung", t), rough=0.25, emit_strength=L["Licht_Reservierung"][1]); self.mat_l = bau.image_material("Laufschrift", _pil("Laufschrift", IB.laufschrift()), rough=0.30, emit_strength=L["Licht_Fahrgastinfo"][1])
+
+    def _eben(self, mb, o, u, v, n, W, H, f, mat): o, u, v, n = (np.asarray(q, float) for q in (o, u, v, n)); P = np.array([o - u * W / 2 - v * H / 2, o + u * W / 2 - v * H / 2, o + u * W / 2 + v * H / 2, o - u * W / 2 + v * H / 2]); mb.add(P, [(0, 1, 2, 3)], mat, normals=np.tile(n, (4, 1)), uvs=np.array([[f[0], f[1]], [f[2], f[1]], [f[2], f[3]], [f[0], f[3]]]), flip_to=np.tile(n, (4, 1)))
+
+    def innen(self, mb, name, o, u, v, n, k=1.0): W, H = self.masse_i[name]; self._eben(mb, o, u, v, n, W * k, H * k, self.Fi[name], self.mat_i)
+
+    def innenwand(self, mb, name, S, x, z, k=1.0):
+        """Tafel auf der Seitenverkleidung S (Innenwand)."""
+        n = -S.normal(x, z)[0]; v = np.array([0, 0, 1.0]) - n * n[2]; v /= np.linalg.norm(v); self.innen(mb, name, S.place(x, z, -.0022)[0], np.cross(v, n), v, n, k)
+
+    def reservierung(self, mb, o, u, v, n, paar): self._eben(mb, o, u, v, n, *IB.RES, self.Fr[tuple(paar)], self.mat_r)
+
+    def lauf(self, mb, o, u, v, n): k = 1 / len(BE.ZIELE); self._eben(mb, o, u, v, n, *IB.LAUF, (.0004, 1 - k + .0004, .9996, .9996), self.mat_l)
 
     def extras(self): return dict(zugziele=[f"{a} {b}".strip() for a, b, _, _ in BE.ZIELE], zugziel_ueber=[u for _, _, u, _ in BE.ZIELE])
