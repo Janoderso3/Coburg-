@@ -193,11 +193,11 @@ function baueSchein(w, nummer) {
   const inv = w.matrixWorld.clone().invert(), G = {}, p = V3(0, 0, 0);
   w.traverse((o) => {
     if (!o.isMesh) return; const m = [].concat(o.material)[0].name, rot = /^Licht_Schluss/.test(m); if (!rot && !/^Licht_Spitze/.test(m)) return; const a = o.geometry.attributes.position, M = inv.clone().multiply(o.matrixWorld);
-    for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(M); if (p.x < 7) continue; const k = (rot ? "r" : "w") + (p.z > 0.2 ? 1 : p.z < -0.2 ? -1 : 0), q = (G[k] ||= { n: 0, x: -99, y: 0, z: 0 }); q.n++; q.x = Math.max(q.x, p.x); q.y += p.y; q.z += p.z; }
+    for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(M); if (p.x < 7) continue; const k = (rot ? "r" : "w") + (p.z > 0.2 ? 1 : p.z < -0.2 ? -1 : 0), q = (G[k] ||= { n: 0, x: 0, y: 0, z: 0 }); q.n++; q.x += p.x; q.y += p.y; q.z += p.z; }
   });
   return Object.entries(G).map(([k, q]) => {
-    const rot = k[0] === "r", s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SCHEINBILD, color: rot ? 0xff2a18 : 0xf4f6ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
-    s.position.set(q.x + 0.05, q.y / q.n, q.z / q.n); s.raycast = () => {}; w.add(s); return { s, rot, nummer };
+    const rot = k[0] === "r", s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SCHEINBILD, color: rot ? 0xff2a18 : 0xf4f6ff, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, fog: false }));
+    s.position.set(q.x / q.n, q.y / q.n, q.z / q.n); s.raycast = () => {}; w.add(s); const seit = Math.sign(+k.slice(1)); return { s, rot, nummer, w, n: V3(seit ? 0.80 : 1, seit ? 0.25 : 0, 0.55 * seit).normalize() };
   });
 }
 const TEIL = /^W\d(_|$)/;
@@ -214,7 +214,7 @@ function aufGleis(dt = 99) {
     W.position.set((p.x + q.x) / 2, W.userData.y0, (p.z + q.z) / 2); W.quaternion.setFromAxisAngle(Y, w).multiply(W.userData.q0);
   });
   for (const { o, r, vz } of radsaetze) o.quaternion.copy(o.userData.q0).multiply(QX.setFromAxisAngle(ZA, vz * (S - start) / r));
-  letzteSchwellen(); sonnenstand(); const v = wagen[ende()], x = wurzel.userData.wagen[ende()].laenge / 2; v.updateMatrixWorld(); kegel.position.copy(v.localToWorld(V3(x, 1.5, 0))); kegel.target.position.copy(v.localToWorld(V3(x + 39, -0.4, 0))); zeichne(true);
+  letzteSchwellen(); sonnenstand(); const v = wagen[ende()], x = wurzel.userData.wagen[ende()].laenge / 2; v.updateMatrixWorld(); kegel.position.copy(v.localToWorld(V3(x + 1.1, 1.5, 0))); kegel.target.position.copy(v.localToWorld(V3(x + 39, -0.4, 0))); zeichne(true);
 }
 // Neigetechnik: Ziel aus Krümmung mal Tempo², jeder Kasten für sich, weich nachgeführt; der Stromabnehmer dreht zurück und bleibt aufrecht
 const HOECHST = 8 * Math.PI / 180, OBEN = V3(0, 1, 0);
@@ -237,6 +237,10 @@ function sichtweite() {                                            // Innenräum
 
 // ------------------------------------------------------------------ Lichter, Anzeigen
 let blinkt = false;                                                // Warnleuchten an den Einstiegen, solange sie schließen
+const blick = new THREE.Vector3(), wohin = new THREE.Vector3();
+function scheinen() {                                              // der Schein liegt über dem Bug und verschwindet, sobald die Lampe vom Auge wegzeigt
+  for (const { s, w, n } of schein) if (s.visible) { s.getWorldPosition(blick); blick.subVectors(camera.position, blick).normalize(); s.material.opacity = THREE.MathUtils.smoothstep(blick.dot(wohin.copy(n).transformDirection(w.matrixWorld)), 0.02, 0.55); }
+}
 function setzeLicht() {
   if (!zug) return;
   const Z = zustand, H = Z.nacht ? NACHT : TAG, vor = richtung > 0, frei = Z.einL || Z.einR;
@@ -431,7 +435,7 @@ function schleife() {
   }
   controls.update();
   if (!neu) return; neu = false; if (zug) sichtweite(); if (schatten) { renderer.shadowMap.needsUpdate = true; schatten = false; }
-  renderer.render(scene, camera);
+  scheinen(); renderer.render(scene, camera);
 }
 function dockhoehe() { document.documentElement.style.setProperty("--dock", el("dock").offsetHeight + "px"); groesse(); }
 function fenster() { const h = window.innerHeight, o = window.innerWidth < 620 ? document.querySelector("header").offsetHeight : 0; return [o, Math.max(120, h - o - el("dock").offsetHeight)]; }          // freie Fläche zwischen Kopf und Bedienfeld: Oberkante, Höhe
