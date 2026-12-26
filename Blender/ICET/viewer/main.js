@@ -1,13 +1,13 @@
 // 3D-Betrachter für den ICE T, Baureihe 411 (three.js). Lädt die GLB aus ../modelle, spielt die eingebauten Bewegungen, schaltet Lichter, Anzeigen und den
 // Streifen am Kopf und fährt in beide Richtungen über einen geschlossenen Gleisring: Jedes Drehgestell folgt dem Gleis, jeder Wagen seinen zwei
 // Drehgestellen, und im Bogen neigen sich die Kästen je nach Tempo bis 8 Grad nach innen. Drinnen neigt sich die Kamera mit. Alle Geräusche stecken in
-// der GLB (KHR_audio_emitter), abgespielt werden sie mit zugklang.js.
+// der GLB (KHR_audio_emitter), abgespielt werden sie mit ../ton/icetklang.js.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { Zugklang, klangdaten } from "../../Dosto/ton/zugklang.js";
+import { Zugklang, klangdaten } from "../ton/icetklang.js";
 
 const el = (id) => document.getElementById(id);
 const MODELL = window.ICET_MODELL || { datei: "../modelle/br411_coburg.glb" };          // { datei, bytes }
@@ -392,7 +392,7 @@ function amGleis() {
 }
 
 // ------------------------------------------------------------------ Ton: Motorwagen, Rollen, Türen, Schienenstöße; Lautstärke nach Entfernung
-let klang = null, ctx = null, stossOrt = null; const vorher = [], quelle = new THREE.Vector3(), quer = new THREE.Vector3(), schachtel = new THREE.Box3();
+let klang = null, ctx = null, stossOrt = null; const quelle = new THREE.Vector3(), quer = new THREE.Vector3(), schachtel = new THREE.Box3();
 function tonStart() {                                             // nur aus einem Tippen heraus erlaubt
   if (!rohdaten) return; if (klang) { if (ctx.state !== "running") ctx.resume(); return; } const d = klangdaten(rohdaten); if (!d) return; if (navigator.audioSession) navigator.audioSession.type = "playback";
   ctx ||= new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); klang = new Zugklang(ctx, d); klang.laut(zustand.ton ? 1 : 0); motorwagen = d.klang.loks.map((n) => wagen.findIndex((w) => w.name === n));
@@ -402,12 +402,13 @@ const mitte = (o) => { if (!o.userData.mitte) { schachtel.setFromObject(o); o.us
 function hoere(p) { const v = p.clone().sub(camera.position), d = v.length(); quer.setFromMatrixColumn(camera.matrixWorld, 0); return { abstand: d, links: v.dot(quer) / (d + 3) }; }
 function ton(name, o, wie = {}) { if (!klang || !zustand.ton || !o) return; const W = wagen.find((w) => { for (let q = o; q; q = q.parent) if (q === w) return true; return false; }); klang.spiele(name, { ...hoere(wagen.includes(o) ? o.localToWorld(V3(o === wagen[ende()] ? 11 : 0, 1.5, 0)) : mitte(o)), dumpf: !!drinnen && W !== wagen[bezug], ...wie }); }
 function geraeusch(n, auf) { const i = /_(vorn|1)$|1$/.test(n) ? 0 : wagen.length - 1; if (/^Stromabnehmer/.test(n)) ton(auf ? "stromabnehmer_heben" : "stromabnehmer_senken", wagen[n === "Stromabnehmer1" ? 0 : wagen.length - 1]); else if (/^Kupplung/.test(n)) ton("kupplung", wagen[i]); else ton(INNEN.test(n) ? "innentuer" : auf ? "tuer_auf" : "tuer_zu", zug.getObjectByName(n)); }
-function tonSchritt(dt, last) {
-  if (!klang) return; const X = wurzel.userData, D = [], halb = (i) => X.wagen[i].laenge / 2 - 2;
+function tonSchritt(last) {
+  if (!klang) return; const X = wurzel.userData, halb = (i) => X.wagen[i].laenge / 2 - 2;
   const naechster = (i) => { const w = wagen[i], p = w.worldToLocal(camera.position.clone()); p.set(THREE.MathUtils.clamp(p.x, -halb(i), halb(i)), 1, 0); return hoere(w.localToWorld(p)); };
-  const loks = motorwagen.map((i, k) => { const h = naechster(i), n = h.abstand, weg = dt > 0 && vorher[k] !== undefined ? (n - vorher[k]) / dt : 0; vorher[k] = n; D.push(fest ? 340 / (340 + THREE.MathUtils.clamp(weg, -70, 70)) : 1); return { abstand: Math.max(n, drinnen ? 9 : 5), links: h.links, hier: false }; });
+  const loks = motorwagen.map((i) => naechster(i));
   let nah = { abstand: 1e9, links: 0 }; wagen.forEach((w, i) => { const h = naechster(i); if (h.abstand < nah.abstand) nah = h; });
-  klang.setze({ kmh: tempo * 3.6, last, doppler: D }); klang.hoerer({ loks, wagen: nah, innen: drinnen ? "wagen" : false });
+  const setzt_an = zustand.fahrt && tempo < 0.1 && performance.now() > abfahrt - 900;          // der Umrichter singt schon kurz vor dem Anrollen
+  klang.setze({ kmh: tempo * 3.6, last: setzt_an ? 1 : last }); klang.hoerer({ loks, wagen: nah, achsen: dgs.map((d) => hoere(d.position)), innen: drinnen === "fst" ? true : drinnen ? "wagen" : false });
 }
 function stoesse() {                                              // jede Achse klopft an Isolierstößen: am Gleis genau vor dem Hörer, sonst alle 260 m
   if (!klang || !zustand.ton || tempo < 1) return; const o = (fest ? "f" : "z") + stand, neuer = o !== stossOrt; stossOrt = o;
@@ -424,7 +425,7 @@ function schleife() {
   if (zug) {
     if (Object.values(clips).some((c) => { const a = mixer.existingAction(c); return a && a.isRunning(); })) { mixer.update(dt); zeichne(true); }
     const soll = zustand.fahrt && performance.now() > abfahrt ? Number(el("regler").value) / 3.6 : 0, a = tempo < soll ? Math.min(0.55, 19 / Math.max(1, tempo)) : 0.95, w = soll - tempo, last = w > 0.05 ? 1 : w < -0.05 ? -1 : tempo > 0 ? 0.35 : 0; tempo += THREE.MathUtils.clamp(w, -a * dt, a * dt);
-    tonSchritt(dt, last); pultSchritt(dt, last); if (soll === 0 && !gequietscht && tempo > 0 && tempo * 3.6 < 13 && last < 0) { gequietscht = true; ton("bremse_quietschen", wagen[bezug], { abstand: Math.max(3, hoere(wagen[bezug].position).abstand - 8) }); }
+    tonSchritt(last); pultSchritt(dt, last); if (soll === 0 && !gequietscht && tempo > 0 && tempo * 3.6 < 13 && last < 0) { gequietscht = true; ton("bremse_quietschen", wagen[bezug], { abstand: Math.max(3, hoere(wagen[bezug].position).abstand - 8) }); }
     if (tempo > 0) {
       const weg = richtung * tempo * dt;
       if (fest) { S += weg; aufGleis(dt); const r = richtung, L = wurzel.userData.laenge / 2, kopf = ortAuf(r * L); if (r * (ortAuf(-r * L) - stand) > 160) amGleis(); else { const g = gleis(r * (kopf - stand) > 40 ? stand + r * 55 : kopf - r * 6); controls.target.lerp(quelle.set(g.x, 2.2, g.z), Math.min(1, dt * 6)); } }

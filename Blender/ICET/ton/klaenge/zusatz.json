@@ -75,19 +75,19 @@
   },
   "rollen_wagen": {
    "datei": "rollen_wagen.wav",
-   "pegel": 0.6,
+   "pegel": 0.48,
    "schleife": true,
    "ort": "wagen",
-   "wozu": "Schleife: Rollen der Drehgestelle bei 100 km/h; Pegel mit (v/100)^1,6, Rate mit (v/100)^0,3",
-   "dauer": 4.8
+   "wozu": "Rollen der Räder bei 100 km/h, mit dem Tempo lauter und heller",
+   "dauer": 9.0
   },
   "innenraum": {
    "datei": "innenraum.wav",
-   "pegel": 0.4,
+   "pegel": 0.13,
    "schleife": true,
    "ort": "wagen",
-   "wozu": "Schleife: Lüftung im Fahrgastraum, nur drinnen zu hören",
-   "dauer": 5.0
+   "wozu": "Lüftung im Fahrgastraum",
+   "dauer": 6.0
   },
   "schienenstoss": {
    "datei": "schienenstoss.wav",
@@ -147,7 +147,7 @@
   },
   "neigen": {
    "datei": "neigen.wav",
-   "pegel": 0.34,
+   "pegel": 0.24,
    "schleife": false,
    "ort": "wagen",
    "wozu": "Neigezylinder: Ölpumpe und Ventile, 3 s; passend zu Neigen_links und Neigen_rechts",

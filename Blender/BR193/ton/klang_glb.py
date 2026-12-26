@@ -40,7 +40,7 @@ def main(ein, ordner, aus, knoten="Lok", zusatz=None):
         assert k in namen, f"Knoten {k} fehlt"; n = j["nodes"][namen[k]].setdefault("extensions", {})
         if "KHR_audio_emitter" in n: assert E["emitters"][n["KHR_audio_emitter"]["emitter"]]["name"] == name; E["emitters"].pop(); E["emitters"][n["KHR_audio_emitter"]["emitter"]]["sources"] += q
         else: n["KHR_audio_emitter"] = dict(emitter=len(E["emitters"]) - 1)
-    dateien = [q["datei"] for q in K["motor"]] + ([K["grund_stand"], K["grund_fahrt"]["datei"], *K["pfeifen"]] if K["motor"] else []); loks = knoten.split(","); Z = json.load(open(f"{zusatz}/zusatz.json"))["klaenge"] if zusatz else {}; lokton = {k: q for k, q in Z.items() if q["ort"] == "lok"}; tabelle = {}; wo = {}
+    dateien = [q["datei"] for q in K["motor"]] + ([K["grund_stand"], K["grund_fahrt"]["datei"], *K["pfeifen"], *([K["netz"]] if "netz" in K else [])] if K["motor"] else []); loks = knoten.split(","); Z = json.load(open(f"{zusatz}/zusatz.json"))["klaenge"] if zusatz else {}; lokton = {k: q for k, q in Z.items() if q["ort"] == "lok"}; tabelle = {}; wo = {}
     for i, k in enumerate(loks):
         vor = "" if i == 0 else k + "_"; q = [quelle(f"{ordner}/{f}", f, not f.startswith("pfeife"), 1.0, vor) for f in dateien]; q += [quelle(f"{zusatz}/{z['datei']}", z["datei"], z["schleife"], z["pegel"], vor) for z in lokton.values()]; sender(k, k + "_Klang", q, 12.0)
         if i == 0: wo = dict(zip(dateien, q)); tabelle.update({n: q[len(dateien) + m] for m, n in enumerate(lokton)})
@@ -48,7 +48,7 @@ def main(ein, ordner, aus, knoten="Lok", zusatz=None):
     for i, k in enumerate(w):
         q = [quelle(f"{zusatz}/{z['datei']}", z["datei"], z["schleife"], z["pegel"], k + "_") for z in rest.values()]; sender(k, k + "_Klang", q, 8.0)
         if i == 0: tabelle.update(dict(zip(rest, q)))
-    E["extras"] = dict(klang=dict(hz_je_kmh=K["hz_je_kmh"], loks=loks, wagen=w, motor=[dict(quelle=wo[q["datei"]], **{k: v for k, v in q.items() if k != "datei"}) for q in K["motor"]], **({"motor_voll": K["motor_voll"]} if "motor_voll" in K else {}), **(dict(grund_stand=wo[K["grund_stand"]], grund_fahrt=dict(quelle=wo[K["grund_fahrt"]["datei"]], kmh=K["grund_fahrt"]["kmh"])) if K["motor"] else {}), pfeifen=[wo[f] for f in K["pfeifen"]], zusatz={k: dict(quelle=tabelle[k], pegel=q["pegel"], schleife=q["schleife"], ort=q["ort"], wozu=q["wozu"]) for k, q in Z.items()}))
+    E["extras"] = dict(klang=dict(hz_je_kmh=K["hz_je_kmh"], loks=loks, wagen=w, motor=[dict(quelle=wo[q["datei"]], **{k: v for k, v in q.items() if k != "datei"}) for q in K["motor"]], **({"netz": wo[K["netz"]]} if "netz" in K else {}), **(dict(grund_stand=wo[K["grund_stand"]], grund_fahrt=dict(quelle=wo[K["grund_fahrt"]["datei"]], kmh=K["grund_fahrt"]["kmh"])) if K["motor"] else {}), pfeifen=[wo[f] for f in K["pfeifen"]], zusatz={k: dict(quelle=tabelle[k], pegel=q["pegel"], schleife=q["schleife"], ort=q["ort"], wozu=q["wozu"]) for k, q in Z.items()}))
     j.setdefault("extensions", {})["KHR_audio_emitter"] = E; j["extensionsUsed"] = sorted(set(j.get("extensionsUsed", [])) | {"KHR_audio_emitter"}); schreibe(aus, j, b); print(aus, len(b) // 1024, "KiB,", len(E["audio"]), "Klänge,", len(E["sources"]), "Quellen,", len(E["emitters"]), "Sender an", ", ".join(loks + w))
 
 

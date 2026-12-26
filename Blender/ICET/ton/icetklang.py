@@ -4,13 +4,15 @@ Alles gerechnet, keine Aufnahme.
     python icetklang.py [zielordner]          # Vorgabe: klaenge/ neben diesem Skript; braucht nur numpy
 
 Schreibt WAV-Dateien (24 kHz, 16 Bit, mono), klang.json (Fahrgeräusch) und zusatz.json (einmalige Klänge). Einbetten mit BR193/ton/klang_glb.py,
-abspielen mit Dosto/ton/zugklang.js. Die Zeiten passen zu den Animationen: Einstieg 3,0 s, Innentür 1,6 s, Stromabnehmer 4 s, Bugklappen mit
+abspielen mit icetklang.js. Die Zeiten passen zu den Animationen: Einstieg 3,0 s, Innentür 1,6 s, Stromabnehmer 4 s, Bugklappen mit
 Kupplung 6 s, Wischer 2,4 s, Neigen 3 s.
 
-Motorton: Der Ständerstrom eines Asynchronmotors pulst mit einem festen Vielfachen n der Motorfrequenz f. Damit der Stromrichter nicht zu oft schalten
-muss, springt n beim Beschleunigen von 15 auf 9, 5, 3 und 1; hörbar sind dann vor allem (n-1) f, (n+1) f und 2 n f. So entsteht das Singen mit
-Tonsprüngen. Unter 17 km/h pulst er mit fester Frequenz. Angenommen sind 0,54 Hz Motorfrequenz und 4,87 Hz Zahneingriff je km/h (Rad 890 mm,
-Winkelgetriebe an der Kardanwelle) und die Umschaltpunkte; gemessen am Vorbild ist davon nichts."""
+Motorton: Der Umrichter wird Schaltflanke für Schaltflanke durchgerechnet. Aus den drei Strangspannungen folgt der Raumzeiger des Flusses, aus dessen
+Quadrat die Kraft auf den Ständer, und die regt Eigenschwingungen des Gehäuses an. Unter 30 km/h pulst er mit fester Frequenz, danach 11-, 7-, 5- und
+3-mal je Periode der Motorfrequenz und ab 130 km/h als Block: In jeder Stufe steigt der Ton mit dem Tempo und springt beim Umschalten zurück.
+Je Stufe gibt es mehrere Schleifen, die im Gleichlauf liegen und ineinander übergehen; so bleiben die Eigenschwingungen fast stehen, während
+der Ton steigt. Angenommen sind 0,54 Hz Motorfrequenz und 4,87 Hz Zahneingriff je km/h (Rad 890 mm, Winkelgetriebe an der Gelenkwelle), die
+Pulsfrequenz, die Umschaltpunkte und die Eigenfrequenzen; gemessen am Vorbild ist davon nichts."""
 import json
 import os
 import sys
@@ -21,43 +23,86 @@ sys.dont_write_bytecode = True; HIER = os.path.dirname(os.path.abspath(__file__)
 import zusatzklang as Z
 from zusatzklang import SR, klang, zeit, band, buckel, rausch, kurve, schlag, ton, puls, stumpf
 
-F_JE_KMH, ZAHN_JE_KMH, DREH_JE_KMH = .54, 4.87, .27
-MUSTER = [(0, 9.0, 17), (15, 25.0, 33), (9, 44.0, 55), (5, 72.0, 90), (3, 118.0, 148), (1, 190.0, 999)]          # Pulse je Periode (0 = feste Pulsfrequenz), Bezug und Umschaltpunkt in km/h
+F_JE_KMH, ZAHN_JE_KMH, DREH_JE_KMH, RAD_JE_KMH = .54, 4.87, .27, .0994          # Motor elektrisch, Zahneingriff, Motorwelle, Rad: Hz je km/h
+F_PULS, F_VOLL = 262.0, 70.0          # feste Pulsfrequenz beim Anfahren; Motorfrequenz, ab der die volle Spannung anliegt (130 km/h)
+STUFEN = [(0, 30, (1.5, 6, 12, 19, 27)), (11, 44, (31, 42)), (7, 69, (45, 55, 67)), (5, 96, (71, 92)), (3, 130, (99, 126)), (1, 999, (134, 168, 212))]          # Pulse je Periode (0 = feste Pulsfrequenz), Ende in km/h, Bezüge der Schleifen
+GEHAEUSE = ((235, .22, .80), (560, .14, .90), (980, .12, .44), (1650, .11, .32), (2700, .11, .15))          # Eigenschwingungen: Hz, Dämpfung, Anteil
 RIEGEL = ((132, .70, .040), (264, .75, .030), (560, .55, .019), (1320, .24, .008)); GUMMI = ((78, .80, .065), (152, .80, .050), (300, .42, .030))
 
 
 # ------------------------------------------------------------------ Fahrgeräusch
-def linien(n):
-    """Tonzeilen als Vielfache der Motorfrequenz mit Stärke."""
-    if n == 1: return {6: 1.0, 12: .55, 18: .26, 24: .13, 30: .07, 2: .14, 4: .16}
-    q = {n - 1: .62, n + 1: .70, 2 * n: 1.0, 2 * n - 2: .36, 2 * n + 2: .38, n + 3: .16, 3 * n - 1: .30, 3 * n + 1: .30, 4 * n: .24, 4 * n - 2: .12, 4 * n + 2: .12, 5 * n - 1: .10, 5 * n + 1: .10, 6: .18}
-    if n > 3: q[n - 3] = .16
-    return q
+def welle(x, saat, von, bis, stark):
+    """Glatte Zufallswelle über die Schleife (x von 0 bis 1) mit ganzen Perioden von bis bis, Effektivwert stark."""
+    r = np.random.default_rng(saat); k = np.arange(von, bis + 1); return stark * np.sqrt(2 / len(k)) * sum(np.sin(2 * np.pi * (q * x + r.random())) for q in k)
 
 
-def koerper(f): return .22 + 1.0 * np.exp(-.5 * (np.log2(f / 430) / .95) ** 2) + .45 * np.exp(-.5 * (np.log2(f / 1250) / .55) ** 2)          # Gehäuse und Wagenboden strahlen mittlere Töne am besten ab
+def strahlt(f):
+    """Beschleunigung des Gehäuses je Kraft; tiefe Töne strahlt es schlecht ab, hohe dämpfen Schürze und Luft."""
+    f = np.maximum(f, 1.0); return sum(w * f ** 2 / (m ** 2 - f ** 2 + 2j * d * m * f) for m, d, w in GEHAEUSE) * f ** 2 / (f ** 2 + 130 ** 2) / np.sqrt(1 + (f / 2300) ** 4)
 
 
-def motor(n, v, dauer=3.2):
-    """Eine Motorschleife beim Bezug v (km/h); alle Zeilen gehen glatt in der Schleifenlänge auf."""
-    m = int(dauer * SR); t = np.arange(m) / SR; raster = 1 / dauer; r = np.random.default_rng(411 + n); f = max(raster, round(F_JE_KMH * v / raster) * raster); v = f / F_JE_KMH; x = np.zeros(m); rund = lambda q: round(q / raster) * raster
-    wog = lambda k, tiefe: 1 + tiefe * np.sin(2 * np.pi * (k * raster * t + r.random()))
-    if n: L = {rund(k * f): a for k, a in linien(n).items()}
-    else: p = rund(262.0); L = {rund(k * p + s * f): a * b for k, a in ((1, .75), (2, 1.0), (3, .35), (4, .30)) for s, b in (((-2, .55), (2, .55), (0, .25), (-4, .22), (4, .22)) if k % 2 else ((0, 1.0), (-1, .30), (1, .30), (-6, .16), (6, .16)))}
-    for g, a in L.items(): x += a * koerper(g) * np.sin(2 * np.pi * (g * t + r.random())) * wog(1 + int(r.integers(4)), .18)
-    x /= np.sqrt((x ** 2).mean()); z = rund(ZAHN_JE_KMH * v); d = rund(DREH_JE_KMH * v); s = min(1.0, (v / 110) ** .7); g = sum(a * np.sin(2 * np.pi * (k * z * t + r.random())) for k, a in ((1, .55), (2, .26), (3, .10)) if k * z < 5200) * (1 + .22 * np.sin(2 * np.pi * d * t)) * wog(2, .15)
-    rau = rausch(m, lambda q: buckel(520, 1.0)(q) + .4 * buckel(1900, .7)(q), 90 + n); y = x + .62 * s * g + .30 * rau; return .098 * y / np.sqrt((y ** 2).mean()), v
+def umrichter(n, perioden, laenge, grad, saat):
+    """Klang der Ständerkraft einer Schleife mit so vielen Motorperioden; n Pulse je Periode, 0 = feste Pulsfrequenz."""
+    m = laenge * 16; x = np.arange(m) / m; x = x + welle(x, saat, 1, 5, .00016); w = 2 * np.pi * perioden * x; d = np.exp(2j * np.pi / 3)
+    if n == 1: S = [np.sign(np.cos(w - k * 2 * np.pi / 3)) for k in range(3)]
+    else: drei = 2 / np.pi * np.arcsin(np.cos(n * w if n else 2 * np.pi * round(F_PULS * laenge / SR) * x)); S = [np.where(grad * 1.12 * (np.cos(w - k * 2 * np.pi / 3) - .16 * np.cos(3 * w)) > drei, 1.0, -1.0) for k in range(3)]
+    U = np.fft.fft((S[0] + S[1] * d + S[2] * d * d) / 3); k = np.fft.fftfreq(m, 1 / m); k[0] = 1; U = U / (1j * k); U[0] = 0; p = np.fft.ifft(U); p /= np.sqrt((np.abs(p) ** 2).mean()); q = p * p
+    K = np.fft.rfft(.8 * np.abs(p) ** 2 + .6 * q.real)[:laenge // 2 + 1] / 16; K[0] = 0; return np.fft.irfft(K * strahlt(np.arange(len(K)) * SR / laenge), laenge)
 
 
-def stand(dauer=5.0):
+PEGEL_MOTOR = ((0, .42), (6, .62), (12, .80), (20, .95), (30, 1.0), (60, 1.0), (96, .95), (130, .84), (170, .62), (230, .50)); PEGEL_ZAHN = ((0, 0), (20, .04), (40, .13), (70, .28), (100, .42), (130, .52), (170, .66), (230, .80))
+def pegel(tab, v): return float(np.interp(v, *zip(*tab)))
+
+
+def motor(i, dauer=3.0):
+    """Alle Schleifen einer Stufe: gleiche Strecke, gleiche Phasen, darum im Gleichlauf überblendbar. Rückgabe [(Klang, km/h)]."""
+    n, bis, V = STUFEN[i]; per = 6 * round(dauer * F_JE_KMH * float(np.sqrt(V[0] * V[-1])) / 6); roh = []
+    for v in V:
+        if n: laenge = round(SR * per / (F_JE_KMH * v)); p = per
+        else: laenge = round(SR * 2.6 / 24) * 24; p = max(3, round((F_JE_KMH * v + 1.1) * laenge / SR))
+        v = v if not n else p * SR / (laenge * F_JE_KMH); roh.append((umrichter(n, p, laenge, min(1.0, F_JE_KMH * v / F_VOLL + .06), 411 + n), v, p, laenge))
+    eff = [np.sqrt((y ** 2).mean()) for y, *_ in roh]; mitte = float(np.exp(np.mean(np.log(eff)))); aus = []
+    for (y, v, p, laenge), e in zip(roh, eff):
+        x = np.arange(laenge) / laenge; y = y / e * float(np.clip(e / mitte, .8, 1.25) if n else 1) * pegel(PEGEL_MOTOR, v); y *= 1 + welle(x, 5 + n, 1, 14, .09) + welle(x, 6 + n, 20, 70, .07)
+        z = round(p * ZAHN_JE_KMH / F_JE_KMH); wo = x + welle(x, 411 + n, 1, 5, .00016); zahn = sum(a * np.sin(2 * np.pi * (k * z * wo + .37 * k * k)) * (abs(strahlt(np.array([k * z * SR / laenge]))[0]) + .35) for k, a in ((1, 1.0), (2, .42), (3, .16), (4, .07)) if k * z * SR / laenge < 7000)
+        zahn *= 1 + .20 * np.sin(2 * np.pi * round(p * DREH_JE_KMH / F_JE_KMH) * x) + .22 * np.sin(2 * np.pi * round(p * RAD_JE_KMH / F_JE_KMH) * x + 1) + welle(x, 7 + n, 1, 9, .12); y = y + pegel(PEGEL_ZAHN, v) * zahn / np.sqrt((zahn ** 2).mean())
+        y = y + (.20 + .12 * min(1, v / 100)) * rausch(laenge, terz((60, -8), (150, 0), (700, 0), (1500, -8), (4000, -24), (9000, -44)), 90 + n + int(v)) * (1 + welle(x, 8 + n, 2, 40, .15)); aus.append((.115 * y, v))
+    return aus
+
+
+def terz(*punkte):
+    """Spektrum aus Terzpegeln: (Hz, dB) …, dazwischen gerade Linien über der logarithmischen Achse."""
+    f, p = zip(*punkte); return lambda q: 10 ** (np.interp(np.log2(q), np.log2(f), p) / 20) / np.sqrt(q)
+
+
+def stand(dauer=6.0):
     """Stehender Zug: Trafobrummen (16,7-Hz-Netz), Lüfter der Stromrichter, Klimageräte auf dem Dach."""
-    m = int(dauer * SR); t = np.arange(m) / SR; raster = 1 / dauer; q = lambda f: round(f / raster) * raster; y = .5 * rausch(m, lambda f: buckel(210, 1.0)(f) + .45 * buckel(950, .9)(f) + .12 * buckel(2900, .6)(f), 31); y += sum(a * np.sin(2 * np.pi * q(f) * t + k) for k, (f, a) in enumerate(((33.4, .20), (66.8, .24), (100.2, .20), (133.6, .12), (200.4, .07), (292, .12), (584, .06), (341, .08), (876, .03))))
-    return .046 * y / np.sqrt((y ** 2).mean())
+    m = int(dauer * SR); x = np.arange(m) / m; t = x * dauer; y = .9 * rausch(m, terz((40, -6), (120, 0), (400, 0), (900, -7), (2000, -16), (6000, -34)), 31) * (1 + welle(x, 1, 1, 9, .07)); y += sum(a * np.sin(2 * np.pi * round(f * dauer) / dauer * t + k) * (1 + welle(x, 60 + k, 1, 6, .15)) for k, (f, a) in enumerate(((33.33, .14), (66.67, .22), (100, .30), (133.3, .16), (200, .12), (300, .07), (292, .16), (584, .09), (341, .10), (682, .05))))
+    return .042 * y / np.sqrt((y ** 2).mean())
 
 
-def fahrt(dauer=5.4):
-    """Rollen und Fahrtwind bei 160 km/h."""
-    m = int(dauer * SR); t = np.arange(m) / m; y = rausch(m, lambda f: buckel(75, .6)(f) + .75 * buckel(300, .8)(f) + .55 * buckel(1050, .85)(f) + .16 * buckel(3200, .7)(f), 32); return .165 * y * (1 + .05 * np.sin(2 * np.pi * 6 * t) + .05 * np.sin(2 * np.pi * 47 * t + 1))
+def netz(dauer=3.0):
+    """Netzstromrichter und Trafo unter Last: fester Ton, der im Takt der Leistung mit 33,3 Hz pulst."""
+    m = int(dauer * SR); x = np.arange(m) / m; t = x * dauer; y = sum(a * np.cos(2 * np.pi * h * 1100 / 3 * t + h * h) * (1 + .75 * np.cos(2 * np.pi * 100 / 3 * t + .6 * h)) for h, a in ((1, 1.0), (2, .55), (3, .20), (4, .12), (6, .05))) + sum(a * np.sin(2 * np.pi * f * t + f) for f, a in ((100 / 3, .3), (200 / 3, .5), (100, .6), (200, .3), (300, .22))); y *= 1 + welle(x, 77, 1, 12, .08)
+    return .040 * y / np.sqrt((y ** 2).mean())
+
+
+def fahrt(dauer=7.0):
+    """Fahrtwind bei 160 km/h."""
+    m = int(dauer * SR); x = np.arange(m) / m; y = rausch(m, terz((30, -6), (70, 0), (250, 0), (700, -5), (1600, -12), (4000, -24), (9000, -44)), 32); return .078 * y * (1 + welle(x, 2, 1, 12, .10) + welle(x, 3, 20, 70, .05))
+
+
+@klang("rollen_wagen", .48, True, "wagen", "Rollen der Räder bei 100 km/h, mit dem Tempo lauter und heller")
+def rollen_wagen():
+    m = int(9.0 * SR); x = np.arange(m) / m; rad = round(9.94 * 9) ; y = rausch(m, terz((40, -7), (90, -2), (250, 0), (900, 0), (1800, -6), (3500, -15), (9000, -38)), 33) * (1 + welle(x, 8, 2, 30, .13))
+    for k in range(5): y += .30 * rausch(m, terz((90, -9), (240, 0), (800, 0), (1700, -9), (5000, -30)), 34 + k) * np.clip(np.cos(2 * np.pi * ((rad + k - 2) * x + .21 * k)), 0, 1) ** 3          # jedes Rad ist ein wenig unrund
+    y += sum(w * rausch(m, buckel(f, .035), 45 + i) * (1 + welle(x, 70 + i, 3, 40, .35)) for i, (f, w) in enumerate(((46.3, .34), (92.6, .16), (535, .15), (1120, .10), (1930, .045))))          # Schwellen, singende Radscheiben
+    return .052 * y / np.sqrt((y ** 2).mean())
+
+
+@klang("innenraum", .13, True, "wagen", "Lüftung im Fahrgastraum")
+def innenraum():
+    m = int(6.0 * SR); x = np.arange(m) / m; y = rausch(m, terz((40, -4), (120, 0), (350, -1), (900, -9), (2000, -19), (6000, -38)), 36) * (1 + welle(x, 9, 1, 10, .05)) + .10 * np.sin(2 * np.pi * 600 * x) + .06 * np.sin(2 * np.pi * 1752 * x); return .024 * y / np.sqrt((y ** 2).mean())
 
 
 # ------------------------------------------------------------------ Türen
@@ -86,7 +131,7 @@ def tuer_freigabe():
 
 
 # ------------------------------------------------------------------ Neigetechnik, Bug, Wischer
-@klang("neigen", .34, False, "wagen", "Neigezylinder: Ölpumpe und Ventile, 3 s; passend zu Neigen_links und Neigen_rechts")
+@klang("neigen", .24, False, "wagen", "Neigezylinder: Ölpumpe und Ventile, 3 s; passend zu Neigen_links und Neigen_rechts")
 def neigen():
     n = len(zeit(3.1)); h = kurve(n, (.02, 0), (.30, 1), (2.2, .85), (2.9, .15), (3.05, 0)); f = 148 + 26 * kurve(n, (0, 0), (.6, 1), (2.2, .9), (3.0, .2)); return h * (ton(n, f, (1, .10), (2, .09), (3, .05), (5, .028), (7, .02)) + rausch(n, lambda q: buckel(420, .8)(q) + .4 * buckel(2300, .6)(q), 45) * .10) + .20 * schlag(n, .04, (190, .7, .03), (610, .4, .014)) + .16 * schlag(n, 2.95, (150, .8, .04), (420, .4, .02))
 
@@ -133,13 +178,15 @@ def _wav(pfad, x): d = (np.clip(x, -1, 1) * 32767 + np.random.default_rng(1).uni
 
 
 def main(ziel=None):
-    ziel = ziel or os.path.join(HIER, "klaenge"); os.makedirs(ziel, exist_ok=True); [os.remove(os.path.join(ziel, f)) for f in os.listdir(ziel) if f.endswith((".wav", ".json"))]; J = dict(hz_je_kmh=ZAHN_JE_KMH, motor_voll=13, motor=[], grund_stand="grund_stand.wav", grund_fahrt=dict(datei="grund_fahrt.wav", kmh=160), pfeifen=[])
-    for n, v, bis in MUSTER: x, v = motor(n, v); f = f"motor_{n:02d}.wav" if n else "motor_anfahren.wav"; _wav(os.path.join(ziel, f), x); J["motor"].append(dict(datei=f, kmh=round(v, 6), bis=bis, **({} if n else dict(fest=True)))); print(f"{f:22s} Bezug {v:6.2f} km/h bis {bis}, Spitze {np.abs(x).max():.2f}")
-    _wav(os.path.join(ziel, "grund_stand.wav"), stand()); _wav(os.path.join(ziel, "grund_fahrt.wav"), fahrt()); json.dump(J, open(os.path.join(ziel, "klang.json"), "w"), ensure_ascii=False, indent=1); aus = {}
+    ziel = ziel or os.path.join(HIER, "klaenge"); os.makedirs(ziel, exist_ok=True); [os.remove(os.path.join(ziel, f)) for f in os.listdir(ziel) if f.endswith((".wav", ".json"))]; J = dict(hz_je_kmh=ZAHN_JE_KMH, motor=[], grund_stand="grund_stand.wav", grund_fahrt=dict(datei="grund_fahrt.wav", kmh=160), netz="netz.wav", pfeifen=[])
+    for i, (n, bis, _) in enumerate(STUFEN):
+        for k, (x, v) in enumerate(motor(i)): f = f"motor_{n:02d}{'abcde'[k]}.wav" if n else f"motor_an{'abcde'[k]}.wav"; _wav(os.path.join(ziel, f), x); J["motor"].append(dict(datei=f, kmh=round(v, 6), stufe=i, bis=bis, **({} if n else dict(fest=True)))); print(f"{f:16s} Bezug {v:6.2f} km/h, {len(x) / SR:4.2f} s, Effektivwert {np.sqrt((x ** 2).mean()):.3f}, Spitze {np.abs(x).max():.2f}")
+    for f, x in (("grund_stand.wav", stand()), ("grund_fahrt.wav", fahrt()), ("netz.wav", netz())): _wav(os.path.join(ziel, f), x)
+    json.dump(J, open(os.path.join(ziel, "klang.json"), "w"), ensure_ascii=False, indent=1); aus = {}
     for name, q in Z.KLAENGE.items():
         if name in OHNE: continue
         s, p = Z.schreibe(os.path.join(ziel, q["datei"]), q["mache"](), q["schleife"]); aus[name] = {k: v for k, v in q.items() if k != "mache"} | dict(ort="wagen", dauer=round(s, 3)); print(f"{name:22s} {s:5.2f} s  Effektivwert {p:6.1f} dB")
-    json.dump(dict(abtastrate=SR, klaenge=aus), open(os.path.join(ziel, "zusatz.json"), "w"), ensure_ascii=False, indent=1); print(len(aus), "Zusatzklänge,", len(J["motor"]) + 2, "Schleifen in", ziel, sum(os.path.getsize(os.path.join(ziel, f)) for f in os.listdir(ziel)) // 1024, "KiB")
+    json.dump(dict(abtastrate=SR, klaenge=aus), open(os.path.join(ziel, "zusatz.json"), "w"), ensure_ascii=False, indent=1); print(len(aus), "Zusatzklänge,", len(J["motor"]) + 3, "Schleifen in", ziel, sum(os.path.getsize(os.path.join(ziel, f)) for f in os.listdir(ziel)) // 1024, "KiB")
 
 
 if __name__ == "__main__": main(*sys.argv[1:])

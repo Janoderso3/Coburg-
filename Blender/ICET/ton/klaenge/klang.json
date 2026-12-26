@@ -1,36 +1,111 @@
 {
  "hz_je_kmh": 4.87,
- "motor_voll": 13,
  "motor": [
   {
-   "datei": "motor_anfahren.wav",
-   "kmh": 9.259259,
-   "bis": 17,
+   "datei": "motor_ana.wav",
+   "kmh": 1.5,
+   "stufe": 0,
+   "bis": 30,
    "fest": true
   },
   {
-   "datei": "motor_15.wav",
-   "kmh": 24.884259,
-   "bis": 33
+   "datei": "motor_anb.wav",
+   "kmh": 6,
+   "stufe": 0,
+   "bis": 30,
+   "fest": true
   },
   {
-   "datei": "motor_09.wav",
-   "kmh": 43.981481,
-   "bis": 55
+   "datei": "motor_anc.wav",
+   "kmh": 12,
+   "stufe": 0,
+   "bis": 30,
+   "fest": true
   },
   {
-   "datei": "motor_05.wav",
-   "kmh": 71.759259,
-   "bis": 90
+   "datei": "motor_and.wav",
+   "kmh": 19,
+   "stufe": 0,
+   "bis": 30,
+   "fest": true
   },
   {
-   "datei": "motor_03.wav",
-   "kmh": 118.055556,
-   "bis": 148
+   "datei": "motor_ane.wav",
+   "kmh": 27,
+   "stufe": 0,
+   "bis": 30,
+   "fest": true
   },
   {
-   "datei": "motor_01.wav",
-   "kmh": 189.814815,
+   "datei": "motor_11a.wav",
+   "kmh": 30.999822,
+   "stufe": 1,
+   "bis": 44
+  },
+  {
+   "datei": "motor_11b.wav",
+   "kmh": 42.000042,
+   "stufe": 1,
+   "bis": 44
+  },
+  {
+   "datei": "motor_07a.wav",
+   "kmh": 44.999944,
+   "stufe": 2,
+   "bis": 69
+  },
+  {
+   "datei": "motor_07b.wav",
+   "kmh": 55.000206,
+   "stufe": 2,
+   "bis": 69
+  },
+  {
+   "datei": "motor_07c.wav",
+   "kmh": 67.000553,
+   "stufe": 2,
+   "bis": 69
+  },
+  {
+   "datei": "motor_05a.wav",
+   "kmh": 71.000093,
+   "stufe": 3,
+   "bis": 96
+  },
+  {
+   "datei": "motor_05b.wav",
+   "kmh": 92.000167,
+   "stufe": 3,
+   "bis": 96
+  },
+  {
+   "datei": "motor_03a.wav",
+   "kmh": 99.000099,
+   "stufe": 4,
+   "bis": 130
+  },
+  {
+   "datei": "motor_03b.wav",
+   "kmh": 126.000126,
+   "stufe": 4,
+   "bis": 130
+  },
+  {
+   "datei": "motor_01a.wav",
+   "kmh": 134.000422,
+   "stufe": 5,
+   "bis": 999
+  },
+  {
+   "datei": "motor_01b.wav",
+   "kmh": 167.999708,
+   "stufe": 5,
+   "bis": 999
+  },
+  {
+   "datei": "motor_01c.wav",
+   "kmh": 211.998663,
+   "stufe": 5,
    "bis": 999
   }
  ],
@@ -39,5 +114,6 @@
   "datei": "grund_fahrt.wav",
   "kmh": 160
  },
+ "netz": "netz.wav",
  "pfeifen": []
 }
