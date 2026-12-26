@@ -28,7 +28,14 @@ STREIF = (1.506, 1.756)
 FB = 1.250                                             # Fußboden
 Z_TUER_U, Z_TUER_O = 0.932, 3.462                      # Türöffnung
 Z_TRITT = 0.930                                        # Schwelle
-F_B = 1.440                                            # Fensterbreite
+F_B = 1.440                                            # Fensterbreite (Scheibe mit schwarzem Druckrand)
+SICHT = (2.025, 2.655)                                 # durchsichtiger Teil der Scheibe (Foto DB169069)
+F_RAND = 0.095                                         # Druckrand links und rechts
+OVAL = (0.300, 0.500, 2.350)                           # Türfenster: Halbachsen des Glases, Mittenhöhe
+Z_TRITTKLAPPE = (0.530, 0.915)                         # Trittklappe unter der Tür
+S_KANTE = 27.037                                       # Fuge vor dem Endrahmen
+X_KANTE = 12.950 - 0.419                               # dasselbe im Mittelwagen
+WANNE_DACH = (21.502, 26.853, 3.640, 3.500)            # Stromabnehmermulde: s vorn/hinten, Oberkante der Flanken, Boden
 
 # --------------------------------------------------------------- Kopf (Endwagen), Umrisse aus den Fotos
 SCHEIBE = [(0.0, 2.084), (0.215, 2.084), (0.330, 2.090), (0.428, 2.100), (0.525, 2.119), (0.607, 2.145), (0.675, 2.180), (0.730, 2.222), (0.777, 2.270), (0.817, 2.321), (0.851, 2.375), (0.880, 2.438), (0.897, 2.500), (0.910, 2.567), (0.921, 2.630), (0.930, 2.693), (0.938, 2.755), (0.945, 2.817), (0.957, 2.936), (0.966, 3.047), (0.968, 3.110), (0.955, 3.165), (0.930, 3.212), (0.881, 3.262), (0.820, 3.302), (0.740, 3.340), (0.647, 3.373), (0.530, 3.406), (0.413, 3.432), (0.300, 3.450), (0.199, 3.461), (0.100, 3.4655), (0.0, 3.467)]
@@ -97,6 +104,16 @@ def wagen(tz=1176):
     x = LAENGE / 2 - X_N; W[0].mitte = x
     for i in range(1, 6): W[i].mitte = LAENGE / 2 - L_EW - (i - 0.5) * L_MW
     W[6].mitte = -(LAENGE / 2 - X_N); return W
+
+
+# Streifen (Vorbild: heutiges Aussehen mit grünem Bugteil); Endwagen in s, Mittelwagen in x
+STREIFEN_EW = dict(vorn=(3.987, 4.255), kopf=(5.854, 12.840), schild=(13.500, 17.020), luecke=(17.020, 17.750), rot=(17.750, S_KANTE))
+DB_EW = (12.840, 13.432)                               # Feld mit dem DB-Zeichen
+DB_MW = {"W2": 1.395, "W3": -7.05, "W4": -1.395, "W5": -1.395, "W6": -1.395}
+ICE_S = (4.411, 5.757, 1.180, 1.820)                   # Schriftzug ICE am Endwagen
+LAMELLEN_EW = (23.400, 23.900)                         # Lüftungsgitter im Glasband
+GELB_EW = (8.644, 8.744, 2.780, 3.440)                 # gelber Streifen der 1. Klasse neben der Tür
+TASTER = 0.155                                         # Abstand des Tasterfelds von der Türkante (Türmitte + halbe Breite + …)
 
 
 UEBERGAENGE = [LAENGE / 2 - L_EW - i * L_MW for i in range(6)]          # Mitte der Wagenübergänge

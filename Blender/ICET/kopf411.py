@@ -144,7 +144,7 @@ def kopffenster():
 
 
 def _band(mb, gl, M, s):
-    S = KS[s]; A, B, C = kopffenster(); laibung(mb, S, BANDK, 0.012, M["fuge"], step=0.10); g = versatz(S, BANDK, -0.004); Ci = C.buffer(-0.034, join_style=1); flaeche(mb, S, g.difference(unary_union([A, B, C])), M["band"], GX, GZ, off=-0.002)
+    S = KS[s]; A, B, C = kopffenster(); laibung(mb, S, BANDK, 0.012, M["fuge"], step=0.10); g = versatz(S, BANDK, -0.004); Ci = C.buffer(-0.034, join_style=1); flaeche(mb, S, BANDK.difference(g.buffer(-0.002)), M["fuge"], GX, GZ, off=-0.0105); flaeche(mb, S, g.difference(unary_union([A, B, C])), M["band"], GX, GZ, off=-0.002)
     for f in (A, B, Ci): flaeche(gl, S, f, M["glas_fst"], GX, GZ, off=-0.0025); flaeche(gl, S, f, M["glas_klar"], GX, GZ, off=-0.030, innen=True)
     for f in (A, B): laibung(mb, S, f, 0.050, M["rahmen"], step=0.2, off0=-0.0025)
     k = C.difference(C.buffer(-0.006, join_style=1)); flaeche(mb, S, k, M["fuge"], GX, GZ, off=-0.004); flaeche(mb, S, C.buffer(-0.006, join_style=1).difference(C.buffer(-0.022, join_style=1)), M["rahmen_grau"], GX, GZ, off=0.001); flaeche(mb, S, C.buffer(-0.022, join_style=1).difference(Ci), M["rahmen"], GX, GZ, off=-0.001); laibung(mb, S, Ci, 0.050, M["rahmen"], step=0.2, off0=-0.001)

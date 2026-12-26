@@ -66,17 +66,34 @@ def materialien():
     M["balg_innen"] = P("Faltenbalg innen", srgb(132, 137, 142), rough=0.75)
     M["stirnwand"] = P("Stirnwand", srgb(60, 63, 66), rough=0.65)
     # ---- Dach und Fahrwerk
-    M["stromabnehmer"] = P("Stromabnehmer", srgb(150, 154, 157), rough=0.42, metal=0.45)
-    M["stromabnehmer_rot"] = P("Stromabnehmer rot", srgb(176, 40, 32), rough=0.42, coat=0.3)
-    M["isolator_rot"] = P("Isolator braunrot", srgb(126, 48, 40), rough=0.38, coat=0.5)
-    M["dachwanne"] = P("Dachwanne", srgb(118, 123, 126), rough=0.6, coat=0.1)
+    M["stromabnehmer"] = P("Stromabnehmer", srgb(66, 68, 66), rough=0.42, metal=0.45)
+    M["stromabnehmer_rot"] = P("Stromabnehmer rot", srgb(150, 42, 44), rough=0.45, coat=0.3)
+    M["isolator_rot"] = P("Isolator braunrot", srgb(112, 70, 64), rough=0.40, coat=0.4)
+    M["isolator_hrot"] = P("Isolator hellrot", srgb(168, 62, 58), rough=0.45, coat=0.3)
+    M["isolator_kopf"] = P("Isolator Kopf rosa", srgb(196, 104, 98), rough=0.5)
+    M["isolator_hell"] = P("Isolator blaugrau", srgb(120, 128, 138), rough=0.45, coat=0.3)
+    M["isolator_dunkel"] = P("Isolator dunkel", srgb(62, 58, 58), rough=0.45, coat=0.3)
+    M["kabel_rot"] = P("Hochspannungskabel rot", srgb(150, 58, 54), rough=0.5)
+    M["muldenkasten"] = P("Muldenkasten blaugrau", srgb(98, 105, 112), rough=0.5, coat=0.2, coat_rough=0.3)
+    M["muldenpfosten"] = P("Muldenpfosten", srgb(98, 112, 120), rough=0.5)
+    M["hebel"] = P("Laufrollenhebel", srgb(122, 120, 110), rough=0.55, metal=0.4)
+    M["schlitten"] = P("Schlittenrahmen grau", srgb(172, 175, 172), rough=0.45, metal=0.2)
+    M["wippe"] = P("Wippe", srgb(96, 94, 78), rough=0.45, metal=0.55)
+    M["wendel"] = P("Leitungswendel", srgb(138, 134, 124), rough=0.45, metal=0.6)
+    M["fuge_dach"] = P("Dachstoss", srgb(120, 124, 124), rough=0.7)
+    M["anzeige_gruen"] = P("Typenschild gruen", srgb(30, 96, 72), rough=0.45)
+    M["dachwanne"] = P("Dachwanne", srgb(96, 101, 104), rough=0.65, coat=0.1)
     M["dachgeraet"] = P("Dachgeraet", srgb(156, 160, 162), rough=0.5, metal=0.2)
     M["drehgestell"] = P("Drehgestell", srgb(70, 72, 73), rough=0.55, metal=0.12)
     M["drehgestell_grau"] = P("Drehgestell hell", srgb(102, 105, 107), rough=0.5, metal=0.25)
     M["daempfer_dunkel"] = P("Daempfer schwarz", srgb(34, 36, 38), rough=0.40, metal=0.2)
+    M["konsole_dg"] = P("Konsole Neigetechnik", srgb(72, 78, 90), rough=0.42, coat=0.3)
     M["hydraulik"] = P("Neigezylinder", srgb(128, 132, 134), rough=0.35, metal=0.6)
     M["feder"] = P("Schraubenfeder", srgb(58, 60, 62), rough=0.45, metal=0.3)
     try:
         import innenbilder411 as IB; IB.materialien(M, P)
     except ImportError: pass
+    for k in list(M):          # von neu() ersetzte Vorgänger
+        try: M[k].name
+        except ReferenceError: del M[k]
     _FERTIG[:] = [(M, L)]; return M, L
