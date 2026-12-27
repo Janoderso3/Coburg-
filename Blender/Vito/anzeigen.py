@@ -30,11 +30,15 @@ class Blatt:
     def feld(s, x0, y0, x1, y1, r=0, farbe=None, rand=None, dicke=1):
         lage = Image.new('RGBA', s.b.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lage); d.rounded_rectangle(s._k(x0, y0, x1, y1), r * s.ss, fill=farbe, outline=rand, width=int(round(dicke * s.ss))); s.b.alpha_composite(lage); s.d = ImageDraw.Draw(s.b, 'RGBA')
 
-    def linie(s, p, farbe, dicke=1): s.d.line([(x * s.ss, y * s.ss) for x, y in p], fill=farbe, width=max(1, int(round(dicke * s.ss))), joint='curve')
+    def linie(s, p, farbe, dicke=1): f = lambda d: d.line([(x * s.ss, y * s.ss) for x, y in p], fill=farbe, width=max(1, int(round(dicke * s.ss))), joint='curve'); s._lage(f) if len(farbe) > 3 and farbe[3] < 255 else f(s.d)
 
-    def kreis(s, x, y, r, farbe=None, rand=None, dicke=1): s.d.ellipse(s._k(x - r, y - r, x + r, y + r), fill=farbe, outline=rand, width=max(1, int(round(dicke * s.ss))))
+    def _lage(s, malen): q = Image.new('RGBA', s.b.size, (0, 0, 0, 0)); malen(ImageDraw.Draw(q)); s.b.alpha_composite(q); s.d = ImageDraw.Draw(s.b, 'RGBA')
 
-    def viel(s, p, farbe): s.d.polygon([(x * s.ss, y * s.ss) for x, y in p], fill=farbe)
+    def kreis(s, x, y, r, farbe=None, rand=None, dicke=1):
+        f = lambda d: d.ellipse(s._k(x - r, y - r, x + r, y + r), fill=farbe, outline=rand, width=max(1, int(round(dicke * s.ss))))
+        s._lage(f) if any(c and len(c) > 3 and c[3] < 255 for c in (farbe, rand)) else f(s.d)
+
+    def viel(s, p, farbe): f = lambda d: d.polygon([(x * s.ss, y * s.ss) for x, y in p], fill=farbe); s._lage(f) if len(farbe) > 3 and farbe[3] < 255 else f(s.d)
 
     def text(s, x, y, t, g, farbe=(240, 243, 246), art='Medium', anker='lm'): s.d.text((x * s.ss, y * s.ss), t, fill=farbe, font=F(g * s.ss, art), anchor=anker)
 
@@ -56,23 +60,28 @@ N_MAX, N_W0, N_W1 = 6, 218, -38
 KLEIN_W0, KLEIN_W1 = 152, 28                # Tank und Kühlwasser
 
 
+def schraeg(s, x, y, t, g, farbe, art='SemiBold', neig=.20):
+    """Text mit schräg gestellten Ziffern, mittig an (x, y)."""
+    f = F(g * s.ss * 4, art); b = f.getbbox(t, anchor='mm'); w, h = b[2] - b[0] + 80, b[3] - b[1] + 80; q = Image.new('L', (w, h), 0); ImageDraw.Draw(q).text((w / 2, h / 2), t, fill=255, font=f, anchor='mm'); q = q.transform((w + int(h * neig), h), Image.AFFINE, (1, neig, -h * neig, 0, 1, 0), Image.BICUBIC); q = q.resize((max(1, q.width // 4), max(1, h // 4)), Image.LANCZOS); s.b.paste(Image.new('RGBA', q.size, tuple(farbe) + (255,)), (int(round(x * s.ss - q.width / 2)), int(round(y * s.ss - q.height / 2))), q); s.d = ImageDraw.Draw(s.b, 'RGBA')
+
+
 def kombi():
-    """Ziffernblätter, 2048 × 1024 Bildpunkte über 330 × 165 mm."""
-    W, H = 2048, 1024; m = W / .330; s = Blatt(W, H, (7, 7, 8), 1); X = lambda u, v: (W / 2 + u * m, H / 2 - (v - .020) * m)
+    """Ziffernblätter, 2048 × 1024 Bildpunkte über 330 × 165 mm: weiße schräge Ziffern auf dunkelgrauem Grund."""
+    W, H = 2048, 1024; m = W / .330; s = Blatt(W, H, (6, 6, 7), 1); X = lambda u, v: (W / 2 + u * m, H / 2 - (v - .020) * m)
     for i, (cu, mx, w0, w1) in enumerate(((-.100, V_MAX, V_W0, V_W1), (.100, N_MAX, N_W0, N_W1))):
-        x, y = X(cu, -.008); R = .0562 * m
-        for k in range(40, 0, -1): r = R * k / 40; g = int(11 + 15 * (1 - k / 40) ** 1.5); s.kreis(x, y, r, (g, g, g + 1))
+        x, y = X(cu, -.0058); R = .0512 * m
+        for k in range(60, 0, -1): r = R * k / 60; q = k / 60; g = 17 + 17 * np.exp(-((q - .30) / .34) ** 2) - 9 * max(q - .62, 0) / .38; s.kreis(x, y, r, (int(g), int(g), int(g + 2)))
         n = (52 if i == 0 else 30)
         for k in range(n + 1):
-            t = k / n; a = math.radians(w0 + (w1 - w0) * t); gross = k % (4 if i == 0 else 5) == 0; mitte = i == 0 and k % 2 == 0; r1 = R * (.80 if gross else .87 if mitte else .905); rot = i == 1 and t * mx >= 4.59; c = (225, 40, 30) if rot else (240, 242, 244) if gross else (170, 173, 178); s.linie([(x + R * .955 * math.cos(a), y - R * .955 * math.sin(a)), (x + r1 * math.cos(a), y - r1 * math.sin(a))], c, 6 if gross else 3)
-            if gross: v = t * mx; q = .69 if i == 0 else .655; s.text(x + R * q * math.cos(a), y - R * q * math.sin(a), f'{v:.0f}', 37 if i == 0 else 60, (244, 246, 248), 'Medium', 'mm')
-        if i == 1: s.d.arc((x - R * .955, y - R * .955, x + R * .955, y + R * .955), -(w0 + (w1 - w0) * 4.6 / 6), -w1, fill=(205, 34, 26), width=9)
-        s.text(x, y - R * .36, 'km/h' if i == 0 else '1/min', 30, (200, 203, 208), 'Regular', 'mm'); s.text(x, y - R * .24, '' if i == 0 else '× 1000', 25, (170, 173, 178), 'Regular', 'mm')
-        # kleine Anzeige unten
-        yk = y + .0385 * m; rk = .0205 * m; s.d.arc((x - rk, yk - rk, x + rk, yk + rk), -KLEIN_W0, -KLEIN_W1, fill=(200, 203, 208), width=4)
+            t = k / n; a = math.radians(w0 + (w1 - w0) * t); gross = k % (4 if i == 0 else 5) == 0; r1 = R * (.885 if gross else .925); rot = i == 1 and t * mx >= 4.59; c = (226, 44, 34) if rot else (246, 247, 249) if gross else (196, 199, 204); s.linie([(x + R * .970 * math.cos(a), y - R * .970 * math.sin(a)), (x + r1 * math.cos(a), y - r1 * math.sin(a))], c, 7 if gross else 4)
+            if gross: v = t * mx; q = .735 if i == 0 else .72; schraeg(s, x + R * q * math.cos(a), y - R * q * math.sin(a), f'{v:.0f}', 41 if i == 0 else 60, (247, 248, 250))
+        schraeg(s, x, y - R * (.47 if i == 0 else .50), 'km/h' if i == 0 else '1/min', 25, (214, 217, 222), 'Medium')
+        if i == 1: schraeg(s, x, y - R * .38, '×1000', 25, (214, 217, 222), 'Medium')
+        # kleine Anzeige unten: links Tank, rechts Kühlwasser
+        yk = y + .0335 * m; rk = .0168 * m; s.d.arc((x - rk, yk - rk, x + rk, yk + rk), -KLEIN_W0, -KLEIN_W1, fill=(206, 209, 214), width=3)
         for k in range(5):
-            a = math.radians(KLEIN_W0 + (KLEIN_W1 - KLEIN_W0) * k / 4); r1 = rk * (.76 if k % 2 == 0 else .86); c = (225, 40, 30) if (i == 0 and k == 0) or (i == 1 and k == 4) else (230, 232, 235); s.linie([(x + rk * math.cos(a), yk - rk * math.sin(a)), (x + r1 * math.cos(a), yk - r1 * math.sin(a))], c, 5)
-        s.text(x - rk * 1.02, yk + 4, 'R' if i == 0 else '40', 24, (225, 228, 232), 'Medium', 'mm'); s.text(x + rk * 1.04, yk + 4, '1/1' if i == 0 else '120', 24, (225, 228, 232), 'Medium', 'mm')
+            a = math.radians(KLEIN_W0 + (KLEIN_W1 - KLEIN_W0) * k / 4); r1 = rk * (.78 if k % 2 == 0 else .87); c = (226, 44, 34) if (i == 0 and k == 0) or (i == 1 and k == 4) else (236, 238, 241); s.linie([(x + rk * math.cos(a), yk - rk * math.sin(a)), (x + r1 * math.cos(a), yk - r1 * math.sin(a))], c, 5)
+        schraeg(s, x - rk * 1.02, yk + 6, 'R' if i == 0 else '40', 21, (230, 233, 237), 'Medium'); schraeg(s, x + rk * 1.04, yk + 6, '1/1' if i == 0 else '120', 21, (230, 233, 237), 'Medium')
     return s.b.convert('RGB')
 
 
@@ -81,12 +90,18 @@ TW, TH = 380, 550
 HELL, GRAU, DUNKEL = (240, 243, 246), (150, 157, 166), (70, 76, 84)
 
 
+def horizont(w, h, oben=.0, linie=.66, glut=1.):
+    """Dunkler Himmel, heller blauer Horizont, darunter ferne Berge."""
+    y, x = np.mgrid[0:h, 0:w]; v = y / h; u = x / w - .5; S_ = lambda a, b, q: np.clip((q - a) / (b - a), 0, 1) ** 1.6; k = S_(oben, linie, v)[..., None]; f = (1 - k) * np.array([2, 5, 16.]) + k * np.array([22, 104, 208.]) * glut; g = np.exp(-((v - linie) / .050) ** 2 - (u / .42) ** 2)[..., None]; f = f + g * np.array([78, 108, 60.]) * glut
+    berg = linie + .010 + .022 * np.abs(np.sin(x / w * 7.1 + .6)) * (.35 + 1.3 * np.abs(u)) + .008 * np.sin(x / w * 31); u_ = v > berg; t = np.clip((v - berg) / (1 - linie), 0, 1)[..., None]; f = np.where(u_[..., None], (1 - t) * np.array([16, 62, 134.]) * glut + t * np.array([3, 8, 22.]), f); f += np.random.default_rng(2).uniform(-.6, .6, (h, w, 1)); return Image.fromarray(np.clip(f, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
+
+
 def tft_seiten():
     """0 aus, 1 Startbild, 2 Geschwindigkeit, 3 Reise, 4 Verbrauch und Reichweite, 5 Linie, 6 Türen."""
     Q = []; aus = Blatt(TW, TH, (2, 2, 3)); Q.append(aus); st = Blatt(TW, TH, verlauf(TW, TH, [(4, 6, 12), (4, 6, 12), (10, 22, 46), (8, 16, 36)])); stern_bild(st, TW / 2, 235, 92); st.text(TW / 2, 400, 'Vito', 44, HELL, 'Light', 'mm'); Q.append(st)
-    def grund():
-        s = Blatt(TW, TH, verlauf(TW, TH, [(6, 8, 13), (6, 8, 13), (9, 15, 28), (9, 15, 28)])); s.linie([(18, 58), (362, 58)], (60, 70, 84), 2); s.linie([(18, 478), (362, 478)], (60, 70, 84), 2); return s
-    s = grund(); s.text(TW / 2, 318, 'km/h', 30, GRAU, 'Regular', 'mm'); s.symbol('k_tempo', 78, 392, 46, (120, 128, 138)); Q.append(s)
+    def grund(linie=.74, glut=.62):
+        s = Blatt(TW, TH, horizont(TW, TH, .12, linie, glut)); s.feld(0, 0, TW, 60, 0, (0, 0, 0, 255)); s.linie([(16, 115), (150, 115)], (120, 176, 232, 210), 2.5); s.linie([(230, 115), (364, 115)], (120, 176, 232, 210), 2.5); s.linie([(18, 478), (362, 478)], (120, 176, 232, 110), 2); return s
+    s = grund(.66, .95); s.text(TW / 2, 318, 'km/h', 30, (196, 216, 238), 'Regular', 'mm'); s.symbol('k_tempo', 78, 392, 46, (120, 128, 138)); Q.append(s)
     s = grund(); s.text(24, 92, 'Ab Start', 27, HELL, 'SemiBold')
     for i, (a, b) in enumerate((('Strecke', 'km'), ('Fahrzeit', 'h'), ('Schnitt', 'km/h'), ('Verbrauch', 'l/100 km'))): y = 138 + i * 84; s.text(24, y, a, 23, GRAU, 'Regular'); s.text(356, y + 36, b, 21, GRAU, 'Regular', 'rm'); s.linie([(24, y + 62), (356, y + 62)], (36, 44, 56), 1.5)
     Q.append(s)
@@ -94,7 +109,7 @@ def tft_seiten():
     for i, (a, b) in enumerate((('Diesel', 'l'), ('AdBlue', '%'), ('Momentan', 'l/100 km'))): y = 222 + i * 84; s.text(24, y, a, 23, GRAU, 'Regular'); s.text(356, y + 36, b, 21, GRAU, 'Regular', 'rm'); s.linie([(24, y + 60), (356, y + 60)], (36, 44, 56), 1.5)
     Q.append(s)
     s = grund(); s.text(24, 92, 'Linie', 27, HELL, 'SemiBold'); s.text(24, 200, 'Nächster Halt', 23, GRAU, 'Regular'); s.text(24, 300, 'Ziel', 23, GRAU, 'Regular'); s.text(24, 404, 'Abweichung', 23, GRAU, 'Regular'); s.text(356, 404, 'min', 21, GRAU, 'Regular', 'rm'); Q.append(s)
-    s = grund(); s.text(24, 92, 'Türen', 27, HELL, 'SemiBold'); draufsicht(s, TW / 2, 278, .96); Q.append(s); return [q.fertig(512, 1024) for q in Q]
+    s = grund(.86, .45); s.text(24, 92, 'Türen', 27, HELL, 'SemiBold'); draufsicht(s, TW / 2, 278, .96); Q.append(s); return [q.fertig(512, 1024) for q in Q]
 
 
 def draufsicht(s, x, y, k, farbe=(205, 212, 220)):
@@ -106,31 +121,47 @@ def draufsicht(s, x, y, k, farbe=(205, 212, 220)):
 MW, MH = 1024, 384
 
 
+def tiefblau(w, h, glut=1.):
+    """Blauer Grund: oben fast schwarzblau, unten in der Mitte ein heller Schein."""
+    y, x = np.mgrid[0:h, 0:w]; v = y / h; u = x / w - .5; f = np.array([7, 18, 52.]) * (1 - v[..., None]) + np.array([14, 58, 142.]) * v[..., None]; g = np.exp(-(((v - 1.02) / .42) ** 2) - (u / .30) ** 2)[..., None]; f = f + g * np.array([70, 116, 110.]) * glut; r = np.exp(-(((v - .95) / .75) ** 2) - (u / .62) ** 2)[..., None]; f = f + r * np.array([4, 34, 62.]) * glut; f *= (1 - .35 * np.clip(np.abs(u) * 2 - .55, 0, 1))[..., None]; f += np.random.default_rng(3).uniform(-.6, .6, (h, w, 1)); return Image.fromarray(np.clip(f, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
+
+
 def mbux_seiten():
-    """0 aus, 1 Startbild, 2 Startseite, 3 Radio, 4 Fahrzeug, 5 Karte, 6 Kamera-Rahmen, 7 Klima. Tastenraster 8 × 6 Felder zu 128 × 64."""
-    Q = [Blatt(MW, MH, (2, 2, 3))]; blau = lambda: verlauf(MW, MH, [(10, 16, 40), (34, 22, 66), (5, 9, 22), (12, 34, 74)]); s = Blatt(MW, MH, verlauf(MW, MH, [(3, 5, 10), (3, 5, 10), (8, 20, 44), (8, 20, 44)])); stern_bild(s, MW / 2, 170, 86); s.text(MW / 2, 305, 'Mercedes-Benz', 26, HELL, 'Light', 'mm'); Q.append(s)
-    def grund(titel=None, bild=None):
-        s = Blatt(MW, MH, bild or blau()); s.feld(0, 0, MW, 50, 0, (0, 0, 0, 90)); s.symbol('home', 40, 25, 32, HELL); s.feld(0, 322, MW, MH, 0, (0, 0, 0, 130)); s.linie([(0, 322), (MW, 322)], (255, 255, 255, 40), 1.5)
-        for x, n, g, f in ((40, 'minus', 30, None), (216, 'plus', 30, None), (808, 'minus', 30, None), (984, 'plus', 30, None), (434, 'luefter_minus', 36, HELL), (590, 'luefter_plus', 36, HELL), (320, 'auto', 46, GRAU), (704, 'front', 34, GRAU)): s.symbol(n, x, 353, g, f)
-        if titel: s.text(84, 25, titel, 23, HELL, 'SemiBold')
+    """0 aus, 1 Startbild, 2 Startseite, 3 Radio, 4 Fahrzeug, 5 Karte, 6 Kamera-Rahmen, 7 Klima, 8 Linie. Tastenraster 8 × 6 Felder zu 128 × 64."""
+    Q = [Blatt(MW, MH, (2, 2, 3))]; s = Blatt(MW, MH, verlauf(MW, MH, [(3, 5, 10), (3, 5, 10), (8, 20, 44), (8, 20, 44)])); stern_bild(s, MW / 2, 170, 86); s.text(MW / 2, 305, 'Mercedes-Benz', 26, HELL, 'Light', 'mm'); Q.append(s); blass = (176, 206, 238)
+    def grund(titel=None, bild=None, glut=.45):
+        s = Blatt(MW, MH, bild or tiefblau(MW, MH, glut)); s.viel([(0, 0), (112, 0), (92, 50), (0, 50)], (255, 255, 255, 34)); s.linie([(0, 50), (92, 50), (112, 0)], (150, 196, 240, 150), 1.5); s.symbol('home', 46, 25, 32, HELL)
+        for x, n, g, f in ((40, 'minus', 26, None), (216, 'plus', 26, None), (808, 'minus', 26, None), (984, 'plus', 26, None), (434, 'luefter_minus', 32, blass), (590, 'luefter_plus', 32, blass), (320, 'auto', 42, blass), (704, 'front', 32, blass)): s.symbol(n, x, 354, g, f)
+        s.linie([(0, 324), (MW, 324)], (170, 208, 246, 60), 1.5)
+        if titel: s.text(128, 25, titel, 23, HELL, 'SemiBold')
         return s
-    kachel = lambda s, x, y, n, t, w=2, h=2: (s.feld(x * 128 + 5, y * 64 + 5, (x + w) * 128 - 5, (y + h) * 64 - 5, 12, (255, 255, 255, 30)), s.symbol(n, (x + w / 2) * 128, y * 64 + 48, 58, HELL), s.text((x + w / 2) * 128, y * 64 + 100, t, 22, HELL, 'Medium', 'mm'))
-    s = grund()
-    for i, (n, t, c0, c1) in enumerate((('assist', 'Karte', (38, 120, 210), (18, 60, 130)), ('lauter', 'Radio', (150, 60, 190), (72, 26, 110)), ('fahrzeug', 'Fahrzeug', (30, 150, 140), (12, 78, 80)), ('kamera', 'Kamera', (205, 110, 40), (120, 52, 18)))):
-        x = 11 + i * 256; k = verlauf(234, 244, [c0, c0, c1, c1]).resize((468, 488)); m = Image.new('L', k.size, 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, 467, 487), 36, fill=225); s.b.paste(k, (int(x * 2), 64 * 2), m); s.d = ImageDraw.Draw(s.b, 'RGBA')
-        if n == 'lauter': s.linie([(x + 100, 206), (x + 100, 134), (x + 146, 122), (x + 146, 194)], HELL, 7); s.kreis(x + 88, 206, 14, HELL); s.kreis(x + 134, 194, 14, HELL)
-        elif n == 'assist': s.viel([(x + 117, 122), (x + 152, 212), (x + 117, 194), (x + 82, 212)], HELL)
-        else: s.symbol(n, x + 117, 168, 104, HELL, .8)
-        s.text(x + 117, 270, t, 28, HELL, 'SemiBold', 'mm')
+    kachel = lambda s, x, y, n, t, w=2, h=2: (s.feld(x * 128 + 6, y * 64 + 6, (x + w) * 128 - 6, (y + h) * 64 - 6, 10, (190, 220, 255, 26), (190, 220, 255, 60), 1), s.symbol(n, (x + w / 2) * 128, y * 64 + 48, 56, HELL), s.text((x + w / 2) * 128, y * 64 + 100, t, 22, HELL, 'Medium', 'mm'))
+    s = grund(None, None, 1.); s.kreis(330, 34, 17, (226, 238, 252)); s.kreis(330, 29, 5.5, (20, 48, 98)); s.d.pieslice(s._k(320, 34, 340, 52), 180, 360, fill=(20, 48, 98)); s.feld(384, 18, 640, 50, 4, (4, 14, 38, 190), (130, 180, 230, 160), 1.5); s.kreis(482, 32, 7, None, HELL, 2.5); s.linie([(487, 37), (494, 44)], HELL, 3); s.text(506, 34, 'Suche', 20, HELL, 'Medium'); s.viel([(690 + (15 if k % 2 == 0 else 6.2) * math.sin(math.pi * k / 5), 34 - (15 if k % 2 == 0 else 6.2) * math.cos(math.pi * k / 5)) for k in range(10)], (226, 238, 252))
+    for i, (n, t, e) in enumerate((('nav', 'Navigation', ('ansage', 'kamera')), ('linie', 'Linie', ('zurueck_', 'weiter_')), ('radio', 'Radio', ('stumm', 'weiter_')), ('fahrzeug', 'Fahrzeug', ('schiebetuer', 'innenlicht')))):
+        x, y = 128 + i * 256, 148
+        if n == 'nav': s.viel([(x, 84), (x + 38, 192), (x, 172)], (196, 18, 26)); s.viel([(x, 84), (x - 38, 192), (x, 172)], (246, 58, 58)); s.viel([(x, 84), (x + 8, 172), (x, 172)], (150, 8, 16))
+        if n == 'linie': s.feld(x - 44, 92, x + 44, 184, 12, (228, 236, 246)); s.feld(x - 36, 100, x + 36, 116, 3, (16, 24, 34)); s.text(x, 108.5, 'LINIE', 13, (255, 200, 60), 'Bold', 'mm'); s.feld(x - 36, 121, x + 36, 156, 4, (40, 74, 118)); s.kreis(x - 27, 170, 6, (255, 214, 110)); s.kreis(x + 27, 170, 6, (255, 214, 110)); s.feld(x - 38, 184, x - 22, 196, 3, (26, 30, 38)); s.feld(x + 22, 184, x + 38, 196, 3, (26, 30, 38)); s.feld(x - 54, 118, x - 48, 138, 2, (228, 236, 246)); s.feld(x + 48, 118, x + 54, 138, 2, (228, 236, 246))
+        if n == 'radio': s.linie([(x, 118), (x - 12, 194)], (230, 238, 248), 5); s.linie([(x, 118), (x + 12, 194)], (230, 238, 248), 5); s.linie([(x - 8, 170), (x + 8, 170)], (230, 238, 248), 4); s.kreis(x, 112, 9, (246, 250, 255)); [s.d.arc(s._k(x - r, 112 - r, x + r, 112 + r), a, a + 70, fill=(255, 212, 40), width=10) for r in (24, 40) for a in (-35, 145)]
+        if n == 'fahrzeug': s.symbol('fahrzeug', x, 144, 118, (232, 240, 250), .8)
+        s.text(x, 226, t, 25, HELL, 'Medium', 'mm')
+        for k, q in enumerate(e):
+            u = x + (k * 2 - 1) * 38; s.kreis(u, 284, 23, (190, 220, 255, 44))
+            if q in ('zurueck_', 'weiter_'): w = -1 if q == 'zurueck_' else 1; s.viel([(u - 7 * w, 273), (u + 9 * w, 284), (u - 7 * w, 295)], HELL); s.linie([(u + 10 * w, 273), (u + 10 * w, 295)], HELL, 3)
+            else: s.symbol({'ansage': 'lauter'}.get(q, q), u, 284, 32, HELL)
     Q.append(s); s = grund('Radio')
-    for i, (a, b) in enumerate((('Rennsteig FM', '89,2'), ('Welle Saale', '94,6'), ('Radio Schiefer', '101,8'), ('Klassik Süd', '105,1'))): y = 64 + i * 64; s.feld(16, y + 4, 500, y + 60, 10, (255, 255, 255, 26)); s.text(38, y + 32, a, 25, HELL, 'Medium'); s.text(480, y + 32, b, 23, GRAU, 'Regular', 'rm')
-    s.feld(524, 68, 1008, 314, 14, (255, 255, 255, 18)); s.kreis(604, 146, 56, (120, 60, 170, 200)); s.linie([(592, 170), (592, 122), (626, 113), (626, 161)], HELL, 6); s.kreis(583, 170, 11, HELL); s.kreis(617, 161, 11, HELL); s.text(684, 112, 'Es läuft', 20, GRAU, 'Regular'); s.symbol('stumm', 576, 286, 42); s.symbol('leiser', 704, 286, 42); s.symbol('lauter', 960, 286, 42); Q.append(s)
-    s = grund('Fahrzeug'); s.feld(16, 69, 240, 315, 14, (255, 255, 255, 18)); draufsicht(s, 128, 192, .74)
+    for i, (a, b) in enumerate((('Rennsteig FM', '89,2'), ('Welle Saale', '94,6'), ('Radio Schiefer', '101,8'), ('Klassik Süd', '105,1'))): y = 64 + i * 64; s.feld(16, y + 4, 500, y + 60, 8, (190, 220, 255, 26), (190, 220, 255, 50), 1); s.text(38, y + 32, a, 25, HELL, 'Medium'); s.text(480, y + 32, b, 23, blass, 'Regular', 'rm')
+    s.feld(524, 68, 1008, 314, 10, (4, 14, 38, 120), (190, 220, 255, 50), 1); s.linie([(604, 122), (590, 206)], (230, 238, 248), 5); s.linie([(604, 122), (618, 206)], (230, 238, 248), 5); s.linie([(594, 182), (614, 182)], (230, 238, 248), 4); s.kreis(604, 116, 9, HELL); [s.d.arc(s._k(604 - r, 116 - r, 604 + r, 116 + r), a, a + 70, fill=(255, 212, 40), width=9) for r in (24, 40) for a in (-35, 145)]; s.text(684, 112, 'Es läuft', 20, blass, 'Regular'); s.symbol('stumm', 576, 286, 42); s.symbol('leiser', 704, 286, 42); s.symbol('lauter', 960, 286, 42); Q.append(s)
+    s = grund('Fahrzeug'); s.feld(16, 69, 240, 315, 10, (4, 14, 38, 120), (190, 220, 255, 50), 1); draufsicht(s, 128, 192, .74)
     for i, (n, t) in enumerate((('schiebetuer', 'Schiebetür'), ('heckklappe', 'Heckklappe'), ('zu', 'Verriegeln'), ('innenlicht', 'Innenlicht'), ('spiegel_klapp', 'Spiegel'), ('haube', 'Motorhaube'))): kachel(s, 2 + i % 3 * 2, 1 + i // 3 * 2, n, t)
-    Q.append(s); s = grund('Karte', karte(MW, MH)); s.feld(16, 68, 330, 198, 12, (8, 14, 26, 225)); s.text(36, 94, 'Nächster Halt', 19, GRAU, 'Regular'); s.text(36, 166, 'Abweichung', 19, GRAU, 'Regular'); s.text(312, 166, 'min', 19, GRAU, 'Regular', 'rm'); Q.append(s)
+    Q.append(s); s = grund('Navigation', karte(MW, MH)); s.feld(16, 68, 330, 198, 10, (6, 16, 40, 228), (150, 196, 240, 90), 1); s.text(36, 94, 'Nächster Halt', 19, blass, 'Regular'); s.text(36, 166, 'Abweichung', 19, blass, 'Regular'); s.text(312, 166, 'min', 19, blass, 'Regular', 'rm'); Q.append(s)
     s = Blatt(MW, MH, (4, 4, 5)); s.text(MW - 18, 356, 'Umgebung prüfen!', 21, HELL, 'SemiBold', 'rm'); s.symbol('zurueck', 40, 352, 40); Q.append(s)
     s = grund('Klima')
     for i, (n, t) in enumerate((('ac', 'Klima'), ('auto', 'Automatik'), ('front', 'Scheibe frei'), ('heck', 'Heckscheibe'), ('umluft', 'Umluft'), ('luft', 'Luftverteilung'), ('sitzheizung', 'Sitz links'), ('sitzheizung', 'Sitz rechts'))): kachel(s, i % 4 * 2, 1 + i // 4 * 2, n, t)
+    Q.append(s); s = grund('Linie')
+    for i, t in enumerate(('Linie', 'Route', 'Ziel')): y = 64 + i * 64; s.feld(14, y + 5, 372, y + 59, 8, (4, 14, 38, 150), (190, 220, 255, 80), 1); s.text(32, y + 32, t, 21, blass, 'Regular')
+    for j, t in enumerate(('Fahrt starten', 'Ziel löschen', 'Ansage')): y = 64 + j * 64; s.feld(388, y + 5, 632, y + 59, 8, (30, 128, 92, 210) if j == 0 else (190, 220, 255, 30), (190, 220, 255, 80), 1); s.text(510, y + 32, t, 22, HELL, 'SemiBold' if j == 0 else 'Medium', 'mm')
+    for x0, x1, t in ((388, 508, '−  Halt'), (516, 632, 'Halt  +')): s.feld(x0, 261, x1, 315, 8, (190, 220, 255, 30), (190, 220, 255, 80), 1); s.text((x0 + x1) / 2, 288, t, 21, HELL, 'Medium', 'mm')
+    for k, t in enumerate(('1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'OK')): x, y = 640 + k % 3 * 128, 64 + k // 3 * 64; s.feld(x + 6, y + 5, x + 122, y + 59, 8, (190, 220, 255, 40), (190, 220, 255, 70), 1); s.text(x + 64, y + 32, t, 29 if len(t) < 2 else 24, HELL, 'SemiBold', 'mm')
     Q.append(s); return [q.fertig(1024, 512) for q in Q]
 
 
@@ -198,11 +229,9 @@ def ledmaske(n=8, px=16):
 
 
 def sitzstoff(n=512):
-    """Dunkler Webstoff mit feinem Gittermuster in OVR-Farben (wiederholbar)."""
-    y, x = np.mgrid[0:n, 0:n]; r = np.random.default_rng(5); z = r.normal(0, 1, (n, n)); web = ((x // 2 + y // 2) % 2) * 5 - 2.5; g = np.zeros((n, n, 3)) + [44, 47, 54]; g += web[..., None] + z[..., None] * 2.6; t = 64
-    for a, c, w in ((0, (48, 66, 100), 4), (32, (66, 70, 80), 2)):
-        for q in (x, y): m = ((q + (t - a)) % t < w) & (((x + y) // 3) % 2 == 0); g[m] = np.array(c) + z[m][:, None] * 5
-    p = ((x + 32) % t < 5) & ((y + 32) % t < 5); g[p] = np.array((52, 104, 78)) + z[p][:, None] * 5; return Image.fromarray(np.clip(g, 0, 255).astype(np.uint8), 'RGB')
+    """Schwarzer Webstoff mit kleinen versetzten Rechtecken in zwei Grautönen (wiederholbar)."""
+    y, x = np.mgrid[0:n, 0:n]; r = np.random.default_rng(5); z = r.normal(0, 1, (n, n)); hoch, breit = 32, 64; j = y // hoch; u = (x + (j % 2) * breit // 2) % breit; v = y % hoch; i = ((x + (j % 2) * breit // 2) // breit) % (n // breit); t = r.uniform(0, 1, (n // hoch, n // breit)); g = 26 + 20 * (t[j % (n // hoch), i] > .45) + 6 * t[j % (n // hoch), i]
+    rand = (u < 4) | (v < 4); faden = np.where((x // 2 + y // 2) % 2 == 0, 5., -4.) + 3 * np.sin(x * math.pi / 4); g = np.where(rand, 13 + 2 * ((x + y) % 4 < 2), g + faden * .8) + z * 2.2; f = np.stack([g * .97, g * .99, g * 1.05], -1); return Image.fromarray(np.clip(f, 0, 255).astype(np.uint8), 'RGB')
 
 
 # ---------------------------------------------------------------- Veränderliche Textfelder
@@ -214,8 +243,9 @@ TEXTE = [
     ('tft', 'TFT_Z1', 230, 172, 'sans', 38, 'r', 200, HELL, ('TFT_Seite', (3, 4))), ('tft', 'TFT_Z2', 230, 256, 'sans', 38, 'r', 200, HELL, ('TFT_Seite', (3, 4))), ('tft', 'TFT_Z3', 230, 340, 'sans', 38, 'r', 200, HELL, ('TFT_Seite', (3, 4))), ('tft', 'TFT_Z4', 230, 424, 'sans', 38, 'r', 200, HELL, ('TFT_Seite', (3, 4))),
     ('tft', 'TFT_L1', 24, 148, 'sans', 44, 'l', 332, HELL, ('TFT_Seite', (5,))), ('tft', 'TFT_L2', 24, 240, 'sans', 28, 'l', 340, HELL, ('TFT_Seite', (5,))), ('tft', 'TFT_L3', 24, 340, 'sans', 28, 'l', 340, HELL, ('TFT_Seite', (5,))), ('tft', 'TFT_L4', 290, 404, 'sans', 34, 'r', 110, HELL, ('TFT_Seite', (5,))),
     # Mittelbildschirm
-    ('mbux', 'MB_Uhr', 512, 25, 'sans', 27, 'm', 120, HELL, ('MB_An', (1,))), ('mbux', 'MB_Aussen', 1004, 25, 'sans', 23, 'r', 130, HELL, ('MB_An', (1,))), ('mbux', 'MB_TempL', 128, 353, 'sans', 32, 'm', 110, HELL, ('MB_An', (1,))), ('mbux', 'MB_TempR', 896, 353, 'sans', 32, 'm', 110, HELL, ('MB_An', (1,))), ('mbux', 'MB_Luefter', 512, 353, 'sans', 30, 'm', 110, HELL, ('MB_An', (1,))),
+    ('mbux', 'MB_Uhr', 1006, 25, 'sans', 27, 'r', 120, HELL, ('MB_An', (1,))), ('mbux', 'MB_Aussen', 896, 25, 'sans', 23, 'r', 130, HELL, ('MB_An', (1,))), ('mbux', 'MB_TempL', 128, 353, 'sans', 32, 'm', 110, HELL, ('MB_An', (1,))), ('mbux', 'MB_TempR', 896, 353, 'sans', 32, 'm', 110, HELL, ('MB_An', (1,))), ('mbux', 'MB_Luefter', 512, 353, 'sans', 30, 'm', 110, HELL, ('MB_An', (1,))),
     ('mbux', 'MB_Sender', 684, 152, 'sans', 36, 'l', 320, HELL, ('MB_Seite', (3,))), ('mbux', 'MB_Laut', 832, 286, 'sans', 34, 'm', 70, HELL, ('MB_Seite', (3,))), ('mbux', 'MB_Halt', 36, 128, 'sans', 26, 'l', 280, HELL, ('MB_Seite', (5,))), ('mbux', 'MB_Abw', 262, 166, 'sans', 26, 'r', 90, HELL, ('MB_Seite', (5,))),
+    ('mbux', 'MB_E1', 360, 96, 'sans', 34, 'r', 220, HELL, ('MB_Seite', (8,))), ('mbux', 'MB_E2', 360, 160, 'sans', 34, 'r', 220, HELL, ('MB_Seite', (8,))), ('mbux', 'MB_E3', 360, 224, 'sans', 34, 'r', 220, HELL, ('MB_Seite', (8,))), ('mbux', 'MB_Info', 16, 288, 'sans', 23, 'l', 362, (255, 214, 90), ('MB_Seite', (8,))),
     # Fahrscheindrucker
     ('ivu', 'IVU_Kopf', 792, 30, 'sans', 25, 'r', 300, HELL, ('IVU_An', (1,))), ('ivu', 'IVU_Titel', 164, 30, 'sans', 25, 'l', 320, HELL, ('IVU_Seite', (4,))), ('ivu', 'IVU_Eingabe', 56, 180, 'sans', 46, 'l', 380, (18, 36, 64), ('IVU_Seite', (2,))),
     ('ivu', 'IVU_E1', 52, 136, 'sans', 34, 'l', 220, (18, 36, 64), ('IVU_Seite', (3,))), ('ivu', 'IVU_E2', 52, 219, 'sans', 34, 'l', 220, (18, 36, 64), ('IVU_Seite', (3,))), ('ivu', 'IVU_E3', 52, 302, 'sans', 34, 'l', 220, (18, 36, 64), ('IVU_Seite', (3,))), ('ivu', 'IVU_Info', 40, 372, 'sans', 25, 'l', 440, (255, 214, 90), ('IVU_Seite', (2, 3))),

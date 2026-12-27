@@ -4,7 +4,8 @@ import numpy as np
 from shapely.geometry import Polygon, Point, box
 from shapely import affinity
 from netz import *
-import cockpit as C, innen as I, ivu as V, anzeigen as Z
+import cockpit as C, brett as B, innen as I, ivu as V, anzeigen as Z
+from ausstattung import IVU
 from symbole import zelle_uv
 from bau import Teil
 
@@ -45,48 +46,58 @@ class Tasten:
 
 
 def brett(t):
-    PL, FR = C.PL, C.FR
-    # Startknopf
-    f = Point(-.288, 1.003).buffer(.0190, 20); t.taste('start', f, PL, .0062, 'i_glanz', 'start', .027, fase=.0012, druck=.002, tief=0, led=None); t.teil('startring', Netz().prisma('i_chrom', C.ring(Point(-.288, 1.003).buffer(.0212, 24), .0022), .002, .0062, .0008, mx=PL, unten=False))
+    FR, LL, SL, KM = C.FR, C.LL, C.SL, C.KM
+    # Startknopf: glänzend, in der abgerundeten Blende
+    f = Point(0, .0035).buffer(.0160, 24); t.taste('start', f, SL, .0040, 'i_glanz', 'start', .0215, fase=.0012, druck=.002, tief=0, led=None); t.teil('startring', Netz().prisma('c_silber', C.ring(Point(0, .0035).buffer(.0182, 32), .0016), .0004, .0036, .0006, mx=SL, unten=False))
     # Lichtdrehschalter: Drehknopf mit Griffsteg, Symbole im Bogen
-    m = PL @ verschiebe(-.604, .984, 0); n = Netz(); n.dreh('i_schwarz', [(.0215, .004), (.0205, .0125), (.0190, .0145), (0, .0150)], n=40, mx=m, winkel=40); n.dreh('i_chrom', [(.0232, .0040), (.0232, .0060), (.0215, .0066)], n=40, mx=m, winkel=40); n.prisma('c_mitte', rrecht(-.0042, -.0185, .0042, .0185, .004), .013, .0225, .0015, mx=m); n.prisma('symbol_w', rrecht(-.0006, .008, .0006, .0175, .0005), .0220, .0227, 0, mx=m, unten=False)
+    m = LL; n = Netz(); n.dreh('c_mitte', [(.0205, .0015), (.0198, .0085), (.0184, .0100), (.0150, .0104), (0, .0104)], n=44, mx=m, winkel=40); n.dreh('c_silber', [(.0216, .0018), (.0216, .0030), (.0206, .0036)], n=44, mx=m, winkel=40); n.prisma('c_mitte', rrecht(-.0046, -.0176, .0046, .0176, .0042), .0090, .0200, .0024, mx=m, stufen=3); n.prisma('symbol_w', rrecht(-.0005, .0085, .0005, .0160, .0004), .0194, .0202, 0, mx=m, unten=False)
     o = tuple(m[:3, 3]); t.teil('t_licht', n, 'cp_licht', [dict(art='rot', ort=o, achse=tuple(m[:3, 2]), var='Lichtschalter_Dreh', faktor=-1)]); t.namen.append('licht')
-    for w, sy in ((140, 'l_aus'), (107, 'l_auto'), (73, 'l_stand'), (40, 'l_abblend')): a = np.radians(w); t.sym('brett', sy, -.604 + .0282 * np.cos(a), .984 + .0282 * np.sin(a), .0098, PL, .0042)
-    t.taste('parkbremse', rrecht(-.695, .990, -.645, 1.017, .003), PL, .0055, sym='parkbremse', sg=.018, druck=.0018, led=(.019, 0, 'Park_LED', 'licht_r2')); t.taste('nebel_h', rrecht(-.695, .960, -.645, .986, .003), PL, .0055, sym='nebel_h', sg=.017, druck=.0018, led=(.019, 0, 'Licht_Nebel'))
-    # Leiste unter dem Bildschirm
-    m = FR(.9775); 
-    for n_, sy, x, z, led in (('eco', 'eco', -.0935, 1.0985, 'Eco_An'), ('assist', 'assist', -.0600, 1.0985, 'Assist_An'), ('kamera', 'kamera', -.0935, 1.0855, 'Kamera_Taste_LED'), ('home', 'home', -.0600, 1.0855, None), ('stumm', 'stumm', .0600, 1.0985, 'Radio_Stumm'), ('fahrzeug', 'fahrzeug', .0935, 1.0985, None), ('vol_minus', 'leiser', .0600, 1.0855, None), ('vol_plus', 'lauter', .0935, 1.0855, None)):
-        t.taste(n_, rrecht(x - .0158, z - .0060, x + .0158, z + .0060, .0016), m, .0012, 'c_mitte', sy, .0098, led=(.0110, 0, led, 'licht_o') if led else None, druck=.0010)
-    f = rrecht(-.0340, 1.0800, .0340, 1.1040, .0040); t.teil('warnrahmen', Netz().prisma('i_chrom', C.ring(f, .0016), -.002, .0018, .0006, mx=m, unten=False)); t.taste('warnblink', f.buffer(-.0018), m, .0014, 'i_glanz', 'warnblink', .0185, druck=.0012); t.lampe('warnblink', .0205, 1.092, m, .0018, 'Licht_Warn', 'licht_r2')
-    # Klimaleiste: Kippschalter außen, Tastfelder innen
-    m = FR(.975)
+    for w, sy in ((172, 'l_aus'), (133, 'l_auto'), (94, 'l_stand'), (55, 'l_abblend')): a = np.radians(w); t.sym('brett', sy, .0272 * np.cos(a), .0272 * np.sin(a), .0080, LL, .0024)
+    t.taste('parkbremse', rrecht(-.0555, -.0125, -.0300, .0040, .0030), LL, .0036, 'i_schwarz', druck=.0014, tief=.001); t.teil('parkgriff', Netz().prisma('c_mitte', rrecht(-.0540, -.0112, -.0315, -.0040, .0024), .0034, .0056, .0010, mx=LL, unten=False), None, [dict(art='trans', achse=tuple(-LL[:3, 2]), var='Taste_parkbremse', faktor=.0014)]); t.sym('brett', 'parkbremse', -.0428, .0140, .0135, LL, .0024); t.lampe('parkbremse', -.0428, .0245, LL, .0026, 'Park_LED', 'licht_r2', None, .0024, .0008)
+    t.taste('nebel_h', rrecht(.0300, .0040, .0560, .0215, .0030), LL, .0036, 'c_mitte', 'nebel_h', .0125, so=(0, .0010), druck=.0014, led=(0, -.0062, 'Licht_Nebel'))
+    # Tastenleiste unter dem Bildschirm: glatte Fläche, nur Symbole
+    m = C.BP; h = .0014
+    for n_, sy, x, z, led in (('eco', 'eco', -.0975, 1.1075, 'Eco_An'), ('assist', 'assist', -.0680, 1.1075, 'Assist_An'), ('kamera', 'kamera', -.0975, 1.0940, 'Kamera_Taste_LED'), ('fahrzeug', 'fahrzeug', -.0680, 1.0940, None), ('home', 'home', .0680, 1.1075, None), ('karte', 'karte', .0975, 1.1075, None), ('radio', 'radio', .0680, 1.0940, None), ('linie', 'linie', .0975, 1.0940, None)):
+        t.taste(n_, rrecht(x - .0136, z - .0062, x + .0136, z + .0062, .0014), m, h, 'c_platte', sy, .0088, led=(.0090, 0, led, 'licht_o') if led else None, druck=.0008, fase=.0003)
+    f = rrecht(-.0225, 1.0998, .0225, 1.1112, .0030); t.taste('warnblink', f, m, .0044, 'i_glanz', 'warnblink', .0100, druck=.0016, fase=.0014); t.teil('warnrahmen', Netz().prisma('c_silber', C.ring(f.buffer(.0012), .0009), 0, .0020, .0004, mx=m, unten=False)); t.lampe('warnblink', .0125, 1.1055, m, .0047, 'Licht_Warn', 'licht_r2')
+    for n_, sy, x in (('vol_minus', 'leiser', -.0160), ('stumm', 'stumm', 0), ('vol_plus', 'lauter', .0160)): t.taste(n_, rrecht(x - .0070, 1.0880, x + .0070, 1.0978, .0012), m, h, 'c_platte', sy, .0082, druck=.0008, fase=.0003, led=(0, -.0042, 'Radio_Stumm', 'licht_o') if n_ == 'stumm' else None)
+    # Klimaleiste: Kippschalter außen (hoch/runter), Tastfelder oben
     for s, n_ in ((-1, 'temp_l'), (1, 'temp_r')):
-        x = s * .1290; n = Netz(); f = rrecht(x - .0165, .9655, x + .0165, 1.0085, .006); t.teil('kipp_rahmen_' + n_, Netz().prisma('i_schwarz', f, -.008, -.004, 0, mx=m))
-        for q, zz, su, sy in (('plus', .9985, 1, 'plus'), ('minus', .9755, -1, 'minus')):
-            g = f.buffer(-.0014).intersection(box(-1, .9875 if su > 0 else 0, 1, 2 if su > 0 else .9865)); t.taste(n_ + '_' + q, g, m, .0040, 'i_chrom', None, tief=.006, druck=.0022, fase=.0010); t.symbole['brett'].anhang(zeichen('minus' if su < 0 else 'plus', x, zz, .0125, m, .0045, 'symbol_d'))
-    x = np.linspace(-.0950, .0950, 9)
+        x = s * .1130; f = rrecht(x - .0158, -.0150, x + .0158, .0012, .0042); t.teil('kipp_rahmen_' + n_, Netz().prisma('i_schwarz', f.buffer(.0008), -.0125, -.0030, 0, mx=KM, unten=False))
+        for q, zz, su in (('plus', -.0028, 1), ('minus', -.0110, -1)):
+            g = f.intersection(box(-1, -.0068 if su > 0 else -1, 1, 1 if su > 0 else -.0071)); t.taste(n_ + '_' + q, g, KM, .0022 if su > 0 else .0010, 'c_silber', None, tief=.010, druck=.0022, fase=.0012); t.symbole.setdefault('brett', Netz()).anhang(zeichen('minus' if su < 0 else 'plus', x, zz, .0062, KM, .0026 if su > 0 else .0014, 'symbol_d'))
+    x = np.linspace(-.1060, .1060, 9)
     for i, (n_, sy, led) in enumerate((('ac', 'ac', 'Klima_AC'), ('auto', 'auto', 'Klima_Auto'), ('luefter_minus', 'luefter_minus', None), ('luefter_plus', 'luefter_plus', None), ('luft', 'luft', None), ('front', 'front', 'Klima_Front'), ('heck', 'heck', 'Klima_Heck'), ('umluft', 'umluft', 'Klima_Umluft'), ('sitz_l', 'sitzheizung', 'Sitzheizung_L'))):
-        t.taste(n_, rrecht(x[i] - .0108, .9665, x[i] + .0108, 1.0075, .002), m, -.0048, 'i_glanz', sy, .0145, so=(0, .002), druck=.0006, tief=.001, fase=.0003, led=(0, -.0145, led) if led else None)
-    # Schaltfeld für den Linienverkehr unten an der Konsole
-    m = FR(.990); t.teil('linienfeld', Netz().prisma('i_schwarz', rrecht(-.100, .706, .100, .762, .006), -.002, .0035, .0015, mx=m))
-    for x_, n_, sy, led in ((-.075, 'schiebetuer', 'schiebetuer', ('Tuer_LED', 'licht_g')), (-.025, 'verriegeln', 'zu', ('Verriegelt', 'licht_r2')), (.025, 'innenlicht', 'innenlicht', ('Innenlicht_An', 'licht_g')), (.075, 'heckklappe', 'heckklappe', ('Heck_LED', 'licht_o'))):
-        t.taste(n_, rrecht(x_ - .0215, .711, x_ + .0215, .757, .004), m, .0085, 'c_mitte', sy, .0270, so=(0, .0035), druck=.0022, led=(0, -.0165) + led, fase=.0015)
+        t.taste(n_, rrecht(x[i] - .0118, .0020, x[i] + .0118, .0172, .0016), KM, -.0020, 'i_glanz', sy, .0112, so=(0, .0012), druck=.0005, tief=.001, fase=.0002, led=(0, -.0062, led) if led else None)
+    # Schaltfeld für den Linienverkehr unter der Ablage
+    m = B.lage(0, .7900) @ verschiebe(0, 0, .0004); t.teil('linienfeld', Netz().prisma('i_glanz', rrecht(-.0930, -.0190, .0930, .0190, .0070), -.004, .0030, .0014, mx=m, unten=False))
+    for x_, n_, sy, led in ((-.0690, 'schiebetuer', 'schiebetuer', ('Tuer_LED', 'licht_g')), (-.0230, 'verriegeln', 'zu', ('Verriegelt', 'licht_r2')), (.0230, 'innenlicht', 'innenlicht', ('Innenlicht_An', 'licht_g')), (.0690, 'heckklappe', 'heckklappe', ('Heck_LED', 'licht_o'))):
+        t.taste(n_, rrecht(x_ - .0205, -.0155, x_ + .0205, .0155, .0040), m, .0072, 'c_mitte', sy, .0200, so=(0, .0028), druck=.0022, led=(0, -.0112) + led, fase=.0016)
     # Bildschirm-Raster 8 × 6
     for j in range(6):
-        for i in range(8): x0, y1 = -.12175 + i * .2435 / 8, .04565 - j * .0913 / 6; t.feld(f'mb_{j}{i}', x0, y1 - .0913 / 6, x0 + .2435 / 8, y1, C.BS, .0012)
+        for i in range(8): x0, y1 = -C.BX + i * C.BX / 4, C.BZ - j * C.BZ / 3; t.feld(f'mb_{j}{i}', x0, y1 - C.BZ / 3, x0 + C.BX / 4, y1, C.BS, .0012)
     # Handschuhfach und Sonnenblenden
     n, o = C.handschuhfach(); t.teil('handschuhfach', n, 'cp_handschuhfach', [dict(art='rot', ort=tuple(o), achse=(1, 0, 0), var='Handschuhfach', faktor=62)]); t.teil('handschuhkasten', C.handschuhkasten())
     for s, q in ((-1, 'l'), (1, 'r')): n, o = C.sonnenblende(s); t.teil('blende_' + q, n, 'cp_blende_' + q, [dict(art='rot', ort=tuple(o), achse=(1, 0, 0), var='Blende_' + q.upper(), faktor=78)])
+
+
+PADX = .1250
+PAD = {s: C.LRM @ rahmen((s * PADX, -.0100, C.FLH(PADX)), (1, 0, s * .175), (0, 1, 0)) for s in (1, -1)}      # Ebene der Tastfelder auf den Lenkradflügeln
 
 
 def lenkrad(t):
     """Teile, die mit dem Lenkrad drehen (Eltern 'lenkrad'), und die Hebel dahinter."""
     m = C.LRM; dreh = [dict(art='rot', ort=tuple(C.LRO), achse=tuple(C.LR_ACHSE), var='Lenkrad', faktor=1)]; t.teil('lenkrad', C.lenkrad().kopie(m), None, dreh)
     for s, q in ((1, 'plus'), (-1, 'minus')): n = C.paddel(s); t.teil('paddel_' + q, n, 'cp_gang_' + q, [dict(art='trans', achse=tuple(C.LR_ACHSE), var='Paddel_' + q.capitalize(), faktor=.005)], 'lenkrad')
-    n = Netz().dreh('klick', [(.066, .020), (.052, .029), (0, .030)], n=24, mx=m, winkel=60); t.klick('hupe', n, 'cp_hupe', 'lenkrad')
-    for x, y, b, n_, sy, g in ((-.142, .021, .020, 'tempo_ein', 'tempo', .013), (-.110, .021, .022, 'tempo_set_plus', 'set_plus', .021), (-.1430, .0035, .020, 'limiter', 'limit', .013), (-.110, .0035, .022, 'tempo_set_minus', 'set_minus', .021), (-.080, .021, .018, 'tempo_res', 'res', .014), (-.080, .0035, .018, 'seite_links', 'links', .011), (-.088, -.0125, .020, 'seite_rechts', 'rechts', .011),
-                               (.142, .021, .020, 'lr_vol_plus', 'lauter', .013), (.110, .021, .022, 'mb_home', 'home', .013), (.1430, .0035, .020, 'lr_vol_minus', 'leiser', .013), (.110, .0035, .022, 'mb_zurueck', 'zurueck', .013), (.080, .021, .018, 'telefon', 'telefon', .013), (.080, .0035, .018, 'lr_stumm', 'stumm', .013), (.088, -.0125, .020, 'ansage', 'halt', .015)):
-        t.taste(n_, rrecht(x - b * .62, y - .0078, x + b * .62, y + .0078, .002), m, .0050, 'i_glanz', sy, g, gruppe='lenkrad', eltern='lenkrad', druck=.0008, tief=.001, fase=.0004)
+    n = Netz().dreh('klick', [(.069, .004), (.058, .012), (0, .018)], ort=(.0015, -.0195, 0), n=24, mx=m, winkel=60); t.klick('hupe', n, 'cp_hupe', 'lenkrad')
+    # Tastfelder: drei Zeilen je Seite, dazwischen feine helle Linien
+    for s, zeilen in ((-1, ((.0085, ((-.1235, .0170, 'tempo_ein', 'tempo', .0105), (-.0985, .0170, 'tempo_set_plus', 'set_plus', .0125))), (-.0085, ((-.1395, .0140, 'limiter', 'limit', .0105), (-.1210, .0140, 'tempo_res', 'res', .0105), (-.1020, .0150, 'tempo_set_minus', 'set_minus', .0125))), (-.0250, ((-.1435, .0170, 'seite_links', 'links', .0095), (-.1170, .0170, 'seite_rechts', 'rechts', .0095))))),
+                      (1, ((.0085, ((.1235, .0170, 'lr_vol_plus', 'lauter', .0105), (.0985, .0170, 'mb_home', 'home', .0105))), (-.0085, ((.1395, .0140, 'lr_vol_minus', 'leiser', .0105), (.1210, .0140, 'telefon', 'telefon', .0100), (.1020, .0150, 'mb_zurueck', 'zurueck', .0105))), (-.0250, ((.1435, .0170, 'lr_stumm', 'stumm', .0100), (.1170, .0170, 'ansage', 'halt', .0125)))))):
+        p = PAD[s]; k = np.hypot(1, .175); X_ = lambda x: (x - s * PADX) * k; L = Netz()
+        for v, reihe in zeilen:
+            for x, b, n_, sy, g in reihe: t.taste(n_, rrecht(X_(x) - b / 2, v + .0100 - .0070, X_(x) + b / 2, v + .0100 + .0070, .0016), p, .0006, 'c_feld', sy, g, gruppe='lenkrad', eltern='lenkrad', druck=.0006, tief=.001, fase=.0002)
+        for v, x0, x1 in ((0, -.0385, .0330), (-.0168, -.0420, .0285)): q = [(x0, v + .0100), (x1, v + .0100)] if s < 0 else [(-x1, v + .0100), (-x0, v + .0100)]; L.platte('c_linie', box(q[0][0], q[0][1] - .00025, q[1][0], q[1][1] + .00025), .0004, mx=p)
+        t.teil('linien_lr_' + ('r' if s > 0 else 'l'), L, None, (), 'lenkrad')
     # Kombihebel links: Blinker oben/unten, Fernlicht, Lichthupe, Wischerring, Waschtaste
     n, o = C.hebel_links(); w = tuple(C.LR_ACHSE); t.teil('hebel_achse', Netz().quader('i_schwarz', (.004, .004, .004), tuple(o)), None, [dict(art='rot', ort=tuple(o), achse=w, var='Hebel_L_Hoch', faktor=-9)]); t.teil('hebel_l', n, None, [dict(art='rot', ort=tuple(o), achse=tuple(C.LRM[:3, 1]), var='Hebel_L_Vor', faktor=7)], 'hebel_achse'); hz = lambda s_, x0, x1, z0, z1, y0=.030, y1=.075: Netz().quader_mm('klick', (x0, z0, -y1), (x1, z1, -y0), 0, C.LRM @ np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.]]))
     q = lambda a, b, z0, z1: (lambda P: P)(Netz().quader_mm('klick', (min(a, b), z0, -.082), (max(a, b), z1, -.036), 0, C.LRM))
@@ -106,7 +117,7 @@ def instrumente(t):
     for x, v, w0, w1, q in ((-C.TACHO_X, 'Anz_Tempo', Z.V_W0, Z.V_W1, 'tacho'), (C.TACHO_X, 'Anz_Drehzahl', Z.N_W0, Z.N_W1, 'drehzahl')):
         n, m = C.zeiger(x); t.teil('zeiger_' + q, n.kopie(m @ drehe('z', w0) @ np.linalg.inv(m)), None, [dict(art='rot', ort=tuple(m[:3, 3]), achse=tuple(m[:3, 2]), var=v, faktor=w1 - w0)])
     for x, v, q in ((-C.TACHO_X, 'Anz_Tank', 'tank'), (C.TACHO_X, 'Anz_Wasser', 'wasser')):
-        m = KP @ verschiebe(x, C.TACHO_Z - .0385, 0); n = Netz().prisma('zeiger', Polygon([(-.004, -.0010), (.0165, -.0004), (.0165, .0004), (-.004, .0010)]), .0022, .0030, 0, mx=m @ drehe('z', Z.KLEIN_W0)); n.zylinder('i_schwarz', (0, 0, .0005), (0, 0, .0042), .0042, n=16, fase=.0006, mx=m); t.teil('zeiger_' + q, n, None, [dict(art='rot', ort=tuple(m[:3, 3]), achse=tuple(m[:3, 2]), var=v, faktor=Z.KLEIN_W1 - Z.KLEIN_W0)])
+        m = KP @ verschiebe(x, C.TACHO_Z - .0335, 0); n = Netz().prisma('zeiger', Polygon([(-.003, -.0008), (.0140, -.0003), (.0140, .0003), (-.003, .0008)]), .0022, .0030, 0, mx=m @ drehe('z', Z.KLEIN_W0)); n.zylinder('i_schwarz', (0, 0, .0005), (0, 0, .0036), .0034, n=16, fase=.0006, mx=m); t.teil('zeiger_' + q, n, None, [dict(art='rot', ort=tuple(m[:3, 3]), achse=tuple(m[:3, 2]), var=v, faktor=Z.KLEIN_W1 - Z.KLEIN_W0)])
     for sy, var, x, y, g in KONTROLLE: t.teil('kontr_' + sy[2:], zeichen(sy, x, y, g, KP, .0024 if abs(x) < .04 and y > .07 else .0010, 'symbol_an'), None, (), None, (var, 1))
     for i in range(7): t.teil(f'tft_{i}', C.tft(), sichtbar=('TFT_Seite', i), zusatz=dict(seite=i))
 
@@ -142,19 +153,21 @@ def tuer(t):
 
 def geraet(t):
     """Fahrscheindrucker und Zielanzeige."""
+    t.teil('zielkasten', V.zielanzeige(), None, (), None, None, 7)
+    if not IVU: return
     M = V.IM; t.teil('ivu_geraet', V.gehaeuse().kopie(M)); t.teil('ivu_halter', V.halter()); [t.teil(f'ivu_schirm_{i}', V.schirm().kopie(M), sichtbar=('IVU_Seite', i), zusatz=dict(seite=i)) for i in range(7)]; t.teil('ivu_kunde', V.kundenanzeige().kopie(M), sichtbar=('IVU_An', 1)); w = tuple(M[:3, 2]); t.teil('fahrschein', V.fahrschein().kopie(M @ verschiebe(0, 0, -.072)), 'cp_fahrschein', [dict(art='trans', achse=w, var='IVU_Papier', faktor=.072)], None, ('IVU_Papier_Da', 1)); S = M @ V.SM
     for j in range(6):
         for i in range(8): x0, y1 = -.1085 + i * .217 / 8, .0700 - j * .136 / 6; t.feld(f'ivu_{j}{i}', x0, y1 - .136 / 6, x0 + .217 / 8, y1, S, .0190)
-    t.teil('zielkasten', V.zielanzeige(), None, (), None, None, 7)
 
 
-EBENE = dict(tft=(lambda: C.KP, -.0380, .0725, .0760, .110, .0008), mbux=(lambda: C.BS, -.12175, .04565, .2435, .0913, 0.), ivu=(lambda: V.IM @ V.SM, -.1085, .0700, .217, .136, .0170), kunde=(lambda: V.IM @ rahmen((.118, .232, V.H + .004), (0, 1, 0), (-.94, 0, .34)), -.037, .028, .074, .050, .0088))
+EBENE = dict(tft=(lambda: C.KP, -.0380, .0725, .0760, .110, .0008), mbux=(lambda: C.BS, -C.BX, C.BZ, 2 * C.BX, 2 * C.BZ, 0.), ivu=(lambda: V.IM @ V.SM, -.1085, .0700, .217, .136, .0170), kunde=(lambda: V.IM @ rahmen((.118, .232, V.H + .004), (0, 1, 0), (-.94, 0, .34)), -.037, .028, .074, .050, .0088))
 
 
 def textfelder():
     """Ebene Flächen der Textfelder: Liste (Name, Netz, Textvariable, Schrift, (Breite, Höhe) der Textur, Ausrichtung, Farbe, Sichtbarkeit)."""
     L = []; SCHRIFT = {'sans': (32, 'Vito_Sans_32'), 'zahl': (120, 'Vito_Zahl_120')}
     for i, (d, var, x, y, sch, h, al, b, farbe, si) in enumerate(Z.TEXTE):
+        if d in ('ivu', 'kunde') and not IVU: continue
         m, u0, v0, B, H, hoch = EBENE[d]; m = m(); W, Hh = Z.SEITE[d]; px, name = SCHRIFT[sch]; k = h / px * (.92 if sch == 'zahl' else 1.18); tb = 2 ** int(np.ceil(np.log2(b / k))); th = px if px in (32, 64, 128) else 128; bh = th * k; x0 = x if al == 'l' else x - b if al == 'r' else x - b / 2; ab = {'l': 0, 'm': (tb - b / k) / 2, 'r': tb - b / k}[al]      # Text steht links, mittig oder rechts in der Textur
         f = box(x0, y - bh / 2, x0 + b, y + bh / 2); X_ = lambda p: (p[:, 0] - u0) / B * W; g = Netz().platte('text', box(u0 + x0 / W * B, v0 - (y + bh / 2) / Hh * H, u0 + (x0 + b) / W * B, v0 - (y - bh / 2) / Hh * H), hoch + .0006, mx=m, uv=(lambda p, u0=u0, v0=v0, B=B, H=H, W=W, Hh=Hh, x0=x0, y=y, k=k, tb=tb, th=th, bh=bh, ab=ab: np.c_[(((p[:, 0] - u0) / B * W - x0) / k + ab) / tb, ((v0 - p[:, 1]) / H * Hh - (y - bh / 2)) / k / th]))
         L.append((f'text_{i:02d}_{var}', g, var, name, (int(round(b / k)), tb, th), al, farbe, si))

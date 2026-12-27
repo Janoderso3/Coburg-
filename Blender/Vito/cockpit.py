@@ -6,10 +6,11 @@ from shapely.geometry import Polygon, LineString, box, Point
 from shapely.ops import unary_union
 from shapely import affinity
 from netz import *
-import form as F, karosse as K
+import form as F, karosse as K, brett as B, weich as W
+from volant import LRM, LRO, LR_ACHSE, LR_NEIG, FLH, lenkrad, lenksaeule, hebel_links, hebel_rechts, paddel
 
 A = np.asarray
-XF = -.432                                  # Längsachse des Fahrerplatzes
+XF, XK = B.XF, B.XK                         # Längsachse des Fahrerplatzes, Mitte des Kombiinstruments
 
 
 def FR(y, z=0., neig=0., x=0.):
@@ -23,151 +24,108 @@ def ring(form, b): return form.difference(form.buffer(-b, join_style=1))
 def glatt_form(p, n=5): return Polygon(kurve(p, n, zu=True))
 
 
-# ---------------------------------------------------------------- Grundkörper
+# ---------------------------------------------------------------- Einbauteile im Armaturenbrett
+def futter(form, m, h0, h1, mat, boden=None):
+    """Auskleidung einer Öffnung: Innenwand entlang der Form von h0 (vorn) bis h1 (tief) mit Boden."""
+    f = form.buffer(-.0004); r = np.asarray(f.exterior.coords)[:-1]; P = np.stack([np.c_[r, np.full(len(r), h)] for h in (h0, h1)], 1); n = Netz().flaeche(mat, P, ring_u=True, winkel=50, nach='aus').umgedreht(); n.platte(boden or mat, f, h1); return n.kopie(m)
+
+
+PL = rahmen((0, 1.012, 1.062), (1, 0, 0), (0, -.20, .98)) @ verschiebe(0, -1.062, 0)                       # Fläche links unten (alte Lage)
+KP = rahmen((XK, 1.058, 1.150), (1, 0, 0), (0, .17, .985))                                                       # Fläche des Kombiinstruments
+BP = FR(.9605)                                                                                                     # Platte um den Bildschirm
+BX, BZ = .1205, .0452                                                                                              # halbe Größe des Bildschirms
+BS = FR(.9588, 1.1976)                                                                                             # Bildschirmfläche
+KY = lambda z: float(B.YK(z))
+KM = FR(KY(1.0135) + .0035, 1.0135)                                                                                # Klimaleiste
+DS = [FR(B.KNOPF_Y, B.DUESE[1], 0, s * B.DUESE[0]) for s in (1, -1)]
+
+
 def armaturenbrett():
     """Alle festen Teile des Armaturenbretts."""
-    n = Netz(); x = np.linspace(-.80, .80, 41)
-    # Deck bis an die Scheibe
-    s = K.scheibe(8, 41); sx, sy, sz = (s[..., i] for i in range(3)); yf = 1.612 - .125 * (np.abs(x) / .75) ** 2.4
-    def glas(xx, yy):
-        d = (sx - abs(xx)) ** 2 + (sy - yy) ** 2; i = np.argsort(d.ravel())[:4]; w = 1 / (d.ravel()[i] + 1e-6); return float((sz.ravel()[i] * w).sum() / w.sum())
-    P = []
-    for a, b in zip(x, yf):
-        g = glas(min(abs(a), .74), b) - .010; h = 1.250 - .020 * np.clip((abs(a) - .60) / .2, 0, 1); P.append([(a, b, g), (a, b - .03, min(g + .012, h) - .002), (a, 1.44, h), (a, 1.30, h + .002), (a, 1.20, h)])
-    n.flaeche('c_oben', A(P), nach=(0, 0, 1))
-    # Defrosterschlitze
-    for a, b in ((-.60, -.10), (.10, .60)): n.zug('i_schwarz', [(-.008, .0005), (.008, .0005), (.006, .0025), (-.006, .0025)], [(v, float(np.interp(v, x, yf)) - .075, 1.2505) for v in np.linspace(a, b, 9)], winkel=20)
-    # Polster vor dem Beifahrer (Airbag)
-    pr = [(1.21, 1.2495), (1.12, 1.253), (1.062, 1.250), (1.025, 1.238), (1.004, 1.215), (.995, 1.185), (.992, 1.150), (.985, 1.118), (.978, 1.100), (.978, 1.088), (.986, 1.076), (1.004, 1.068), (1.030, 1.064), (1.060, 1.063)]
-    xs = np.r_[.215, .245, np.linspace(.28, .60, 9), .625, .650]; P = np.zeros((len(xs), len(pr), 3))
-    wx = lambda v: .010 * F.stufe(.50, .62, v) - .012 * (1 - F.stufe(.22, .32, v))
-    for i, v in enumerate(xs): w = wx(v); P[i, :, 0] = v; P[i, :, 1] = [a - w * (b < 1.24) for a, b in pr]; P[i, :, 2] = [b + .008 * (v - .4) * (b < 1.12) for a, b in pr]
-    pol = [Netz().flaeche('c_oben', P[:, :8], nach=(0, -1, 1)), Netz().flaeche('c_oben', P[:, 7:], nach=(0, -1, -.3))]
-    for q in pol: n += q
-    li = kurve([(.262, 1.248), (.262, 1.17), (.275, 1.120), (.32, 1.108), (.45, 1.112), (.56, 1.118), (.602, 1.135), (.612, 1.18), (.600, 1.225), (.575, 1.249)], 6); yy = lambda z: np.interp(z, [b for a, b in pr[2:8]][::-1], [a for a, b in pr[2:8]][::-1]); W = np.c_[li[:, 0], yy(li[:, 1]) - wx(li[:, 0]) - .0008, li[:, 1]]; n.zug('i_schwarz', [(-.0008, 0), (.0008, 0), (.0008, .0010), (-.0008, .0010)], W, oben=(0, -1, .3), deckel=False)
-    # Haube über den Instrumenten
-    h = glatt_form([(-.616, 1.050), (-.6165, 1.120), (-.6145, 1.190), (-.598, 1.243), (-.553, 1.283), (-.490, 1.301), (-.43, 1.306), (-.36, 1.305), (-.29, 1.297), (-.245, 1.286), (-.215, 1.280), (-.215, 1.16), (-.215, 1.05), (-.42, 1.045)], 4); o = OEFFNUNG
-    n.prisma('c_oben', h.difference(o), -.30, 0, .012, mx=FR(.985), mat_seite='c_oben', stufen=3)
-    tr = ring(o.buffer(.0005), .010); n.prisma('i_schwarz', tr, -.075, -.010, .004, mx=FR(.985), unten=False)
-    # Mittelkasten
-    mk = rrecht(-.230, 1.066, .230, 1.284, .046, 8); feld = rrecht(-.232 + .018, 1.066 + .016, .232 - .018, 1.284 - .014, .036, 8)
-    n.prisma('c_oben', mk.difference(feld), -.30, 0, .009, mx=FR(.970), stufen=3); n.prisma('c_mitte', feld, -.02, -.008, .001, mx=FR(.970), unten=False)
-    # Kapseln außen mit runder Düse und Ablage
+    n, _ = B.brett_netz(.004, 30000); X = Netz()
+    # Trichter und schwarze Blende hinter den Instrumenten
+    n += futter(Polygon(B.OEFF).buffer(-.0062), FR(0), -1.012, -1.0735, 'i_schwarz')
+    # Fugen
+    n += B.fuge(kurve(B.AIRBAG, 5)); n += B.fuge(rund([(-.1700, 1.0520), (-.1702, 1.0180), (-.1640, .9890), (-.1470, .9785), (.1500, .9785), (.1660, .9890), (.1720, 1.0180), (.1760, 1.0520)], [0, .03, .02, .02, .02, .02, .03, 0]))
+    n += B.fuge(rund([(-.6640, .9045), (-.5950, .9070), (-.5935, .8655), (-.6630, .8645)], [.004] * 4), .0011, True); n += B.fuge([(-.7290, 1.0420), (-.7262, 1.0180), (-.7280, .90), (-.7295, .83)], .0020)
+    # Luftschlitze und Fühler oben auf dem Deck
+    f = B.koerper_()
+    def oben(p, zu=False): q = B.dicht(p, .008, zu); P = np.c_[q, np.full(len(q), 1.36)]; P = W.auf(f, P, (0, 0, -1)); return P, einheit(W.gradient(f, P))
     for s in (1, -1):
-        k = glatt_form([(s * a, b) for a, b in ((.622, 1.150), (.624, 1.205), (.640, 1.240), (.688, 1.252), (.738, 1.242), (.758, 1.205), (.762, 1.150), (.757, 1.095), (.735, 1.062), (.690, 1.054), (.647, 1.064), (.627, 1.100))], 5); d = Point(s * .690, 1.183).buffer(.0425, 24)
-        ab = Polygon([(s * a, b) for a, b in rund([(.650, 1.134), (.672, 1.131), (.690, 1.129), (.708, 1.131), (.732, 1.134), (.738, 1.092), (.726, 1.076), (.656, 1.076), (.646, 1.092)], [.008, 0, 0, 0, .008, .012, .012, .012, .012])]).buffer(0)
-        n.prisma('c_oben', k.difference(k.buffer(-.012)), -.30, -.004, .006, mx=FR(.968), stufen=3); n.prisma('c_mitte', k.buffer(-.0125).difference(d).difference(ab), -.05, 0, .003, mx=FR(.972), unten=False); n.platte('i_schwarz', ab.buffer(.002), -.045, mx=FR(.972)); n += duese_rund((s * .690, .970, 1.183))
-    n.quader_mm('c_oben', (-.660, .990, 1.050), (-.5985, 1.27, 1.2515), .018)
-    # unterer Teil links (Knieraum) und Handschuhfach
-    li = Polygon(rund([(-.765, 1.062), (-.215, 1.062), (-.205, .93), (-.200, .815), (-.30, .800), (-.60, .800), (-.735, .815), (-.765, .90)], [.0, 0, 0, .02, 0, 0, .05, .05])); n.prisma('c_unten', li.difference(box(XF - .072, .97, XF + .072, 1.2)), -.16, 0, .018, mx=rahmen((0, 1.012, 1.062), (1, 0, 0), (0, -.20, .98)) @ verschiebe(0, -1.062, 0), stufen=3)
-    n.prisma('c_unten', Polygon(rund([(.215, 1.066), (.765, 1.066), (.765, .90), (.735, .820), (.215, .800)], [0, 0, .05, .05, 0])), -.16, 0, .018, mx=rahmen((0, 1.020, 1.066), (1, 0, 0), (0, -.20, .98)) @ verschiebe(0, -1.066, 0), stufen=3)
-    # Mittelteil unten
-    st = Polygon(rund([(-.212, 1.072), (.212, 1.072), (.206, .93), (.190, .79), (.166, .71), (.142, .640), (.118, .618), (-.118, .618), (-.142, .640), (-.166, .71), (-.190, .79), (-.206, .93)], .02)); n.prisma('c_unten', st, -.24, 0, .020, mx=FR(.990), stufen=3)
-    kl = rrecht(-.192, .948, .192, 1.058, .028); leiste = rrecht(-.150, .962, .150, 1.012, .016); n.prisma('c_mitte', kl.difference(leiste), -.03, 0, .004, mx=FR(.975)); n.prisma('i_chrom', ring(leiste, .0022), -.02, .0006, .0006, mx=FR(.975), unten=False); n.platte('i_glanz', leiste, -.006, mx=FR(.975))
-    ta = rrecht(-.180, .787, .180, .941, .030); fach = Polygon(rund([(-.146, .806), (.146, .806), (.158, .838), (.158, .888), (.140, .894), (-.126, .894), (-.146, .880)], .014)); dose = rundeck([(-.075, .925), (.098, .925), (.084, .846), (.070, .836), (-.050, .836), (-.064, .846)], [.004, .004, .012, .01, .01, .012]); loch = fach.difference(dose.buffer(.0045))
-    n.prisma('c_mitte', ta.difference(loch).difference(dose), -.09, 0, .006, mx=FR(.968), stufen=2); n.platte('i_schwarz', fach.union(dose), -.085, mx=FR(.968)); n.prisma('c_mitte', dose.difference(dose.buffer(-.009)), -.085, .002, .003, mx=FR(.968)); d2 = dose.buffer(-.009); n.prisma('i_schwarz', d2, -.085, -.030, 0, mx=FR(.968), unten=False)
-    n.prisma('i_dunkel', rrecht(-.030, .862, .046, .886, .004), -.03, -.016, .002, mx=FR(.968)); n.prisma('i_chrom', ring(rrecht(-.030, .862, .046, .886, .004), .0015), -.02, -.0150, 0, mx=FR(.968), unten=False); usb = rrecht(.112, .822, .140, .884, .004); n.prisma('c_mitte', usb, -.085, -.004, .002, mx=FR(.968)); [n.prisma('i_schwarz', rrecht(.121, z, .131, z + .0045, .002), -.01, -.0032, 0, mx=FR(.968), unten=False) for z in (.834, .866)]
-    # Haken an der Konsole
-    n.prisma('i_schwarz', ring(rrecht(-.017, .640, .017, .690, .010), .005), 0, .006, .002, mx=FR(.990))
-    # Spritzwand / Abschluss nach unten
-    n.flaeche('i_schwarz', A([[(-.72, 1.09, .812), (-.72, 1.25, .80), (-.72, 1.56, .80)], [(.72, 1.09, .812), (.72, 1.25, .80), (.72, 1.56, .80)]]), nach=(0, -.5, -1))
-    for s in (1, -1): n.flaeche('c_unten', A([[(s * .764, 1.02, .86), (s * .764, 1.50, .86)], [(s * .764, 1.02, 1.06), (s * .764, 1.50, 1.06)], [(s * .775, 1.20, 1.235), (s * .80, 1.50, 1.225)]]), nach=(s, 0, 0))
-    # Lichtschalterfeld, Klappe der Diagnosedose
-    n.prisma('c_mitte', LICHTFELD, 0, .004, .002, mx=PL); n.prisma('c_unten', ring(rrecht(-.662, .868, -.590, .912, .004), .0010), 0, .0035, 0, mx=PL)
-    n.prisma('c_mitte', Point(-.288, 1.003).buffer(.0235, 20), 0, .003, .0015, mx=PL)
-    return n
+        P, N = oben(kurve([(s * .150, 1.560), (s * .30, 1.545), (s * .45, 1.500), (s * .60, 1.420)], 6)); n += B.band(P, N, .0190, 'i_schwarz', .0007); n += B.band(P, N, .0012, 'c_mitte', .0012); [n.anhang(B.band(P + [0, v, 0], N, .0016, 'c_licht', .0010)) for v in (-.0105, .0105)]
+        P, N = oben(kurve([(s * .515, 1.1080), (s * .555, 1.1230), (s * .600, 1.1180), (s * .612, 1.1020), (s * .585, 1.0900), (s * .535, 1.0930)], 4, zu=True)[:-1], True); m = P.mean(0); T = np.array([(len(P), i, (i + 1) % len(P)) for i in range(len(P))]); Q = np.r_[P + N * .0006, [m + N.mean(0) * .0006]]; q = Netz().dazu(Q, T, 'i_schwarz', np.r_[N, [einheit(N.mean(0))]]); q = q if (np.cross(Q[T[0, 1]] - Q[T[0, 0]], Q[T[0, 2]] - Q[T[0, 0]]) @ N[0]) > 0 else q.umgedreht(); q.setze(N=np.r_[N, [einheit(N.mean(0))]]); n += q; n += B.band(P, N, .0018, 'c_licht', .0009, True)
+    P, _ = oben([(.285, 1.470)]); n.anhang(Netz().prisma('c_oben', affinity.scale(Point(0, 0).buffer(.034, 20), 1.7, .85), -.012, .0075, .0065, stufen=4), rahmen(P[0], (1, 0, 0), (0, 1, 0)))
+    # Düsen außen mit Ablage
+    for s in (1, -1):
+        n += duese_rund(s); r = Polygon([(s * a, b) for a, b in B.FACH_K]).buffer(0); n += futter(r, FR(B.KNOPF_Y), -.0065, -.062, 'i_glanz')
+        k = kurve(B.KAPSEL_I[::5], 4, zu=True)[:-1]; n += B.fuge(A(k) * [s, 1], .0010, True, glanz=False)
+    # Mittelgehäuse: hohe Düsen, Bildschirmplatte, Tastenleiste
+    for s in (1, -1): n += duese_hoch(s)
+    pl = rrecht(-.1435, 1.0745, .1435, 1.2700, .0090); n.prisma('c_fuge', pl.buffer(.0011), -.004, .0002, 0, mx=BP, unten=False); n.prisma('c_platte', pl, -.004, .0011, .0008, mx=BP, unten=False); n.prisma('i_glanz', rrecht(-BX - .0016, 1.1976 - BZ - .0016, BX + .0016, 1.1976 + BZ + .0016, .0022), 0, .0014, .0002, mx=BP, unten=False)
+    n.platte('i_schwarz', Point(.0030, 1.1290).buffer(.0011, 8), .0013, mx=BP); n.platte('c_linie', ring(rrecht(-.1115, 1.0868, .1115, 1.1148, .0034), .0005), .0013, mx=BP)
+    # Klimaleiste
+    pi = W_pille(0); n += futter(pi, KM, .0, -.0125, 'i_glanz'); n.prisma('i_chrom', ring(pi.buffer(-.0002), .0010), -.004, .0003, .0003, mx=KM, unten=False); q = pi.buffer(-.0022); ob = q.intersection(box(-1, .0012, 1, 1)); n.prisma('i_glanz', ob, -.0125, -.0022, .0005, mx=KM, unten=False)
+    for z0, z1, h, mat in ((-.0009, .0003, -.0022, 'i_chrom'), (-.0062, -.0018, -.0040, 'i_glanz'), (-.0118, -.0070, -.0012, 'c_silber'), (-.0150, -.0126, -.0046, 'i_glanz')): n.prisma(mat, box(-.0935, z0, .0935, z1), -.0125, h, .0005, mx=KM, unten=False)
+    # Ablage mit Schublade, USB-Platte, Haken
+    ab = Polygon(B.ABLAGE); fa = Polygon(B.FACH); m = FR(KY(.90)); n += futter(ab, m, -.007, -.112, 'i_dunkel', 'gummi'); n += futter(fa, m, -.006, -.034, 'c_mitte'); ka = Polygon(rund([(-.0555, .9390), (.0580, .9390), (.0520, .9000), (-.0480, .9000)], [.004, .004, .006, .006])); n.prisma('c_platte', ka, -.034, -.0175, .0012, mx=m, unten=False)
+    gm = rrecht(-.0360, .9035, .0375, .9235, .004); n.platte('i_schwarz', gm, -.0171, mx=m); n.prisma('c_mitte', rrecht(-.0320, .9050, .0340, .9170, .004), -.0190, -.0085, .0030, mx=m, unten=False, stufen=3); n.prisma('c_silber', rrecht(-.0305, .9164, .0325, .9176, .0005), -.0190, -.0083, .0003, mx=m, unten=False); n.platte('c_linie', ring(rrecht(-.006, .9285, .008, .9325, .0006), .0005), -.0171, mx=m)
+    us = Polygon(rund([(.0830, .9130), (.1085, .9130), (.1050, .8560), (.0800, .8560)], .002)); n.prisma('c_platte', us, -.060, -.0030, .0010, mx=m, unten=False)
+    for z in (.9010, .8680): n.prisma('i_schwarz', rrecht(.0890, z - .0022, .0985, z + .0022, .0021), -.0035, -.0027, 0, mx=m, unten=False); n.prisma('c_linie', ring(rrecht(.0878, z - .0034, .0997, z + .0034, .0033), .0006), -.0035, -.0026, 0, mx=m, unten=False)
+    n.platte('c_linie', Polygon([(.0937, .8870), (.0951, .8842), (.0937, .8814), (.0923, .8842)]), -.0027, mx=m); hk = rrecht(-.0215, .6670, .0215, .7255, .0205); mh = FR(KY(.696)); n.prisma('c_mitte', hk.buffer(-.0010).difference(rrecht(-.0145, .6750, .0145, .7300, .0135)), -.020, .0010, .0028, mx=mh, unten=False, stufen=3)
+    # Lichtfeld und Rahmen des Startknopfs, liegt auf der gewölbten Fläche
+    n.prisma('c_fuge', LICHTFELD.buffer(.0010), -.004, .0004, 0, mx=LL, unten=False); n.prisma('c_mitte', LICHTFELD, -.004, .0022, .0012, mx=LL, unten=False); n.prisma('c_fuge', STARTFELD.buffer(.0010), -.006, .0004, 0, mx=SL, unten=False); n.prisma('c_mitte', STARTFELD, -.006, .0016, .0010, mx=SL, unten=False)
+    # Abschluss nach unten und zur Spritzwand
+    n.flaeche('i_schwarz', A([[(-.74, 1.09, .822), (-.74, 1.25, .81), (-.74, 1.56, .81)], [(.74, 1.09, .822), (.74, 1.25, .81), (.74, 1.56, .81)]]), nach=(0, -.5, -1)); return n
 
 
-OEFFNUNG = glatt_form([(-.582, 1.040), (-.585, 1.100), (-.582, 1.160), (-.566, 1.212), (-.530, 1.247), (-.480, 1.264), (XF, 1.268), (-.384, 1.264), (-.334, 1.247), (-.298, 1.212), (-.282, 1.160), (-.279, 1.100), (-.282, 1.040), (XF, 1.035)], 4)
-PL = rahmen((0, 1.012, 1.062), (1, 0, 0), (0, -.20, .98)) @ verschiebe(0, -1.062, 0)                       # Fläche links unten
-LICHTFELD = unary_union([rrecht(-.700, .955, -.566, 1.022, .010), Point(-.604, .984).buffer(.034, 16)])
-KP = rahmen((XF, 1.058, 1.150), (1, 0, 0), (0, .17, .985))                                                       # Fläche des Kombiinstruments
-BS = FR(.9775, 1.1925)                                                                                             # Bildschirmfläche
+def W_pille(r=0.): x, z, a, b, q = B.PILLE; return rrecht(-a + r, -b + r, a - r, b - r, q - r, 10)
 
 
-def duese_rund(ort):
-    """Runde Luftdüse mit Speichen und Chromring."""
-    m = FR(ort[1], ort[2], 0, ort[0]); n = Netz(); n.dreh('i_chrom', [(.0385, -.012), (.0385, .0010), (.0395, .0022), (.0412, .0022), (.0424, .0006), (.0424, -.004)][::-1], n=36, mx=m, winkel=40); n.dreh('i_schwarz', [(.0385, -.004), (.034, -.030), (.012, -.042), (0, -.042)][::-1], n=36, mx=m, winkel=50, wende=True)
+LL = B.lage(-.6320, .9870)                     # Ebene des Lichtfelds, Ursprung = Achse des Drehknopfs
+SL = B.lage(-.2862, 1.0080)                    # Ebene des Startknopfs
+LICHTFELD = Polygon(rund([(-.0640, .0220), (-.0530, .0355), (.0560, .0355), (.0655, .0265), (.0640, .0010), (.0310, -.0135), (.0125, -.0265), (-.0100, -.0285), (-.0245, -.0205), (-.0530, -.0200), (-.0640, -.0100)], [.009, .009, .008, .008, .012, .014, .016, .016, .012, .008, .010])).buffer(0)
+STARTFELD = rrecht(-.0206, -.0212, .0206, .0246, .0075)
+
+
+def duese_rund(s):
+    """Runde Luftdüse: schmaler Ring, zwölf schwarze Lamellen mit silbernen Winkeln, ovaler Knopf."""
+    m = DS[0] if s > 0 else DS[1]; n = Netz(); n.dreh('i_schwarz', [(.0426, -.004), (.0410, -.022), (.034, -.044), (0, -.046)][::-1], n=40, mx=m, winkel=50, wende=True); n.dreh('i_chrom', [(.0388, -.0060), (.0388, -.0030), (.0394, -.0014), (.0406, -.0008), (.0418, -.0014), (.0426, -.0034)][::-1], n=48, mx=m, winkel=60)
     for i in range(12):
-        a = drehe('z', i * 30 + 15); n.quader('i_glanz', (.0255, .0016, .018), (.0245, 0, -.013), 0, m @ a); n.quader('i_alu', (.0180, .0012, .0015), (.0270, 0, -.0035), 0, m @ a)
-    n.dreh('i_glanz', [(.0145, -.018), (.0145, -.004), (.013, -.002)], n=24, mx=m); n.prisma('i_alu', affinity.scale(Point(0, 0).buffer(.0085, 12), 1.55, .72), -.010, .0015, .0015, mx=m); return n
+        a = m @ drehe('z', i * 30 + 8); n.quader('i_glanz', (.0262, .0017, .0190), (.0258, 0, -.0150), 0, a @ um((.0258, 0, -.0150), drehe('x', 14))); n.quader('c_silber', (.0145, .0010, .0010), (.0275, .0007, -.0052), 0, a)
+        t = np.radians(np.linspace(0, 13, 5)); q = Polygon(np.r_[np.c_[np.cos(t), np.sin(t)] * .0352, (np.c_[np.cos(t), np.sin(t)] * .0341)[::-1]]); n.prisma('c_silber', q, -.0062, -.0046, 0, mx=a, unten=False)
+    e = lambda a, b: affinity.scale(Point(0, 0).buffer(1, 14), a, b); n.prisma('i_glanz', e(.0190, .0112), -.030, -.0030, .0020, mx=m, unten=False); n.prisma('c_silber', e(.0152, .0080), -.004, .0012, .0028, mx=m, unten=False, stufen=4); return n
 
 
-def duese_hoch(x):
-    """Hohe schmale Luftdüse neben dem Bildschirm."""
-    m = FR(.978, 1.1625, 0, x); n = Netz(); f = rrecht(-.0215, -.0840, .0215, .0840, .0115, 6); n.prisma('i_chrom', ring(f, .0026), -.02, .0035, .0012, mx=m, unten=False); n.prisma('i_glanz', ring(f.buffer(-.0026), .0036), -.03, .0015, .0010, mx=m, unten=False); g = f.buffer(-.0060); n.platte('i_schwarz', g, -.030, mx=m)
-    for z in np.linspace(-.046, .072, 9): n.quader('i_glanz', (.029, .0022, .020), (0, z, -.013), .0008, m @ um((0, z, -.013), drehe('x', 22)))
-    n.quader('i_alu', (.0016, .118, .006), (0, .013, -.004), .0006, m); n.prisma('i_alu', rrecht(-.0135, -.0735, .0135, -.0535, .004), -.02, .0020, .0012, mx=m); n.prisma('i_schwarz', rrecht(-.0100, -.0700, .0100, -.0570, .003), .001, .0026, 0, mx=m, unten=False); return n
+def duese_hoch(s):
+    """Hohe schmale Luftdüse neben dem Bildschirm: Chromrahmen, glänzende Lamellen, Rändelrad unten."""
+    m = FR(B.YG, 1.1665, 0, s * .1790); n = Netz(); f = rrecht(-.0245, -.0830, .0245, .0830, .0205, 10); n += futter(f, m, -.0020, -.0400, 'i_glanz', 'i_schwarz'); g = f.buffer(-.0006); n.prisma('i_chrom', ring(g, .0026), -.0140, .0002, .0011, mx=m, unten=False, stufen=3); n.prisma('i_glanz', ring(g.buffer(-.0027), .0022), -.0200, -.0022, .0008, mx=m, unten=False)
+    for z in np.linspace(-.0400, .0660, 10):
+        b = .0385 if abs(z) < .060 else .0350; n.quader('i_glanz', (b, .0017, .0230), (0, z, -.0170), .0006, m @ um((0, z, -.0170), drehe('x', 20))); n.quader('c_unten', (b - .004, .0006, .0008), (0, z + .0040, -.0058), 0, m)
+    n.quader('i_glanz', (.0026, .1180, .0060), (0, .0130, -.0065), .0010, m); n.prisma('i_glanz', rrecht(-.0185, -.0765, .0185, -.0480, .0100), -.030, -.0050, .0010, mx=m, unten=False); w = rrecht(-.0112, -.0740, .0112, -.0530, .0030); n.prisma('i_chrom', ring(w, .0013), -.0070, -.0028, .0004, mx=m, unten=False); n.zylinder('i_schwarz', (-.0095, -.0635, -.0130), (.0095, -.0635, -.0130), .0098, n=28, mx=m)
+    for k in range(14): a = np.radians(20 + k * 11); n.quader('c_mitte', (.0190, .0008, .0012), (0, -.0635 - .0099 * np.cos(a), -.0130 + .0099 * np.sin(a)), 0, m)
+    return n
 
 
 # ---------------------------------------------------------------- Kombiinstrument
 def kombi():
     """Grund, Ringe und Ziffernblätter (Bildfeld 'kombi' 1024 × 512 über 330 × 165 mm)."""
-    n = Netz(); f = affinity.translate(OEFFNUNG.buffer(.004), -XF, -1.150); n.platte('kombi', f, 0, mx=KP, uv=lambda q: np.c_[q[:, 0] / .330 + .5, .5 - (q[:, 1] - .020) / .165])
-    for x in (-TACHO_X, TACHO_X): n.dreh('i_alu', [(.0595, 0), (.0595, .0040), (.0583, .0052), (.0568, .0040), (.0562, .0006)], n=60, mx=KP @ verschiebe(x, TACHO_Z, 0), winkel=40)
-    n.prisma('i_schwarz', ring(rrecht(-.0405, -.040, .0405, .075, .003), .0025), 0, .002, .0005, mx=KP, unten=False); return n
+    n = Netz(); f = affinity.translate(Polygon(B.OEFF).buffer(-.0050), -XK, -1.150); n.platte('kombi', f, 0, mx=KP, uv=lambda q: np.c_[q[:, 0] / .330 + .5, .5 - (q[:, 1] - .020) / .165])
+    for x in (-TACHO_X, TACHO_X): n.dreh('c_silber', [(.0528, 0), (.0528, .0028), (.0521, .0036), (.0513, .0028), (.0510, .0004)], n=72, mx=KP @ verschiebe(x, TACHO_Z, 0), winkel=60)
+    return n
 
 
-TACHO_X, TACHO_Z = .1000, -.008
+TACHO_X, TACHO_Z = .1000, -.0058
 
 
 def zeiger(x):
     """Roter Zeiger mit Nabe, zeigt in Ruhe nach +u (rechts); Drehung um die Blattnormale."""
-    m = KP @ verschiebe(x, TACHO_Z, 0); n = Netz(); n.prisma('zeiger', Polygon([(-.012, -.0014), (.046, -.0007), (.0480, 0), (.046, .0007), (-.012, .0014)]), .0050, .0062, 0, mx=m); n.zylinder('i_schwarz', (0, 0, .002), (0, 0, .0085), .0085, n=20, fase=.0015, mx=m); return n, m
+    m = KP @ verschiebe(x, TACHO_Z, 0); n = Netz(); n.prisma('zeiger', Polygon([(0, -.0011), (.0405, -.00055), (.0415, 0), (.0405, .00055), (0, .0011)]), .0040, .0050, 0, mx=m); n.zylinder('i_schwarz', (0, 0, .0015), (0, 0, .0062), .0062, n=24, fase=.0012, mx=m); return n, m
 
 
 def tft(z=.0008): return Netz().platte('tft', rrecht(-.0380, -.0375, .0380, .0725, .001), z, mx=KP, uv=lambda q: np.c_[(q[:, 0] + .0380) / .0760, (.0725 - q[:, 1]) / .110])
 
 
-def bildschirm(z=0.): return Netz().platte('mbux', rrecht(-.12175, -.04565, .12175, .04565, .0012), z, mx=BS, uv=lambda q: np.c_[(q[:, 0] + .12175) / .2435, (.04565 - q[:, 1]) / .0913])
-
-
-# ---------------------------------------------------------------- Lenkrad
-LR_NEIG = 26.5
-LRO = A([XF, .800, 1.155])
-LRM = rahmen(LRO, (1, 0, 0), (0, np.sin(np.radians(LR_NEIG)), np.cos(np.radians(LR_NEIG))))                    # w zeigt zum Fahrer
-LR_ACHSE = LRM[:3, 2]
-
-
-def lenkrad():
-    """Dreispeichenlenkrad 380 mm mit Prallplatte, Stern und glänzenden Tastenfeldern."""
-    n = Netz(); w = np.linspace(0, 2 * np.pi, 73); R = .175; a = np.linspace(0, 2 * np.pi, 15)[:-1]; P = np.zeros((72, 14, 3))
-    for i, t in enumerate(w[:-1]):
-        g = 1 + .10 * np.exp(-((np.degrees(t) - 35) / 12) ** 2) + .10 * np.exp(-((np.degrees(t) - 145) / 12) ** 2); r = R + .0150 * g * np.cos(a); P[i] = np.stack([r * np.cos(t), r * np.sin(t), .0165 * g * np.sin(a)], -1)
-    n.flaeche('leder', P, ring_u=True, ring_v=True, nach=None); n = n if np.sum(n.N * (n.P - einheit(n.P * [1, 1, 0]) * R)) > 0 else n.umgedreht()
-    for t in (22, 158, 235, 305): c = A([np.cos(np.radians(t)), np.sin(np.radians(t)), 0]); n.dreh('i_schwarz', [(.0168, -.0006), (.0171, 0), (.0168, .0006)], ort=c * R, achse=(-c[1], c[0], 0), n=16)
-    # Prallplatte
-    n.dreh('i_mittel', [(.0560, -.030), (.0700, -.022), (.0715, -.004), (.0690, .010), (.0600, .0195), (.045, .0245), (.025, .0268), (.0, .0275)], n=48, winkel=60)
-    n.dreh('i_chrom', [(.0402, .0200), (.0402, .0282), (.0392, .0296), (.0374, .0296), (.0364, .0284), (.0364, .0240)], n=48, winkel=45); n.prisma('i_schwarz', Point(0, 0).buffer(.0366, 24), .020, .0282, 0, unten=False)
-    from anbau import stern
-    n.anhang(stern(.0395, 0, 0, 'i_chrom', .0035), rahmen((0, 0, .0272), (-1, 0, 0), (0, 0, 1), (0, 1, 0)))
-    # Seitenspeichen mit Tastenfeld
-    for s in (1, -1):
-        f = Polygon([(s * a_, b) for a_, b in rund([(.060, .036), (.140, .037), (.1615, .026), (.1655, .004), (.152, -.014), (.095, -.022), (.060, -.040)], [0, .01, .012, .012, .02, .03, 0])]).buffer(0); n.prisma('i_mittel', f.buffer(.003), -.016, -.004, .006); n.prisma('i_glanz', f.buffer(-.0010), -.005, .0045, .0025, stufen=3)
-    f = Polygon(rund([(-.034, -.060), (.034, -.060), (.029, -.120), (.030, -.166), (-.030, -.166), (-.029, -.120)], [0, 0, .04, 0, 0, .04])); n.prisma('i_mittel', f, -.014, .004, .007, stufen=3); n.prisma('i_alu', Polygon([(-.010, -.075), (.010, -.075), (.007, -.158), (-.007, -.158)]), .003, .0052, .0008)
-    return n
-
-
-def lenksaeule():
-    """Verkleidung der Lenksäule und Nabe (steht fest)."""
-    n = Netz(); m = LRM; q = []
-    for h, b, o_, u in ((-.030, .050, .040, -.048), (-.052, .066, .046, -.060), (-.12, .070, .050, -.068), (-.24, .072, .054, -.074)): q.append([np.r_[p, h] for p in rund([(-b, u), (b, u), (b, o_), (-b, o_)], .022, 4)])
-    P = A(q); n.flaeche('c_mitte', P, ring_v=True, nach='aus'); n.platte('i_schwarz', Polygon(P[0][:, :2]), -.030); return Netz().anhang(n, m)
-
-
-def hebel_links():
-    """Kombihebel (Blinker, Fernlicht, Wischer): Netz, Drehpunkt."""
-    o = LRO + LRM[:3, :3] @ A([-.060, .040, -.068]); e = LRO + LRM[:3, :3] @ A([-.190, .066, -.050]); n = Netz(); W = np.stack([o + (e - o) * t for t in np.linspace(0, 1, 6)]); n.zug('i_schwarz', [(np.cos(t) * .0125, np.sin(t) * .0085) for t in np.linspace(0, 2 * np.pi, 15)[:-1]], W, oben=LR_ACHSE, skala=[.8, .9, 1, 1.05, 1.0, .85], winkel=60); d = einheit(e - o); n.zylinder('c_mitte', e - d * .032, e - d * .004, .0125, n=18, fase=.002); n.zylinder('i_schwarz', e - d * .004, e + d * .006, .0095, n=16, fase=.002); return n, o
-
-
-def hebel_rechts():
-    """DIRECT SELECT-Wählhebel rechts am Lenkrad."""
-    o = LRO + LRM[:3, :3] @ A([.060, .040, -.068]); e = LRO + LRM[:3, :3] @ A([.186, .064, -.050]); n = Netz(); W = np.stack([o + (e - o) * t for t in np.linspace(0, 1, 6)]); n.zug('i_schwarz', [(np.cos(t) * .0120, np.sin(t) * .0075) for t in np.linspace(0, 2 * np.pi, 15)[:-1]], W, oben=LR_ACHSE, skala=[.8, .9, 1, 1.1, 1.15, 1.0], winkel=60); d = einheit(e - o); n.zylinder('i_alu', e - d * .003, e + d * .007, .0085, n=16, fase=.002); return n, o
-
-
-def paddel(s):
-    """Schaltwippe hinter dem Lenkrad (dreht mit): s = 1 rechts (hoch), −1 links (runter)."""
-    f = Polygon([(s * a, b) for a, b in rund([(.118, .030), (.146, .052), (.157, .040), (.154, .008), (.118, .008)], .007)]).buffer(0); return Netz().prisma('paddel', f, -.030, -.026, .001).kopie(LRM)
+def bildschirm(z=0.): return Netz().platte('mbux', rrecht(-BX, -BZ, BX, BZ, .0012), z, mx=BS, uv=lambda q: np.c_[(q[:, 0] + BX) / 2 / BX, (BZ - q[:, 1]) / 2 / BZ])
 
 
 # ---------------------------------------------------------------- Pedale, Spiegel, Dachkonsole, Blenden
@@ -211,10 +169,10 @@ def sonnenblende(s):
 
 
 def handschuhfach():
-    """Deckel des Handschuhfachs mit Griff und Schloss: Netz, Drehpunkt."""
-    f = Polygon(np.r_[kurve([(.236, .925), (.262, .952), (.300, .976), (.360, 1.002), (.450, 1.020), (.560, 1.032), (.755, 1.046)], 5), rund([(.755, 1.046), (.757, .90), (.728, .838), (.245, .815), (.236, .925)], [0, .05, .05, .02, 0])[1:-1]]).buffer(0); m = rahmen((0, 1.0195, 1.066), (1, 0, 0), (0, -.20, .98)) @ verschiebe(0, -1.066, 0); g = rrecht(.318, .938, .408, .962, .010); n = Netz(); n.prisma('c_unten', f.difference(g), -.012, .0025, .0015, mx=m); n.platte('i_schwarz', g, -.010, mx=m); n.prisma('i_dunkel', rrecht(.350, .940, .405, .960, .008), -.010, -.001, .002, mx=m); n.zylinder('i_chrom', tuple((m @ A([.335, .950, -.008, 1]))[:3]), tuple((m @ A([.335, .950, .0015, 1]))[:3]), .0085, n=18, fase=.001); return n, (m @ A([.5, .815, 0, 1]))[:3]
+    """Deckel des Handschuhfachs mit Griffmulde und Schloss: Netz, Drehpunkt."""
+    n, o = B.deckel(); m = B.lage(.3110, .9545); n.zylinder('c_fuge', (0, 0, -.0085), (0, 0, -.0045), .0100, n=24, mx=m); n.zylinder('c_silber', (0, 0, -.0085), (0, 0, -.0032), .0085, n=24, fase=.0010, mx=m); n.zylinder('i_schwarz', (0, 0, -.0040), (0, 0, -.0030), .0050, n=16, mx=m); n.quader('c_silber', (.0012, .0060, .0010), (0, 0, -.0028), 0, m); m = B.lage(.3580, .9565); n.prisma('c_mitte', rrecht(-.0260, -.0100, .0220, .0095, .0080), -.0095, -.0045, .0020, mx=m, unten=False); return n, o
 
 
 def handschuhkasten():
     """Innenraum des Handschuhfachs (sichtbar bei offenem Deckel)."""
-    n = Netz(); n.quader_mm('i_teppich', (.25, 1.045, .83), (.74, 1.30, 1.02), .01); return n.umgedreht()
+    n = Netz(); n.quader_mm('i_teppich', (.215, 1.030, .832), (.728, 1.290, 1.030), .01); return n.umgedreht()
