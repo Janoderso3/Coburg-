@@ -1,0 +1,36 @@
+"""Packt Fahrzeugordner und Schriften für die Browser-Ansicht in eine Datei: Netze, Texte und Schriften gepackt (gzip), Texturen als WebP in kleinerer Größe.
+Aufruf: python packe.py <OMSI-Ordner> <ziel.pak>"""
+import gzip, io, json, os, re, struct, sys
+from concurrent.futures import ProcessPoolExecutor
+from PIL import Image
+
+GROSS = {'vito_lack': 2048, 'ovr_alt': 2048, 'vito_kombi': 2048, 'vito_symbole': 2048, 'vito_symbole_d': 1024, 'vito_regen': 512, 'vito_regen_w': 1024, 'vito_regen_r': 1024, 'vito_linien': 2048}
+
+
+def bild(auftrag):
+    n, p = auftrag; im = Image.open(p); im.load(); b = os.path.splitext(os.path.basename(p))[0].lower(); g = GROSS.get(b, 1024); alpha = im.mode == 'RGBA' and im.getextrema()[3][0] < 255
+    if max(im.size) > g: f = g / max(im.size); im = im.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS)
+    f = io.BytesIO(); im.convert('RGBA' if alpha else 'RGB').save(f, 'WEBP', quality=88, method=5, exact=True, alpha_quality=92); return n, f.getvalue(), im.size
+
+
+def baue(omsi, ziel):
+    fz = os.path.join(omsi, 'Vehicles', 'MB_Vito_W447'); D, T = {}, []
+    for o, _, fs in os.walk(fz):
+        for f in sorted(fs):
+            p = os.path.join(o, f); n = os.path.relpath(p, fz).replace(os.sep, '/').lower()
+            if n.endswith('.dds'): T.append((n, p))
+            elif not n.endswith(('.wav',)): D[n] = open(p, 'rb').read()
+    for f in sorted(os.listdir(os.path.join(omsi, 'Fonts'))): D['fonts/' + f.lower()] = open(os.path.join(omsi, 'Fonts', f), 'rb').read()
+    grp = {'a': sorted(k for k in D if k.endswith('.o3d')), 'b': sorted(k for k in D if not k.endswith('.o3d'))}; J, teile, pos = dict(gruppen=[], bilder=[]), [], 0
+    for k, l in grp.items():
+        roh = b''.join(D[n] for n in l); z = gzip.compress(roh, 9, mtime=0); q, v = [], 0
+        for n in l: q.append([n, v, len(D[n])]); v += len(D[n])
+        J['gruppen'].append(dict(o=pos, l=len(z), dateien=q)); teile.append(z); pos += len(z)
+    with ProcessPoolExecutor(4) as ex:
+        for n, b, g in ex.map(bild, T): J['bilder'].append([n, pos, len(b), *g]); teile.append(b); pos += len(b)
+    j = json.dumps(J, separators=(',', ':'), ensure_ascii=False).encode()
+    with open(ziel, 'wb') as f: f.write(b'VITO' + struct.pack('<I', len(j)) + j); [f.write(t) for t in teile]
+    print('Netze', len(grp['a']), f"{J['gruppen'][0]['l'] / 1e6:.1f} MB, Texte und Schriften {J['gruppen'][1]['l'] / 1e6:.2f} MB, Bilder {len(T)}: {sum(b[2] for b in J['bilder']) / 1e6:.1f} MB, zusammen {os.path.getsize(ziel) / 1e6:.1f} MB")
+
+
+if __name__ == '__main__': baue(sys.argv[1], sys.argv[2])
