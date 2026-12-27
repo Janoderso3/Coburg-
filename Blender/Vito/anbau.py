@@ -149,12 +149,12 @@ def aussenspiegel():
     w = np.linspace(-90, 90, 13); P = []
     for x, o, u, v, h in zip(X, zo, zu, yv, yh):
         zm, a = (o + u) / 2, (o - u) / 2; r = []
-        for g in np.radians(w): c, si = np.cos(g), np.sin(g); r.append((x, h + .018 + (v - h - .018) * np.sign(c) * abs(c) ** .72, zm + a * np.sign(si) * abs(si) ** .80))
+        for g in np.radians(w): c, si = np.cos(g), np.sin(g); r.append((x, h + .018 + (v - h - .018) * np.sign(c) * abs(c) ** .60, zm + a * np.sign(si) * abs(si) ** .68))
         r = [(x, h, zm - a * .97), (x, h + .006, zm - a)] + r + [(x, h + .006, zm + a), (x, h, zm + a * .97)]; P.append(r)
     P = A(P); n.flaeche('spiegelkappe', P, winkel=50, nach='aus')
     # Rand hinten, Einfassung des Glases
     ri = P[:, [0, -1]]; mitte = A([X.mean(), .966, (zo.mean() + zu.mean()) / 2]); ko = np.r_[P[:, -1], P[::-1, 0]]; ko2 = mitte + (ko - mitte) * [.945, 1, .925]; ko2[:, 1] = .9675; n.flaeche('glanz', np.stack([ko, ko2], 0), ring_v=True, nach=(0, -1, 0), winkel=30); ko3 = ko2 + [0, .014, 0]; n.flaeche('schwarz', np.stack([ko2 + (ko2 - mitte) * 1e-6, ko3], 0), ring_v=True, nach='aus', winkel=30); n.setze(T=n.T) 
-    k = len(P); n.flaeche('spiegelkappe', np.stack([P[0], np.tile(P[0].mean(0), (P.shape[1], 1))], 0), winkel=60, nach=(-1, 0, 0)); n.flaeche('spiegelkappe', np.stack([P[-1], np.tile(P[-1].mean(0), (P.shape[1], 1))], 0), winkel=60, nach=(1, 0, 0))
+    k = len(P); n.flaeche('spiegelkappe', np.stack([P[0], np.tile(P[0].mean(0), (P.shape[1], 1))], 0), ring_v=True, winkel=60, nach=(-1, 0, 0)); n.flaeche('spiegelkappe', np.stack([P[-1], np.tile(P[-1].mean(0), (P.shape[1], 1))], 0), ring_v=True, winkel=60, nach=(1, 0, 0))
     # Glas (eben, leicht versenkt)
     f = Polygon(ko2[:, [0, 2]] * [1, 1]).buffer(-.0025).simplify(.0008); gl = Netz(); x0, z0, x1, z1 = f.bounds; m = rahmen((0, .9715, 0), (-1, 0, 0), (0, 0, 1), (0, -1, 0)); fs = Polygon(A(f.exterior.coords) * [-1, 1]).buffer(0)
     Q, T = dreiecke(fs); p = np.c_[-Q[:, 0], np.full(len(Q), .9715), Q[:, 1]]; uv = np.c_[(-Q[:, 0] - x0) / (x1 - x0), (z1 - Q[:, 1]) / (z1 - z0)]; t = einheit(np.cross(p[T[0, 1]] - p[T[0, 0]], p[T[0, 2]] - p[T[0, 0]])); T = T if t[1] < 0 else T[:, [0, 2, 1]]; gl.dazu(p, T, 'spiegelglas', np.tile([0., -1, 0], (len(p), 1)), uv)
@@ -261,7 +261,7 @@ def unterboden():
         n.quader_mm(p, (s * .47 - .045, -2.55, .225), (s * .47 + .045, 2.30, .34), .012); n.quader_mm('plaste', (s * .885 - .035, -1.26, .188), (s * .885 + .035, 1.26, .262), .014)
         # Querlenker und Federbein vorn, Längslenker und Dämpfer hinten
         n.zug(p, [(-.03, -.012), (.03, -.012), (.03, .012), (-.03, .012)], [(s * .38, 1.63, .27), (s * .70, 1.70, .235)]); n.zug(p, [(-.02, -.012), (.02, -.012), (.02, .012), (-.02, .012)], [(s * .38, 1.90, .27), (s * .70, 1.73, .235)]); n.zylinder('stahl', (s * .685, 1.70, .26), (s * .60, 1.69, .84), .026, n=12); n.zylinder(p, (s * .640, 1.695, .55), (s * .60, 1.69, .82), .060, n=14)
-        n.zug(p, [(-.035, -.022), (.035, -.022), (.035, .022), (-.035, .022)], [(s * .42, -1.25, .30), (s * .60, -1.55, .255), (s * .72, -1.72, .245)]); n.zylinder('stahl', (s * .60, -1.86, .27), (s * .55, -1.95, .66), .024, n=12); n.zylinder(p, (s * .50, -1.70, .28), (s * .50, -1.70, .56), .058, n=14); n.rohr(p, [(s * .12, -1.715, .270), (s * .74, -1.715, .262)], .028, 10)
+        n.zug(p, [(-.035, -.022), (.035, -.022), (.035, .022), (-.035, .022)], [(s * .42, -1.25, .30), (s * .60, -1.55, .255), (s * .72, -1.72, .245)]); n.zylinder('stahl', (s * .655, -1.86, .27), (s * .645, -1.95, .60), .024, n=12); n.zylinder(p, (s * .50, -1.70, .28), (s * .50, -1.70, .392), .058, n=14); n.rohr(p, [(s * .12, -1.715, .270), (s * .74, -1.715, .262)], .028, 10)
     n.quader_mm(p, (-.36, 1.45, .195), (.36, 2.28, .30), .03); n.quader_mm(p, (-.20, .62, .215), (.20, 1.48, .34), .05); n.rohr('stahl', [(0, .64, .27), (0, -1.52, .275)], .036, 12); n.quader('guss', (.24, .28, .18), (0, -1.70, .272), .05); n.rohr(p, [(-.40, -1.62, .315), (.40, -1.62, .315)], .045, 10)
     n.quader_mm('schwarz', (.10, -1.10, .205), (.42, .20, .335), .04)
     aus = rundweg([(-.10, 1.45, .26), (-.18, .60, .245), (-.22, -.20, .245), (-.22, -1.25, .25), (-.38, -1.45, .30), (-.40, -1.95, .30), (-.10, -2.25, .27), (.15, -2.28, .27)], .12, 4); n.rohr('stahl', aus, .029, 10); n.quader_mm('stahl', (-.32, -.90, .20), (-.12, -.10, .32), .045); n.zylinder('stahl', (-.52, -2.36, .275), (.38, -2.36, .275), .088, n=20, fase=.012); er = rundweg([(.36, -2.36, .275), (.55, -2.36, .27), (.60, -2.52, .235), (.60, -2.665, .205)], .08, 5); n.rohr('stahl', er, .026, 12, deckel=False)

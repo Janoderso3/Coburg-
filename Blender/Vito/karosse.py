@@ -205,4 +205,4 @@ def dachkanal():
 def windlauf():
     """Schwarze Abdeckung zwischen Haube und Frontscheibe (ganze Breite)."""
     h = haube()[-1]; h = h[h[:, 0] >= -1e-9]; s = scheibe(1, len(h))[0]; x = h[:, 0]; sx = np.interp(np.linspace(0, 1, len(h)), np.linspace(0, 1, len(s)), s[:, 0]); a = h + [0, -.004, -.006]; f = lambda i: np.interp(x * .752 / .835, s[:, 0], s[:, i]); e = np.stack([x * .752 / .835, f(1), f(2)], -1)
-    P = np.stack([a + [0, 0, -.03], a, a * .72 + e * .28 + [0, 0, -.020], a * .35 + e * .65 + [0, 0, -.018], e + [0, .010, -.004], e + [0, .002, .0015]], 0); n = Netz().flaeche('plaste', P, winkel=50); E = A([[(.700, 1.700, 1.165), (.836, 1.632, 1.170)], [(.735, 1.545, 1.190), (.836, 1.560, 1.196)]]); n.flaeche('plaste', E, wende=True); return ganz(n)
+    P = np.stack([a + [0, 0, -.03], a, a * .72 + e * .28 + [0, 0, -.020], a * .35 + e * .65 + [0, 0, -.018], e + [0, .010, -.004], e + [0, .002, .0015]], 0); n = Netz().flaeche('plaste', P, winkel=50); E = A([[(.700, 1.700, 1.165), (.836, 1.632, 1.170)], [(.735, 1.545, 1.190), (.836, 1.560, 1.196)]]); n.flaeche('plaste', E, nach=(0, 0, 1)); return ganz(n)

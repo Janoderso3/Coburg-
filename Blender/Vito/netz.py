@@ -247,7 +247,7 @@ class Netz:
             if not ob.is_empty: q.platte(mat, ob, h1, uv=uv)
             if unten:
                 n = Netz().platte(mat_seite or mat, f, h0).umgedreht(); q.anhang(n)
-            if fase > 0: q = neu_glatt(q, 40)
+            if fase > 0: q = neu_glatt(q, 48, True)
             self.anhang(q, mx)
         return self
 
@@ -318,14 +318,14 @@ def quader(g, r=0.0, seg=2):
     return np.concatenate(P), np.concatenate(T), np.concatenate(N)
 
 
-def glaette(P, U, T, winkel=35.0):
+def glaette(P, U, T, winkel=35.0, flaechen=False):
     """Normalen je Dreiecksecke: gemittelt über Nachbarn, deren Fläche weniger als winkel abweicht. Teilt Punkte an Knicken."""
     fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); fe = einheit(fn)
     schl = np.round(P / 1e-6).astype(np.int64); _, ort = np.unique(schl, axis=0, return_inverse=True); ort = ort.reshape(-1)
     e = [P[T[:, (i + 1) % 3]] - P[T[:, i]] for i in range(3)]; w = np.zeros((len(T), 3))
     for i in range(3):
         a, b = einheit(e[i]), einheit(-e[(i + 2) % 3]); w[:, i] = np.arccos(np.clip((a * b).sum(1), -1, 1))
-    ecke = ort[T].ravel(); fl = np.repeat(np.arange(len(T)), 3); gew = w.ravel()
+    ecke = ort[T].ravel(); fl = np.repeat(np.arange(len(T)), 3); gew = w.ravel(); gew = gew * np.repeat(np.linalg.norm(fn, axis=1), 3) if flaechen else gew
     o = np.argsort(ecke, kind='stable'); ek = ecke[o]; start = np.r_[0, np.nonzero(np.diff(ek))[0] + 1, len(ek)]; k = np.diff(start)
     # alle Paare innerhalb eines Punktes
     rep = np.repeat(k, k); erst = np.repeat(np.repeat(start[:-1], k), rep); i1 = np.repeat(np.arange(len(ek)), rep)
@@ -338,11 +338,11 @@ def glaette(P, U, T, winkel=35.0):
     return P[alt[idx]], N[idx], U[alt[idx]], inv.reshape(-1, 3)
 
 
-def neu_glatt(n, winkel=35.0):
-    """Normalen eines ganzen Netzes neu berechnen (Materialien bleiben)."""
+def neu_glatt(n, winkel=35.0, flaechen=False):
+    """Normalen eines ganzen Netzes neu berechnen (Materialien bleiben). flaechen: große Flächen bestimmen die Richtung (bleiben eben)."""
     P, N, U, T, M = n._zus(); q = Netz(); q.mats = list(n.mats)
     if len(T) == 0: return q
-    P2, N2, U2, T2 = glaette(P, U, T, winkel); q._p, q._n, q._u, q._t, q._m, q._z = [P2], [N2], [U2], [T2], [M.copy()], len(P2); return q
+    P2, N2, U2, T2 = glaette(P, U, T, winkel, flaechen); q._p, q._n, q._u, q._t, q._m, q._z = [P2], [N2], [U2], [T2], [M.copy()], len(P2); return q
 
 
 def polys(g):

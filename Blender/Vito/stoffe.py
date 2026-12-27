@@ -49,3 +49,13 @@ def farbtafel():
 def grund(name):
     """Lackstoffe lack_s/lack_o/… auf den gemeinsamen Stoff zurückführen."""
     return 'lack' if name.startswith('lack_') else name
+
+# innen
+stoff('i_dunkel', (.042, .044, .049), .70, 0, .02, korn=.10); stoff('i_mittel', (.115, .120, .130), .72, 0, .02, korn=.08); stoff('i_hell', (.300, .315, .335), .75, 0, .02, korn=.06); stoff('i_himmel', (.42, .43, .44), .95, korn=.12); stoff('i_boden', (.060, .063, .068), .80, 0, .02, korn=.10); stoff('i_teppich', (.030, .031, .033), .98, korn=.2)
+stoff('i_schwarz', (.018, .018, .020), .60, 0, .04, korn=.05); stoff('i_glanz', (.008, .008, .010), .10, 0, .22); stoff('i_chrom', (.62, .63, .65), .18, 1, .50); stoff('i_alu', (.42, .43, .44), .40, .8, .15); stoff('i_gelb', (.75, .52, .02), .6); stoff('i_gitter', (.012, .012, .013), .7); stoff('gurt', (.020, .020, .022), .85)
+stoff('c_oben', (.050, .052, .058), .62, 0, .025, korn=.10); stoff('c_mitte', (.066, .069, .076), .58, 0, .03, korn=.06); stoff('c_unten', (.034, .036, .040), .70, 0, .02, korn=.10); stoff('leder', (.046, .047, .051), .50, 0, .05, korn=.06); stoff('zeiger', (.80, .02, .015), .4)
+stoff('kombi', (.02, .02, .02), .4, 0, 0, 'vito_kombi'); stoff('tft', (.02, .05, .2), .3, 0, 0, 'vito_tft', leucht=1); stoff('mbux', (.02, .05, .2), .3, 0, 0, 'vito_mbux', leucht=1); stoff('innenspiegel', (.5, .55, .6), .02, 1, .9, 'vito_spiegel'); stoff('lampenglas_i', (.75, .76, .74), .35, 0, .08)
+stoff('paddel', (.16, .165, .17), .35, .6, .12)
+stoff('s_rand', (.030, .031, .034), .92, korn=.15); stoff('s_mitte', (.040, .041, .045), .95, bild='vito_stoff'); stoff('s_schale', (.040, .042, .046), .60, 0, .02, korn=.08); stoff('s_fuss', (.090, .093, .10), .45, .5, .05); stoff('i_rot', (.70, .03, .02), .5)
+stoff('ivu_grau', (.085, .088, .094), .55, 0, .03, korn=.03); stoff('ivu_schwarz', (.022, .022, .024), .45, 0, .05); stoff('ivu_hell', (.23, .24, .25), .5, 0, .03); stoff('ivu_blau', (.10, .42, .72), .5); stoff('ivu', (.02, .1, .3), .3, 0, 0, 'vito_ivu', leucht=1); stoff('ivu_kunde', (.02, .1, .3), .3, 0, 0, 'vito_ivu_kunde', leucht=1)
+stoff('fahrschein', (.92, .93, .92), .8, bild='vito_fahrschein'); stoff('led_grund', (.010, .010, .009), .5); stoff('ziel', (.7, .9, .2), 1, bild='vito_ziel', leucht=1); stoff('led_maske', (.01, .01, .01), .6, bild='vito_ledmaske', durch=2)
