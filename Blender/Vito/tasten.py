@@ -117,12 +117,12 @@ def dach(t):
     b = [('licht_fahrer', 'lese', .050, .018, None), ('licht_innen', 'innenlicht', .0165, .018, 'Innenlicht_An'), ('licht_tuer', 'tuerlicht', -.0165, .018, 'Licht_Tuerkontakt'), ('licht_beifahrer', 'lese', -.050, .018, None), ('dach_schiebetuer', 'schiebetuer', .046, -.024, 'Tuer_LED'), ('sos', 'sos', 0, -.024, 'SOS_An'), ('dach_verriegeln', 'zu', -.046, -.024, 'Verriegelt')]
     for n_, sy, x, y, led in b: t.taste(n_, rrecht(x - .0152 - (.004 if y < 0 else 0), y - .0145, x + .0152 + (.004 if y < 0 else 0), y + .0145, .003), m, .0195, 'i_schwarz', sy, .0165, so=(0, .001), gruppe='dach', druck=.0012, led=(0, -.0118, led, 'licht_g') if led else None)
     # Innenlicht hinten: zwei Leuchten im Himmel
-    for i, y in enumerate((-.55, -1.70)): k = rahmen((0, y, 1.6985), (1, 0, 0), (0, -1, 0)); t.teil(f'innenleuchte_{i}', Netz().prisma('i_hell', rrecht(-.110, -.040, .110, .040, .012), -.01, .010, .004, mx=k).prisma('lampenglas_i', rrecht(-.095, -.028, .095, .028, .008), .008, .0125, .002, mx=k)); t.teil(f'innenleuchte_an_{i}', Netz().platte('licht_w', rrecht(-.092, -.025, .092, .025, .007), .0130, mx=k), None, (), None, ('Innenlicht_An', 1))
+    for i, y in enumerate((-.55, -1.70)): k = rahmen((0, y, 1.6985), (1, 0, 0), (0, -1, 0)); t.teil(f'innenleuchte_{i}', Netz().prisma('i_hell', rrecht(-.110, -.040, .110, .040, .012), -.01, .010, .004, mx=k).prisma('lampenglas_i', rrecht(-.095, -.028, .095, .028, .008), .008, .0125, .002, mx=k)); t.teil(f'innenleuchte_an_{i}', Netz().platte('licht_w', rrecht(-.092, -.025, .092, .025, .007), .0130, mx=k), None, (), None, ('Leuchte_Hinten', 1))
     # Anzeige „Wagen hält“ und Haltewunschtasten
     k = rahmen((.0, .235, 1.655), (-1, 0, 0), (0, -.10, .995)); t.teil('haltanzeige', Netz().prisma('i_schwarz', rrecht(-.105, -.024, .105, .024, .005), -.020, 0, .003, mx=k)); t.teil('haltanzeige_an', Netz().platte('halttext', box(-.096, -.018, .096, .018), .0006, mx=k, uv=lambda q: np.c_[(q[:, 0] + .096) / .192, (.018 - q[:, 1]) / .036]), None, (), None, ('Haltewunsch', 1))
     for i, (y, z) in enumerate(((.165, 1.06), (-1.075, 1.12))):
         for s, q in ((1, 'r'), (-1, 'l')):
-            x = float(I.innenwand(y, z)) - .004; k = rahmen((s * x, y, z), (0, -s, 0), (0, 0, 1)); t.teil(f'haltetaste_{i}{q}', Netz().prisma('i_gelb', rrecht(-.022, -.034, .022, .034, .008), -.01, .012, .004, mx=k)); f = Point(0, .004).buffer(.0140, 14); t.taste(f'halt_{i}{q}', f, k, .0165, 'i_rot', 'halt', .0205, gruppe='raum', druck=.0025, tief=0, klick='cp_haltewunsch', fase=.0015)
+            x = float(I.innenwand(y, z)) - .004; k = rahmen((s * x, y, z), (0, -s, 0), (0, 0, 1)); t.teil(f'haltetaste_{i}{q}', Netz().prisma('i_gelb', rrecht(-.022, -.034, .022, .034, .008), -.01, .012, .004, mx=k)); f = Point(0, .004).buffer(.0140, 14); t.taste(f'halt_{i}{q}', f, k, .0165, 'i_rot', 'halt', .0205, gruppe='raum', druck=.0025, tief=0, fase=.0015)
 
 
 def tuer(t):

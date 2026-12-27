@@ -1,0 +1,63 @@
+"""Betriebsbremse mit ABS, Antriebsschlupfregelung, HOLD, elektrische Feststellbremse, Parksperre, Türbremse und Luftwiderstand."""
+
+
+def bremse_frame():
+    Masse_Ist = C.masse + humans_count * 75
+    """HOLD: im Stand kräftig nachtreten, löst beim Gasgeben"""
+    if not Hold and v_Fzg < .4 and Brake > .72 and Wahl == 3 and (Motor_an or Eco_Stopp) and not Parkbremse:
+        Hold = 1
+        klang('ev_hold')
+    if Hold and (Throttle > .05 or Wahl != 3 or Zuendung != 2): Hold = 0
+    """Anfahrsperre: offene Schiebetür hält den Wagen fest"""
+    Tuersperre = 1 if Schiebetuer_Weg > .02 or Heckklappe > .05 else 0
+    """Feststellbremse mit Stellmotor"""
+    if Park_Kraft != Parkbremse:
+        Park_Kraft = rampe(Park_Kraft, Parkbremse, Dt / .75)
+    Park_LED = Parkbremse if Schirme or Parkbremse else 0
+    F_Pedal = F.brems_kennlinie(Brake) * Masse_Ist * 9.4
+    if Tempo_Aktiv and Tempo_Modus == 1: F_Pedal = max(F_Pedal, Tempo_Bremse * Masse_Ist)
+    F_Halt = max(Hold, Tuersperre * (v_Fzg < 4)) * 11000
+    F_Luft = .5 * 1.22 * C.cw_flaeche * quad(v_Fzg / 3.6)
+    """ABS: Radschlupf aus Raddrehzahl und Fahrgeschwindigkeit, jedes Rad für sich"""
+    v_Grenze = v_Fzg * .80
+    ABS_Bereit = 1 if v_Fzg > 7 and Zuendung == 2 else 0
+    ABS_VL = begrenze(ABS_VL + Dt * (-14 if ABS_Bereit and abs(Wheel_RotationSpeed_0_L) * C.rad_kmh < v_Grenze else 5), .15, 1)
+    ABS_VR = begrenze(ABS_VR + Dt * (-14 if ABS_Bereit and abs(Wheel_RotationSpeed_0_R) * C.rad_kmh < v_Grenze else 5), .15, 1)
+    ABS_HL = begrenze(ABS_HL + Dt * (-14 if ABS_Bereit and abs(Wheel_RotationSpeed_1_L) * C.rad_kmh < v_Grenze else 5), .15, 1)
+    ABS_HR = begrenze(ABS_HR + Dt * (-14 if ABS_Bereit and abs(Wheel_RotationSpeed_1_R) * C.rad_kmh < v_Grenze else 5), .15, 1)
+    ABS_Regelt = 1 if min(ABS_VL, ABS_VR, ABS_HL, ABS_HR) < .9 and F_Pedal > 500 else 0
+    """Hinten: Betriebsbremse, Feststellbremse, Parksperre"""
+    F_Hinten = Park_Kraft * 7500 + (Wahl == 0) * (v_Fzg < 4) * 12000 * (Zuendung > 0 or v_Fzg < .5)
+    Axle_Brakeforce_0_L = (F_Pedal * .66 + F_Halt * .5) * .5 * ABS_VL + F_Luft * .25
+    Axle_Brakeforce_0_R = (F_Pedal * .66 + F_Halt * .5) * .5 * ABS_VR + F_Luft * .25
+    Axle_Brakeforce_1_L = (F_Pedal * .34 + F_Halt * .5) * .5 * ABS_HL + F_Hinten * .5 + F_Luft * .25
+    Axle_Brakeforce_1_R = (F_Pedal * .34 + F_Halt * .5) * .5 * ABS_HR + F_Hinten * .5 + F_Luft * .25
+    """ASR: nimmt Gas weg, wenn die Hinterräder schneller drehen als der Wagen fährt"""
+    v_Antrieb = (abs(Wheel_RotationSpeed_1_L) + abs(Wheel_RotationSpeed_1_R)) * .5 * C.rad_kmh
+    ASR_Schlupf = v_Antrieb - v_Fzg * 1.06 - 1.6
+    ASR_Regelt = 1 if ASR_Schlupf > 0 and Gas > .02 and Zuendung == 2 else 0
+    ASR = begrenze(ASR + Dt * (-7 if ASR_Regelt else 1.4), .12, 1)
+    """Geräusch der Bremse beim Anhalten"""
+    Brems_Klang = begrenze(F_Pedal / 9000, 0, 1) * begrenze(v_Fzg / 6, 0, 1) * (v_Fzg < 45)
+
+
+def Taste_parkbremse():
+    if Parkbremse:
+        if Brake > .03 or Wahl == 0 or Hold or v_Fzg < .5:
+            parkbremse_loesen()
+    else:
+        parkbremse_ziehen()
+
+
+def parkbremse_loesen():
+    if Parkbremse and Zuendung == 2:
+        Parkbremse = 0
+        klang('ev_parkbremse_los')
+    elif Parkbremse:
+        Meldung = 1
+        Meldung_Zeit = 4
+
+
+def parkbremse_ziehen():
+    Parkbremse = 1
+    klang('ev_parkbremse')

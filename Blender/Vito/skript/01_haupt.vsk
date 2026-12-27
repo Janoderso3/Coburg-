@@ -1,0 +1,79 @@
+"""Hauptprogramm: ruft alle Baugruppen in fester Reihenfolge auf."""
+
+
+def init():
+    werte_anfang()
+    antrieb_anfang()
+    klima_anfang()
+    ivu_anfang()
+
+
+def frame():
+    Dt = min(S.Timegap, .1)
+    """Takt = 1 etwa fünfmal je Sekunde: Texte und langsame Werte"""
+    Takt = 0
+    Takt_Zeit = Takt_Zeit + Dt
+    if Takt_Zeit > .19:
+        Takt_Zeit = 0
+        Takt = 1
+        Takt_Nr = (Takt_Nr + 1) % 5
+    Sekunde_Voll = 0
+    if Takt and Takt_Nr == 0: Sekunde_Voll = 1
+    v_Rad = abs(Velocity)
+    v_Fzg = abs(Velocity_Ground)
+    if AI: ki_bedienung()
+    elektrik_frame()
+    tempomat_frame()
+    antrieb_frame()
+    bremse_frame()
+    licht_frame()
+    tueren_frame()
+    wischer_frame()
+    klima_frame()
+    meldung_frame()
+    tacho_frame()
+    mbux_frame()
+    ivu_frame()
+    ziel_frame()
+    kennzeichen_frame()
+
+
+def frame_ai():
+    ki_frame()
+
+
+def werte_anfang():
+    """Zustand beim Einsteigen: alles aus, Wählhebel P, Feststellbremse angezogen."""
+    Wahl = 0
+    Parkbremse = 1
+    Park_Kraft = 1
+    Lichtschalter = 1
+    Lichtschalter_Dreh = -17
+    Wischer_Stufe = 0
+    Tempo_Soll = 50
+    Eco_An = 1
+    Assist_An = 1
+    Tuerlicht_An = 1
+    Lenkrad_Vor = 0
+    TFT_Wahl = 2
+    TFT_Seite = 0
+    MB_Seite = 0
+    MB_Merker = 2
+    IVU_Seite = 0
+    Radio_Laut = 8
+    Radio_Sender = 0
+    Ansage_An = 1
+    Hell_IVU = 3
+    Kunde_Wahl = -1
+    GivenTicket = -1
+    Spot_Select = -1
+    Tank = 28 + zufall(36)
+    AdBlue = 60 + zufall(38)
+    tank_percent = Tank / 70
+    Kontr_Eco = 0
+    Kennz_Text = "LIT_RV 612"
+    Kennz_Alt = "?"
+    Ziel_Text = ""
+    Ziel_Anzeige = ""
+    Linie_Text = ""
+    Meldung = 0

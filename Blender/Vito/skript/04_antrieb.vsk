@@ -1,0 +1,256 @@
+"""Dieselmotor OM 654 mit Turbolader, Drehmomentwandler mit Überbrückung und Neungang-Automatik 9G-TRONIC.
+Wahl: 0 P, 1 R, 2 N, 3 D. Gang: -1, 0, 1 bis 9. Alle Kennlinien stehen in motor_*.txt und vito_constfile.txt."""
+
+
+def antrieb_anfang():
+    Wasser = max(S.Weather_Temperature, 0) + 30
+    Oel = Wasser
+    Getr_i = 0
+    Gang = 0
+
+
+def antrieb_frame():
+    n_ab = n_Wheel * C.achse_i
+    antrieb_gas()
+    antrieb_waehlhebel()
+    antrieb_schaltung()
+    antrieb_motor()
+    antrieb_verbrauch()
+
+
+def antrieb_gas():
+    """Fahrpedal: gesperrt bei offener Schiebetür, geführt von Tempomat oder Limiter"""
+    Gas_Pedal = Throttle
+    Kickdown = 1 if Throttle > .97 else 0
+    Gas_Soll = Throttle
+    if Tempo_Aktiv and Tempo_Modus == 1: Gas_Soll = max(Gas_Soll, Tempo_Gas)
+    if Tempo_Aktiv and Tempo_Modus == 2 and not Kickdown: Gas_Soll = min(Gas_Soll, Tempo_Gas)
+    if Tuersperre and v_Fzg < 6: Gas_Soll = 0
+    if Brake > .15: Gas_Soll = 0
+    """Wer den Fuß schnell wegnimmt, behält den Gang noch etwas"""
+    if Gas_Soll < Gas - .25: Gas_Weg = 1.6
+    Gas_Weg = max(Gas_Weg - Dt, 0)
+    Gas = rampe(Gas, Gas_Soll, Dt * 7)
+
+
+def antrieb_waehlhebel():
+    """Kraftschluss baut sich nach dem Einlegen weich auf; auf der Bremse im Stand trennt das Getriebe fast ganz"""
+    Kraft_Soll = 1 if (Wahl == 1 or Wahl == 3) and Motor_an else 0
+    if Kraft_Soll and v_Fzg < 2 and Gas < .02: Kraft_Soll = .10 if Brake > .1 or Hold or Parkbremse or Tuersperre else .36
+    Kraftschluss = rampe(Kraftschluss, Kraft_Soll, Dt * (4.5 if Gas > .02 else 2.2))
+    """Feststellbremse löst beim Anfahren von selbst"""
+    if Parkbremse and Kraft_Soll > 0 and Throttle > .10 and not Tuersperre and Tuer_FL < .1: parkbremse_loesen()
+    if Zuendung == 0 and Wahl != 0 and v_Fzg < 1: wahl_p()
+
+
+def antrieb_schaltung():
+    Schalt_Sperre = max(Schalt_Sperre - Dt, 0)
+    Hand_Zeit = max(Hand_Zeit - Dt, 0)
+    if Hand_Zeit == 0: Handschaltung = 0
+    if Wahl == 3:
+        if Gang < 1: Gang = 1
+        n_Bezug = max(n_ab, 5)
+        n_Rechen = n_Bezug * F.gang_i(Gang)
+        n_Hoch = min(F.schalt_hoch(Gas) * F.schalt_gang(Gang), C.schalt_max)
+        n_Runter = F.schalt_runter(Gas)
+        Gang_Neu = Gang
+        if Handschaltung:
+            if n_Rechen > C.schalt_max + 150 and Gang < 9: Gang_Neu = Gang + 1
+            if n_Rechen < 780 and Gang > 1: Gang_Neu = Gang - 1
+        else:
+            if n_Rechen > n_Hoch and Gang < 9 and Gas_Weg == 0: Gang_Neu = min(int(F.gang_aus_i(n_Hoch * .985 / n_Bezug) + .999), 9)
+            if n_Rechen < n_Runter and Gang > 1:
+                Gang_Neu = max(int(F.gang_aus_i(n_Runter * 1.05 / n_Bezug) + .001), 1)
+                if n_Bezug * F.gang_i(Gang_Neu) > n_Hoch * .93: Gang_Neu = Gang_Neu + 1
+                if Gang_Neu > Gang: Gang_Neu = Gang
+        if Gang_Neu != Gang and Schalt_Sperre == 0: schalten()
+    else:
+        Gang = -1 if Wahl == 1 else 0
+        Handschaltung = 0
+    """Übersetzung gleitet in rund einer Viertelsekunde zum neuen Gang"""
+    Getr_Soll = F.gang_i(Gang)
+    if Gang != Gang_Alt:
+        Getr_Schritt = max(abs(Getr_Soll - Getr_i), .05) / (.26 if Gang > Gang_Alt else .32)
+        if Gang_Alt < 1 or Gang < 1: Getr_Schritt = 40
+        Gang_Alt = Gang
+    Getr_i = rampe(Getr_i, Getr_Soll, Getr_Schritt * Dt)
+    Schaltet = 1 if abs(Getr_i - Getr_Soll) > .001 else 0
+
+
+def schalten():
+    Schalt_Hoch = 1 if Gang_Neu > Gang else 0
+    Gang = Gang_Neu
+    Schalt_Sperre = .34 if Kickdown else .75
+    klang('ev_schalten')
+
+
+def antrieb_motor():
+    """Lader: baut sich je nach Drehzahl schneller oder langsamer auf"""
+    Lader_n = F.lader_n(Motor_n)
+    Lader = glatt(Lader, Gas * Lader_n, .22 + .75 * (1 - Lader_n))
+    Fuellung = min(Gas, .40 + .60 * Lader)
+    """Drehmoment: innere Reibung, Volllastlinie des Motors, Leerlaufregler"""
+    M_Schub = F.motor_schub(Motor_n)
+    M_Voll = F.motor_voll(Motor_n)
+    n_Leer = 760 + begrenze((62 - Wasser) * 3, 0, 220) + Klima_AC * 30
+    Leer_I = begrenze(Leer_I + (n_Leer - Motor_n) * Dt * .9, 0, 90) * Motor_an
+    M_Leer = begrenze(Leer_I + (n_Leer - Motor_n) * .55, 0, 230)
+    Eingriff = rampe(Eingriff, .45 if Schaltet and Schalt_Hoch and Gas > .3 else 1, Dt * 9)
+    M_Motor = max(Fuellung * (M_Voll - M_Schub) * Eingriff, M_Leer) * Motor_an + M_Schub
+    if Wahl == 0 or Wahl == 2: M_Motor = min(M_Motor, (3900 - Motor_n) * .3 + M_Schub)
+    """Wandler: Schlupf bestimmt Aufnahme und Verstärkung"""
+    n_Turbine = n_ab * Getr_i
+    Schlupf_nu = n_Turbine / max(Motor_n, 400)
+    Wandler_My = F.wandler_my(Schlupf_nu)
+    """Antriebsschlupfregelung: Grenze für das Moment an der Hinterachse"""
+    i_Ges = abs(Getr_i) * C.achse_i * .94
+    if i_Ges > .5: M_Motor = min(M_Motor, C.m_rad_max * ASR / (i_Ges * Wandler_My) + 12)
+    """Überbrückungskupplung schließt ab gut 1000 Umdrehungen, öffnet beim Anhalten und etwas beim Schalten"""
+    Zu_Soll = 1 if n_Turbine > 1080 or (Wandler_Zu > .5 and n_Turbine > 860) else 0
+    if Gang == 1 and n_Turbine < 1500: Zu_Soll = 0
+    if Schaltet: Zu_Soll = Zu_Soll * .35
+    if not Motor_an: Zu_Soll = 0
+    Wandler_Zu = rampe(Wandler_Zu, Zu_Soll, Dt * 3.2)
+    M_Pumpe = C.wandler_k * Motor_n * Motor_n * F.wandler_lambda(Schlupf_nu) * Kraftschluss
+    Kuppl_D = C.kupplung_d * Wandler_Zu * Kraftschluss * min(4 / max(abs(Getr_i), .6), 1.6)
+    """Drehzahl des Motors (stabil auch bei wenigen Bildern je Sekunde)"""
+    Traegheit = Dt * 9.549 / C.motor_j
+    if Anlasser: M_Motor = max((250 - Motor_n) * 1.6, M_Motor)
+    n_Neu = (Motor_n + Traegheit * (M_Motor - M_Pumpe + Kuppl_D * n_Turbine)) / (1 + Traegheit * Kuppl_D)
+    M_Turbine = M_Pumpe * Wandler_My + Kuppl_D * (n_Neu - n_Turbine)
+    Motor_n = max(n_Neu, 0)
+    if not Motor_an and not Anlasser and Motor_n < 60: Motor_n = 0
+    """Moment an den Hinterrädern in Nm"""
+    M_Wheel = M_Turbine * Getr_i * C.achse_i * .94
+    Motor_Last = glatt(Motor_Last, begrenze((M_Motor - M_Schub) / max(M_Voll - M_Schub, 50), 0, 1), .08)
+
+
+def antrieb_verbrauch():
+    """Kraftstoff in l/h aus innerer Arbeit, dazu Bordrechner"""
+    Verbrauch_h = max((M_Motor - M_Schub) * Motor_n * .0000247 + Motor_n * .00020, 0) * Motor_an
+    Weg_km = v_Fzg * Dt / 3600
+    Tank = max(Tank - Verbrauch_h * Dt / 3600, 0)
+    AdBlue = max(AdBlue - Verbrauch_h * Dt / 3600 * .25, 0)
+    if Tank < .05 and Motor_an: motor_stopp()
+    tank_percent = Tank / 70
+    if Motor_an or v_Fzg > 1:
+        Reise_Zeit = Reise_Zeit + Dt
+        Reise_km = Reise_km + Weg_km
+        Reise_l = Reise_l + Verbrauch_h * Dt / 3600
+    Verbrauch_100 = glatt(Verbrauch_100, Verbrauch_h / v_Fzg * 100 if v_Fzg > 5 else 0, .8)
+    """Kühlwasser und Öl"""
+    Wasser = Wasser + Dt * ((.055 + Verbrauch_h * .028) * (Wasser < 89) - (Wasser - S.Weather_Temperature) * .00055 * (1 + 2 * (Wasser > 90))) * (Motor_an + .25 * (not Motor_an) * (Wasser > S.Weather_Temperature))
+    Oel = glatt(Oel, Wasser + 4, 240)
+
+
+def trigger_veh_tank():
+    """Tanken an der Tankstelle: gut ein Liter je Sekunde, AdBlue gleich mit"""
+    Tank = min(Tank + min(S.Timegap, .1) * 1.3, 70)
+    AdBlue = min(AdBlue + S.Timegap * 6, 100)
+    tank_percent = Tank / 70
+
+
+def wahl_p():
+    if v_Fzg < 3:
+        if Wahl != 0: klang('ev_wahl_p')
+        Wahl = 0
+        Tempo_Aktiv = 0
+        Hold = 0
+    else:
+        melde_fahrt()
+    Hebel_Zeit = .25
+
+
+def wahl_n():
+    if Wahl == 0: wahl_pruefen()
+    if Wahl != 0 or Wahl_Frei:
+        Wahl = 2
+        klang('ev_wahl')
+    Hebel_Zeit = .25
+
+
+def wahl_d():
+    wahl_pruefen()
+    if Wahl_Frei and (Wahl != 1 or Velocity > -8):
+        if Wahl != 3: klang('ev_wahl')
+        Wahl = 3
+        Handschaltung = 0
+        Hand_Zeit = 0
+    Hebel_D = 1
+    Hebel_Zeit = .25
+
+
+def wahl_r():
+    wahl_pruefen()
+    if Wahl_Frei and Velocity < 8:
+        if Wahl != 1: klang('ev_wahl')
+        Wahl = 1
+        Hold = 0
+    Hebel_R = 1
+    Hebel_Zeit = .25
+
+
+def wahl_pruefen():
+    """Aus P und N nur mit laufendem Motor und Bremse"""
+    Wahl_Frei = 1 if Motor_an or Eco_Stopp else 0
+    if not Wahl_Frei:
+        Meldung = 10
+        Meldung_Zeit = 3
+    elif Wahl == 0 and Brake < .05 and not Hold and not Parkbremse:
+        Wahl_Frei = 0
+        Meldung = 3
+        Meldung_Zeit = 3
+
+
+def gang_plus():
+    """Wippe rechts: höherer Gang von Hand"""
+    if Wahl == 3 and Gang < 9 and n_ab * F.gang_i(Gang + 1) > 820:
+        Gang_Neu = Gang + 1
+        schalten()
+    Handschaltung = 1 if Wahl == 3 else 0
+    Hand_Zeit = 14
+
+
+def gang_minus():
+    """Wippe links: niedrigerer Gang, wenn der Motor nicht überdreht"""
+    if Wahl == 3 and Gang > 1 and n_ab * F.gang_i(Gang - 1) < C.schalt_max:
+        Gang_Neu = Gang - 1
+        schalten()
+    Handschaltung = 1 if Wahl == 3 else 0
+    Hand_Zeit = 14
+
+
+def trigger_cp_gang_plus():
+    Paddel_Plus = 1
+    klang('ev_paddel')
+    gang_plus()
+
+
+def trigger_cp_gang_plus_off():
+    Paddel_Plus = 0
+
+
+def trigger_cp_gang_minus():
+    Paddel_Minus = 1
+    klang('ev_paddel')
+    gang_minus()
+
+
+def trigger_cp_gang_minus_off():
+    Paddel_Minus = 0
+
+
+def trigger_cp_gang_p():
+    wahl_p()
+
+
+def trigger_cp_gang_r():
+    wahl_r()
+
+
+def trigger_cp_gang_n():
+    wahl_n()
+
+
+def trigger_cp_gang_d():
+    wahl_d()

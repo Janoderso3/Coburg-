@@ -1,0 +1,83 @@
+"""Kleine LED-Zielanzeige auf dem Armaturenbrett: Linie und Ziel, lange Texte laufen durch. Dazu das Kennzeichen."""
+
+
+def ziel_setzen():
+    """Ziel_Nr aus der Hofdatei in Text für Anzeige und Fahrgäste übersetzen"""
+    if Ziel_Nr >= 0:
+        Ziel_Text = trimm(V.GetTerminusString(Ziel_Nr, C.hof_ziel))
+        if Ziel_Text == "": Ziel_Text = trimm(V.GetTerminusString(Ziel_Nr, 0))
+        target_index_int = Ziel_Nr
+    ziel_schreiben()
+
+
+def ziel_loeschen():
+    Ziel_Text = ""
+    Linie_Text = ""
+    Route_Nr = -1
+    Halt_Anzahl = 0
+    target_index_int = -1
+    halt_namen()
+    ziel_schreiben()
+
+
+def ziel_schreiben():
+    Ziel_Neu = trimm(Linie_Text + " " + Ziel_Text)
+    if Zuendung == 0 and not AI: Ziel_Neu = ""
+    if Ziel_Neu != Ziel_Anzeige:
+        Ziel_Lauf = 0
+        Ziel_Warte = 2
+    zeige(Ziel_Anzeige, Ziel_Neu)
+    Ziel_Breite = V.TextLength(V.GetFontIndex("Vito_LED_16"), Ziel_Neu)
+    if Ziel_Breite <= 0: Ziel_Breite = laenge(Ziel_Neu) * 6.4
+
+
+def ziel_frame():
+    """Laufschrift: warten, Punkt für Punkt nach links, von vorn"""
+    if Ziel_Breite > 94:
+        if Ziel_Warte > 0:
+            Ziel_Warte = Ziel_Warte - Dt
+        else:
+            Ziel_Punkt = Ziel_Punkt + Dt * 28
+            if Ziel_Punkt > Ziel_Breite + 4:
+                Ziel_Punkt = -96
+                Ziel_Durch = 1
+            if Ziel_Durch and Ziel_Punkt >= 0:
+                Ziel_Punkt = 0
+                Ziel_Durch = 0
+                Ziel_Warte = 2.5
+        Ziel_Lauf = int(Ziel_Punkt) / 512
+    else:
+        Ziel_Lauf = 0
+        Ziel_Punkt = 0
+    if Takt and Zuend_Alt != (Zuendung > 0):
+        Zuend_Alt = Zuendung > 0
+        ziel_schreiben()
+
+
+def trigger_ai_scheduled_settarget():
+    Linie_Text = trimm(SetLineTo)
+    Ziel_Nr = AI_target_index
+    ziel_setzen()
+
+
+def trigger_ai_scheduled_setbusstop():
+    Halt_Naechst = trimm(act_busstop)
+
+
+def kennzeichen_frame():
+    """Kennzeichen des Spiels übernehmen; an der ersten Lücke stehen die Plaketten (Zeichen _)"""
+    if Sekunde_Voll:
+        Kennz_Roh = trimm(ident)
+        if Kennz_Roh != Kennz_Alt:
+            Kennz_Alt = Kennz_Roh
+            if laenge(Kennz_Roh) > 4:
+                Kennz_L = laenge(Kennz_Roh)
+                Kennz_K = 0
+                Kennz_Z = kuerze(ab(Kennz_Roh, 1), Kennz_L - 2)
+                if Kennz_Z == "-" or Kennz_Z == " ": Kennz_K = 1
+                Kennz_Z = kuerze(ab(Kennz_Roh, 2), Kennz_L - 3)
+                if Kennz_K == 0 and (Kennz_Z == "-" or Kennz_Z == " "): Kennz_K = 2
+                Kennz_Z = kuerze(ab(Kennz_Roh, 3), Kennz_L - 4)
+                if Kennz_K == 0 and (Kennz_Z == "-" or Kennz_Z == " "): Kennz_K = 3
+                if Kennz_K > 0: zeige(Kennz_Text, kuerze(Kennz_Roh, Kennz_L - Kennz_K) + "_" + trimm(ab(Kennz_Roh, Kennz_K + 1)))
+                else: zeige(Kennz_Text, Kennz_Roh)

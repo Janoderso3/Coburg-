@@ -1,0 +1,139 @@
+"""Batterie, Zündung (KEYLESS-START), Anlasser, Start-Stopp-Automatik."""
+
+
+def elektrik_frame():
+    """Bordspannung"""
+    Spannung = glatt(Spannung, 14.1 if Motor_an else 9.9 if Anlasser else 12.4, .25)
+    """Anlasser: nach gut einer halben Sekunde springt der Motor an, kalt später"""
+    if Anlasser:
+        Anlass_Zeit = Anlass_Zeit + Dt
+        if Anlass_Zeit > Anlass_Dauer:
+            Anlasser = 0
+            Motor_an = 1
+            Start_Zeit = 0
+            klang('ev_motor_an')
+    if Motor_an: Start_Zeit = Start_Zeit + Dt
+    """Nachlauf der Bildschirme nach dem Abstellen, bis die Fahrertür aufgeht"""
+    if Zuendung:
+        Nachlauf = 25
+    else:
+        Nachlauf = max(Nachlauf - Dt, 0)
+        if Tuer_FL > .3 and Nachlauf > 2: Nachlauf = 2
+    Schirme = 1 if Zuendung or Nachlauf > 0 else 0
+    Zuend_Zeit = Zuend_Zeit + Dt if Zuendung == 2 else 0
+    Lampentest = 1 if Zuendung == 2 and Zuend_Zeit < 2.6 and not Motor_an else 0
+    """ECO Start-Stopp: Motor aus im Stand auf der Bremse, an beim Lösen"""
+    if Motor_an and Eco_An and Wahl == 3 and v_Fzg < .3 and Wasser > 55 and Gas_Pedal < .01 and Eco_Bereit and (Brake > .15 or Hold):
+        Eco_Zeit = Eco_Zeit + Dt
+        if Eco_Zeit > 1.4 and not Schiebe_Laeuft:
+            Motor_an = 0
+            Eco_Stopp = 1
+            klang('ev_motor_aus')
+    else:
+        Eco_Zeit = 0
+    if v_Fzg > 8: Eco_Bereit = 1
+    if Eco_Stopp and not Anlasser and not Motor_an and ((Brake < .06 and not Hold) or Gas_Pedal > .02 or Wahl != 3 or not Eco_An or Zuendung != 2):
+        Eco_Stopp = 0
+        Eco_Bereit = 0
+        if Zuendung == 2: anlassen_kurz()
+
+
+def anlassen():
+    """Motor starten (Zündung an, Anlasser)"""
+    if not Motor_an and not Anlasser and Tank > .2:
+        Zuendung = 2
+        Anlasser = 1
+        Anlass_Zeit = 0
+        Anlass_Dauer = .75 + begrenze((20 - Wasser) * .02, 0, .9)
+        klang('ev_anlasser')
+
+
+def anlassen_kurz():
+    Anlasser = 1
+    Anlass_Zeit = 0
+    Anlass_Dauer = .38
+    klang('ev_anlasser')
+
+
+def motor_stopp():
+    if Motor_an or Anlasser or Eco_Stopp:
+        if Motor_an: klang('ev_motor_aus')
+        Motor_an = 0
+        Anlasser = 0
+        Eco_Stopp = 0
+        Zuendung = 0
+        Tempo_Aktiv = 0
+        Hold = 0
+        if Wahl != 0: wahl_p()
+
+
+def Taste_start():
+    """Startknopf: mit getretener Bremse startet der Motor, ohne Bremse schaltet er Zündung aus – Radio – an"""
+    if Motor_an or Eco_Stopp:
+        if v_Fzg < 3: motor_stopp()
+        else: melde_fahrt()
+    elif Brake > .08 and (Wahl == 0 or Wahl == 2):
+        anlassen()
+    elif Brake > .08:
+        Meldung = 3
+        Meldung_Zeit = 4
+    else:
+        Zuendung = (Zuendung + 1) % 3
+        if Zuendung == 2:
+            Meldung = 1
+            Meldung_Zeit = 5
+            klang('ev_zuendung')
+
+
+def melde_fahrt():
+    Meldung = 2
+    Meldung_Zeit = 3
+
+
+def taste_m():
+    """Tastatur M: Motor an, im Stand wieder aus"""
+    if Motor_an or Eco_Stopp:
+        if v_Fzg < 1: motor_stopp()
+    else:
+        if Wahl != 0 and v_Fzg < 1: wahl_p()
+        anlassen()
+
+
+def taste_e():
+    """Tastatur E: Zündung an und aus"""
+    if Zuendung:
+        if v_Fzg < 1:
+            motor_stopp()
+            Zuendung = 0
+    else:
+        Zuendung = 2
+        klang('ev_zuendung')
+
+
+def Taste_eco():
+    Eco_An = not Eco_An
+    Meldung = 4 + Eco_An
+    Meldung_Zeit = 3
+
+
+def Taste_assist():
+    Assist_An = not Assist_An
+    Meldung = 6 + Assist_An
+    Meldung_Zeit = 3
+
+
+def Taste_telefon():
+    Meldung = 8
+    Meldung_Zeit = 3
+
+
+def Taste_sos():
+    SOS_An = 1
+    SOS_Zeit = 0
+    klang('ev_sos')
+
+
+def Taste_sos_los():
+    SOS_An = 0
+    Meldung = 9
+    Meldung_Zeit = 4

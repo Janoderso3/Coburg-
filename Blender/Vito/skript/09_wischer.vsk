@@ -1,0 +1,87 @@
+"""Scheibenwischer vorn und hinten, Waschanlage, Regentropfen. Wischer_Stufe: 0 aus, 1 Regensensor, 2 Intervall, 3 Dauer, 4 schnell."""
+
+
+def wischer_frame():
+    """Tropfen auf den Scheiben (0 bis 1); Fahrtwind legt zu"""
+    Regen = PrecipRate * (PrecipType == 1) + PrecipRate * .4 * (PrecipType == 2)
+    Regen_Zu = Regen * (.10 + v_Fzg * .0035)
+    Regen_Ab = .012 + Klima_Front * .03 + v_Fzg * .0002
+    Regen_Wisch = begrenze(Regen_Wisch + Dt * (Regen_Zu * 1.6 - Regen_Ab), 0, 1)
+    Regen_Rand = begrenze(Regen_Rand + Dt * (Regen_Zu - Regen_Ab * .5), 0, 1)
+    Regen_Seite = begrenze(Regen_Seite + Dt * (Regen_Zu * .7 - .006), 0, 1)
+    Regen_Heck = begrenze(Regen_Heck + Dt * (Regen_Zu * .8 - .006), 0, 1)
+    if Waschen: Regen_Wisch = min(Regen_Wisch + Dt * 1.2, .8)
+    """Pause zwischen zwei Hüben"""
+    Wisch_Pause = 99
+    if Wischer_Stufe == 1 and Regen_Wisch > .10: Wisch_Pause = begrenze(6 - Regen_Wisch * 16, 0, 6)
+    if Wischer_Stufe == 2: Wisch_Pause = 3.4
+    if Wischer_Stufe >= 3: Wisch_Pause = 0
+    if Waschen or Wasch_Nach > 0: Wisch_Pause = 0
+    if Zuendung == 0: Wisch_Pause = 99
+    Wasch_Nach = 2.6 if Waschen else max(Wasch_Nach - Dt, 0)
+    Wisch_Schnell = 1 if Wischer_Stufe == 4 or Regen > .75 and Wischer_Stufe == 1 else 0
+    if Wisch_Phase > 0:
+        Wisch_Alt = Wisch_Phase
+        Wisch_Phase = Wisch_Phase + Dt / (.92 if Wisch_Schnell else 1.34) * (Zuendung > 0)
+        """Umkehrpunkte: Blatt schlägt um, Scheibe ist frei"""
+        if Wisch_Alt < .5 and Wisch_Phase >= .5:
+            Regen_Wisch = Regen_Wisch * .25
+            klang('ev_wischer_ab')
+        if Wisch_Phase >= 1:
+            Regen_Wisch = Regen_Wisch * .2
+            Wisch_Phase = 0
+            Wisch_Warte = 0
+    else:
+        Wisch_Warte = Wisch_Warte + Dt
+        if Wisch_Warte > Wisch_Pause:
+            Wisch_Phase = .0001
+            klang('ev_wischer_auf')
+            Heck_Zaehler = Heck_Zaehler + 1
+    Wischer_Pos = .5 - .5 * cos(Wisch_Phase * 360)
+    Wischer_Laeuft = 1 if Wisch_Phase > 0 else 0
+    """Heckwischer: jeder vierte Hub mit, rückwärts jeder"""
+    if Heckw_Phase > 0:
+        Heckw_Phase = Heckw_Phase + Dt / 1.5
+        if Heckw_Phase >= 1:
+            Heckw_Phase = 0
+            Regen_Heck = Regen_Heck * .2
+    elif Heck_Zaehler >= (1 if Wahl == 1 else 4) and Heckklappe < .02:
+        Heck_Zaehler = 0
+        Heckw_Phase = .0001
+    Heckwischer_Pos = .5 - .5 * cos(Heckw_Phase * 360)
+
+
+def wischer_weiter():
+    Wischer_Stufe = (Wischer_Stufe + 1) % 5
+    Meldung = 20 + Wischer_Stufe
+    Meldung_Zeit = 2
+    Wisch_Warte = 99
+    klang('ev_drehschalter')
+
+
+def trigger_cp_wischer():
+    wischer_weiter()
+
+
+def wischer_intervall():
+    Wischer_Stufe = 0 if Wischer_Stufe == 2 else 2
+    Wisch_Warte = 99
+    klang('ev_drehschalter')
+
+
+def trigger_cp_waschen():
+    waschen_an()
+
+
+def trigger_cp_waschen_off():
+    waschen_los()
+
+
+def waschen_an():
+    if Zuendung:
+        Waschen = 1
+        klang('ev_waschen')
+
+
+def waschen_los():
+    Waschen = 0

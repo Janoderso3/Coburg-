@@ -9,7 +9,7 @@ VGL = {ast.Eq: '=', ast.Lt: '<', ast.Gt: '>', ast.LtE: '<=', ast.GtE: '>='}
 EINS = dict(abs='abs', sqrt='sqrt', exp='exp', sin='sin', arcsin='arcsin', arctan='arctan', int='trunc', sgn='sgn', zufall='random', quad='sqr')
 TEXTMAKRO = {'GetTerminusString', 'GetBusstopString', 'GetRouteBusstopIdent', 'GetTTLineString', 'GetTTBusstopName', 'GetTicketName', 'GetDepotStringGlobal'}
 OHNE_WERT = {'GiveChangeCoin', 'STNewTex', 'STLock', 'STUnlock', 'STFilter', 'STSetColor', 'STDrawPixel', 'STDrawRect', 'STTextOut', 'STLoadTex'}
-TEXTFUNKTION = {'text', 'ab', 'kuerze', 'links', 'rechts', 'mitte', 'trimm'}
+TEXTFUNKTION = {'text', 'ab', 'kuerze', 'links', 'rechts', 'mitte', 'trimm', 'kurz'}
 
 
 class Fehler(Exception): pass
@@ -31,7 +31,7 @@ class Uebersetzer:
 
     def zwischen(s, z, art):
         """Zwischenwert in eine Hilfsvariable legen (Text und Zahl getrennt gezählt)."""
-        s.nr[art] += 1; v = ('_t%d' if art == 'f' else '_s%d') % s.nr[art]
+        s.nr[art] += 1; v = ('zw_f%d' if art == 'f' else 'zw_s%d') % s.nr[art]
         if art == 's': s.tv.add(v)
         s.geschrieben.setdefault(v, s.ort); s.vor.append(z + [f"(S.{'$' if art == 's' else 'L'}.{v})"]); return [f"(L.{'$' if art == 's' else 'L'}.{v})"]
 
@@ -64,7 +64,7 @@ class Uebersetzer:
                 z += q + (['&&'] if i else []); l = r
             return z
         if t is ast.IfExp:
-            s.nr[k] += 1; v = ('_t%d' if k == 'f' else '_s%d') % s.nr[k]; ins = f"(S.{'$' if k == 's' else 'L'}.{v})"
+            s.nr[k] += 1; v = ('zw_f%d' if k == 'f' else 'zw_s%d') % s.nr[k]; ins = f"(S.{'$' if k == 's' else 'L'}.{v})"
             if k == 's': s.tv.add(v)
             s.geschrieben.setdefault(v, s.ort); c = s.aus(e.test); a, b = s.aus(e.body), s.aus(e.orelse); s.vor.append(c + ['{if}'] + a + [ins, '{else}'] + b + [ins, '{endif}']); return [f"(L.{'$' if k == 's' else 'L'}.{v})"]
         if t is ast.Call: return s.ruf(e)
@@ -94,6 +94,7 @@ class Uebersetzer:
         if n in ('ab', 'kuerze'): return w[0] + w[1] + ['$cutBegin' if n == 'ab' else '$cutEnd']
         if n in ('links', 'rechts', 'mitte'): return w[0] + w[1] + ['$SetLength' + dict(links='L', rechts='R', mitte='C')[n]]
         if n == 'trimm': return w[0] + ['$RemoveSpaces']
+        if n == 'kurz': return w[0] + w[1] + ['$SetLengthL', '$RemoveSpaces']                       # höchstens n Zeichen, ohne Leerzeichen am Rand
         if n == 'laenge': return s.zwischen(w[0] + ['$length'], 'f')
         if n == 'zahl': return s.zwischen(w[0] + ['$StrToFloat'], 'f')
         raise Fehler(f'{s.ort}: unbekannte Funktion {n}')
@@ -115,6 +116,10 @@ class Uebersetzer:
                 if c.func.id == 'klang':
                     if len(c.args) == 1: s.klaenge.add(c.args[0].value); return [zeile([f'(T.L.{c.args[0].value})'])]
                     s.klaenge.add(c.args[0].value); z = s.aus(c.args[1]) + [f'(T.F.{c.args[0].value})']; return fertig(z)
+                if c.func.id == 'zeige':                # Textfeld nur schreiben, wenn es sich ändert (dann Texturen erneuern)
+                    n = c.args[0].id; s.tv.add(n); s.geschrieben.setdefault(n, s.ort); s.gelesen.setdefault(n, s.ort); s.geschrieben.setdefault('Refresh_Strings', s.ort); s.tv.add('zw_neu'); s.geschrieben.setdefault('zw_neu', s.ort); z = s.aus(c.args[1])
+                    if s.art(c.args[1]) != 's': raise Fehler(f'{s.ort}: zeige braucht Text')
+                    return fertig(z + ['(S.$.zw_neu)', f'(L.$.{n})', '$=', '!', '{if}', '(L.$.zw_neu)', f'(S.$.{n})', '1', '(S.L.Refresh_Strings)', '{endif}'])
                 if not c.args and c.func.id not in EINS: s.rufe.append((s.block_, c.func.id, s.ort)); return [zeile([f'(M.L.{c.func.id})'])]
             return fertig(s.aus(c))
         if t in (ast.Assign, ast.AugAssign):
@@ -137,6 +142,7 @@ class Uebersetzer:
             elif w == '$+': q -= 1
             elif w == '$=': q -= 2; f += 1
             elif w.startswith('"') or w.startswith('(L.$'): q += 1
+            elif w.startswith('(M.V.'): pass
             elif w == '$IntToStr': f -= 1; q += 1
             elif w == '$IntToStrEnh': f -= 1
             elif w in ('$cutBegin', '$cutEnd'): f -= 1

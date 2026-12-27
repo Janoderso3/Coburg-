@@ -1,0 +1,97 @@
+"""Klimaautomatik: Innentemperatur und Feuchte, Gebläse, Scheiben, Sitzheizung."""
+
+
+def klima_anfang():
+    Cabinair_Temp = S.Weather_Temperature
+    Cabinair_absHum = S.Weather_AbsHum
+    Temp_L = 21
+    Temp_R = 21
+    Luefter = 3
+    Klima_AC = 1
+    Klima_Auto = 1
+
+
+def klima_frame():
+    if Sekunde_Voll:
+        """Einmal je Sekunde rechnen reicht"""
+        Offen = Schiebetuer_Weg * 1.6 + Tuer_FL + Tuer_FR + Heckklappe * 1.4 + (Fenster_FL + Fenster_FR) * .35
+        Temp_Soll = (Temp_L + Temp_R) * .5
+        Klima_Diff = Temp_Soll - Cabinair_Temp
+        if Klima_Auto: Luefter = begrenze(rund(1.6 + abs(Klima_Diff) * .55 + Klima_Front * 3), 1, 7)
+        Klima_An = Luefter * (Motor_an or Eco_Stopp)
+        """Heizen nur mit warmem Motor, Kühlen nur mit Klimaanlage"""
+        Heizung = begrenze(Klima_Diff, 0, 6) * begrenze((Wasser - 30) / 40, 0, 1)
+        Kuehlung = begrenze(-Klima_Diff, 0, 6) * Klima_AC
+        Cabinair_Temp = Cabinair_Temp + (Heizung - Kuehlung) * Klima_An * .0035 + (S.Weather_Temperature - Cabinair_Temp) * (.0009 + Offen * .010) + Envir_Brightness * .0035 + humans_count * .0010
+        Cabinair_absHum = Cabinair_absHum + (S.Weather_AbsHum - Cabinair_absHum) * (.002 + Klima_An * .003 * (1 - Klima_Umluft * .8) + Offen * .02) + humans_count * .004 - Kuehlung * Klima_An * .003
+        """Beschlag auf den Scheiben"""
+        Beschlag = begrenze(Beschlag + (begrenze((Cabinair_relHum - 78) / 20, -1, 1)) * .02 - Klima_Front * .04 - Klima_AC * Klima_An * .004, 0, 1)
+        if Heck_Zeit > 0: Heck_Zeit = Heck_Zeit - 1
+        if Heck_Zeit == 0 or not (Motor_an or Eco_Stopp): Klima_Heck = 0
+        if Klima_Heck: Regen_Heck = Regen_Heck * .93
+        if not Zuendung:
+            Sitzheizung_L = 0
+            Sitzheizung_R = 0
+    Luefter_Klang = glatt(Luefter_Klang, Luefter / 7 * (Zuendung == 2) * (Motor_an or Eco_Stopp or Zuend_Zeit > 1), .5)
+
+
+def Taste_ac():
+    if Schirme: Klima_AC = not Klima_AC
+
+
+def Taste_auto():
+    if Schirme: Klima_Auto = not Klima_Auto
+
+
+def Taste_luefter_plus():
+    Klima_Auto = 0
+    Luefter = min(Luefter + 1, 7)
+
+
+def Taste_luefter_minus():
+    Klima_Auto = 0
+    Luefter = max(Luefter - 1, 0)
+
+
+def Taste_luft():
+    Luft_Weg = (Luft_Weg + 1) % 4
+    Meldung = 30 + Luft_Weg
+    Meldung_Zeit = 2
+
+
+def Taste_front():
+    if Schirme: Klima_Front = not Klima_Front
+
+
+def Taste_heck():
+    if Motor_an or Eco_Stopp:
+        Klima_Heck = not Klima_Heck
+        Heck_Zeit = 600
+
+
+def Taste_umluft():
+    if Schirme: Klima_Umluft = not Klima_Umluft
+
+
+def Taste_sitz_l():
+    if Zuendung == 2: Sitzheizung_L = not Sitzheizung_L
+
+
+def sitz_r():
+    if Zuendung == 2: Sitzheizung_R = not Sitzheizung_R
+
+
+def Taste_temp_l_plus():
+    Temp_L = min(Temp_L + .5, 28)
+
+
+def Taste_temp_l_minus():
+    Temp_L = max(Temp_L - .5, 16)
+
+
+def Taste_temp_r_plus():
+    Temp_R = min(Temp_R + .5, 28)
+
+
+def Taste_temp_r_minus():
+    Temp_R = max(Temp_R - .5, 16)

@@ -1,0 +1,205 @@
+"""Mittelbildschirm MBUX: Seiten 2 Start, 3 Radio, 4 Fahrzeug, 5 Karte, 6 Kamera, 7 Klima. Berührung in 8 × 6 Feldern."""
+
+
+def mbux_frame():
+    if Schirme: MB_Hoch = min(MB_Hoch + Dt, 9)
+    else: MB_Hoch = 0
+    """Rückwärtsgang holt die Kamera auf den Schirm, danach kommt die alte Seite zurück"""
+    if Wahl == 1 and Schirme:
+        Kamera_Zeit = 1.5
+        Kamera_Selbst = 1
+    elif Kamera_Selbst:
+        Kamera_Zeit = Kamera_Zeit - Dt
+        if Kamera_Zeit < 0 or v_Fzg > 12: Kamera_Selbst = 0
+    if Kamera_Hand and v_Fzg > 25: Kamera_Hand = 0
+    MB_Seite = 0
+    if MB_Hoch > .4: MB_Seite = 1
+    if MB_Hoch > 2.2: MB_Seite = MB_Merker
+    if MB_Hoch > .8 and (Kamera_Selbst or Kamera_Hand): MB_Seite = 6
+    MB_An = 1 if MB_Seite > 1 and MB_Seite != 6 else 0
+    Kamera_Taste_LED = 1 if MB_Seite == 6 else 0
+    """Radio"""
+    if Zuendung == 0 and Nachlauf == 0: Radio_An = 0
+    Radio_Klang = Radio_An * (not Radio_Stumm) * Radio_Laut / 20
+    if Radio_Taste != 0:
+        Radio_Halten = Radio_Halten + Dt
+        if Radio_Halten > .22:
+            Radio_Halten = 0
+            Radio_Laut = begrenze(Radio_Laut + Radio_Taste, 0, 20)
+            Radio_Stumm = 0
+    if Takt and MB_An: mbux_texte()
+
+
+def mbux_texte():
+    zeige(MB_Uhr, text(int(S.Time / 3600) % 24, "02") + ":" + text(int(S.Time / 60) % 60, "02"))
+    zeige(MB_Aussen, text(rund(S.Weather_Temperature)) + " °C")
+    zeige(MB_TempL, text(int(Temp_L)) + "," + text(int(Temp_L * 10 + .1) % 10))
+    zeige(MB_TempR, text(int(Temp_R)) + "," + text(int(Temp_R * 10 + .1) % 10))
+    zeige(MB_Luefter, "AUS" if Luefter == 0 else text(Luefter))
+    if MB_Seite == 3:
+        if not Radio_An: Text_R = "Radio aus"
+        elif Radio_Sender == 0: Text_R = "Rennsteig FM"
+        elif Radio_Sender == 1: Text_R = "Welle Saale"
+        elif Radio_Sender == 2: Text_R = "Radio Schiefer"
+        else: Text_R = "Klassik Süd"
+        zeige(MB_Sender, Text_R)
+        zeige(MB_Laut, "0" if Radio_Stumm else text(Radio_Laut))
+    if MB_Seite == 5:
+        zeige(MB_Halt, kurz(Halt_Naechst, 24))
+        zeige(MB_Abw, Abw_Text)
+
+
+def MB_Druck():
+    """Berührung des Bildschirms: MB_Taste = Zeile × 10 + Spalte"""
+    MB_Zeile = int(MB_Taste / 10)
+    MB_Spalte = MB_Taste % 10
+    if MB_Seite > 1:
+        klang('ev_touch')
+        if MB_Seite == 6:
+            if MB_Zeile >= 4 and MB_Spalte <= 1: kamera_aus()
+        elif MB_Zeile == 5: mbux_leiste()
+        elif MB_Zeile == 0:
+            if MB_Spalte <= 1: MB_Merker = 2
+        elif MB_Seite == 2: mbux_start()
+        elif MB_Seite == 3: mbux_radio()
+        elif MB_Seite == 4: mbux_fahrzeug()
+        elif MB_Seite == 7: mbux_klima()
+
+
+def kamera_aus():
+    Kamera_Hand = 0
+    Kamera_Selbst = 0
+
+
+def mbux_leiste():
+    """Unterste Zeile: Temperatur, Gebläse, Klimaseite"""
+    if MB_Spalte == 0: Taste_temp_l_minus()
+    if MB_Spalte == 1: Taste_temp_l_plus()
+    if MB_Spalte == 2: MB_Merker = 2 if MB_Merker == 7 else 7
+    if MB_Spalte == 3: Taste_luefter_minus()
+    if MB_Spalte == 4: Taste_luefter_plus()
+    if MB_Spalte == 5: Taste_front()
+    if MB_Spalte == 6: Taste_temp_r_minus()
+    if MB_Spalte == 7: Taste_temp_r_plus()
+
+
+def mbux_start():
+    MB_Feld = int(MB_Spalte / 2)
+    if MB_Feld == 0: MB_Merker = 5
+    if MB_Feld == 1: MB_Merker = 3
+    if MB_Feld == 2: MB_Merker = 4
+    if MB_Feld == 3: Kamera_Hand = 1
+
+
+def mbux_radio():
+    if MB_Spalte < 4:
+        if Radio_An and Radio_Sender == MB_Zeile - 1:
+            Radio_An = 0
+        else:
+            Radio_Sender = MB_Zeile - 1
+            Radio_An = 1
+            Radio_Stumm = 0
+    elif MB_Zeile == 4:
+        if MB_Spalte == 4: Radio_Stumm = not Radio_Stumm
+        if MB_Spalte == 5: Radio_Laut = max(Radio_Laut - 1, 0)
+        if MB_Spalte == 7: Radio_Laut = min(Radio_Laut + 1, 20)
+
+
+def mbux_fahrzeug():
+    MB_Feld = int(MB_Spalte / 2) + 3 * (MB_Zeile > 2)
+    if MB_Feld == 1: schiebetuer_umschalten()
+    if MB_Feld == 2: heckklappe_umschalten()
+    if MB_Feld == 3 and MB_Zeile <= 2: verriegeln_umschalten()
+    if MB_Feld == 4: Innenlicht_An = not Innenlicht_An
+    if MB_Feld == 5: Taste_spiegel_klappen()
+    if MB_Feld == 6 and v_Fzg < 1: Haube_Soll = not Haube_Soll
+
+
+def mbux_klima():
+    MB_Feld = int(MB_Spalte / 2) + 4 * (MB_Zeile > 2)
+    if MB_Feld == 0: Taste_ac()
+    if MB_Feld == 1: Taste_auto()
+    if MB_Feld == 2: Taste_front()
+    if MB_Feld == 3: Taste_heck()
+    if MB_Feld == 4: Taste_umluft()
+    if MB_Feld == 5: Taste_luft()
+    if MB_Feld == 6: Taste_sitz_l()
+    if MB_Feld == 7: sitz_r()
+
+
+def Taste_home():
+    MB_Merker = 2
+    kamera_aus()
+
+
+def Taste_mb_home():
+    MB_Merker = 2
+    kamera_aus()
+
+
+def Taste_mb_zurueck():
+    MB_Merker = 2
+    kamera_aus()
+
+
+def Taste_kamera():
+    if Kamera_Hand or Kamera_Selbst: kamera_aus()
+    else: Kamera_Hand = 1
+
+
+def Taste_fahrzeug():
+    MB_Merker = 4
+    kamera_aus()
+
+
+def Taste_stumm():
+    Radio_Stumm = not Radio_Stumm
+
+
+def Taste_lr_stumm():
+    Radio_Stumm = not Radio_Stumm
+
+
+def lauter():
+    Radio_Laut = min(Radio_Laut + 1, 20)
+    Radio_Stumm = 0
+    Radio_Taste = 1
+    Radio_Halten = -.3
+
+
+def leiser():
+    Radio_Laut = max(Radio_Laut - 1, 0)
+    Radio_Taste = -1
+    Radio_Halten = -.3
+
+
+def Taste_vol_plus():
+    lauter()
+
+
+def Taste_vol_minus():
+    leiser()
+
+
+def Taste_lr_vol_plus():
+    lauter()
+
+
+def Taste_lr_vol_minus():
+    leiser()
+
+
+def Taste_vol_plus_los():
+    Radio_Taste = 0
+
+
+def Taste_vol_minus_los():
+    Radio_Taste = 0
+
+
+def Taste_lr_vol_plus_los():
+    Radio_Taste = 0
+
+
+def Taste_lr_vol_minus_los():
+    Radio_Taste = 0

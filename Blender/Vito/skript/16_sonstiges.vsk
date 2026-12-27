@@ -1,0 +1,40 @@
+"""Hupe, Unfall, Reparatur und die Tastatur."""
+
+
+def trigger_cp_hupe():
+    hupe_an()
+
+
+def trigger_cp_hupe_off():
+    hupe_los()
+
+
+def hupe_an():
+    Hupe = 1
+
+
+def hupe_los():
+    Hupe = 0
+
+
+def trigger_collision():
+    """Aufprall: ab gut 25 km/h Warnblinken, Türen entriegelt, Motor aus"""
+    if S.coll_energy > 40000:
+        Licht_Warn_An = 1
+        entriegeln()
+        if S.coll_energy > 120000 and Motor_an: motor_stopp()
+
+
+def trigger_malfunction_gettime():
+    """Dauer der Reparatur in Minuten"""
+    Reparatur = 5
+    Reparatur + 0
+
+
+def trigger_malfunction_reset():
+    Licht_Warn_An = 0
+
+
+def feststellbremse_taste():
+    if Parkbremse: parkbremse_loesen()
+    else: parkbremse_ziehen()

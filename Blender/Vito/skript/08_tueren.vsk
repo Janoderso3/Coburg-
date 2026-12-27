@@ -1,0 +1,343 @@
+"""Elektrische Schiebetür rechts, Vordertüren, elektrische Heckklappe, Motorhaube, Fenster, Spiegel, Zentralverriegelung, Haltewunsch."""
+
+
+def tueren_frame():
+    schiebetuer_frame()
+    heckklappe_frame()
+    vordertueren_frame()
+    kleinteile_frame()
+    fenster_frame()
+    """Türen für die Fahrgäste: 0 Schiebetür, 1 Beifahrertür"""
+    PAX_Entry0_Open = 1 if Schiebetuer_Weg > .82 and v_Fzg < 2 else 0
+    PAX_Exit0_Open = PAX_Entry0_Open
+    PAX_Entry1_Open = 1 if Tuer_FR > .85 and v_Fzg < 2 else 0
+    PAX_Exit1_Open = PAX_Entry1_Open
+    """Fahrgast öffnet die Beifahrertür selbst, wenn die Schiebetür freigegeben ist"""
+    if (PAX_Entry1_Req or PAX_Exit1_Req) and v_Fzg < .3 and not Verriegelt and Schiebe_Soll:
+        if not Tuer_FR_Soll: Tuer_FR_Pax = 1
+        Tuer_FR_Soll = 1
+        Tuer_FR_Zeit = 3
+    if Tuer_FR_Pax:
+        Tuer_FR_Zeit = Tuer_FR_Zeit - Dt
+        if Tuer_FR_Zeit < 0:
+            Tuer_FR_Soll = 0
+            Tuer_FR_Pax = 0
+    """Schall von außen"""
+    Snd_OutsideVol = min(.16 + max(Schiebetuer_Weg, Heckklappe * .8) * .7 + max(Tuer_FL, Tuer_FR) * .5 + (Fenster_FL + Fenster_FR) * .28, 1)
+    """Fahrgast will aussteigen"""
+    if PAX_Exit0_Req and not Haltewunsch and v_Fzg > 3 and Schiebetuer_Weg < .1: haltewunsch_setzen()
+
+
+def schiebetuer_frame():
+    """Schiebe_Soll: 1 auf, 0 zu. Erst entriegeln, dann ausschwenken, laufen, am Ende sanft anhalten; beim Schließen zieht die Zuziehhilfe an"""
+    if Schiebe_Soll:
+        if Schiebe_Riegel < 1:
+            if Schiebe_Riegel == 0: klang('ev_schiebe_entriegeln')
+            Schiebe_Riegel = min(Schiebe_Riegel + Dt / .45, 1)
+        elif Schiebetuer_Weg < 1:
+            Schiebe_v = rampe(Schiebe_v, .09 if Schiebetuer_Weg < .05 else min(.37, .05 + (1 - Schiebetuer_Weg) * 2), Dt * .8)
+            Schiebetuer_Weg = min(Schiebetuer_Weg + Schiebe_v * Dt, 1)
+            if Schiebetuer_Weg == 1:
+                klang('ev_schiebe_offen')
+                Schiebe_v = 0
+    else:
+        if Schiebetuer_Weg > 0:
+            """Einklemmschutz: steht jemand in der Tür, fährt sie wieder auf"""
+            if Schiebetuer_Weg < .9 and Schiebetuer_Weg > .1 and (PAX_Entry0_Busy or PAX_Exit0_Busy):
+                Schiebe_Soll = 1
+                Schiebe_v = 0
+            Schiebe_v = rampe(Schiebe_v, .07 if Schiebetuer_Weg < .05 else min(.34, .05 + Schiebetuer_Weg * 1.7), Dt * .8)
+            if Schiebetuer_Weg > .05 and Schiebetuer_Weg - Schiebe_v * Dt <= .05: klang('ev_schiebe_zuziehen')
+            Schiebetuer_Weg = max(Schiebetuer_Weg - Schiebe_v * Dt, 0)
+            if Schiebetuer_Weg == 0:
+                klang('ev_schiebe_zu')
+                Schiebe_v = 0
+                Schiebe_Riegel = 0
+                if AI_Scheduled_AtStation == -1: AI_Scheduled_AtStation = 0
+        else:
+            Schiebe_Riegel = 0
+    Schiebetuer_Raus = F.schiebe_raus(Schiebetuer_Weg)
+    Schiebe_Laeuft = 1 if Schiebe_Riegel > 0 and Schiebetuer_Weg != Schiebe_Soll else 0
+    Schiebe_Klang = Schiebe_v / .37 * Schiebe_Laeuft
+    """Warnton und blinkende Leuchte, solange die Tür läuft"""
+    if Schiebe_Laeuft:
+        Piep_Zeit = Piep_Zeit + Dt
+        if Piep_Zeit > .5:
+            Piep_Zeit = 0
+            klang('ev_schiebe_piep')
+        Tuer_LED = 1 if Piep_Zeit < .25 else 0
+    else:
+        Piep_Zeit = .4
+        Tuer_LED = 1 if Schiebetuer_Weg > .5 else 0
+
+
+def schiebetuer_umschalten():
+    """Taste am Schaltfeld, am Dachhimmel oder Türgriff: nur im Stand"""
+    if Schiebe_Soll:
+        Schiebe_Soll = 0
+        Schiebe_v = 0
+        Haltewunsch = 0
+    elif v_Fzg > 4:
+        melde_fahrt()
+    elif Verriegelt and Zuendung == 0:
+        klang('ev_verriegelt')
+    else:
+        if Verriegelt: entriegeln()
+        Schiebe_Soll = 1
+        Schiebe_v = 0
+        Haltewunsch = 0
+
+
+def Taste_schiebetuer():
+    schiebetuer_umschalten()
+
+
+def Taste_dach_schiebetuer():
+    schiebetuer_umschalten()
+
+
+def trigger_cp_schiebetuer_griff():
+    klang('ev_griff')
+    schiebetuer_umschalten()
+
+
+def heckklappe_frame():
+    """Elektrische Heckklappe: gut fünf Sekunden, beginnt und endet sanft"""
+    if Heck_Lauf != Heck_Soll:
+        if Heck_Lauf == 0: klang('ev_heck_auf')
+        Heck_Lauf = rampe(Heck_Lauf, Heck_Soll, Dt / 5.2)
+        if Heck_Lauf == 0: klang('ev_heck_zu')
+        Heck_Piep = Heck_Piep + Dt
+        if Heck_Piep > .8:
+            Heck_Piep = 0
+            klang('ev_schiebe_piep')
+        Heck_LED = 1 if Heck_Piep < .4 else 0
+        Heck_Laeuft = 1
+    else:
+        Heck_LED = 1 if Heck_Lauf > 0 else 0
+        Heck_Laeuft = 0
+    Heckklappe = Heck_Lauf * Heck_Lauf * (3 - 2 * Heck_Lauf)
+
+
+def heckklappe_umschalten():
+    if Heck_Soll:
+        Heck_Soll = 0
+    elif v_Fzg > 2:
+        melde_fahrt()
+    elif Verriegelt and Zuendung == 0:
+        klang('ev_verriegelt')
+    else:
+        if Verriegelt: entriegeln()
+        Heck_Soll = 1
+
+
+def Taste_heckklappe():
+    heckklappe_umschalten()
+
+
+def Taste_tuer_heckklappe():
+    heckklappe_umschalten()
+
+
+def trigger_cp_heckklappe_griff():
+    klang('ev_griff')
+    heckklappe_umschalten()
+
+
+def vordertueren_frame():
+    if Tuer_FL_Lauf != Tuer_FL_Soll:
+        if Tuer_FL_Lauf == 0: klang('ev_tuer_auf')
+        Tuer_FL_Lauf = rampe(Tuer_FL_Lauf, Tuer_FL_Soll, Dt * 1.25)
+        if Tuer_FL_Lauf == 0: klang('ev_tuer_zu')
+    Tuer_FL = Tuer_FL_Lauf * Tuer_FL_Lauf * (3 - 2 * Tuer_FL_Lauf)
+    if Tuer_FR_Lauf != Tuer_FR_Soll:
+        if Tuer_FR_Lauf == 0: klang('ev_tuer_auf')
+        Tuer_FR_Lauf = rampe(Tuer_FR_Lauf, Tuer_FR_Soll, Dt * 1.25)
+        if Tuer_FR_Lauf == 0: klang('ev_tuer_zu')
+    Tuer_FR = Tuer_FR_Lauf * Tuer_FR_Lauf * (3 - 2 * Tuer_FR_Lauf)
+
+
+def trigger_cp_tuer_fl():
+    if Tuer_FL_Soll or v_Fzg < 3: Tuer_FL_Soll = not Tuer_FL_Soll
+
+
+def trigger_cp_tuer_fr():
+    beifahrertuer()
+
+
+def beifahrertuer():
+    if Tuer_FR_Soll or v_Fzg < 3: Tuer_FR_Soll = not Tuer_FR_Soll
+    Tuer_FR_Pax = 0
+
+
+def kleinteile_frame():
+    """Haube, Handschuhfach, Sonnenblenden, Armlehne, Außenspiegel klappen"""
+    if Haube_Lauf != Haube_Soll:
+        if Haube_Lauf == 0: klang('ev_haube_auf')
+        Haube_Lauf = rampe(Haube_Lauf, Haube_Soll, Dt / 1.4)
+        if Haube_Lauf == 0: klang('ev_haube_zu')
+    Haube = Haube_Lauf * Haube_Lauf * (3 - 2 * Haube_Lauf)
+    Handschuhfach = rampe(Handschuhfach, Handschuh_Soll, Dt * 2.4)
+    Blende_L = rampe(Blende_L, Blende_L_Soll, Dt * 2.5)
+    Blende_R = rampe(Blende_R, Blende_R_Soll, Dt * 2.5)
+    Armlehne = rampe(Armlehne, Armlehne_Soll, Dt * 2.2)
+    if Spiegel_Klappen != Spiegel_Soll: Spiegel_Klappen = rampe(Spiegel_Klappen, Spiegel_Soll, Dt / 2.6)
+    Spiegel_Laeuft = 1 if Spiegel_Klappen != Spiegel_Soll else 0
+    """Spiegelglas verstellen, solange eine Pfeiltaste gedrückt ist"""
+    Glas_X = (Taste_spiegel_re - Taste_spiegel_li) * Dt * .05 * (Zuendung == 2)
+    Glas_Y = (Taste_spiegel_auf - Taste_spiegel_ab) * Dt * .05 * (Zuendung == 2)
+    if Glas_X != 0 or Glas_Y != 0:
+        Spiegel_Laeuft = 1
+        if Spiegelwahl_L:
+            Spiegel_LX = begrenze(Spiegel_LX - Glas_X, -.12, .12)
+            Spiegel_LY = begrenze(Spiegel_LY - Glas_Y, -.12, .12)
+        if Spiegelwahl_R:
+            Spiegel_RX = begrenze(Spiegel_RX - Glas_X, -.12, .12)
+            Spiegel_RY = begrenze(Spiegel_RY - Glas_Y, -.12, .12)
+
+
+def trigger_cp_haube():
+    if Haube_Soll or v_Fzg < 1: Haube_Soll = not Haube_Soll
+
+
+def trigger_cp_handschuhfach():
+    Handschuh_Soll = not Handschuh_Soll
+    klang('ev_fach')
+
+
+def trigger_cp_blende_l():
+    Blende_L_Soll = not Blende_L_Soll
+    klang('ev_blende')
+
+
+def trigger_cp_blende_r():
+    Blende_R_Soll = not Blende_R_Soll
+    klang('ev_blende')
+
+
+def trigger_cp_armlehne():
+    Armlehne_Soll = not Armlehne_Soll
+    klang('ev_blende')
+
+
+def Taste_spiegel_l():
+    Spiegelwahl_L = not Spiegelwahl_L
+    Spiegelwahl_R = 0
+
+
+def Taste_spiegel_r():
+    Spiegelwahl_R = not Spiegelwahl_R
+    Spiegelwahl_L = 0
+
+
+def Taste_spiegel_klappen():
+    if Schirme: Spiegel_Soll = not Spiegel_Soll
+
+
+def fenster_frame():
+    """Fensterheber: kurz antippen läuft durch, halten läuft bis zum Loslassen. Fenster 0 zu, 1 offen"""
+    if Taste_fenster_l_auf or Taste_fenster_l_zu or Taste_fenster_r_auf or Taste_fenster_r_zu: Fenster_Zeit = Fenster_Zeit + Dt
+    Fenster_L_Alt = Fenster_FL
+    Fenster_R_Alt = Fenster_FR
+    if Zuendung or Nachlauf > 0:
+        Fenster_FL = begrenze(Fenster_FL + Fenster_L_Lauf * Dt * .30, 0, 1)
+        Fenster_FR = begrenze(Fenster_FR + Fenster_R_Lauf * Dt * .30, 0, 1)
+    if Fenster_FL == 0 or Fenster_FL == 1: Fenster_L_Lauf = 0 if Fenster_FL == Fenster_L_Alt else Fenster_L_Lauf
+    if Fenster_FR == 0 or Fenster_FR == 1: Fenster_R_Lauf = 0 if Fenster_FR == Fenster_R_Alt else Fenster_R_Lauf
+    Fenster_Laeuft = 1 if Fenster_FL != Fenster_L_Alt or Fenster_FR != Fenster_R_Alt else 0
+
+
+def Taste_fenster_l_auf():
+    Fenster_L_Lauf = 1 if Fenster_L_Lauf == 0 else 0
+    Fenster_Zeit = 0
+
+
+def Taste_fenster_l_zu():
+    Fenster_L_Lauf = -1 if Fenster_L_Lauf == 0 else 0
+    Fenster_Zeit = 0
+
+
+def Taste_fenster_r_auf():
+    Fenster_R_Lauf = 1 if Fenster_R_Lauf == 0 else 0
+    Fenster_Zeit = 0
+
+
+def Taste_fenster_r_zu():
+    Fenster_R_Lauf = -1 if Fenster_R_Lauf == 0 else 0
+    Fenster_Zeit = 0
+
+
+def Taste_fenster_l_auf_los():
+    if Fenster_Zeit > .35: Fenster_L_Lauf = 0
+
+
+def Taste_fenster_l_zu_los():
+    if Fenster_Zeit > .35: Fenster_L_Lauf = 0
+
+
+def Taste_fenster_r_auf_los():
+    if Fenster_Zeit > .35: Fenster_R_Lauf = 0
+
+
+def Taste_fenster_r_zu_los():
+    if Fenster_Zeit > .35: Fenster_R_Lauf = 0
+
+
+def verriegeln_umschalten():
+    if Verriegelt: entriegeln()
+    else: verriegeln()
+
+
+def verriegeln():
+    if not Verriegelt: klang('ev_verriegeln')
+    Verriegelt = 1
+
+
+def entriegeln():
+    if Verriegelt: klang('ev_entriegeln')
+    Verriegelt = 0
+
+
+def Taste_verriegeln():
+    verriegeln_umschalten()
+
+
+def Taste_dach_verriegeln():
+    verriegeln_umschalten()
+
+
+def Taste_zv_zu():
+    verriegeln()
+
+
+def Taste_zv_auf():
+    entriegeln()
+
+
+def haltewunsch_setzen():
+    if not Haltewunsch: klang('ev_haltewunsch')
+    Haltewunsch = 1
+
+
+def trigger_int_haltewunsch():
+    if Schiebetuer_Weg < .1: haltewunsch_setzen()
+
+
+def Taste_halt_0l():
+    haltewunsch_setzen()
+
+
+def Taste_halt_0r():
+    haltewunsch_setzen()
+
+
+def Taste_halt_1l():
+    haltewunsch_setzen()
+
+
+def Taste_halt_1r():
+    haltewunsch_setzen()
+
+
+def trigger_door_aussenoeffner():
+    if not Verriegelt and v_Fzg < 1 and not Schiebe_Soll: schiebetuer_umschalten()

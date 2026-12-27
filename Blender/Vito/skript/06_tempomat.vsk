@@ -1,0 +1,67 @@
+"""Tempomat und Limiter auf dem Lenkrad. Tempo_Modus: 0 aus, 1 Tempomat, 2 Limiter."""
+
+
+def tempomat_frame():
+    if Zuendung != 2:
+        Tempo_Modus = 0
+        Tempo_Aktiv = 0
+    if Tempo_Modus == 1 and Tempo_Aktiv and (Brake > .03 or Wahl != 3 or v_Fzg < 15 or ASR_Regelt): Tempo_Aktiv = 0
+    if Tempo_Aktiv:
+        Tempo_Diff = Tempo_Soll - v_Rad
+        Tempo_I = begrenze(Tempo_I + Tempo_Diff * Dt * .035, 0, 1)
+        Tempo_Gas = begrenze(Tempo_Diff * .11 + Tempo_I, 0, 1)
+        if Tempo_Modus == 1: Tempo_Gas = min(Tempo_Gas, .75)
+        Tempo_Bremse = begrenze(-Tempo_Diff * .22 - .6, 0, 1.6)
+    else:
+        Tempo_I = Gas
+        Tempo_Gas = 0
+        Tempo_Bremse = 0
+    """Taste halten: zählt in Zehnern weiter"""
+    if Taste_tempo_set_plus or Taste_tempo_set_minus:
+        Tempo_Halten = Tempo_Halten + Dt
+        if Tempo_Halten > .7:
+            Tempo_Halten = .25
+            if Taste_tempo_set_plus: Tempo_Soll = min((int(Tempo_Soll / 10 + .001) + 1) * 10, 210)
+            else: Tempo_Soll = max((int(Tempo_Soll / 10 + .999) - 1) * 10, 20)
+    else:
+        Tempo_Halten = 0
+
+
+def Taste_tempo_ein():
+    Tempo_Modus = 0 if Tempo_Modus == 1 else 1
+    Tempo_Aktiv = 0
+
+
+def Taste_limiter():
+    Tempo_Modus = 0 if Tempo_Modus == 2 else 2
+    Tempo_Aktiv = 0
+
+
+def tempo_setzen():
+    """Aktuelle Geschwindigkeit übernehmen"""
+    if Tempo_Modus == 0: Tempo_Modus = 1
+    if v_Rad > 19 or Tempo_Modus == 2:
+        Tempo_Soll = max(rund(v_Rad), 20)
+        Tempo_Aktiv = 1
+
+
+def Taste_tempo_set_plus():
+    if Tempo_Aktiv: Tempo_Soll = min(Tempo_Soll + 1, 210)
+    else: tempo_setzen()
+
+
+def Taste_tempo_set_minus():
+    if Tempo_Aktiv: Tempo_Soll = max(Tempo_Soll - 1, 20)
+    else: tempo_setzen()
+
+
+def Taste_tempo_res():
+    if Tempo_Modus == 0: Tempo_Modus = 1
+    if Tempo_Aktiv: Tempo_Aktiv = 0
+    elif v_Rad > 15 or Tempo_Modus == 2: Tempo_Aktiv = 1
+
+
+def tempomat_taste():
+    """Tastatur: Tempomat setzen oder lösen"""
+    if Tempo_Aktiv: Tempo_Aktiv = 0
+    else: tempo_setzen()

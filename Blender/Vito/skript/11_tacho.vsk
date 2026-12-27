@@ -1,0 +1,143 @@
+"""Kombiinstrument: Zeiger, Kontrollleuchten, Farbdisplay mit Reiserechner, Meldungen."""
+
+
+def meldung_frame():
+    """Meldung: kurze Hinweise laufen ab, Dauerhinweise richten sich nach dem Zustand des Wagens"""
+    if Meldung_Zeit > 0: Meldung_Zeit = Meldung_Zeit - Dt
+    else: Meldung = 0
+    if SOS_An:
+        SOS_Zeit = SOS_Zeit + Dt
+        Meldung = 11
+    if Takt:
+        Meldung_Dauer = Meldung
+        if Meldung == 0:
+            if Heckklappe > .02: Meldung_Dauer = 41
+            if Haube > .02: Meldung_Dauer = 42
+            if Tuer_FL > .02: Meldung_Dauer = 43
+            if Tuer_FR > .02: Meldung_Dauer = 44
+            if Schiebetuer_Weg > .01: Meldung_Dauer = 40
+            if Parkbremse and v_Fzg > 2: Meldung_Dauer = 45
+            if Tank < 7 and v_Fzg > 1: Meldung_Dauer = 46
+            if Haltewunsch: Meldung_Dauer = 47
+        meldung_text()
+
+
+def meldung_text():
+    """Text zur Nummer"""
+    Text_M = ""
+    if Meldung_Dauer < 10:
+        if Meldung_Dauer == 1: Text_M = "Bremse treten und Start"
+        if Meldung_Dauer == 2: Text_M = "Erst anhalten"
+        if Meldung_Dauer == 3: Text_M = "Bremse treten"
+        if Meldung_Dauer == 4: Text_M = "Start-Stopp aus"
+        if Meldung_Dauer == 5: Text_M = "Start-Stopp ein"
+        if Meldung_Dauer == 6: Text_M = "Assistenten aus"
+        if Meldung_Dauer == 7: Text_M = "Assistenten ein"
+        if Meldung_Dauer == 8: Text_M = "Kein Telefon verbunden"
+        if Meldung_Dauer == 9: Text_M = "Notruf abgebrochen"
+    elif Meldung_Dauer < 40:
+        if Meldung_Dauer == 10: Text_M = "Motor zuerst starten"
+        if Meldung_Dauer == 11: Text_M = "SOS halten: Notruf"
+        if Meldung_Dauer == 20: Text_M = "Wischer aus"
+        if Meldung_Dauer == 21: Text_M = "Wischer Regensensor"
+        if Meldung_Dauer == 22: Text_M = "Wischer Intervall"
+        if Meldung_Dauer == 23: Text_M = "Wischer Stufe 1"
+        if Meldung_Dauer == 24: Text_M = "Wischer Stufe 2"
+        if Meldung_Dauer == 30: Text_M = "Luft: automatisch"
+        if Meldung_Dauer == 31: Text_M = "Luft: Scheibe"
+        if Meldung_Dauer == 32: Text_M = "Luft: Mitte"
+        if Meldung_Dauer == 33: Text_M = "Luft: Fußraum"
+    else:
+        if Meldung_Dauer == 40: Text_M = "Schiebetür offen"
+        if Meldung_Dauer == 41: Text_M = "Heckklappe offen"
+        if Meldung_Dauer == 42: Text_M = "Motorhaube offen"
+        if Meldung_Dauer == 43: Text_M = "Fahrertür offen"
+        if Meldung_Dauer == 44: Text_M = "Beifahrertür offen"
+        if Meldung_Dauer == 45: Text_M = "Feststellbremse lösen"
+        if Meldung_Dauer == 46: Text_M = "Bitte tanken"
+        if Meldung_Dauer == 47: Text_M = "Wagen hält"
+    zeige(TFT_Meldung, Text_M)
+
+
+def tacho_frame():
+    An = 1 if Zuendung == 2 else 0
+    """Zeiger: Tacho eilt wie im echten Wagen etwas vor"""
+    Anz_Tempo = glatt(Anz_Tempo, min(v_Rad * 1.02 / 260, 1) * An, .10)
+    Anz_Drehzahl = glatt(Anz_Drehzahl, min(Motor_n / 6000, 1) * An, .07)
+    Anz_Tank = glatt(Anz_Tank, Tank / 70 * An, 1.2)
+    Anz_Wasser = glatt(Anz_Wasser, begrenze((Wasser - 40) / 80, 0, 1) * An, 1.2)
+    """Kontrollleuchten"""
+    Kontr_Blink_L = Licht_Blink_L
+    Kontr_Blink_R = Licht_Blink_R
+    Kontr_Abblend = Licht_Abblend
+    Kontr_Fern = Licht_Fern
+    Kontr_Stand = Licht_Schluss
+    Kontr_Nebel = Licht_Nebel
+    Kontr_Gurt = 1 if An and Zuend_Zeit < 6 else 0
+    Kontr_Tuer = 1 if An and (Tuer_Offen or Haube > .02) or Lampentest else 0
+    Kontr_Park = 1 if Parkbremse and Schirme or Lampentest else 0
+    Kontr_Bremse = Lampentest
+    Kontr_Motor = 1 if An and not Motor_an and not Eco_Stopp else 0
+    Kontr_Batterie = 1 if An and not Motor_an and not Eco_Stopp else 0
+    Kontr_Oel = 1 if An and not Motor_an and not Eco_Stopp else 0
+    Kontr_ABS = 1 if Lampentest or ABS_Regelt else 0
+    Kontr_ESP = 1 if Lampentest or ASR_Regelt and (Blitz > .5) else 0
+    Kontr_Airbag = 1 if An and Zuend_Zeit < 4 else 0
+    Kontr_Glueh = 1 if An and not Motor_an and not Eco_Stopp and Zuend_Zeit < 1.2 + max(20 - Wasser, 0) * .1 else 0
+    Kontr_Tank = 1 if An and Tank < 9 or Lampentest else 0
+    Kontr_AdBlue = 1 if An and AdBlue < 12 or Lampentest else 0
+    Kontr_Halt = 1 if Haltewunsch and Schirme else 0
+    Kontr_Tempo = 1 if An and Tempo_Modus > 0 else 0
+    Kontr_Hold = 1 if Hold else 0
+    Kontr_Eco = 1 if Eco_Stopp else 0
+    Blitz = (Blitz + Dt * 4) % 1
+    """Farbdisplay: Startbild, dann gewählte Seite; offene Tür im Stand zeigt das Türbild"""
+    if Schirme:
+        TFT_Hoch = min(TFT_Hoch + Dt, 9)
+    else:
+        TFT_Hoch = 0
+    TFT_Seite = 0
+    if TFT_Hoch > .3: TFT_Seite = 1
+    if TFT_Hoch > 1.5: TFT_Seite = 6 if Tuer_Offen and v_Fzg < 5 else TFT_Wahl
+    TFT_An = 1 if TFT_Seite > 1 else 0
+    if Takt and TFT_An: tacho_texte()
+
+
+def tacho_texte():
+    zeige(TFT_Uhr, text(int(S.Time / 3600) % 24, "02") + ":" + text(int(S.Time / 60) % 60, "02"))
+    zeige(TFT_Aussen, text(rund(S.Weather_Temperature)) + " °C")
+    if Wahl == 0: Text_G = "P"
+    elif Wahl == 1: Text_G = "R"
+    elif Wahl == 2: Text_G = "N"
+    elif Handschaltung: Text_G = "M" + text(Gang)
+    else: Text_G = "D"
+    zeige(TFT_Gang, Text_G)
+    zeige(TFT_Km, text(kmcounter_km + C.km_anfang) + " km")
+    if TFT_Seite == 2:
+        zeige(TFT_Tempo, text(rund(v_Rad * 1.02)))
+        zeige(TFT_Soll, "" if Tempo_Modus == 0 else ("LIM " if Tempo_Modus == 2 else "") + (text(Tempo_Soll) if Tempo_Aktiv or Tempo_Soll != 50 else "---"))
+    if TFT_Seite == 3:
+        zeige(TFT_Z1, text(int(Reise_km)) + "," + text(int(Reise_km * 10) % 10))
+        zeige(TFT_Z2, text(int(Reise_Zeit / 3600)) + ":" + text(int(Reise_Zeit / 60) % 60, "02"))
+        zeige(TFT_Z3, text(rund(Reise_km / max(Reise_Zeit, 1) * 3600)))
+        Hilf = begrenze(Reise_l / max(Reise_km, .05) * 100, 0, 99.9)
+        zeige(TFT_Z4, text(int(Hilf)) + "," + text(int(Hilf * 10) % 10))
+    if TFT_Seite == 4:
+        zeige(TFT_Z1, text(int(Tank * 13.6 / 10) * 10))
+        zeige(TFT_Z2, text(rund(Tank)))
+        zeige(TFT_Z3, text(rund(AdBlue)))
+        Hilf = begrenze(Verbrauch_100, 0, 99.9)
+        zeige(TFT_Z4, text(int(Hilf)) + "," + text(int(Hilf * 10) % 10))
+    if TFT_Seite == 5:
+        zeige(TFT_L1, Linie_Text if Linie_Text != "" else "---")
+        zeige(TFT_L2, kurz(Halt_Naechst, 24))
+        zeige(TFT_L3, kurz(Ziel_Text, 24))
+        zeige(TFT_L4, Abw_Text)
+
+
+def Taste_seite_rechts():
+    TFT_Wahl = 2 if TFT_Wahl >= 5 else TFT_Wahl + 1
+
+
+def Taste_seite_links():
+    TFT_Wahl = 5 if TFT_Wahl <= 2 else TFT_Wahl - 1
