@@ -57,6 +57,8 @@ def blinker_frame():
     Licht_Blink_L = 1 if Blink_Takt and (Blinker == -1 or Licht_Warn_An) else 0
     Licht_Blink_R = 1 if Blink_Takt and (Blinker == 1 or Licht_Warn_An) else 0
     Licht_Warn = 1 if Licht_Warn_An and Blink_Takt else 0
+    Licht_Tag_L = 1 if Licht_Tagfahr and Blinker != -1 and not Licht_Warn_An else 0
+    Licht_Tag_R = 1 if Licht_Tagfahr and Blinker != 1 and not Licht_Warn_An else 0
     """Hebel links: hoch rechts, runter links, vor Fernlicht, ziehen Lichthupe"""
     Hebel_L_Hoch = rampe(Hebel_L_Hoch, Blinker, Dt * 9)
     Hebel_L_Vor = rampe(Hebel_L_Vor, -1 if Lichthupe else Fern_An, Dt * 9)

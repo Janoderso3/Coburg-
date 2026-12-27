@@ -29,28 +29,29 @@ def _breite_grill():
     e = A(U.GRILL.exterior.coords); w = e[:, 0] > .40; e = e[w]; o = np.argsort(e[:, 1]); return lambda z: np.interp(z, e[o, 1], e[o, 0])
 
 
+STERN_Z, STERN_R = .728, .098
+
+
 def grill():
-    """Kühlergrill rechts: drei Lamellen, Schlitze mit Stegen, dunkler Hintergrund. Oberfläche ganz leicht hinter der Einfassung."""
-    n = Netz(); xe = _breite_grill(); t = np.r_[np.linspace(0, .90, 13), .94, .97, 1.0]; fy = lambda x, z: vorn_y(x, z) - .010
-    B = [[(-.004, .8885), (-.002, .872), (-.001, .850), (.0015, .8425), (.0015, .8375), (-.004, .831), (-.026, .8135), (-.060, .8115)],
-         [(-.060, .7835), (-.030, .7815), (-.017, .768), (-.007, .748), (-.0010, .7355), (.0005, .7310), (-.003, .7250), (-.020, .7200), (-.060, .7185)],
-         [(-.060, .6900), (-.030, .6880), (-.017, .675), (-.007, .656), (-.0010, .6435), (.0005, .6390), (-.003, .6330), (-.020, .6285), (-.060, .6270)]]
-    for b in B:
-        b = A(b); X = xe(b[:, 1])[:, None] * t - .0015 * (t > .99); zz = np.repeat(b[:, 1:2], len(t), 1); Y = fy(X, np.full_like(X, b[len(b) // 2, 1])) + b[:, :1]; n.flaeche('grill', np.stack([X, Y, zz], -1), nach=(0, 1, 0), winkel=38)
-    # Zierkanten der Lamellen
-    for z0, z1 in ((.8370, .8432), (.7305, .7360), (.6385, .6440)):
-        x = np.linspace(.09, .455, 14); y = fy(x, np.full_like(x, (z0 + z1) / 2)) + .0022; h = np.interp(x, [.09, .12, .40, .455], [1, 1, 1, .15]); m = (z0 + z1) / 2
-        P = np.stack([np.stack([x, y - .003, m + h * (z1 - z0) / 2 + .0008], -1), np.stack([x, y + .0004, m + h * (z1 - z0) / 2 - .0004], -1), np.stack([x, y + .0004, m - h * (z1 - z0) / 2 + .0004], -1), np.stack([x, y - .003, m - h * (z1 - z0) / 2 - .0008], -1)], 0); n.flaeche('grillkante', P, winkel=25, nach=(0, 1, 0))
-    # Stege in den Schlitzen
-    for z0, z1 in ((.780, .815), (.687, .7205), (.598, .6285)):
-        for x in (.130, .245, .365, .455):
-            y = float(fy(x, (z0 + z1) / 2)); n.quader_mm('grill', (x - .0016, y - .055, z0 - .004), (x + .0016, y - .012, z1 + .004))
-    # unterer Rand und Hintergrund (Kühler)
-    x = np.linspace(0, .50, 8); n.flaeche('schwarz', np.stack([np.stack([x, fy(x, x * 0 + .75) - .064, np.full(8, z)], -1) for z in (.8825, .585)], 0), nach=(0, 1, 0))
+    """Kühlergrill rechts: drei breite, nach hinten geneigte Lamellen mit Chromleiste, dunkle Lippe darunter, Schlitze mit Stegen. Oberfläche ganz leicht hinter der Einfassung."""
+    n = Netz(); xe = _breite_grill(); fy = lambda x, z: vorn_y(x, z) - .008; t = np.r_[np.linspace(0, .92, 9), 1.0]
+    def zug(mat, prof, zy, nei, xa, xb, t, winkel=30, h=None):      # prof: (Tiefe, z bei x = 0); nei: Steigung nach außen; h(x): Höhe um die Mitte stauchen
+        b = A(prof, float); m = b[:, 1].mean(); X = np.zeros((len(b), len(t))); Z = np.repeat(b[:, 1:], len(t), 1); s = np.ones_like(X)
+        for _ in range(3): lo, hi = xa(Z) if callable(xa) else xa, xb(Z) if callable(xb) else xb; X = np.broadcast_to(lo + (hi - lo) * t, Z.shape); s = h(X) if h else s; Z = m + (b[:, 1:] - m) * s + nei * X
+        n.flaeche(mat, np.stack([X, fy(X, zy + nei * X) + b[:, :1], Z], -1), nach=(0, 1, 0), winkel=winkel)
+    nabe = lambda Z: np.sqrt(np.clip(.108 ** 2 - (Z - STERN_Z) ** 2, 0, None)); rand = lambda Z: xe(Z) + .002
+    L = [(.8105, .001, [(-.012, .8895), (-.006, .8700), (.000, .8460), (.0045, .8170)], (.087, .450)), (.7185, .010, [(-.066, .7690), (-.040, .7615), (-.017, .7470), (-.002, .7250)], (.112, .432)), (.6155, .033, [(-.066, .6700), (-.040, .6625), (-.017, .6480), (-.002, .6215)], (.030, .397))]
+    for z, nei, oben, (x0, x1) in L:
+        zug('grill', oben + [(.0010, z + .0055), (.0010, z - .0050), (-.0010, z - .0095), (-.0070, z - .0122), (-.030, z - .0135), (-.064, z - .0140)], z, nei, nabe, rand, t)
+        zug('chrom', [(.0000, z + .0052), (.0036, z + .0040), (.0044, z - .0030), (.0004, z - .0046)], z, nei, x0, x1, np.r_[0, .03, np.linspace(.10, .90, 7), .955, 1], 25, lambda X: np.interp(X, [x0, x0 + .014, x1 - .020, x1 - .012, x1], [.25, 1, 1, .62, .45]))
+    # Stege in den Schlitzen, dunkler Hintergrund (Kühler)
+    for z0, z1, xs in ((.766, .799, (.205, .372)), (.669, .7065, (.200, .355)), (.592, .605, (.170, .325))):
+        for x in xs: y = float(fy(x, (z0 + z1) / 2)); n.quader_mm('grill', (x - .0016, y - .060, z0 - .004), (x + .0016, y - .018, z1 + .006))
+    x = np.linspace(0, .50, 6); n.flaeche('schwarz', np.stack([np.stack([x, fy(x, x * 0 + .75) - .066, np.full(6, z)], -1) for z in (.8825, .565)], 0), nach=(0, 1, 0))
     x = np.linspace(.44, .66, 6); n.flaeche('schwarz', np.stack([np.stack([x, vorn_y(x, x * 0 + .86) - .050, np.full(6, z)], -1) for z in (.893, .82)], 0), nach=(0, 1, 0)); return n
 
 
-def stern(r=.107, y=None, z=.737, mat='chrom', dick=.010):
+def stern(r=STERN_R, y=None, z=STERN_Z, mat='chrom', dick=.010):
     """Stern im Ring (Ansicht von vorn, Mitte x = 0). Liefert Netz in Fahrzeugkoordinaten mit Vorderseite nach +y."""
     n = Netz(); ri = r * .885; w = np.linspace(-.5, 1.5, 9) * np.pi; rm, rr = (r + ri) / 2, (r - ri) / 2
     ring = [(rm - rr * np.cos(a), .004 + rr * .85 * np.sin(a)) for a in np.linspace(-.2, np.pi + .2, 7)][::-1]; n.dreh(mat, ring, n=48, winkel=60)
@@ -63,10 +64,10 @@ def stern(r=.107, y=None, z=.737, mat='chrom', dick=.010):
 
 
 def stern_vorn():
-    """Stern vorn mit Trägerscheibe und Kragen."""
-    z = .737; y = float(vorn_y(0., z)) - .004; n = Netz(); m = (0, y, z); a = (0, 1, 0)
-    n.dreh('grill', [(.1235, -.070), (.1235, -.018), (.1205, -.006), (.1125, .0005), (.1075, .0015), (.1070, -.002)], m, a, 48, winkel=35); n.dreh('glanz', [(.108, .0005), (.095, .0015), (.05, .0040), (0, .0048)], m, a, 48, winkel=60); n += stern(.1070, y + .0030, z, 'chrom', .013)
-    n.quader('grill', (.040, .05, .030), (0, y - .030, .6135), .006); n.zylinder('schwarz', (0, y - .012, .6135), (0, y - .0035, .6125), .0085, n=16); n.zylinder('glanz', (0, y - .006, .6135), (0, y - .0030, .6125), .0055, n=14); return n
+    """Stern vorn mit Trägerscheibe, kegeligem Kragen (die Lamellen laufen hinein) und Frontkamera darunter."""
+    z, r = STERN_Z, STERN_R; y = float(vorn_y(0., z)) - .002; n = Netz(); m = (0, y, z); a = (0, 1, 0)
+    n.dreh('grill', [(r + .036, -.072), (r + .026, -.034), (r + .0155, -.0095), (r + .0075, .0008), (r + .0015, .0018), (r, -.002)], m, a, 48, winkel=35); n.dreh('glanz', [(r + .001, .0005), (r * .89, .0015), (r * .47, .0040), (0, .0048)], m, a, 48, winkel=60); n += stern(r, y + .0030, z, 'chrom', .013)
+    n.quader('grill', (.040, .05, .030), (0, y - .030, .6095), .006); n.zylinder('schwarz', (0, y - .012, .6095), (0, y - .0035, .6085), .0085, n=16); n.zylinder('glanz', (0, y - .006, .6095), (0, y - .0030, .6085), .0055, n=14); return n
 
 
 def frontschild():
@@ -83,9 +84,9 @@ def schild(y, z, vorn=True, dz=0.0):
 def lufteinlass(E):
     """Gitter hinter den Schlitzen von Stoßfänger und Einsatz sowie die seitlichen Rippen (rechts)."""
     n = Netz(); r = lambda q, d, m: q.kopie().umbenannt(plaste=m).setze(P=q.P - q.N * d)
-    x = np.linspace(0, .425, 10); f = lambda x, z: vorn_y(x, z)
-    n += flaeche_xz('schwarz', x, A([.262, .345]), f, -.055); n += flaeche_xz('schwarz', x * 1.06, A([.360, .475]), f, -.050)
-    for xs in (.135, .27): 
+    x = np.linspace(0, .52, 10); f = lambda x, z: vorn_y(x, z)
+    n += flaeche_xz('schwarz', x, A([.262, .345]), f, -.055); n += flaeche_xz('schwarz', x * .87, A([.360, .475]), f, -.050)
+    for xs in (.135, .27, .405):
         y = float(f(xs, .30)); n.quader_mm('plaste', (xs - .002, y - .05, .282), (xs + .002, y - .010, .328)); y = float(f(xs, .41)); n.quader_mm('plaste', (xs - .0018, y - .05, .372), (xs + .0018, y - .014, .452))
     # Rippenfeld im seitlichen Einlass
     rf = E['rippenflaeche']; g = r(rf, .016, 'schwarz'); n += g; c = U.RIPPE; q = lambda P: P[:, [0, 2]]
@@ -93,40 +94,6 @@ def lufteinlass(E):
         st = box(.5, z, 1.0, z + .0085); a, _ = schneide(rf, st, q)[:2]
         if len(a): b = a.kopie(); n += b.setze(P=b.P - b.N * .0045); n += kante(b, .012, .001)
     return n
-
-
-# ---------------------------------------------------------------- Scheinwerfer
-ABBLEND = Polygon(kurve([(.792, .884), (.745, .862), (.693, .836), (.6985, .790), (.712, .729), (.752, .742), (.803, .775), (.846, .806), (.840, .850)], 5, zu=True))
-FERN = kreis(.6335, .7520, .0610, 40)
-BLINKSTREIF = Polygon(np.r_[kurve([(.5775, .872), (.60, .8835), (.64, .8995), (.695, .9205), (.76, .945), (.838, .972)], 4), kurve([(.838, .972), (.848, .952), (.840, .930), (.80, .910), (.742, .887), (.690, .860), (.640, .832), (.605, .800), (.5650, .7600)], 4)[1:]])
-F_LINSE = lambda x, z: vorn_y(x, z)
-
-
-def _schale(n, mat, form, mitte, tiefe, d0, ringe=6, seg=24, winkel=12, versatz=(0, 0)):
-    """Spiegelschale: vom Formrand zur Mitte hin tiefer, mit Facetten."""
-    c = A(mitte); L = form.exterior; t = np.linspace(0, 1, seg + 1)[:-1]; R = A([L.interpolate(a, normalized=True).coords[0] for a in t]); s = np.linspace(1, .14, ringe); P = np.zeros((ringe, seg, 3)); y0 = F_LINSE(R[:, 0], R[:, 1]) - d0; ym = y0.mean()
-    for i, a in enumerate(s): q = c + (R - c) * a; P[i, :, 0], P[i, :, 2] = q[:, 0] + versatz[0] * (1 - a), q[:, 1] + versatz[1] * (1 - a); P[i, :, 1] = (y0 * a + ym * (1 - a)) - tiefe * (1 - a ** 2) ** .8
-    n.flaeche(mat, P, ring_v=True, nach=(0, 1, 0), winkel=winkel); return P[-1].mean(0)
-
-
-def scheinwerfer(E):
-    """Rechter Scheinwerfer: Glas, Gehäuse, Fern- und Abblendspiegel, Blinkerstreifen mit Birne. Liefert (fest, dict der leuchtenden Teile, Orte)."""
-    n = Netz(); g = E['lampe_glas']; q = lambda P: P[:, [0, 2]]; gl = g.kopie(); n_glas = Netz(); n_glas += gl
-    geh = g.kopie().umbenannt(klarglas='lampengrau'); geh.setze(P=geh.P - geh.N * .030); fl = unary_union([ABBLEND, FERN]); a = schneide(geh, unary_union([fl, BLINKSTREIF.buffer(-.003)]), q)[1]; n += a; n += kante(a, .045, .002)
-    m1 = _schale(n, 'spiegel', ABBLEND, (.765, .805), .070, .032, 6, 22, 8); m2 = _schale(n, 'spiegel', FERN, (.6335, .752), .060, .032, 6, 20, 8)
-    st = g.kopie().umbenannt(klarglas='spiegel'); st.setze(P=st.P - st.N * .016); st = schneide(st, BLINKSTREIF, q)[0]; n += st; n += kante(st, .02, .001)
-    # Rippen im Blinkerstreifen
-    r = g.kopie().umbenannt(klarglas='klarglas2'); r.setze(P=r.P - r.N * .008); n_glas += schneide(r, BLINKSTREIF, q)[0]
-    L = {}
-    def birne(mat, p, r=.010): return Netz().dreh(mat, [(0, -r), (r * .75, -r * .7), (r, 0), (r * .75, r * .7), (0, r)], p, (0, 1, 0), 12, winkel=60)
-    n += birne('birne', m1 + [0, .020, 0], .009); n += birne('birne', m2 + [0, .020, 0], .009); pb = A([.684, float(F_LINSE(.684, .874)) - .012, .876]); n += birne('orange', pb, .011)
-    def leucht(form, d, mat): k = g.kopie().umbenannt(klarglas=mat); k.setze(P=k.P - k.N * d); return schneide(k, form, q)[0]
-    L['abblend'] = leucht(ABBLEND.buffer(.002), .0295, 'licht_w'); L['fern'] = leucht(FERN.buffer(.002), .0295, 'licht_w')
-    teil = LineString([(.755, .80), (.715, .99)]); vorn_ = BLINKSTREIF.intersection(Polygon([(.50, .70), (.735, .70), (.735, 1.02), (.50, 1.02)])); hint = BLINKSTREIF.difference(vorn_)
-    L['blink'] = leucht(vorn_, .0150, 'licht_o'); L['tfl'] = leucht(hint, .0150, 'licht_w')
-    # dunkles Dreieck innen und Dichtrand
-    n += kante(g, .012, .0008, mat='schwarz')
-    orte = dict(abblend=tuple(m1 + [0, .075, 0]), fern=tuple(m2 + [0, .065, 0]), blink=(.660, float(F_LINSE(.660, .870)) + .004, .870), tfl=(.79, float(F_LINSE(.79, .935)) + .004, .935)); return n, n_glas, L, orte
 
 
 # ---------------------------------------------------------------- Rückleuchte

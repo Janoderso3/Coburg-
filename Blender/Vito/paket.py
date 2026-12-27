@@ -38,14 +38,14 @@ def _ebene(P, U):
 
 def lampenflecke(T):
     """Lichtflecke [light_enh_2] und Lichtkegel aus den leuchtenden Teilen: Name des Trägerteils → Zeilen."""
-    F = dict(licht_abblend=('Licht_Abblend', (255, 246, 226), .62, 1.0, 14, 60), licht_fern=('Licht_Fern', (255, 248, 232), .85, 1.0, 8, 50), licht_tfl=('Licht_Tagfahr', (255, 252, 244), .20, .55, 30, 80), licht_blinkv=(None, (255, 150, 30), .30, .8, 40, 90), licht_schluss=('Licht_Schluss', (255, 30, 18), .20, .45, 40, 90), licht_brems=('Licht_Brems', (255, 34, 20), .36, .85, 40, 90), licht_blinkh=(None, (255, 140, 20), .30, .8, 40, 90), licht_rueck=('Licht_Rueckfahr', (255, 250, 235), .30, .8, 30, 85), licht_nebel=('Licht_Nebel', (255, 30, 18), .42, 1.0, 30, 85))
+    F = dict(licht_abblend=('Licht_Abblend', (255, 246, 226), .62, 1.0, 14, 60), licht_fern=('Licht_Fern', (255, 248, 232), .85, 1.0, 8, 50), licht_tfl=('Licht_Tag_{}', (255, 252, 244), .20, .55, 30, 80), licht_blinkv=(None, (255, 150, 30), .30, .8, 40, 90), licht_schluss=('Licht_Schluss', (255, 30, 18), .20, .45, 40, 90), licht_brems=('Licht_Brems', (255, 34, 20), .36, .85, 40, 90), licht_blinkh=(None, (255, 140, 20), .30, .8, 40, 90), licht_rueck=('Licht_Rueckfahr', (255, 250, 235), .30, .8, 30, 85), licht_nebel=('Licht_Nebel', (255, 30, 18), .42, 1.0, 30, 85))
     aus = {'karosserie': [], 'heckklappe': []}; z = omsi.zahl
     def fleck(t, var, rgb, gr, f, i, a, tc):
         n = t.netz; q = n.P[n.T]; k = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); fl = np.linalg.norm(k, axis=1); m = (q.mean(1) * fl[:, None]).sum(0) / fl.sum(); r = k.sum(0) / np.linalg.norm(k.sum(0)); r = r * [.4, 1, .2]; r /= np.linalg.norm(r); m = m + r * .03
         return ['[light_enh_2]', *map(z, m), *map(z, r), '0', '0', '1', '0', '2', *map(str, rgb), z(gr), z(i), z(a), var, z(f), '0.12', '1', '0', z(tc), '', '']
     for t in T:
         for k, (var, rgb, gr, f, i, a) in F.items():
-            if t.name.startswith(k + '_') or t.name == k: s = t.name[-1].upper(); aus['karosserie'] += fleck(t, var or f'Licht_Blink_{s}', rgb, gr, f, i, a, .02 if 'tfl' in k else .06)
+            if t.name.startswith(k + '_') or t.name == k: s = t.name[-1].upper(); aus['karosserie'] += fleck(t, (var or 'Licht_Blink_{}').format(s), rgb, gr, f, i, a, .02 if 'tfl' in k else .06)
         if t.name == 'licht_brems3': aus['heckklappe'] += fleck(t, 'Licht_Brems', (255, 34, 20), .22, .6, 40, 90, .02)
     return aus
 

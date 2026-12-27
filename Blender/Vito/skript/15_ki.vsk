@@ -35,6 +35,8 @@ def ki_licht():
     if Blink_Zeit > .74: Blink_Zeit = Blink_Zeit - .74
     Licht_Blink_L = AI_Blinker_L and Blink_Zeit < .37
     Licht_Blink_R = AI_Blinker_R and Blink_Zeit < .37
+    Licht_Tag_L = not AI_Blinker_L
+    Licht_Tag_R = not AI_Blinker_R
     Innen_Hinten = max(AI_Interiorlight * .8, Schiebetuer_Weg > .1)
     Leuchte_Hinten = Innen_Hinten > .3
     Lenkrad = (Axle_Steering_0_L + Axle_Steering_0_R) * 28.648 * C.lenk_i

@@ -1,7 +1,7 @@
 """Baut alle Teile des Vito und fasst sie zu benannten, beweglichen Baugruppen zusammen."""
 import numpy as np
 from netz import *
-import form as F, umriss as U, karosse as K, anbau as B, texturen as X, zusatz as W
+import form as F, umriss as U, karosse as K, anbau as B, lampe as LA, texturen as X, zusatz as W
 from stoffe import S, farb_uv, grund, ist_uni
 
 A = np.asarray
@@ -63,10 +63,10 @@ def baue_aussen():
     ha = [dict(art='rot', ort=(0, -2.485, 1.700), achse=(1, 0, 0), var='Heckklappe', faktor=-82)]; dazu('heckklappe', kl, anim=ha); dazu('kennz_h', B.schild(yh - .0125, .6355, False), eltern='heckklappe'); dazu('kennz_v', B.schild(float(B.vorn_y(0., .519)) + .0065, .518))
     b3 = beide(Hk['brems3'].kopie().umbenannt(rotglas='reflektor')); dazu('brems3', b3, eltern='heckklappe'); b4 = b3.kopie().umbenannt(reflektor='licht_r2'); b4.setze(P=b4.P + b4.N * .0010); dazu('licht_brems3', b4, eltern='heckklappe', sichtbar=('Licht_Brems', 1))
     # Leuchten
-    fest, glas, L1, orte = B.scheinwerfer(E); rl, L2 = B.rueckleuchte(Hk['rueck_glas']); lam = beide(fest); lam += beide(rl); dazu('leuchten', lam); T_orte = orte
+    fest, L1, orte = LA.scheinwerfer(E); glas = E['lampe_glas'].kopie(); rl, L2 = B.rueckleuchte(Hk['rueck_glas']); lam = beide(fest); lam += beide(rl); dazu('leuchten', lam); T_orte = orte
     for s, n in ((1, 'R'), (-1, 'L')):
         q = (lambda a: a) if s > 0 else (lambda a: a.gespiegelt())
-        for k, v, var in (('abblend', L1['abblend'], 'Licht_Abblend'), ('fern', L1['fern'], 'Licht_Fern'), ('blinkv', L1['blink'], 'Licht_Blink_' + n), ('tfl', L1['tfl'], 'Licht_Tagfahr'), ('schluss', L2['schluss'], 'Licht_Schluss'), ('brems', L2['brems'], 'Licht_Brems'), ('blinkh', L2['blink'], 'Licht_Blink_' + n), ('rueck', L2['rueck'], 'Licht_Rueckfahr'), ('nebel', L2['nebel'], 'Licht_Nebel')):
+        for k, v, var in (('abblend', L1['abblend'], 'Licht_Abblend'), ('fern', L1['fern'], 'Licht_Fern'), ('blinkv', L1['blink'], 'Licht_Blink_' + n), ('tfl', L1['tfl'], 'Licht_Tag_' + n), ('schluss', L2['schluss'], 'Licht_Schluss'), ('brems', L2['brems'], 'Licht_Brems'), ('blinkh', L2['blink'], 'Licht_Blink_' + n), ('rueck', L2['rueck'], 'Licht_Rueckfahr'), ('nebel', L2['nebel'], 'Licht_Nebel')):
             dazu(f'licht_{k}_{n.lower()}', q(v), sichtbar=(var, 1))
     # Räder und Bremsen
     r = B.rad(); bv, bh_ = B.bremse(), B.bremse(False)
@@ -113,4 +113,4 @@ def bilder(lack='ovr_neu', kennz=None):
     """Alle Texturen als PIL-Bilder (Name → Bild)."""
     from stoffe import farbtafel
     ein = lambda r, g, b, a: Image.new('RGBA', (16, 16), (r, g, b, a)); from PIL import Image as I; ein = lambda r, g, b, a: I.new('RGBA', (16, 16), (r, g, b, a)); s, orte = X.schriftzuege()
-    return {'vito_lack': X.lackierung(lack), 'farben': farbtafel(), 'vito_leuchte': X.rueckleuchte(), 'vito_reifen': X.reifen_bild(), 'vito_kennz': X.kennzeichen(kennz), 'vito_schrift': s, 'vito_glas': ein(22, 28, 28, 118), 'vito_glasklar': ein(60, 74, 70, 46), 'vito_lampenglas': ein(210, 215, 222, 34), 'vito_rippen': ein(225, 228, 232, 90), 'vito_rad': I.new('RGB', (16, 16), (186, 188, 191)), 'vito_spiegel': I.new('RGB', (16, 16), (120, 130, 138))}
+    return {'vito_lack': X.lackierung(lack), 'farben': farbtafel(), 'vito_leuchte': X.rueckleuchte(), 'vito_reifen': X.reifen_bild(), 'vito_kennz': X.kennzeichen(kennz), 'vito_schrift': s, 'vito_glas': ein(22, 28, 28, 118), 'vito_glasklar': ein(60, 74, 70, 46), 'vito_lampenglas': ein(210, 215, 222, 34), 'vito_linse': LA.linsenbild(), 'vito_rippen': ein(225, 228, 232, 90), 'vito_rad': I.new('RGB', (16, 16), (186, 188, 191)), 'vito_spiegel': I.new('RGB', (16, 16), (120, 130, 138))}

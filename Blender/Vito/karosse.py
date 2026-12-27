@@ -30,7 +30,9 @@ def _auf(P, z, spalte):
 def einlass(P):
     """Seitliche Lufteinlässe im Stoßfänger: C-förmige Kante, dahinter eingezogen."""
     x, z = np.abs(P[..., 0]), P[..., 2]; f = U.C_INNEN; pt = shapely.points(np.stack([x, z], -1)); d = np.where(shapely.contains(f, pt), shapely.distance(pt, LineString(U.C_KANTE)), 0)
-    return (.0045 * F.stufe(0, .007, d) + .019 * F.stufe(.004, .050, d)) * F.stufe(.55, .83, x)
+    k = np.interp(x, [0, .36, .50, .72, .85], [.343, .345, .354, .371, .379]); o = np.interp(x, [.30, .50, .72], [.022, .085, .115]); t = np.interp(x, [0, .30, .50, .70], [.005, .007, .014, .016]) * F.stufe(.80, .70, x)      # Längskehle: darunter schaut der Lack nach oben
+    kehle = t * np.where(z > k, F.stufe(1, 0, (z - k) / o), F.stufe(1, 0, (k - z) / np.interp(x, [.3, .6], [.020, .075])))
+    return (.0045 * F.stufe(0, .007, d) + .019 * F.stufe(.004, .050, d)) * F.stufe(.55, .83, x) + kehle
 
 
 def maul(P):
@@ -109,7 +111,7 @@ def seitenteile(S, V, H):
 
 
 # ---------------------------------------------------------------- Front
-LIPPE_V = Polygon([(-1, 0), (2, 0), (2, .2745), (.845, .2745), (.70, .2680), (.45, .2635), (-1, .2635)]); LIPPE_H = .2150      # darunter bleiben die Stoßfänger immer dunkel
+LIPPE_H = .2150      # darunter bleiben die Stoßfänger immer dunkel
 
 
 def frontteile(V):
@@ -121,7 +123,7 @@ def frontteile(V):
     slots = [bahn(.4335, .0085, .430), bahn(.4110, .0150, .405), bahn(.3870, .0095, .352, .034)]; rip = [Polygon([(np.interp(z, [.44, .47, .50, .54], [.365, .392, .418, .436]), z), (np.interp(z, [.44, .47, .50, .54], [.447, .470, .492, .515]), z), (np.interp(z, [.44, .47, .50, .54], [.447, .470, .492, .515]), z + .0032), (np.interp(z, [.44, .47, .50, .54], [.365, .392, .418, .436]), z + .0032)]) for z in np.arange(.4585, .536, .0128)]
     D['maul'] = aussen(m, unary_union(slots + rip), XZ); D['maul_schlitze'] = slots; D['maul_rippen'] = rip
     a, st = schneide(st, U.SCHLITZ, XZ)[:2]; D['schlitzflaeche'] = a; rf, st = schneide(st, U.RIPPE, XZ)[:2]; D['rippenflaeche'] = rf
-    li, st = schneide(st, LIPPE_V, XZ)[:2]; st = st.umbenannt(plaste='lack_v'); st += li; D['stoss_v'] = st; return D
+    li, st = schneide(st, unary_union([U.LIPPE_V, U.SPANGE]), XZ)[:2]; st = st.umbenannt(plaste='lack_v'); st += li; D['stoss_v'] = st; return D
 
 
 # ---------------------------------------------------------------- Heck
@@ -156,19 +158,19 @@ def _gap_x():
     hf = U.haubenfuge(); w = (hf[:, 0] > 2.0) & (hf[:, 1] > .87) & (hf[:, 0] < 2.45); P = _x_auf(F.f_vorn, hf[w, 0], hf[w, 1]); return P[:, :2]
 
 
-def haube(nu=6, nv=5):
+def haube(nu=5, nv=4):
     """Motorhaube, rechte Hälfte als Gitter [vorn→hinten][Mitte→rechts]; der Außenrand liegt genau auf der Haubenfuge."""
     hf = U.haubenfuge(); z = lambda y: np.interp(y, hf[:, 0], hf[:, 1])
     C = [(2.517, .893), (2.506, .922), (2.480, .953), (2.41, .998), (2.27, 1.055), (2.08, 1.119), (1.93, 1.161), (1.835, 1.182), (1.765, 1.194)]
-    K = [(.500, 2.466, .888), (.505, 2.456, .905), (.516, 2.436, .921), (.553, 2.376, .945), (.640, 2.235, 1.014), (.715, 2.030, 1.079), (.768, 1.860, 1.124), (.800, 1.740, 1.151), (.824, 1.640, 1.174)]
+    K = [(.505, 2.472, .8585), (.5065, 2.463, .885), (.516, 2.440, .914), (.553, 2.376, .945), (.640, 2.235, 1.014), (.715, 2.030, 1.079), (.768, 1.860, 1.124), (.800, 1.740, 1.151), (.824, 1.640, 1.174)]
     ye = list(np.r_[np.interp([.575, .592, .613, .665], *(lambda q: (q[::-1, 0], q[::-1, 1]))(_gap_x())), 2.18, 1.98, 1.82, 1.70, 1.6155]); E = _x_auf(F.f_vorn, ye, [float(z(q)) for q in ye]); N = []
     for i, ((cy, cz), k, e) in enumerate(zip(C, K, E)):
         k = A(k); c = A([0, cy, cz]); r = [c]
-        for t in (.36, .70): r.append(A([t * k[0], cy + (k[1] - cy) * t ** 2, cz + (k[2] - cz) * t ** 2.4]))
+        for t in (.36, .70, .90): r.append(A([t * k[0], cy + (k[1] - cy) * t ** 2, cz + (k[2] - cz) * (np.interp(t, [.36, .70, .90], [.03, .13, .36]) if i == 0 else t ** (4.2, 3.0)[i - 1] if i < 3 else t ** 2.4)]))      # vorn fällt die Kante erst an der Spitze ab
         r.append(k); m = (k + e) / 2; q = einheit(np.cross(e - k, [0, 1, 0])); r.append(m + (q if q[2] > 0 else -q) * .06 * np.linalg.norm(e - k)); r.append(e); N.append(r)
-    P, u, v = netzflaeche(N, nu, nv, knick_v=(3,), spiegel=True)
+    P, u, v = netzflaeche(N, nu, nv, knick_v=(4,), spiegel=True)
     # Rand genau auf die Fuge legen, Unterschied bis zur Haubensicke auslaufen lassen; Fugenbreite freilassen
-    m = P.shape[1]; kn = 3 * nv; yk = P[:, -1, 1]; R = _x_auf(F.f_vorn, yk, z(yk)); NN = gradient(F.f_vorn, R, 3e-3); ta = np.gradient(R, axis=0); q = einheit(np.cross(ta, NN)); q = np.where((q[:, 2:] < 0), -q, q); R = R + q * .0020
+    m = P.shape[1]; kn = 4 * nv; yk = P[:, -1, 1]; R = _x_auf(F.f_vorn, yk, z(yk)); NN = gradient(F.f_vorn, R, 3e-3); ta = np.gradient(R, axis=0); q = einheit(np.cross(ta, NN)); q = np.where((q[:, 2:] < 0), -q, q); R = R + q * .0020
     d = R - P[:, -1]; w = np.clip((np.arange(m) - kn) / (m - 1 - kn), 0, 1); return P + d[:, None] * w[None, :, None]
 
 

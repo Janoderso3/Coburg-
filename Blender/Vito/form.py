@@ -89,7 +89,7 @@ def _tabelle():
         if y < 1.65:
             q, _, _ = schnitt(y); z = np.maximum.accumulate(q[:, 1] + np.arange(len(q)) * 1e-9); x = np.interp(_Z, z, q[:, 0]); u = _Z > z[-1]; x[u] = q[-1, 0] - (_Z[u] - z[-1]) * 6; u = _Z < z[0]; x[u] = q[0, 0] - (z[0] - _Z[u]) * 4
         if y > 1.40:
-            zz = np.minimum(_Z, holm(np.array([y]))[0, 1] + .02); k = kotfluegel(np.full(len(_Z), y), zz) - (_Z - zz) * 6
+            zz = np.minimum(_Z, holm(np.array([y]))[0, 1] + .02 + .10 * float(stufe(1.95, 2.15, y))); k = kotfluegel(np.full(len(_Z), y), zz) - (_Z - zz) * 6
             w = stufe(1.40, 1.65, y); x = k if y >= 1.65 else x * (1 - w) + k * w
         W[i] = x
     return W

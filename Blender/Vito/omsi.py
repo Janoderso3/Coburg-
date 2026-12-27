@@ -54,7 +54,7 @@ def stoffzeilen(tex, art, nr, zusatz):
     return z
 
 
-MIT_GLANZ = {'farben.dds': 1, 'vito_lack.dds': 1, 'vito_leuchte.dds': 1, 'vito_glas.dds': 1, 'vito_glasklar.dds': 1, 'vito_lampenglas.dds': 1, 'vito_fern.dds': 1}
+MIT_GLANZ = {'farben.dds': 1, 'vito_lack.dds': 1, 'vito_leuchte.dds': 1, 'vito_glas.dds': 1, 'vito_glasklar.dds': 1, 'vito_lampenglas.dds': 1, 'vito_linse.dds': 1, 'vito_fern.dds': 1}
 
 
 # ---------------------------------------------------------------- Bewegungen
