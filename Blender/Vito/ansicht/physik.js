@@ -5,7 +5,7 @@ export class Physik {
   constructor(bus) {
     this.b = bus; const A = bus.achsen; this.m0 = bus.masse * 1000; this.lx = A[0].lang - A[1].lang; this.a = A[0].lang; this.c = -A[1].lang; this.r = A[0].rad / 2; this.h = bus.schwerpunkt;
     this.x = 0; this.y = 0; this.z = 0; this.kurs = 0; this.v = 0; this.quer = 0; this.gier = 0; this.steig = 0; this.wank = 0; this.nick = 0; this.lenk = 0; this.lenkSoll = 0;
-    this.w = [0, 0, 0, 0]; this.dreh = [0, 0, 0, 0]; this.feder = [0, 0, 0, 0]; this.ax = 0; this.ay = 0; this.weg = 0; this.reib = .78; this.rutscht = 0; this.traeg = 1.25;
+    this.w = [0, 0, 0, 0]; this.dreh = [0, 0, 0, 0]; this.feder = [0, 0, 0, 0]; this.ax = 0; this.ay = 0; this.weg = 0; this.reib = .78; this.rutscht = 0; this.traeg = 1 / (A[0].traeg || .002);
   }
   // Skriptwerte: M_Wheel in Nm (beide Hinterräder), F[4] Bremskraft je Rad in N (VL, VR, HL, HR)
   schritt(dt, M, F, fahrgaeste, lenkung) {
@@ -20,12 +20,13 @@ export class Physik {
     let Fx = 0; const roll = this.b.rollwiderstand;
     for (let i = 0; i < 4; i++) {
       const antrieb = i > 1 ? M / 2 / this.r : 0, grenze = this.reib * N[i], vr = this.w[i] * this.r, schlupf = vr - this.v; let k;
-      // Rad: haftet es, geht die Kraft durch; sonst gleitet es mit der Reibgrenze
-      const brems = Math.min(Math.abs(F[i]), 60000), will = antrieb - Math.sign(Math.abs(this.v) > .02 ? this.v : antrieb) * Math.min(brems, Math.abs(this.v) > .02 ? brems : Math.abs(antrieb));
+      // Rad: haftet es, geht die Kraft durch; reicht die Reibung nicht, gleitet es und dreht gegen seine Trägheit
+      const brems = Math.min(Math.abs(F[i]), 60000), rollt = Math.abs(this.v) > .02, will = antrieb - Math.sign(rollt ? this.v : antrieb) * Math.min(brems, rollt ? brems : Math.abs(antrieb));
       if (Math.abs(will) <= grenze && Math.abs(schlupf) < .25) { k = will; this.w[i] = this.v / this.r; }
       else {
-        k = Math.sign(Math.abs(schlupf) > .02 ? schlupf : will) * grenze; const Mr = antrieb * this.r - k * this.r - Math.sign(this.w[i] || antrieb) * brems * this.r; const vor = this.w[i]; this.w[i] += Mr / this.traeg * h;
-        if (vor * this.w[i] < 0 && brems > Math.abs(antrieb)) this.w[i] = 0; const s2 = this.w[i] * this.r - this.v; if (s2 * schlupf < 0) this.w[i] = this.v / this.r;
+        const zu = Math.abs(will) > grenze, s = zu && schlupf * will > -.3 * Math.abs(will) ? Math.sign(will) : Math.sign(schlupf); k = s * grenze;
+        const vor = this.w[i], bm = Math.sign(vor || antrieb) * brems; this.w[i] += (antrieb - k - bm) * this.r / this.traeg * h; if (vor * this.w[i] < 0 && brems > Math.abs(antrieb)) this.w[i] = 0;
+        if ((this.w[i] * this.r - this.v) * s < 0) this.w[i] = this.v / this.r;
       }
       Fx += k; this.dreh[i] += this.w[i] * h;
     }

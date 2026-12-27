@@ -21,6 +21,7 @@ def ki_frame():
     Ki_v = v_Fzg
     ki_licht()
     ki_tueren()
+    ziel_frame()
     if Takt: kennzeichen_frame()
 
 

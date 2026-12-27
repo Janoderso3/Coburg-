@@ -11,7 +11,7 @@ def tempomat_frame():
         Tempo_I = begrenze(Tempo_I + Tempo_Diff * Dt * .035, 0, 1)
         Tempo_Gas = begrenze(Tempo_Diff * .11 + Tempo_I, 0, 1)
         if Tempo_Modus == 1: Tempo_Gas = min(Tempo_Gas, .75)
-        Tempo_Bremse = begrenze(-Tempo_Diff * .22 - .6, 0, 1.6)
+        Tempo_Bremse = begrenze(-Tempo_Diff * .45 - .5, 0, 1.8)
     else:
         Tempo_I = Gas
         Tempo_Gas = 0

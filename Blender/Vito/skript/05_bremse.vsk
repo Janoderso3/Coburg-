@@ -18,14 +18,14 @@ def bremse_frame():
     if Tempo_Aktiv and Tempo_Modus == 1: F_Pedal = max(F_Pedal, Tempo_Bremse * Masse_Ist)
     F_Halt = max(Hold, Tuersperre * (v_Fzg < 4)) * 11000
     F_Luft = .5 * 1.22 * C.cw_flaeche * quad(v_Fzg / 3.6)
-    """ABS: Radschlupf aus Raddrehzahl und Fahrgeschwindigkeit, jedes Rad für sich"""
-    v_Grenze = v_Fzg * .80
-    ABS_Bereit = 1 if v_Fzg > 7 and Zuendung == 2 else 0
-    ABS_VL = begrenze(ABS_VL + Dt * (-14 if ABS_Bereit and abs(Wheel_RotationSpeed_0_L) * C.rad_kmh < v_Grenze else 5), .15, 1)
-    ABS_VR = begrenze(ABS_VR + Dt * (-14 if ABS_Bereit and abs(Wheel_RotationSpeed_0_R) * C.rad_kmh < v_Grenze else 5), .15, 1)
-    ABS_HL = begrenze(ABS_HL + Dt * (-14 if ABS_Bereit and abs(Wheel_RotationSpeed_1_L) * C.rad_kmh < v_Grenze else 5), .15, 1)
-    ABS_HR = begrenze(ABS_HR + Dt * (-14 if ABS_Bereit and abs(Wheel_RotationSpeed_1_R) * C.rad_kmh < v_Grenze else 5), .15, 1)
-    ABS_Regelt = 1 if min(ABS_VL, ABS_VR, ABS_HL, ABS_HR) < .9 and F_Pedal > 500 else 0
+    """ABS: je mehr ein Rad hinter dem Wagen herhinkt, desto weniger Bremskraft; jedes Rad für sich"""
+    ABS_Teil = 5.5 / max(v_Fzg, 5) if v_Fzg > 6 and Zuendung == 2 else 0
+    Schlupf_Frei = v_Fzg * .93 - 1.5
+    ABS_VL = glatt(ABS_VL, begrenze(1 - (Schlupf_Frei - abs(Wheel_RotationSpeed_0_L) * C.rad_kmh) * ABS_Teil, .15, 1), .05)
+    ABS_VR = glatt(ABS_VR, begrenze(1 - (Schlupf_Frei - abs(Wheel_RotationSpeed_0_R) * C.rad_kmh) * ABS_Teil, .15, 1), .05)
+    ABS_HL = glatt(ABS_HL, begrenze(1 - (Schlupf_Frei - abs(Wheel_RotationSpeed_1_L) * C.rad_kmh) * ABS_Teil, .15, 1), .05)
+    ABS_HR = glatt(ABS_HR, begrenze(1 - (Schlupf_Frei - abs(Wheel_RotationSpeed_1_R) * C.rad_kmh) * ABS_Teil, .15, 1), .05)
+    ABS_Regelt = 1 if min(ABS_VL, ABS_VR, ABS_HL, ABS_HR) < .92 and F_Pedal > 500 else 0
     """Hinten: Betriebsbremse, Feststellbremse, Parksperre"""
     F_Hinten = Park_Kraft * 7500 + (Wahl == 0) * (v_Fzg < 4) * 12000 * (Zuendung > 0 or v_Fzg < .5)
     Axle_Brakeforce_0_L = (F_Pedal * .66 + F_Halt * .5) * .5 * ABS_VL + F_Luft * .25
@@ -34,9 +34,9 @@ def bremse_frame():
     Axle_Brakeforce_1_R = (F_Pedal * .34 + F_Halt * .5) * .5 * ABS_HR + F_Hinten * .5 + F_Luft * .25
     """ASR: nimmt Gas weg, wenn die Hinterräder schneller drehen als der Wagen fährt"""
     v_Antrieb = (abs(Wheel_RotationSpeed_1_L) + abs(Wheel_RotationSpeed_1_R)) * .5 * C.rad_kmh
-    ASR_Schlupf = v_Antrieb - v_Fzg * 1.06 - 1.6
-    ASR_Regelt = 1 if ASR_Schlupf > 0 and Gas > .02 and Zuendung == 2 else 0
-    ASR = begrenze(ASR + Dt * (-7 if ASR_Regelt else 1.4), .12, 1)
+    ASR_Schlupf = v_Antrieb - v_Fzg * 1.05 - 1.2
+    ASR_Regelt = 1 if ASR_Schlupf > .3 and Gas > .02 and Zuendung == 2 else 0
+    ASR = glatt(ASR, begrenze(1 - ASR_Schlupf * .11, .10, 1), .07)
     """Geräusch der Bremse beim Anhalten"""
     Brems_Klang = begrenze(F_Pedal / 9000, 0, 1) * begrenze(v_Fzg / 6, 0, 1) * (v_Fzg < 45)
 

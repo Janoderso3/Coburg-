@@ -1,0 +1,9 @@
+// Fahrleistungen der vier Motoren und Ruhe der Automatik. Aufruf: node fahrleistung.mjs <Fahrzeugordner>
+import { lade } from '../ansicht/laden.mjs';
+const O = process.argv[2]; let fehl = 0; const SOLL = { 114: [13.0, 181], 116: [10.7, 195], 119: [9.5, 205], 124: [7.9, 220] };
+for (const [m, [t100, vmax]] of Object.entries(SOLL)) {
+  const g = lade(O, `Vito_${m}CDI.bus`, {}), lauf = (t, f) => { const e = g.t + t; while (g.t < e) { g.bild(1 / 40); if (f && f()) return true; } return false; }; lauf(.3); g.brems = .6; lauf(.3); g.tippe('cp_start'); lauf(3); g.tippe('cp_gang_d'); lauf(.3); g.tippe('cp_parkbremse'); lauf(1); g.brems = 0; lauf(8); const kr = g.ph.v * 3.6; g.brems = .5; lauf(2); g.brems = 0; g.gas = 1; let t0 = g.t, a = 0, n = 0, gang = 1; lauf(150, () => { if (!a && g.ph.v * 3.6 >= 100) a = g.t - t0; if (g.v('Gang') !== gang) { gang = g.v('Gang'); n++; } }); const v = g.ph.v * 3.6; g.gas = 0; g.brems = 1; lauf(60, () => g.ph.v * 3.6 < 100); const w = g.ph.weg; lauf(30, () => g.ph.v < .01); const b = g.ph.weg - w;
+  g.brems = 0; const pendel = []; for (const z of [30, 50, 70, 100]) { let i = 0; lauf(30, () => { const e = z - g.ph.v * 3.6; i = Math.min(Math.max(i + e / 40 * .02, 0), .8); g.gas = Math.min(Math.max(e * .06 + i, 0), 1); }); let k = 0, q = g.v('Gang'); lauf(30, () => { const e = z - g.ph.v * 3.6; i = Math.min(Math.max(i + e / 40 * .02, 0), .8); g.gas = Math.min(Math.max(e * .06 + i, 0), 1); if (g.v('Gang') !== q) { q = g.v('Gang'); k++; } }); pendel.push(k); }
+  const gut = Math.abs(a - t100) < .55 && Math.abs(v - vmax) < 6 && kr > 4 && kr < 8 && b < 54 && pendel.every(k => k <= 1); if (!gut) fehl++; console.log(`${m} CDI: 0-100 ${a.toFixed(1)} s (soll ${t100}), Spitze ${v.toFixed(0)} km/h (soll ${vmax}), Kriechen ${kr.toFixed(1)} km/h, Bremsweg ${b.toFixed(0)} m, Schaltungen bei gleichem Tempo ${pendel.join('/')} ${gut ? 'OK' : 'FEHLER'}`);
+}
+process.exitCode = fehl ? 1 : 0;

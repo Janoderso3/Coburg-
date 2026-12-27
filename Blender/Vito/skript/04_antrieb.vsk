@@ -22,7 +22,7 @@ def antrieb_gas():
     """Fahrpedal: gesperrt bei offener Schiebetür, geführt von Tempomat oder Limiter"""
     Gas_Pedal = Throttle
     Kickdown = 1 if Throttle > .97 else 0
-    Gas_Soll = Throttle
+    Gas_Soll = F.gas_kennlinie(Throttle)
     if Tempo_Aktiv and Tempo_Modus == 1: Gas_Soll = max(Gas_Soll, Tempo_Gas)
     if Tempo_Aktiv and Tempo_Modus == 2 and not Kickdown: Gas_Soll = min(Gas_Soll, Tempo_Gas)
     if Tuersperre and v_Fzg < 6: Gas_Soll = 0
@@ -70,7 +70,7 @@ def antrieb_schaltung():
     """Übersetzung gleitet in rund einer Viertelsekunde zum neuen Gang"""
     Getr_Soll = F.gang_i(Gang)
     if Gang != Gang_Alt:
-        Getr_Schritt = max(abs(Getr_Soll - Getr_i), .05) / (.26 if Gang > Gang_Alt else .32)
+        Getr_Schritt = max(abs(Getr_Soll - Getr_i), .05) / (.20 if Gang > Gang_Alt else .30)
         if Gang_Alt < 1 or Gang < 1: Getr_Schritt = 40
         Gang_Alt = Gang
     Getr_i = rampe(Getr_i, Getr_Soll, Getr_Schritt * Dt)
@@ -95,7 +95,7 @@ def antrieb_motor():
     n_Leer = 760 + begrenze((62 - Wasser) * 3, 0, 220) + Klima_AC * 30
     Leer_I = begrenze(Leer_I + (n_Leer - Motor_n) * Dt * .9, 0, 90) * Motor_an
     M_Leer = begrenze(Leer_I + (n_Leer - Motor_n) * .55, 0, 230)
-    Eingriff = rampe(Eingriff, .45 if Schaltet and Schalt_Hoch and Gas > .3 else 1, Dt * 9)
+    Eingriff = rampe(Eingriff, .62 if Schaltet and Schalt_Hoch and Gas > .3 else 1, Dt * 9)
     M_Motor = max(Fuellung * (M_Voll - M_Schub) * Eingriff, M_Leer) * Motor_an + M_Schub
     if Wahl == 0 or Wahl == 2: M_Motor = min(M_Motor, (3900 - Motor_n) * .3 + M_Schub)
     """Wandler: Schlupf bestimmt Aufnahme und Verstärkung"""
@@ -117,8 +117,13 @@ def antrieb_motor():
     Traegheit = Dt * 9.549 / C.motor_j
     if Anlasser: M_Motor = max((250 - Motor_n) * 1.6, M_Motor)
     n_Neu = (Motor_n + Traegheit * (M_Motor - M_Pumpe + Kuppl_D * n_Turbine)) / (1 + Traegheit * Kuppl_D)
-    M_Turbine = M_Pumpe * Wandler_My + Kuppl_D * (n_Neu - n_Turbine)
-    Motor_n = max(n_Neu, 0)
+    M_Kuppl = Kuppl_D * (n_Neu - n_Turbine)
+    """Mehr als 750 Nm hält die Kupplung nicht, dann rutscht sie"""
+    if abs(M_Kuppl) > 750:
+        M_Kuppl = 750 * sgn(M_Kuppl)
+        n_Neu = Motor_n + Traegheit * (M_Motor - M_Pumpe - M_Kuppl)
+    M_Turbine = M_Pumpe * Wandler_My + M_Kuppl
+    Motor_n = begrenze(n_Neu, 0, 5600)
     if not Motor_an and not Anlasser and Motor_n < 60: Motor_n = 0
     """Moment an den Hinterrädern in Nm"""
     M_Wheel = M_Turbine * Getr_i * C.achse_i * .94
