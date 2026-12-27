@@ -29,7 +29,7 @@ def stoffart(m, zusatz):
     if m in ('symbol', 'symbol_d'): return ('vito_symbole.dds' if m == 'symbol' else 'vito_symbole_d.dds'), 'aufdruck'
     if m in ('symbol_an', 'halttext', 'linien'): return b + '.dds', 'druck_an'
     if m == 'schriftzug': return b + '.dds', 'schriftzug'
-    if m == 'schatten': return b + '.dds', 'schatten'
+    if m in ('schatten', 'leder_loch'): return b + '.dds', 'schatten'
     if m.startswith('regen'): return b + '.dds', 'regen'
     if m in ('tft', 'mbux', 'ivu'): return f"{b}{zusatz.get('seite', 0)}.dds", 'anzeige'
     if s['durch'] == 2: return b + '.dds', 'glas'

@@ -50,6 +50,7 @@ def armaturenbrett():
     # Fugen
     n += B.fuge(kurve(B.AIRBAG, 5)); n += B.fuge(rund([(-.1700, 1.0520), (-.1702, 1.0180), (-.1640, .9890), (-.1470, .9785), (.1500, .9785), (.1660, .9890), (.1720, 1.0180), (.1760, 1.0520)], [0, .03, .02, .02, .02, .02, .03, 0]))
     n += B.fuge(rund([(-.6640, .9045), (-.5950, .9070), (-.5935, .8655), (-.6630, .8645)], [.004] * 4), .0011, True); n += B.fuge([(-.7290, 1.0420), (-.7262, 1.0180), (-.7280, .90), (-.7295, .83)], .0020)
+    n += B.fuge(B.DECKEL, .0044, True, hoch=.0003, glanz=False)      # Dichtung rund um den Handschuhfachdeckel
     # Luftschlitze und Fühler oben auf dem Deck
     f = B.koerper_()
     def oben(p, zu=False): q = B.dicht(p, .008, zu); P = np.c_[q, np.full(len(q), 1.36)]; P = W.auf(f, P, (0, 0, -1)); return P, einheit(W.gradient(f, P))
@@ -63,10 +64,10 @@ def armaturenbrett():
         k = kurve(B.KAPSEL_I[::5], 4, zu=True)[:-1]; n += B.fuge(A(k) * [s, 1], .0010, True, glanz=False)
     # Mittelgehäuse: hohe Düsen, Bildschirmplatte, Tastenleiste
     for s in (1, -1): n += duese_hoch(s)
-    pl = rrecht(-.1435, 1.0745, .1435, 1.2700, .0090); n.prisma('c_fuge', pl.buffer(.0011), -.004, .0002, 0, mx=BP, unten=False); n.prisma('c_platte', pl, -.004, .0011, .0008, mx=BP, unten=False); n.prisma('i_glanz', rrecht(-BX - .0016, 1.1976 - BZ - .0016, BX + .0016, 1.1976 + BZ + .0016, .0022), 0, .0014, .0002, mx=BP, unten=False)
+    pl = rrecht(-.1435, 1.0745, .1435, 1.2700, .0090); n.prisma('c_unten', pl.buffer(.0009), -.004, .0001, 0, mx=BP, unten=False); n.prisma('c_platte', pl, -.004, .0009, .0009, mx=BP, unten=False, stufen=2); n.prisma('i_glanz', rrecht(-BX - .0016, 1.1976 - BZ - .0016, BX + .0016, 1.1976 + BZ + .0016, .0022), 0, .0014, .0002, mx=BP, unten=False)
     n.platte('i_schwarz', Point(.0030, 1.1290).buffer(.0011, 8), .0013, mx=BP); n.platte('c_linie', ring(rrecht(-.1115, 1.0868, .1115, 1.1148, .0034), .0005), .0013, mx=BP)
     # Klimaleiste
-    pi = W_pille(0); n += futter(pi, KM, .0, -.0125, 'i_glanz'); n.prisma('i_chrom', ring(pi.buffer(-.0002), .0010), -.004, .0003, .0003, mx=KM, unten=False); q = pi.buffer(-.0022); ob = q.intersection(box(-1, .0012, 1, 1)); n.prisma('i_glanz', ob, -.0125, -.0022, .0005, mx=KM, unten=False)
+    pi = W_pille(0); n += futter(pi, KM, .0, -.0125, 'i_glanz'); n.prisma('c_licht', ring(pi.buffer(.0008), .0010), -.004, .0005, .0004, mx=KM, unten=False); n.prisma('c_silber', ring(pi.buffer(-.0006), .0008), -.0125, -.0028, .0003, mx=KM, unten=False); q = pi.buffer(-.0022); ob = q.intersection(box(-1, .0012, 1, 1)); n.prisma('i_glanz', ob, -.0125, -.0022, .0005, mx=KM, unten=False)
     for z0, z1, h, mat in ((-.0009, .0003, -.0022, 'i_chrom'), (-.0062, -.0018, -.0040, 'i_glanz'), (-.0118, -.0070, -.0012, 'c_silber'), (-.0150, -.0126, -.0046, 'i_glanz')): n.prisma(mat, box(-.0935, z0, .0935, z1), -.0125, h, .0005, mx=KM, unten=False)
     # Ablage mit Schublade, USB-Platte, Haken
     ab = Polygon(B.ABLAGE); fa = Polygon(B.FACH); m = FR(KY(.90)); n += futter(ab, m, -.007, -.112, 'i_dunkel', 'gummi'); n += futter(fa, m, -.006, -.034, 'c_mitte'); ka = Polygon(rund([(-.0555, .9390), (.0580, .9390), (.0520, .9000), (-.0480, .9000)], [.004, .004, .006, .006])); n.prisma('c_platte', ka, -.034, -.0175, .0012, mx=m, unten=False)
@@ -99,12 +100,12 @@ def duese_rund(s):
 
 
 def duese_hoch(s):
-    """Hohe schmale Luftdüse neben dem Bildschirm: Chromrahmen, glänzende Lamellen, Rändelrad unten."""
-    m = FR(B.YG, 1.1665, 0, s * .1790); n = Netz(); f = rrecht(-.0245, -.0830, .0245, .0830, .0205, 10); n += futter(f, m, -.0020, -.0400, 'i_glanz', 'i_schwarz'); g = f.buffer(-.0006); n.prisma('i_chrom', ring(g, .0026), -.0140, .0002, .0011, mx=m, unten=False, stufen=3); n.prisma('i_glanz', ring(g.buffer(-.0027), .0022), -.0200, -.0022, .0008, mx=m, unten=False)
-    for z in np.linspace(-.0400, .0660, 10):
-        b = .0385 if abs(z) < .060 else .0350; n.quader('i_glanz', (b, .0017, .0230), (0, z, -.0170), .0006, m @ um((0, z, -.0170), drehe('x', 20))); n.quader('c_unten', (b - .004, .0006, .0008), (0, z + .0040, -.0058), 0, m)
-    n.quader('i_glanz', (.0026, .1180, .0060), (0, .0130, -.0065), .0010, m); n.prisma('i_glanz', rrecht(-.0185, -.0765, .0185, -.0480, .0100), -.030, -.0050, .0010, mx=m, unten=False); w = rrecht(-.0112, -.0740, .0112, -.0530, .0030); n.prisma('i_chrom', ring(w, .0013), -.0070, -.0028, .0004, mx=m, unten=False); n.zylinder('i_schwarz', (-.0095, -.0635, -.0130), (.0095, -.0635, -.0130), .0098, n=28, mx=m)
-    for k in range(14): a = np.radians(20 + k * 11); n.quader('c_mitte', (.0190, .0008, .0012), (0, -.0635 - .0099 * np.cos(a), -.0130 + .0099 * np.sin(a)), 0, m)
+    """Hohe schmale Luftdüse neben dem Bildschirm: schwarz glänzender Rahmen, feine Chromlinie, tiefschwarzer Schacht mit mittlerer Lamelle, Rändelrad unten."""
+    m = FR(B.YG, 1.1665, 0, s * .1790); n = Netz(); f = rrecht(-.0245, -.0830, .0245, .0830, .0205, 10); n += futter(f, m, -.0020, -.0400, 'i_glanz', 'i_gitter'); g = f.buffer(-.0005); n.prisma('i_glanz', ring(g, .0036), -.0140, .0004, .0014, mx=m, unten=False, stufen=3); n.prisma('i_chrom', ring(g.buffer(-.0036), .0012), -.0140, -.0012, .0005, mx=m, unten=False, stufen=2); n.prisma('i_glanz', ring(g.buffer(-.0048), .0018), -.0200, -.0040, .0006, mx=m, unten=False)
+    for z in np.linspace(-.0380, .0660, 9): n.quader('i_glanz', (.0350, .0016, .0220), (0, z, -.0240), .0005, m @ um((0, z, -.0240), drehe('x', 20)))
+    n.quader('i_glanz', (.0024, .1160, .0090), (0, .0135, -.0095), .0010, m); n.quader('c_unten', (.0008, .1120, .0006), (0, .0135, -.0050), 0, m); n.prisma('c_silber', rrecht(-.0016, .0060, .0016, .0290, .0015), -.0080, -.0030, .0006, mx=m, unten=False)
+    n.prisma('i_glanz', rrecht(-.0180, -.0760, .0180, -.0480, .0100), -.030, -.0055, .0010, mx=m, unten=False); w = rrecht(-.0112, -.0740, .0112, -.0530, .0030); n.prisma('i_chrom', ring(w, .0011), -.0070, -.0030, .0004, mx=m, unten=False); n.zylinder('i_schwarz', (-.0095, -.0635, -.0130), (.0095, -.0635, -.0130), .0098, n=28, mx=m)
+    for k in range(14): a = np.radians(20 + k * 11); n.quader('c_unten', (.0190, .0008, .0012), (0, -.0635 - .0099 * np.cos(a), -.0130 + .0099 * np.sin(a)), 0, m)
     return n
 
 

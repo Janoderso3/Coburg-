@@ -19,6 +19,7 @@ def uv_setzen(n, uni=True):
     for m in list(n.mats):
         if m == 'lack_s': n.uv(X.lack_uv('s'), [m])
         elif m == 'lack_h': n.uv(X.lack_uv('h'), [m])
+        elif m == 'lack_v': n.uv(X.lack_uv('v'), [m])
         elif m == 'lack_m': n.uv(X.lack_uv('m'), [m])
         elif m == 'lack_o': n.uv(X.lack_uv('d'), [m])
         elif m == 'rueckleuchte': n.uv(X.leuchte_uv, [m])
@@ -41,14 +42,14 @@ def baue_aussen():
     def mit_kante(*q, t=.012, r=.0015):
         n = Netz()
         for a in q: n += a
-        k = kante(n, t, r, wo=K.NAHT); n += k; return n
+        k = kante(n, t, r, wo=K.NAHT, tief='fuge'); n += k; return n
     beide = lambda n: (lambda m: (m.anhang(n), m.anhang(n.gespiegelt()), m)[2])(Netz())
     # feste Karosserie
     ka = Netz(); ka += beide(mit_kante(D['kotfluegel'])); ka += mit_kante(D['wand_r'], D['f2r_rand'], D['dreieckrand']); ka += mit_kante(D['wand_l'], D['f1l_rand'], D['f2l_rand'], D['dreieckrand']).gespiegelt(); dach = Netz().flaeche('lack_o', K.dachgitter()); ka += K.ganz(dach); dk = K.dachkanal(); ka += beide(dk); ka += B.schiene(); ka += beide(B.seitenblinker())
     st = mit_kante(bh, ss); fr = mit_kante(E['maul'], E['stoss_v']); ka += beide(st); ka += beide(fr); ka += beide(B.lufteinlass(E)); ka += beide(B.grill()); ka += B.stern_vorn(); ka += B.frontschild(); ka += B.front_sensoren(); ka += K.windlauf(); g, r = K.scheibenteile(); ka += r
     hd, yh = B.heck_details(bh); ka += hd; tr_ = np.r_[A(U.TUER.exterior.coords)]; ka += beide(B.dichtung_seite(tr_)); ka += B.dichtung_seite(A(U.SCHIEB.exterior.coords)); ka += beide(B.rahmen_heck()); ka += beide(B.dichtung_seite(U.D_KANTE[U.D_KANTE[:, 1] < 1.70], .05, .016)); ka += beide(B.nahtband(F.YN_H, .655, 1.700, 'lack_s')); ka += beide(B.nahtband(F.YN_H, .185, .632, 'plaste')); ka += beide(B.nahtband(F.YN_V, .735, 1.17, 'lack_s')); hf = U.haubenfuge(); ka += beide(B.dichtung_seite(hf[(hf[:, 0] < 2.02) & (hf[:, 0] > 1.70)], .05, .012)); dazu('karosserie', ka)
     # Haube
-    hb = K.ganz(Netz().flaeche('lack_m', K.haube())); hb += kante(hb, .014, .0015); dazu('haube', hb, anim=[dict(art='rot', ort=(0, 1.74, 1.17), achse=(1, 0, 0), var='Haube', faktor=55)])
+    hb = K.ganz(Netz().flaeche('lack_m', K.haube())); hb += kante(hb, .014, .0015, tief='fuge'); dazu('haube', hb, anim=[dict(art='rot', ort=(0, 1.74, 1.17), achse=(1, 0, 0), var='Haube', faktor=55)])
     # Türen vorn
     tr = mit_kante(D['tuer'], D['tuerrahmen']); tr += B.griff(.485, .275, 1.027, .008); tl = mit_kante(D['tuer_l'], D['tuerrahmen']); tl += B.griff(.485, .275, 1.027, .008); tl = tl.gespiegelt(); sp, sg, sb, mi, be = B.aussenspiegel()
     dr = dict(art='rot', ort=(.93, 1.205, .7), achse=(0, 0, 1), var='Tuer_FR', faktor=68); dl = dict(art='rot', ort=(-.93, 1.205, .7), achse=(0, 0, 1), var='Tuer_FL', faktor=-68)
@@ -58,7 +59,7 @@ def baue_aussen():
     # Schiebetür rechts: schwenkt 60 mm aus und läuft 0,86 m nach hinten
     sc = mit_kante(D['schiebe'], D['f1r_rand']); sc += B.griff(.055, -.165, 1.040, .004); sa = [dict(art='trans', achse=(1, 0, 0), var='Schiebetuer_Raus', faktor=.062), dict(art='trans', achse=(0, 1, 0), var='Schiebetuer_Weg', faktor=-.905)]; dazu('schiebetuer', sc, anim=sa)
     # Heckklappe
-    kl = Netz(); k0 = Netz(); k0 += Hk['klappe_oben']; k0 += Hk['klappe_unten']; k0 += Hk['heck_rand']; k0 += kante(k0, .014, .0015, wo=K.NAHT); kl += beide(k0); y = float(B.hinten_y(0, .949)); sh = B.stern(.057, 0, .949); kl.anhang(sh, verschiebe(0, y - .001, 0) @ um((0, 0, 0), drehe('z', 180))); kl.quader('plaste', (.53, .012, .118), (0, yh - .006, .6355), .004)
+    kl = Netz(); k0 = Netz(); k0 += Hk['klappe_oben']; k0 += Hk['klappe_unten']; k0 += Hk['heck_rand']; k0 += kante(k0, .014, .0015, wo=K.NAHT, tief='fuge'); kl += beide(k0); y = float(B.hinten_y(0, .949)); sh = B.stern(.057, 0, .949); kl.anhang(sh, verschiebe(0, y - .001, 0) @ um((0, 0, 0), drehe('z', 180))); kl.quader('plaste', (.53, .012, .118), (0, yh - .006, .6355), .004)
     ha = [dict(art='rot', ort=(0, -2.485, 1.700), achse=(1, 0, 0), var='Heckklappe', faktor=-82)]; dazu('heckklappe', kl, anim=ha); dazu('kennz_h', B.schild(yh - .0125, .6355, False), eltern='heckklappe'); dazu('kennz_v', B.schild(float(B.vorn_y(0., .519)) + .0065, .518))
     b3 = beide(Hk['brems3'].kopie().umbenannt(rotglas='reflektor')); dazu('brems3', b3, eltern='heckklappe'); b4 = b3.kopie().umbenannt(reflektor='licht_r2'); b4.setze(P=b4.P + b4.N * .0010); dazu('licht_brems3', b4, eltern='heckklappe', sichtbar=('Licht_Brems', 1))
     # Leuchten

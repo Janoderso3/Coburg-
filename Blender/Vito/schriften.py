@@ -87,6 +87,9 @@ def led_schrift(ordner, name='Vito_LED_16', art='normal'):
     m, felder = _setze(L, 16, 512); _oft(ordner, name, None, m, 16, 1, felder); return {c: g.width for c, g in L}
 
 
+ENG = .87                                  # achtstellige Kennzeichen passen nur in Engschrift auf 520 mm
+
+
 def kennz_schrift(ordner, name='Vito_Kennz_128'):
     """Kennzeichen: schwarze Zeichen, „_“ = Lücke mit Prüfplakette und Siegel; Farbe kommt aus dem Bild."""
     G = _kennzglyphen(); n, ss = 128, 4; k = n * ss / H_ * .985; L, F = [], []
@@ -94,7 +97,7 @@ def kennz_schrift(ordner, name='Vito_Kennz_128'):
         q = Image.new('L', (round(breite * k), n * ss), 0); d = ImageDraw.Draw(q)
         for p in polys(form):
             d.polygon([(x * k, y * k + 2) for x, y in p.exterior.coords], fill=255); [d.polygon([(x * k, y * k + 2) for x, y in i.coords], fill=0) for i in p.interiors]
-        return q.resize((round(breite * k / ss), n), Image.LANCZOS)
+        return q.resize((round(breite * k / ss * ENG), n), Image.LANCZOS)
     b = {**{c: B_ for c in G}, **{c: 89. for c in '0123456789'}, '-': 50.}; L.append((' ', Image.new('L', (22, n), 0))); L += [(c, glyph(g, b[c])) for c, g in sorted(G.items())]; s = Image.new('L', (76 * ss, n * ss), 0); sf = Image.new('RGB', s.size, (0, 0, 0)); d, e = ImageDraw.Draw(s), ImageDraw.Draw(sf); c = 38 * ss
     for y, r, art in ((30, 27, 0), (94, 31, 1)):
         d.ellipse([c - r * ss, (y - r) * ss, c + r * ss, (y + r) * ss], fill=255); f = (246, 205, 30) if art == 0 else (214, 217, 216); e.ellipse([c - (r + 1) * ss, (y - r - 1) * ss, c + (r + 1) * ss, (y + r + 1) * ss], fill=f); e.ellipse([c - r * ss, (y - r) * ss, c + r * ss, (y + r) * ss], outline=(30, 30, 30), width=ss * 2)

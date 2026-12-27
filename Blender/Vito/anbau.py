@@ -158,7 +158,7 @@ def aussenspiegel():
     def kappe(x, y, z): u, v, w = lokal(x, y, z); t = np.clip(-w / .118, 0, 1.4); enger = .058 * t ** 2 * stufe(-.110, .030, u) - .050 * t * stufe(.0, -.110, u); return W._min_max(W._min_max(ra(u, v) + enger + .010 * t ** 2, -w - .118 + .30 * np.maximum(-u - .02, 0), .070), w, .007) * .93
     fuss = W.plus(.020, W.stab((.845, 1.108, 1.105), (.930, 1.062, 1.128), .024, .030), W.stab((.845, 1.075, 1.112), (.930, 1.050, 1.128), .022, .028))
     loch = lambda x, y, z: (lambda u, v, w: W._zug(gl_(u, v) - .0035, w - .043, .055, .002))(*lokal(x, y, z)); f = W.minus(.003, W.plus(.018, kappe, fuss), loch); n = W.netzhaut(f, (.835, .870, 1.070), (1.150, 1.160, 1.300), .0036, 3200, 'spiegelkappe', lambda P: P[:, 0] > .850)
-    m = n.P[n.T].mean(1); u, v, w = lokal(m[:, 0], m[:, 1], m[:, 2]); k = (gl_(u, v) < .0036) & (w > -.016); q = n.auswahl(~k); q += n.auswahl(k).umbenannt(spiegelkappe='schwarz'); n = q
+    m = n.P[n.T].mean(1); u, v, w = lokal(m[:, 0], m[:, 1], m[:, 2]); k, q = schneide(n, Polygon(bogen(SP_GLAS, 4)).buffer(.0036), lambda P: np.stack(lokal(P[:, 0], P[:, 1], P[:, 2])[:2], -1), w > -.016)[:2]; q += k.umbenannt(spiegelkappe='schwarz'); n = q
     p = dicht(bogen(SP_RAND, 4), .010, True); P = W.anlegen(f, o + np.c_[p * 1.0, np.full(len(p), -.021)] @ R.T, 8); n += band(P, einheit(W.gradient(f, P)), .0024, 'schwarz', .0006, True)
     # Glas mit Knicklinie und Zeichen des Totwinkel-Warners
     fs = Polygon(bogen(SP_GLAS, 4)).buffer(.0010).simplify(.0004); gl = Netz().platte('spiegelglas', fs, -.0085, mx=SP_M); li = _sp([(1.0512, 1.2360), (1.0563, 1.198), (1.0555, 1.1698), (1.0491, 1.1160)]); li = LineString(kurve(li, 5)).buffer(.0005).intersection(fs); n.platte('schwarz', li, -.0080, mx=SP_M); d = _sp([(1.0650, 1.1590), (1.0596, 1.1445), (1.0710, 1.1445)]); d = Polygon(d); n.platte('blinkhell', d, -.0080, mx=SP_M)
@@ -269,7 +269,7 @@ def unterboden():
 
 def heck_details(stoss):
     """Reflektoren (auf der Stoßfängerfläche), Sensoren, Haken-Abdeckung, Lage der Kennzeichenmulde."""
-    n = Netz(); fs = lambda x, z: hinten_y(x, z, F.f_stoss); re = schneide(stoss, U.REFLEKTOR, lambda P: P[:, [0, 2]])[0].umbenannt(plaste='reflektor', lack_s='reflektor'); r2 = re.kopie(); r2.setze(P=r2.P + r2.N * .0030); r2 += kante(r2, .006, .0008); n += r2; n += r2.gespiegelt()
+    n = Netz(); fs = lambda x, z: hinten_y(x, z, F.f_stoss); re = schneide(stoss, U.REFLEKTOR, lambda P: P[:, [0, 2]])[0].umbenannt(plaste='reflektor', lack_s='reflektor', lack_h='reflektor'); r2 = re.kopie(); r2.setze(P=r2.P + r2.N * .0030); r2 += kante(r2, .006, .0008); n += r2; n += r2.gespiegelt()
     for s in (-1, 1):
         for x, z in ((.255, .298), (.73, .300)): y = float(fs(x, z)); n.zylinder('glanz', (s * x, y + .004, z), (s * x, y - .0012, z), .0105, n=16)
     x = np.linspace(-.215, .215, 9); P = np.stack([np.stack([x, fs(np.abs(x), np.full(9, max(z, .182))) - .0035, np.full(9, z)], -1) for z in (.176, .200, .2225)], 0); P[-1, [0, -1], 0] *= .93; n.flaeche('schwarz', P, winkel=50, nach=(0, -1, 0))

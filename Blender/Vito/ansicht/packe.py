@@ -4,7 +4,7 @@ import gzip, io, json, os, re, struct, sys
 from concurrent.futures import ProcessPoolExecutor
 from PIL import Image
 
-GROSS = {'vito_lack': 2048, 'ovr_alt': 2048, 'vito_kombi': 2048, 'vito_symbole': 2048, 'vito_symbole_d': 1024, 'vito_regen': 512, 'vito_regen_w': 1024, 'vito_regen_r': 1024, 'vito_linien': 2048}
+GROSS = {'vito_lack': 3072, 'ovr_modern': 3072, 'ovr_alt': 2048, 'vito_kombi': 2048, 'vito_symbole': 2048, 'vito_symbole_d': 1024, 'vito_regen': 512, 'vito_regen_w': 1024, 'vito_regen_r': 1024, 'vito_linien': 2048}
 
 
 def bild(auftrag):

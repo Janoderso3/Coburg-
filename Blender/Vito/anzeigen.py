@@ -68,10 +68,10 @@ def schraeg(s, x, y, t, g, farbe, art='SemiBold', neig=.20):
 
 def kombi():
     """Ziffernblätter, 2048 × 1024 Bildpunkte über 330 × 165 mm: weiße schräge Ziffern auf dunkelgrauem Grund."""
-    W, H = 2048, 1024; m = W / .330; s = Blatt(W, H, (6, 6, 7), 1); X = lambda u, v: (W / 2 + u * m, H / 2 - (v - .020) * m)
+    W, H = 2048, 1024; m = W / .330; s = Blatt(W, H, (8, 8, 8), 1); X = lambda u, v: (W / 2 + u * m, H / 2 - (v - .020) * m)
     for i, (cu, mx, w0, w1) in enumerate(((-.100, V_MAX, V_W0, V_W1), (.100, N_MAX, N_W0, N_W1))):
         x, y = X(cu, -.0058); R = .0512 * m
-        for k in range(60, 0, -1): r = R * k / 60; q = k / 60; g = 17 + 17 * np.exp(-((q - .30) / .34) ** 2) - 9 * max(q - .62, 0) / .38; s.kreis(x, y, r, (int(g), int(g), int(g + 2)))
+        for k in range(60, 0, -1): r = R * k / 60; q = k / 60; g = 17 + 17 * np.exp(-((q - .30) / .34) ** 2) - 9 * max(q - .62, 0) / .38; s.kreis(x, y, r, (int(g), int(g), int(g + 1)))
         n = (52 if i == 0 else 30)
         for k in range(n + 1):
             t = k / n; a = math.radians(w0 + (w1 - w0) * t); gross = k % (4 if i == 0 else 5) == 0; r1 = R * (.885 if gross else .925); rot = i == 1 and t * mx >= 4.59; c = (226, 44, 34) if rot else (246, 247, 249) if gross else (196, 199, 204); s.linie([(x + R * .970 * math.cos(a), y - R * .970 * math.sin(a)), (x + r1 * math.cos(a), y - r1 * math.sin(a))], c, 7 if gross else 4)

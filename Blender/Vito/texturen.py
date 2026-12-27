@@ -19,11 +19,13 @@ YL, YR = 2.64, -2.80                       # vordere/hintere Grenze der Seitenst
 ZO = 1.80                                  # obere Grenze
 V_L, V_R, V_H = 0, 1240, 2490              # Bildzeilen: links, rechts, Heck/Haube/Dach
 U_M, U_D, KD = 1470, 2210, 400.0           # Haube bei u = 1470, Dach bei u = 2210 (400 Bildpunkte je Meter)
+U_F, V_F = 2230, 3120                      # Stoßfänger vorn, von vorn gesehen (x nach rechts, z nach unten)
 
 
 def feld_links(P): return np.c_[(YL - P[:, 1]) * K, V_L + (ZO - P[:, 2]) * K]
 def feld_rechts(P): return np.c_[(P[:, 1] - YR) * K, V_R + (ZO - P[:, 2]) * K]
 def feld_heck(P): return np.c_[(P[:, 0] + .96) * K, V_H + (ZO - P[:, 2]) * K]
+def feld_front(P): return np.c_[U_F + (P[:, 0] + .98) * K, V_F + (.95 - P[:, 2]) * K]
 def feld_haube(P): return np.c_[U_M + (2.56 - P[:, 1]) * K, V_H + (.87 - P[:, 0]) * K]
 def feld_dach(P): return np.c_[U_D + (.95 - P[:, 1]) * KD, V_H + (.75 - P[:, 0]) * KD]
 
@@ -32,7 +34,7 @@ def lack_uv(art):
     """Funktion für Netz.uv: art = 's' (Seite, je nach Vorzeichen von x), 'h' Heck, 'm' Haube, 'd' Dach."""
     def f(P, N):
         if art == 's': return np.where(P[:, :1] < 0, feld_links(P), feld_rechts(P)) / G
-        return {'h': feld_heck, 'm': feld_haube, 'd': feld_dach}[art](P) / G
+        return {'h': feld_heck, 'm': feld_haube, 'd': feld_dach, 'v': feld_front}[art](P) / G
     return f
 
 
@@ -100,8 +102,19 @@ def _dachlinie(im, links, farbe, d0=.018, d1=.044):
     y = np.linspace(1.10, -2.47, 120); z = F.holm(y)[:, 1]; w = lambda d: np.c_[(YL - y) * K if links else (y - YR) * K, (V_L if links else V_R) + (ZO - (z - d)) * K]; a, b = w(d0), w(d1); _male(im, [tuple(q) for q in np.r_[a, b[::-1]]], farbe)
 
 
+KUNSTSTOFF, KS_GLANZ = (69, 70, 72), 9         # genarbter grauer Kunststoff der unlackierten Stoßfänger
+
+
+def _stoss_grau(im):
+    """Stoßfänger vorn, hinten und seitlich hinten in unlackiertem Kunststoff."""
+    import umriss as U
+    m = Image.new('L', im.size, 0); d = ImageDraw.Draw(m); d.rectangle([U_F - 8, V_F - 8, U_F + 1.96 * K + 8, V_F + .80 * K], fill=255); d.rectangle([0, V_H + (ZO - .7255) * K, 1.92 * K, V_R + V_H - 1], fill=255); k = np.asarray(U.KLAPPE_INNEN.exterior.coords); ks = [((a + .96) * K, V_H + (ZO - b) * K) for a, b in k]; d.polygon(ks, fill=0); d.polygon([((.96 - a) * K, V_H + (ZO - b) * K) for a, b in k], fill=0)
+    p = np.r_[U.NAHT_H, [(-1.80, .10), (-2.80, .10), (-2.80, .725)]]; d.polygon([((YL - a) * K, V_L + (ZO - b) * K) for a, b in p], fill=255); d.polygon([((a - YR) * K, V_R + (ZO - b) * K) for a, b in p], fill=255); im.paste(KUNSTSTOFF + (KS_GLANZ,), (0, 0), m)
+
+
 def lackierung(art='ovr_neu', nummer='612'):
     """Lackierung als 4096er-Bild. Alpha = Stärke der Spiegelung."""
+    if art == 'ovr_modern': import lackmodern; return lackmodern.bild(nummer)
     if art.startswith('uni:'):
         r, g, b, a = (int(v) for v in art[4:].split(',')); return _tafel((r, g, b), a)
     im = _tafel(CREME, 40)
@@ -130,8 +143,7 @@ def lackierung(art='ovr_neu', nummer='612'):
     if art == 'ovr_alt': _setze(im, ovr_logo(.075 * K, WEISS, WEISS, WEISS), X(-.52), Zv(.515))
     _setze(im, text_bild('Omnibusverkehr Rennsteig', LS % 'BoldItalic', .068 * K, BLAU), X(0), Zv(1.045)); _setze(im, text_bild(nummer, LS % 'Bold', .050 * K, BLAU), X(.60), Zv(1.045))
     # Haube: Zeichen von vorn lesbar (vorn = links im Bildfeld), aus Sicht des Betrachters links = rechte Fahrzeugseite
-    l = ovr_logo(.088 * K).rotate(-90, expand=True); p = feld_haube(np.array([[.44, 2.10, 0.]]))[0]; _setze(im, l, p[0], p[1])
-    return im
+    l = ovr_logo(.088 * K).rotate(-90, expand=True); p = feld_haube(np.array([[.44, 2.10, 0.]]))[0]; _setze(im, l, p[0], p[1]); _stoss_grau(im); return im
 
 
 # ---------------------------------------------------------------- Rückleuchte

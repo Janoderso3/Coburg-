@@ -4,7 +4,7 @@ import numpy as np
 from shapely.geometry import Polygon, Point, box
 from shapely import affinity
 from netz import *
-import cockpit as C, brett as B, innen as I, ivu as V, anzeigen as Z, verkleidung as Vk
+import cockpit as C, brett as B, innen as I, ivu as V, anzeigen as Z, verkleidung as Vk, volant
 from ausstattung import IVU
 from symbole import zelle_uv
 from bau import Teil
@@ -87,16 +87,16 @@ PAD = {s: C.LRM @ rahmen((s * PADX, -.0100, C.FLH(PADX)), (1, 0, s * .175), (0, 
 
 def lenkrad(t):
     """Teile, die mit dem Lenkrad drehen (Eltern 'lenkrad'), und die Hebel dahinter."""
-    m = C.LRM; dreh = [dict(art='rot', ort=tuple(C.LRO), achse=tuple(C.LR_ACHSE), var='Lenkrad', faktor=1)]; t.teil('lenkrad', C.lenkrad().kopie(m), None, dreh)
+    m = C.LRM; dreh = [dict(art='rot', ort=tuple(C.LRO), achse=tuple(C.LR_ACHSE), var='Lenkrad', faktor=1)]; t.teil('lenkrad', C.lenkrad().kopie(m), None, dreh); t.teil('griffleder', volant.griffleder().kopie(m), None, (), 'lenkrad')
     for s, q in ((1, 'plus'), (-1, 'minus')): n = C.paddel(s); t.teil('paddel_' + q, n, 'cp_gang_' + q, [dict(art='trans', achse=tuple(C.LR_ACHSE), var='Paddel_' + q.capitalize(), faktor=.005)], 'lenkrad')
     n = Netz().dreh('klick', [(.069, .004), (.058, .012), (0, .018)], ort=(.0015, -.0195, 0), n=24, mx=m, winkel=60); t.klick('hupe', n, 'cp_hupe', 'lenkrad')
     # Tastfelder: drei Zeilen je Seite, dazwischen feine helle Linien
     for s, zeilen in ((-1, ((.0085, ((-.1235, .0170, 'tempo_ein', 'tempo', .0105), (-.0985, .0170, 'tempo_set_plus', 'set_plus', .0125))), (-.0085, ((-.1395, .0140, 'limiter', 'limit', .0105), (-.1210, .0140, 'tempo_res', 'res', .0105), (-.1020, .0150, 'tempo_set_minus', 'set_minus', .0125))), (-.0250, ((-.1435, .0170, 'seite_links', 'links', .0095), (-.1170, .0170, 'seite_rechts', 'rechts', .0095))))),
                       (1, ((.0085, ((.1235, .0170, 'lr_vol_plus', 'lauter', .0105), (.0985, .0170, 'mb_home', 'home', .0105))), (-.0085, ((.1395, .0140, 'lr_vol_minus', 'leiser', .0105), (.1210, .0140, 'telefon', 'telefon', .0100), (.1020, .0150, 'mb_zurueck', 'zurueck', .0105))), (-.0250, ((.1435, .0170, 'lr_stumm', 'stumm', .0100), (.1170, .0170, 'ansage', 'halt', .0125)))))):
-        p = PAD[s]; k = np.hypot(1, .175); X_ = lambda x: (x - s * PADX) * k; L = Netz()
+        p = PAD[s]; k = np.hypot(1, .175); X_ = lambda x: (x - s * PADX) * k; L = Netz(); feld = Polygon([(X_(-s * x), y + .0100) for x, y in volant.FELD_L]).buffer(0).buffer(-.0050)
         for v, reihe in zeilen:
             for x, b, n_, sy, g in reihe: t.taste(n_, rrecht(X_(x) - b / 2, v + .0100 - .0070, X_(x) + b / 2, v + .0100 + .0070, .0016), p, .0006, 'c_feld', sy, g, gruppe='lenkrad', eltern='lenkrad', druck=.0006, tief=.001, fase=.0002)
-        for v, x0, x1 in ((0, -.0385, .0330), (-.0168, -.0420, .0285)): q = [(x0, v + .0100), (x1, v + .0100)] if s < 0 else [(-x1, v + .0100), (-x0, v + .0100)]; L.platte('c_linie', box(q[0][0], q[0][1] - .00025, q[1][0], q[1][1] + .00025), .0004, mx=p)
+        for v, x0, x1 in ((0, -.0385, .0330), (-.0168, -.0420, .0285)): q = [(x0, v + .0100), (x1, v + .0100)] if s < 0 else [(-x1, v + .0100), (-x0, v + .0100)]; L.platte('c_linie', box(q[0][0], q[0][1] - .00025, q[1][0], q[1][1] + .00025).intersection(feld), .0004, mx=p)
         t.teil('linien_lr_' + ('r' if s > 0 else 'l'), L, None, (), 'lenkrad')
     # Kombihebel links: Blinker oben/unten, Fernlicht, Lichthupe, Wischerring, Waschtaste
     n, o = C.hebel_links(); w = tuple(C.LR_ACHSE); t.teil('hebel_achse', Netz().quader('i_schwarz', (.004, .004, .004), tuple(o)), None, [dict(art='rot', ort=tuple(o), achse=w, var='Hebel_L_Hoch', faktor=-9)]); t.teil('hebel_l', n, None, [dict(art='rot', ort=tuple(o), achse=tuple(C.LRM[:3, 1]), var='Hebel_L_Vor', faktor=7)], 'hebel_achse'); hz = lambda s_, x0, x1, z0, z1, y0=.030, y1=.075: Netz().quader_mm('klick', (x0, z0, -y1), (x1, z1, -y0), 0, C.LRM @ np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.]]))

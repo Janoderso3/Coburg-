@@ -75,7 +75,7 @@ function stoff(q, art, u, innen, map) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec4 uLampOrt[4]; uniform vec3 uLampFarbe[4]; uniform samplerCube uEnv; uniform float uEnvStark, uSkala; uniform vec3 uInnen; varying vec3 vWagen, vWelt, vNWelt;`)
       .replace('#include <map_fragment>', `#include <map_fragment>\nfloat glanz = diffuseColor.a; ${art.alpha === 2 ? '' : 'diffuseColor.a = 1.;'} ${art.skala ? 'diffuseColor.a *= uSkala;' : ''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${innen && !eigen ? `{ vec3 nW = normalize(vNWelt); reflectedLight.indirectDiffuse = diffuseColor.rgb * uInnen * (.92 + .08 * nW.y); for (int i = 0; i < 4; i++) { vec3 d = uLampOrt[i].xyz - vWelt; float e = length(d), w = uLampOrt[i].w; float a = clamp(1. - e / (w * 2.2), 0., 1.); a *= a * (.35 + .65 * max(dot(nW, d / max(e, .01)), 0.)); reflectedLight.directDiffuse += diffuseColor.rgb * uLampFarbe[i] * a; } }` : ''}`)
-      .replace('#include <opaque_fragment>', `${spiegel ? `{ vec3 nW = normalize(vNWelt), bl = normalize(vWelt - cameraPosition); float c = clamp(dot(-bl, nW), 0., 1.), fr = pow(1. - c, 5.); vec3 r = reflect(bl, nW); vec3 e = textureCube(uEnv, vec3(-r.x, r.yz)).rgb * uEnvStark; ${glas ? `float f = (.05 + .70 * fr) * ${innen ? '.0' : '1.'}; outgoingLight = mix(outgoingLight * diffuseColor.a, e, f) / max(diffuseColor.a + (1. - diffuseColor.a) * f, .001); diffuseColor.a = diffuseColor.a + (1. - diffuseColor.a) * f;` : `float f = clamp(glanz * (.55 + 3.2 * fr), 0., 1.) * ${innen ? '.5' : '1.'}; outgoingLight = mix(outgoingLight, e, f);`} }` : ''}\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `${spiegel ? `{ vec3 nW = normalize(vNWelt), bl = normalize(vWelt - cameraPosition); float c = clamp(dot(-bl, nW), 0., 1.), fr = pow(1. - c, 5.); vec3 r = reflect(bl, nW); vec3 e = textureCube(uEnv, vec3(-r.x, r.yz)${innen ? ', 3.' : ''}).rgb * uEnvStark; ${glas ? `float f = (.05 + .70 * fr) * ${innen ? '.0' : '1.'}; outgoingLight = mix(outgoingLight * diffuseColor.a, e, f) / max(diffuseColor.a + (1. - diffuseColor.a) * f, .001); diffuseColor.a = diffuseColor.a + (1. - diffuseColor.a) * f;` : `float f = clamp(glanz * (.55 + 3.2 * fr), 0., 1.) * ${innen ? '.5' : '1.'}; outgoingLight = mix(outgoingLight, e, f);`} }` : ''}\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => ['w', innen, eigen, glas, spiegel, art.alpha, !!art.skala].join('_'); return m;
 }
@@ -90,8 +90,8 @@ function rahmenmatrix(teile, netz) {
 
 export class Wagen {
   // hol: Name → ArrayBuffer (klein, relativ zum Fahrzeugordner); bild: Name → THREE.Texture; schriften: Name → Schrift; s: Skript
-  constructor({ hol, bild, schriften, spiel, lack }) {
-    this.g = new T.Group(); this.g.name = 'wagen'; this.auf = new T.Group(); this.auf.rotation.x = -Math.PI / 2; this.g.add(this.auf); this.spiel = spiel; const s = spiel.s, M = this.M = liesModell(cp.decode(hol('model/model.cfg'))); this.u = new Umfeld(); this.lack = lack || (() => null); this.klickbar = []; this.stoffe = []; this.spiegel = [];
+  constructor({ hol, bild, schriften, spiel }) {
+    this.g = new T.Group(); this.g.name = 'wagen'; this.auf = new T.Group(); this.auf.rotation.x = -Math.PI / 2; this.g.add(this.auf); this.spiel = spiel; const s = spiel.s, M = this.M = liesModell(cp.decode(hol('model/model.cfg'))); this.u = new Umfeld(); this.ctc = {}; this.bild = bild; this.klickbar = []; this.stoffe = []; this.spiegel = [];
     this.texte = M.texte.map(t => { const f = schriften[t.schrift]; const bild_ = { data: new Uint8Array(t.b * t.h * 4) }; const tex = new T.DataTexture(bild_.data, t.b, t.h, T.RGBAFormat); tex.colorSpace = T.SRGBColorSpace; tex.minFilter = T.LinearMipmapLinearFilter; tex.magFilter = T.LinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.flipY = false; return { ...t, s: f, bild: bild_, tex, i: s.index(t.var, true), alt: null }; });
     this.netze = []; const nach = {}, zahl = {}; this.dreiecke = 0;
     for (const n of M.netze) {
@@ -109,11 +109,13 @@ export class Wagen {
   }
   stoff(q, a, innen, bild) {
     const u = this.u, name = klein(q.tex); let map; const sp = /^reflexion(\d)\.bmp$/.exec(name);
-    if (sp) { map = this.spiegelziel(+sp[1]); } else if (a.text !== undefined) map = this.texte[a.text].tex; else map = this.lack(name) || bild(name);
+    if (sp) { map = this.spiegelziel(+sp[1]); } else if (a.text !== undefined) map = this.texte[a.text].tex; else map = bild(name);
     if (a.tx || a.ty) { if (!sp) { map = map.clone(); map.needsUpdate = true; if (a.text !== undefined) this.texte[a.text].tex = map; } map.matrixAutoUpdate = false; }
-    const m = stoff(q, a, u, innen, map); m.userData.klick = name === 'vito_klick.dds'; m.userData.lack = !!this.lack(name); const s = this.spiel.s;
+    const m = stoff(q, a, u, innen, map); m.userData.klick = name === 'vito_klick.dds'; const s = this.spiel.s, tausch = Object.keys(this.M.ctc).find(k => klein(this.M.ctc[k]) === name); if (tausch) (this.ctc[tausch] = this.ctc[tausch] || []).push(m);
     if (a.skala) m.userData.si = s.index(a.skala); if (a.tx || sp) m.userData.t = { x: a.tx ? s.index(a.tx) : -1, y: a.ty ? s.index(a.ty) : -1, kipp: !!sp, map }; if (a.skala || m.userData.t) this.stoffe.push(m); return m;
   }
+  // Lackierung wechseln: wahl = { Lack: 'anstriche/ovr_modern.dds' }, ohne Angabe die Grundlackierung
+  lackiere(wahl = {}) { for (const k in this.ctc) for (const m of this.ctc[k]) m.map = this.bild(klein(wahl[k] || this.M.ctc[k])); }
   spiegelziel(n) { if (!this.spiegel[n]) { const z = new T.WebGLRenderTarget(512, 512, { generateMipmaps: false, samples: 0 }); z.texture.colorSpace = T.LinearSRGBColorSpace; z.texture.matrixAutoUpdate = false; this.spiegel[n] = z; } return this.spiegel[n].texture; }
   fleckbild() { const n = 64, a = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const r = Math.hypot(x - 31.5, y - 31.5) / 32, v = Math.max(0, 1 - r), w = Math.min(1, v * v * .55 + Math.pow(v, 9) * 1.6) * 255, i = (y * n + x) * 4; a[i] = a[i + 1] = a[i + 2] = 255; a[i + 3] = w; } const t = new T.DataTexture(a, n, n); t.magFilter = T.LinearFilter; t.needsUpdate = true; return t; }
   // Bewegungen, Sichtbarkeit, Texte und Lampen nach den Skriptwerten stellen

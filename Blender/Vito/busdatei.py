@@ -91,7 +91,7 @@ def hof():
 
 
 # ---------------------------------------------------------------- Lackierungen
-LACKE = [('OVR Rennsteig-Linie', 'vito_lack.dds', 'ovr_neu'), ('OVR ältere Lackierung', 'ovr_alt.dds', 'ovr_alt'), ('Arktikweiß', 'weiss.dds', 'uni:236,238,236,40'), ('Obsidianschwarz', 'schwarz.dds', 'uni:14,15,17,60'), ('Hightechsilber', 'silber.dds', 'uni:168,172,175,60'), ('Selenitgrau', 'grau.dds', 'uni:84,88,92,60'), ('Jupiterrot', 'rot.dds', 'uni:150,16,22,48'), ('Stahlblau', 'blau.dds', 'uni:38,66,104,52')]
+LACKE = [('OVR Rennsteig-Linie', 'vito_lack.dds', 'ovr_neu'), ('OVR modern', 'ovr_modern.dds', 'ovr_modern'), ('OVR ältere Lackierung', 'ovr_alt.dds', 'ovr_alt'), ('Arktikweiß', 'weiss.dds', 'uni:236,238,236,40'), ('Obsidianschwarz', 'schwarz.dds', 'uni:14,15,17,60'), ('Hightechsilber', 'silber.dds', 'uni:168,172,175,60'), ('Selenitgrau', 'grau.dds', 'uni:84,88,92,60'), ('Jupiterrot', 'rot.dds', 'uni:150,16,22,48'), ('Stahlblau', 'blau.dds', 'uni:38,66,104,52')]
 
 
 def cti(name, datei): return ['[item]', name, 'Lack', datei, '']

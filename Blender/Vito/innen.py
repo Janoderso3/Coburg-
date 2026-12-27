@@ -146,17 +146,17 @@ def falz(ring, tief=.058, mat='lack_s', innen_=None):
     p = _dicht(A(ring), .035); p = p[np.r_[True, np.linalg.norm(np.diff(p, axis=0), axis=1) > 1e-5]]; d = einheit(np.gradient(p, axis=0)); q = np.c_[-d[:, 1], d[:, 0]]; m = Polygon(ring).representative_point(); m = A([m.x, m.y]); q = np.where((((m - p) * q).sum(1) < 0)[:, None], -q, q)
     S = lambda v: F.seite(v[:, 0], np.minimum(v[:, 1], F.holm(np.minimum(v[:, 0], 1.6))[:, 1] - .004)); n = Netz()
     r = lambda a, t: np.stack([S(p) - t, (p + q * a)[:, 0], (p + q * a)[:, 1]], -1)
-    n.flaeche(mat, np.stack([r(-.012, .013), r(.006, .013), r(.014, .018), r(.014, .040), r(.016, .043)], 0), nach=None, winkel=40); n.flaeche('i_schwarz', np.stack([r(.016, .043), r(.018, .050), r(.034, .049), r(.036, np.minimum(tief, _d(p[:, 0], p[:, 1]) + .003))], 0), nach=None, winkel=40)
+    n.flaeche(mat, np.stack([r(-.012, .013), r(.006, .013), r(.014, .018), r(.014, .026)], 0), nach=None, winkel=40); n.flaeche('i_schwarz', np.stack([r(.014, .026), r(.014, .040), r(.016, .043), r(.018, .050), r(.034, .049), r(.036, np.minimum(tief, _d(p[:, 0], p[:, 1]) + .003))], 0), nach=None, winkel=40)
     a = n.P[n.T]; g = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]); n = n if (g[:, 0]).sum() > 0 else n.umgedreht()
     w = r(.030, .047); k = [(np.cos(t) * .0075, np.sin(t) * .0075) for t in np.linspace(0, 2 * np.pi, 9)[:-1]]; n.zug('gummi', k, w[::2], oben=(1, 0, 0), winkel=70, deckel=False); return n
 
 
 def tuerrand(ring, tief=.070, mat='lack_s'):
-    """Schmalseite einer Tür (rechts): lackiertes Band vom Blech bis zur Innenverkleidung."""
+    """Schmalseite einer Tür (rechts): lackiertes Band vom Blech, innen schwarze Dichtung bis zur Verkleidung."""
     from anbau import _dicht
     p = _dicht(A(ring), .035); p = p[np.r_[True, np.linalg.norm(np.diff(p, axis=0), axis=1) > 1e-5]]; d = einheit(np.gradient(p, axis=0)); q = np.c_[-d[:, 1], d[:, 0]]; m = Polygon(ring).representative_point(); m = A([m.x, m.y]); q = np.where((((m - p) * q).sum(1) < 0)[:, None], -q, q)
     S = lambda v: F.seite(v[:, 0], np.minimum(v[:, 1], F.holm(np.minimum(v[:, 0], 1.6))[:, 1] - .004)); r = lambda a, t: np.stack([S(p) - t, (p + q * a)[:, 0], (p + q * a)[:, 1]], -1)
-    n = Netz(); P = np.stack([r(.0025, .010), r(.004, .030), r(.016, .036), r(.020, .040), r(.024, tief)], 0); n.flaeche(mat, P, winkel=40); a = n.P[n.T]; g = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]); c = a.mean(1)[:, 1:] - m; return n if (g[:, 1:] * c).sum() > 0 else n.umgedreht()
+    n = Netz(); P = np.stack([r(.0025, .010), r(.004, .030), r(.016, .036), r(.020, .040), r(.024, tief)], 0); n.flaeche(mat, P[:4], winkel=40); n.flaeche('i_schwarz', P[3:], winkel=40); a = n.P[n.T]; g = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]); c = a.mean(1)[:, 1:] - m; return n if (g[:, 1:] * c).sum() > 0 else n.umgedreht()
 
 
 # ---------------------------------------------------------------- Türinnenseiten

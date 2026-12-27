@@ -51,16 +51,24 @@ def lenkrad():
             for _ in range(16): P = W.anlegen(f, P, 1); P[:, i] = c
             n += B_band(P, einheit(W.gradient(f, P)), .0011, 'c_fuge', .0003)
     # glänzende Flügel, die unter der Prallplatte durchlaufen
-    fl = W.vieleck(rund(spiegle(FLUEGEL[1:-1]), [0, .006, 0, 0, .006, .010, .004, .004, .02, .02, .012, .02, .03, .04] + [.04, .03, .02, .012, .02, .02, .004, .004, .010, .006, 0, 0, .006, 0])); h = lambda x, y: -.0115 + .175 * np.maximum(np.abs(x) - .083, 0) - .010 * np.exp(-((np.abs(x) - .062) / .018) ** 2) * (y < .1)
-    k = lambda x, y, z: W._zug(fl(x, y), z - h(x, y), .0085, .0040); m = W.netzhaut(k, (-.176, -.102, -.030), (.176, .040, .020), .0030, 5200, 'i_glanz'); m = m.auswahl(~((np.hypot(m.P[m.T].mean(1)[:, 0] - NABE[0], m.P[m.T].mean(1)[:, 1] - NABE[1]) < .055))); n += m
+    fl = Polygon(rund(spiegle(FLUEGEL[1:-1]), [0, .006, 0, 0, .006, .010, .004, .004, .02, .02, .012, .02, .03, .04] + [.04, .03, .02, .012, .02, .02, .004, .004, .010, .006, 0, 0, .006, 0])).buffer(0); h = lambda x, y: -.0115 + .175 * np.maximum(np.abs(x) - .083, 0) - .010 * np.exp(-((np.abs(x) - .062) / .018) ** 2) * (y < .1)
+    for q in polys(fl.difference(Point(*NABE).buffer(.0560, 24))): n += kissen('i_glanz', q, h, .0085, -.0060, .0036, .0070)
     # Tastfelder auf den Flügeln
-    for s in (1, -1):
-        p = rund(FELD_L, [.0045, .005, .02, .0035, .03, .0035, .006]); p = p if s > 0 else (p * [-1, 1])[::-1]; pad = W.vieleck(p); hp = lambda x, y: h(x, y) + .0068; z = lambda x, y, zz: W._zug(pad(x, y) - .0001, zz - hp(x, y), .0032, .0013); a, b = ((-.170, -.076), (.076, .170))[0 if s > 0 else 1]; n += W.netzhaut(z, (a, -.042, -.014), (b, .020, .022), .0020, 1500, 'c_feld')
+    for s in (1, -1): p = rund(FELD_L, [.0045, .005, .02, .0035, .03, .0035, .006]); p = p if s > 0 else (p * [-1, 1])[::-1]; n += kissen('c_feld', Polygon(p).buffer(0), h, .0100, .0060, .0011, .0060)
     # Stern im Ring auf dunklem Grund
     o = (NABE[0] - .0015, -.0180); hs = .0130
     n.dreh('i_chrom', [(.0338, hs - .0030), (.0338, hs + .0012), (.0345, hs + .0024), (.0356, hs + .0028), (.0366, hs + .0022), (.0372, hs + .0006), (.0372, hs - .0040)], ort=(*o, 0), n=56, winkel=60); n.prisma('c_nabe', Point(*o).buffer(.0342, 24), hs - .004, hs - .0004, 0, unten=False)
     from anbau import stern
     n.anhang(stern(.0350, 0, 0, 'i_chrom', .0042), rahmen((*o, hs - .0004), (-1, 0, 0), (0, 0, 1), (0, 1, 0)))
+    return n
+
+
+@gemerkt('volant', 'brett', 'karosse', 'anbau')
+def griffleder(nu=15, nv=15):
+    """Hauchdünne Lage mit den Löchern des Griffleders links und rechts zwischen den Nähten (Stoff 'leder_loch', Bild wiederholt sich alle 12 mm)."""
+    f = kranz_leder(); w0 = np.arcsin(.1055 / R); n = Netz()
+    for s in (1, -1):
+        w = np.linspace(-w0, w0, nu); t = np.radians(np.linspace(-62, 206, nv)); q = np.stack([np.stack([s * np.cos(a) * (R + .0150 * np.cos(t)), np.sin(a) * (R + .0150 * np.cos(t)), .0168 * np.sin(t)], -1) for a in w]); P = W.anlegen(f, q.reshape(-1, 3), 8); N = einheit(W.gradient(f, P)); u, v = np.meshgrid(w * R / .012, t * .0160 / .012, indexing='ij'); n.flaeche('leder_loch', (P + N * .00022).reshape(nu, nv, 3), uv=np.stack([u, v], -1), nach=(0, 0, 1), winkel=80)
     return n
 
 

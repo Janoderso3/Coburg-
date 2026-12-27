@@ -1,4 +1,4 @@
-"""Baut das OMSI-2-Paket des Vito. Aufruf: python paket.py <Zielordner> [modell] [texturen] [fahrzeug] (ohne Angabe: alles)"""
+"""Baut das OMSI-2-Paket des Vito. Aufruf: python paket.py <Zielordner> [modell] [texturen] [fahrzeug] (ohne Angabe: alles; farben = nur die Farbtafel)"""
 import os, sys, time, pickle, shutil
 import numpy as np
 from PIL import Image
@@ -18,9 +18,9 @@ def teile():
         i = len(texte); texte.append(dict(var=var, schrift=schrift, breite=tb, hoehe=th, bunt=0, farbe=farbe, lage={'m': 0, 'l': 1, 'r': 2}[al]))
         for j, w in enumerate(sw): T.append(Teil(name.lower() + (f'_{w}' if len(sw) > 1 else ''), n, 2, None, (), (sv, w), None, zusatz=dict(text=i, nummer=i), innen=True))
     # Kennzeichen vorn und hinten, Zielanzeige
-    i = len(texte); texte.append(dict(var='Kennz_Text', schrift='Vito_Kennz_128', breite=1024, hoehe=128, bunt=1, farbe=(0, 0, 0), lage=1))
+    i = len(texte); texte.append(dict(var='Kennz_Text', schrift='Vito_Kennz_128', breite=1024, hoehe=128, bunt=1, farbe=(0, 0, 0), lage=0))
     for k, e in (('v', None), ('h', 'heckklappe')):
-        q = next(t for t in T if t.name == 'kennz_' + k).netz; P, U = q.P, q.U; n = Netz(); u0, u1, b = 112 / 1024, 1008 / 1024, 128 / 216 * 1.0; X = lambda u, v: A([P[A(U)[:, 0].argmin()] * 0]) ; a = _ebene(P, U); qu = A([[a(u, v) for v in (.20, .20 + .72)] for u in (u0, u1)]); s = (u1 - u0) * .52 / (.72 * .110) * 128 / 1024; uv = A([[(0, 0), (0, 1)], [(s, 0), (s, 1)]]); nn = q.N.mean(0); n.flaeche('text', qu + nn * .0008, uv=uv, winkel=20, nach=tuple(nn)); T.append(Teil('kennz_text_' + k, n, 7, e, zusatz=dict(text=i, nummer=i)))
+        q = next(t for t in T if t.name == 'kennz_' + k).netz; P, U = q.P, q.U; n = Netz(); u0, u1, b = 112 / 1024, 1008 / 1024, 128 / 216 * 1.0; X = lambda u, v: A([P[A(U)[:, 0].argmin()] * 0]) ; a = _ebene(P, U); qu = A([[a(u, v) for v in (.20, .20 + .72)] for u in (u0, u1)]); s = (u1 - u0) * .52 / (.72 * .110) * 128 / 1024; uv = A([[(.5 - s / 2, 0), (.5 - s / 2, 1)], [(.5 + s / 2, 0), (.5 + s / 2, 1)]]); nn = q.N.mean(0); n.flaeche('text', qu + nn * .0008, uv=uv, winkel=20, nach=tuple(nn)); T.append(Teil('kennz_text_' + k, n, 7, e, zusatz=dict(text=i, nummer=i)))
     i = len(texte); texte.append(dict(var='Ziel_Anzeige', schrift='Vito_LED_16', breite=512, hoehe=16, bunt=0, farbe=(200, 240, 60), lage=1)); z = next(t for t in T if t.name == 'zieltext'); z.zusatz = dict(text=i, nummer=i); z.netz.setze(U=z.netz.U * [96 / 512, 1])
     licht.anwenden(T); bau.strasse(T); h = verschiebe(0, 0, omsi.S0)
     for t in T:
@@ -70,7 +70,7 @@ def schreibe_text(datei, zeilen):
 def bilder():
     """Alle Bilder des Pakets: Name → PIL-Bild."""
     leer = lambda: Image.new('RGBA', (8, 8), (255, 255, 255, 0)); B = bau.bilder(); [B.pop(k) for k in ('vito_rad', 'vito_spiegel')]; B.update(anzeigen.alle()); t = symbole.tafel(); B['vito_symbole'] = t; d = Image.new('RGBA', t.size, (10, 10, 12, 0)); d.putalpha(t.getchannel('A')); B['vito_symbole_d'] = d
-    B.update(zusatz.regenbilder()); B.update(vito_schatten=licht.schattenbild(), vito_linien=zusatz.linienbild(), vito_halt=zusatz.halttext().resize((512, 128), Image.LANCZOS), umgebung=zusatz.umgebung(), vito_klick=leer(), vito_text=leer(), vito_ziel=leer(), vito_kennz=B['vito_kennz'].resize((1024, 256), Image.LANCZOS)); return B
+    B.update(zusatz.regenbilder()); B.update(vito_schatten=licht.schattenbild(), vito_leder=licht.lederbild(), vito_linien=zusatz.linienbild(), vito_halt=zusatz.halttext().resize((512, 128), Image.LANCZOS), umgebung=zusatz.umgebung(), vito_klick=leer(), vito_text=leer(), vito_ziel=leer(), vito_kennz=B['vito_kennz'].resize((1024, 256), Image.LANCZOS)); return B
 
 
 def _dds(auftrag):
@@ -99,5 +99,6 @@ def fahrzeug(ziel):
 if __name__ == '__main__':
     ziel, was = sys.argv[1], set(sys.argv[2:]) or {'modell', 'texturen', 'fahrzeug'}; t0 = time.time(); zeit = lambda *a: print(*a, f'{time.time() - t0:.1f} s', flush=True)
     if 'modell' in was: T, texte = teile(); z, L = modell(T, texte, ziel); zeit('Teile', len(T), 'Texte', len(texte), z)
+    if 'farben' in was: dds.schreibe_roh(os.path.join(ziel, FZ, 'Texture', 'farben.dds'), __import__('stoffe').farbtafel()); zeit('Farbtafel')
     if 'texturen' in was: g = texturen(ziel); zeit('Texturen', len(g), f'{sum(g.values()) / 1e6:.0f} MB')
     if 'fahrzeug' in was: osc, b, u = fahrzeug(ziel); zeit('Skripte', len(osc), 'Befunde', len(b)); print('\n'.join(b))

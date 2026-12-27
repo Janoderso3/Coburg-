@@ -541,9 +541,9 @@ def raender(n, tol=2e-5):
     return ketten
 
 
-def kante(n, tiefe=.012, rund_=.0015, mat=None, wo=None, richtung=None, mats=None):
+def kante(n, tiefe=.012, rund_=.0015, mat=None, wo=None, richtung=None, tief=None):
     """Den offenen Rand eines Blechs nach innen umlegen (Blechdicke, sichtbar in Fugen und Fensterausschnitten).
-    wo(P)->bool wählt Randpunkte; richtung: fester Vektor statt der negativen Normalen."""
+    wo(P)->bool wählt Randpunkte; richtung: fester Vektor statt der negativen Normalen; tief: eigener Stoff hinter der Rundung (dunkle Fuge)."""
     aus = Netz(); P, N = n.P, n.N
     if len(P) == 0: return aus
     M = {}; T = n.T
@@ -560,10 +560,9 @@ def kante(n, tiefe=.012, rund_=.0015, mat=None, wo=None, richtung=None, mats=Non
         g = np.ones(len(p) - 1, bool)
         if wo is not None: w = A(wo(p)); g = w[:-1] & w[1:]
         if not g.any(): continue
-        m = mat or n.mats[M[k[0]]]; kk = len(p); R = len(ringe); PP = np.concatenate(ringe); NN = np.concatenate(nor); TT = []
-        for a in range(R - 1):
-            for i in np.nonzero(g)[0]: x, y = a * kk + i, a * kk + i + 1; TT += [(x, x + kk, y + kk), (x, y + kk, y)]
-        aus.dazu(PP, TT, m, NN)
+        m = mat or n.mats[M[k[0]]]; kk = len(p); R = len(ringe); PP = np.concatenate(ringe); NN = np.concatenate(nor); teil = lambda a: [t for i in np.nonzero(g)[0] for x, y in [(a * kk + i, a * kk + i + 1)] for t in ((x, x + kk, y + kk), (x, y + kk, y))]
+        if tief and R > 2: aus.dazu(PP[:-kk], sum((teil(a) for a in range(R - 2)), []), m, NN[:-kk]); T2 = A(teil(R - 2)) - (R - 2) * kk; aus.dazu(PP[-2 * kk:], T2, tief, NN[-2 * kk:])
+        else: aus.dazu(PP, sum((teil(a) for a in range(R - 1)), []), m, NN)
     return aus
 
 
@@ -589,3 +588,24 @@ def richtung(n):
     P, N, U, T, M = n._zus()
     if len(T) == 0: return 1.0
     g = einheit(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])); return float(((g * N[T].mean(1)).sum(1) > 0).mean())
+
+
+# ---------------------------------------------------------------- gleichmäßig vernetzte Platten
+def ringpunkte(form, d):
+    """Rand einer Form (nur außen) in gleichmäßigen Schritten d; Ecken bleiben erhalten. Gegen den Uhrzeigersinn, ohne doppelten Endpunkt."""
+    c = A(shapely.geometry.polygon.orient(form, 1.0).exterior.coords)[:, :2]; P = []
+    for a, b in zip(c[:-1], c[1:]): l = np.linalg.norm(b - a); k = max(1, int(np.ceil(l / d - .2))); P += [a + (b - a) * i / k for i in range(k)] if l > 1e-7 else []
+    return A(P)
+
+
+def fuellung(rand, d):
+    """Fläche in einem Ring aus Randpunkten gleichmäßig füllen: (Punkte, Dreiecke); die ersten Punkte sind der Rand."""
+    from scipy.spatial import Delaunay
+    f = Polygon(rand).buffer(0); x0, y0, x1, y1 = f.bounds; h = d * .866; g = A([(x + d / 2 * (j % 2), y) for j, y in enumerate(np.arange(y0 + h / 2, y1, h)) for x in np.arange(x0, x1, d)]).reshape(-1, 2); g = g[shapely.contains_xy(f.buffer(-d * .55), g[:, 0], g[:, 1])]; P = np.r_[rand, g]; T = Delaunay(P).simplices; c = P[T].mean(1); T = T[shapely.contains_xy(f, c[:, 0], c[:, 1])]; a = P[T]; u, v = a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]; k = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]; T = np.where((k > 0)[:, None], T, T[:, [0, 2, 1]]); return P, T[np.abs(k) > 1e-10]
+
+
+def kissen(mat, form, h, oben, unten, fase, d=.006, stufen=3):
+    """Platte mit runder Kante, deren Höhe der Fläche h(x, y) folgt: oben = Dicke über h, unten = Tiefe darunter. Gleichmäßige Dreiecke, glatte Normalen."""
+    p = ringpunkte(form, d); t = einheit(np.roll(p, -1, 0) - np.roll(p, 1, 0)); o = np.c_[t[:, 1], -t[:, 0]]; hoch = lambda q: einheit(np.c_[-(h(q[:, 0] + 1e-4, q[:, 1]) - h(q[:, 0] - 1e-4, q[:, 1])) / 2e-4, -(h(q[:, 0], q[:, 1] + 1e-4) - h(q[:, 0], q[:, 1] - 1e-4)) / 2e-4, np.ones(len(q))]); P, N = [], []
+    for w, z in [(0, unten)] + [(w, oben - fase + fase * np.sin(w)) for w in np.linspace(0, np.pi / 2, stufen + 1)]: q = p - o * (fase * (1 - np.cos(w))); P.append(np.c_[q, h(q[:, 0], q[:, 1]) + z]); N.append(einheit(np.c_[o, np.zeros(len(o))] * np.cos(w) + hoch(q) * np.sin(w)))
+    n = Netz(); k = len(p); T = np.concatenate([[(r * k + i, r * k + (i + 1) % k, (r + 1) * k + (i + 1) % k) for i in range(k)] + [(r * k + i, (r + 1) * k + (i + 1) % k, (r + 1) * k + i) for i in range(k)] for r in range(len(P) - 1)]); n.dazu(np.concatenate(P), T, mat, np.concatenate(N)); q, T = fuellung(P[-1][:, :2], d); return n.dazu(np.c_[q, h(q[:, 0], q[:, 1]) + oben], T, mat, hoch(q))

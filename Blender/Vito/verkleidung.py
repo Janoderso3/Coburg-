@@ -57,21 +57,29 @@ def naht(p, b=.0013, zu=False, mat='c_fuge', hoch=.0005, licht=True):
     return n
 
 
+MUSCHEL = bogen([(.8420, .9900), (.8200, .9775), (.7800, .9750), (.7280, .9865), (.7010, 1.0060), (.6930, 1.0255), (.7040, 1.0330), (.7360, 1.0370), (.80, 1.0400), (.8400, 1.0300), (.8500, 1.0080)])
+
+
+MUSCHEL_U = kurve([(.8440, .9935), (.8320, .9830), (.8100, .9765), (.7800, .9752), (.7520, .9800), (.7280, .9868), (.7090, .9985), (.6975, 1.0120), (.6930, 1.0250), (.6985, 1.0318), (.7070, 1.0335)], 4)
+
+
 def auge():
     """Schwarz glänzendes Feld mit Chromrand, Griffschale; der Öffner selbst ist beweglich (oeffner)."""
     um = W.vieleck(AUGE); platte = lambda x, y, z: W._zug(um(y, z) + .0010, x - _x0(y) - .016, .0175, .0022); schale = W.ei((.8130, .8050, 1.0000), .0330, .1960, .0430); tief = W.ei((.8380, .7620, 1.0100), .0240, .0720, .0320)
-    f = W.minus(.007, platte, schale); f = W.minus(.007, f, tief); n = W.netzhaut(f, (.812, .625, .925), (.875, 1.045, 1.066), .0024, 2800, 'i_glanz', lambda P: P[:, 0] < .8645)
-    p = dicht(np.asarray(Polygon(AUGE).buffer(-.0012).exterior.coords)[:-1], .012, True); n.zug('i_chrom', [(np.cos(a) * .0016, np.sin(a) * .0016) for a in np.linspace(0, 2 * np.pi, 6, endpoint=False)], np.r_[(q := np.c_[_x0(p[:, 0]) - .0012, p]), q[:1]], oben=(-1, 0, 0))
-    # Griffmuschel: grauer Löffel unter dem Öffner
-    mu = W.vieleck(bogen([(.8420, .9900), (.8200, .9775), (.7800, .9750), (.7280, .9865), (.7010, 1.0060), (.6930, 1.0255), (.7040, 1.0330), (.7360, 1.0370), (.80, 1.0400), (.8400, 1.0300), (.8500, 1.0080)])); a = lambda x, y, z: W._zug(mu(y, z), x - .846, .0200, .003); b = W.ei((.8250, .7690, 1.0190), .0320, .0700, .0350); g = W.minus(.0025, a, b, W.ebene((.8300, .7600, 1.0120), (-.55, -.20, -1.))); n += W.netzhaut(W.schnitt(.002, a, lambda x, y, z: -b(x, y, z), lambda x, y, z: (z - 1.0290 + .16 * (y - .72)) * .9), (.822, .680, .965), (.8700, .860, 1.050), .0027, 900, 'c_mitte', lambda P: P[:, 0] < .8640); return n
+    mu = W.vieleck(MUSCHEL); f = W.minus(.007, platte, schale); f = W.minus(.007, f, tief); f = W.minus(.0015, f, lambda x, y, z: W._zug(mu(y, z) + .0010, x - .831, .0300, .001)); n = W.netzhaut(f, (.812, .625, .925), (.875, 1.045, 1.066), .0024, 2800, 'i_glanz', lambda P: P[:, 0] < .8645)
+    p = dicht(np.asarray(Polygon(AUGE).buffer(-.0012).exterior.coords)[:-1], .012, True); t = np.roll(p, -1, 0) - np.roll(p, 1, 0); hz = t[:, 0] / np.linalg.norm(t, axis=1); hz *= 1 if Polygon(p).exterior.is_ccw else -1; b = np.where(hz < 0, 1.15 - .95 * hz, 1.15 - .45 * hz); n.zug('i_alu', [(np.cos(a) * .0015, np.sin(a) * .0015) for a in np.linspace(0, 2 * np.pi, 7, endpoint=False)], np.r_[(q := np.c_[_x0(p[:, 0]) - .0010, p]), q[:1]], oben=(-1, 0, 0), skala=np.r_[b, b[:1]], winkel=60)
+    # Griffmuschel: grauer Löffel als Sichel vom Fuß des Öffners nach hinten oben, Rand bündig in der Blende
+    g = W.minus(.007, platte, schale); r = dicht(MUSCHEL_U, .005); t = einheit(np.gradient(r, axis=0)); o = np.c_[-t[:, 1], t[:, 0]]; m = A([.772, 1.018]); o *= np.sign(((r - m) * o).sum(1).mean()); P = []; k = np.clip(np.linspace(0, 1, len(r)) / .16, 0, 1) * np.clip(np.linspace(1, 0, len(r)) / .10, 0, 1)
+    for s, d in ((-.075, .0010), (-.05, -.0010), (.0, -.0013), (.08, .0012), (.24, .0064), (.44, .0112), (.62, .0146)): q = r + (m - r) * (s * np.where(s > 0, .35 + .65 * k, 1))[:, None]; x = W.auf(g, np.c_[np.full(len(q), .80), q], (1, 0, 0))[:, 0]; P.append(np.c_[x + d * np.where(d > .0011, .3 + .7 * k, 1), q])
+    n.flaeche('c_mitte', np.stack(P), winkel=70, nach=(-1, 0, 0)); return n
 
 
 @gemerkt('verkleidung', 'brett', 'karosse', 'innen')
 def oeffner():
     """Türöffner in Chrom: (Netz, Drehpunkt); die Achse steht senkrecht am vorderen Ende."""
-    form = W.vieleck(A(rund([(.8700, 1.0290), (.7930, 1.0385), (.7710, 1.0010), (.7790, .9925), (.8200, .9905), (.8560, 1.0100)], [.008, .010, .006, .006, .016, .016]))); innen = W.vieleck(A(rund([(.8570, 1.0245), (.8000, 1.0315), (.7850, 1.0040), (.8180, .9985), (.8460, 1.0130)], [.006, .007, .006, .010, .012])))
-    lage = lambda y: .8290 + .0040 * np.cos((y - .82) * 36); f = lambda x, y, z: W._zug(form(y, z), x - lage(y), .0034, .0024); g = W.minus(.0008, f, lambda x, y, z: np.maximum(innen(y, z), x - lage(y) + .0022)); n = W.netzhaut(g, (.814, .764, .984), (.844, .878, 1.045), .0018, 1500, 'i_chrom')
-    m = n.P[n.T].mean(1); w = (innen(m[:, 1], m[:, 2]) < .0004) & (m[:, 0] < lage(m[:, 1]) - .0010); q = n.auswahl(~w); q += n.auswahl(w).umbenannt(i_chrom='c_silber'); return q, A([.834, .872, 1.018])
+    form = W.vieleck(A(rund([(.8700, 1.0290), (.7930, 1.0385), (.7710, 1.0010), (.7790, .9925), (.8200, .9905), (.8560, 1.0100)], [.008, .010, .006, .006, .016, .016]))); INNEN = A(rund([(.8570, 1.0245), (.8000, 1.0315), (.7850, 1.0040), (.8180, .9985), (.8460, 1.0130)], [.006, .007, .006, .010, .012])); innen = W.vieleck(INNEN)
+    lage = lambda y: .8290 + .0040 * np.cos((y - .82) * 36); f = lambda x, y, z: W._zug(form(y, z), x - lage(y), .0034, .0024); g = W.minus(.0008, f, lambda x, y, z: np.maximum(innen(y, z), x - lage(y) + .0022)); n = W.netzhaut(g, (.814, .764, .984), (.844, .878, 1.045), .0014, 2200, 'i_chrom')
+    m = n.P[n.T].mean(1); i, q = schneide(n, Polygon(INNEN).buffer(-.0006), lambda P: P[:, 1:3], m[:, 0] < lage(m[:, 1]) + .0010)[:2]; q += i.umbenannt(i_chrom='c_mitte'); return q, A([.834, .872, 1.018])
 
 
 def lautsprecher():

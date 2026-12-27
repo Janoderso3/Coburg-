@@ -109,6 +109,9 @@ def seitenteile(S, V, H):
 
 
 # ---------------------------------------------------------------- Front
+LIPPE_V = Polygon([(-1, 0), (2, 0), (2, .2745), (.845, .2745), (.70, .2680), (.45, .2635), (-1, .2635)]); LIPPE_H = .2150      # darunter bleiben die Stoßfänger immer dunkel
+
+
 def frontteile(V):
     D = {}; v = aussen(V, U.VORN_OBEN.buffer(.0015), YZ); v = aussen(v, U.BOGEN_V, YZ); v = aussen(v, U.KOTFL.buffer(G, join_style=2), YZ); v = innen(v, box(1.7, 0, 3, 3), YZ)
     lampe = innen(v, U.LAMPE.buffer(-.0010), XZ); v = aussen(v, U.LAMPE.buffer(.0030), XZ); D['lampe_glas'] = lampe.umbenannt(plaste='klarglas')
@@ -118,7 +121,7 @@ def frontteile(V):
     slots = [bahn(.4335, .0085, .430), bahn(.4110, .0150, .405), bahn(.3870, .0095, .352, .034)]; rip = [Polygon([(np.interp(z, [.44, .47, .50, .54], [.365, .392, .418, .436]), z), (np.interp(z, [.44, .47, .50, .54], [.447, .470, .492, .515]), z), (np.interp(z, [.44, .47, .50, .54], [.447, .470, .492, .515]), z + .0032), (np.interp(z, [.44, .47, .50, .54], [.365, .392, .418, .436]), z + .0032)]) for z in np.arange(.4585, .536, .0128)]
     D['maul'] = aussen(m, unary_union(slots + rip), XZ); D['maul_schlitze'] = slots; D['maul_rippen'] = rip
     a, st = schneide(st, U.SCHLITZ, XZ)[:2]; D['schlitzflaeche'] = a; rf, st = schneide(st, U.RIPPE, XZ)[:2]; D['rippenflaeche'] = rf
-    D['stoss_v'] = st; return D
+    li, st = schneide(st, LIPPE_V, XZ)[:2]; st = st.umbenannt(plaste='lack_v'); st += li; D['stoss_v'] = st; return D
 
 
 # ---------------------------------------------------------------- Heck
@@ -131,13 +134,17 @@ def heckteile(H, B):
     glas, oben = schneide(oben, U.HFENSTER, XZ)[:2]; g, r = schneide(glas, U.HFENSTER.buffer(-.045), XZ)[:2]; D['heck_glas'] = g.umbenannt(lack_h='glas'); D['heck_rand'] = r.umbenannt(lack_h='scheibenrand')
     b3, oben = schneide(oben, U.BREMS3, XZ)[:2]; D['brems3'] = b3.umbenannt(lack_h='rotglas'); D['klappe_oben'] = oben; D['klappe_unten'] = unten
     # Stoßfänger
-    b = aussen(B, U.KLAPPE_INNEN.buffer(G), XZ); b = innen(b, box(0, 0, 2, .7230), XZ); unten = Polygon(np.r_[U.NAHT_H, [(-1.80, .0), (-9, .0), (-9, .80), (-2.52, .80)]]); b = innen(b, unten.buffer(-G), YZ); b = aussen(b, U.BOGEN_H, YZ)
-    return D, b
+    b = aussen(B, U.KLAPPE_INNEN.buffer(G), XZ); b = innen(b, box(0, 0, 2, .7230), XZ); unten = Polygon(np.r_[U.NAHT_H, [(-1.80, .0), (-9, .0), (-9, .80), (-2.52, .80)]]); b = innen(b, unten.buffer(-G), YZ); b = aussen(b, U.BOGEN_H, YZ); return D, _lippe(b, 'lack_h')
 
 
 def stoss_seite(S, H):
     """Seitlicher Teil des hinteren Stoßfängers (gehört zur Seitenfläche, y > -2,42)."""
-    unten = Polygon(np.r_[U.NAHT_H, [(-1.80, .0), (-9, .0), (-9, .725)]]); w = innen(S, unten.buffer(-G), YZ); return aussen(w, U.BOGEN_H, YZ).umbenannt(lack_s='plaste')
+    unten = Polygon(np.r_[U.NAHT_H, [(-1.80, .0), (-9, .0), (-9, .725)]]); w = innen(S, unten.buffer(-G), YZ); return _lippe(aussen(w, U.BOGEN_H, YZ).umbenannt(lack_s='plaste'), 'lack_s')
+
+
+def _lippe(n, lack):
+    """Hinterer Stoßfänger: oben Lack, unten dunkle Lippe."""
+    li, st = schneide(n, box(-9, 0, 9, LIPPE_H), XZ)[:2]; st = st.umbenannt(plaste=lack); st += li; return st
 
 
 # ---------------------------------------------------------------- Haube, Scheibe, Dach
