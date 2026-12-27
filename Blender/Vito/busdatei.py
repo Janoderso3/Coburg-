@@ -15,8 +15,8 @@ def xyz(*p): return [z(round(float(v), 4)) for v in H(*p)]
 
 
 # ---------------------------------------------------------------- .bus
-KAMERA = [('Fahrersitz', (-.432, .30, 1.47), 58, 5, -6, ''), ('Instrumente und Zielanzeige', (-.420, .42, 1.42), 40, 1, -22, ''), ('Mittelkonsole und Bildschirm', (-.30, .36, 1.40), 48, 32, -30, ''), *([('IVU Fahrscheindrucker', (-.13, .42, 1.37), 38, 45, -30, '[view_ticketselling]')] if IVU else []), ('Fahrplan', (-.30, .40, 1.42), 46, 22, -26, '[view_schedule]'),
-          ('Linker Spiegel', (-.432, .28, 1.45), 26, -49, -11, ''), ('Rechter Spiegel', (-.432, .28, 1.45), 26, 53, -11, ''), ('Blick zur Schiebetür', (-.36, .22, 1.47), 62, 128, -14, ''), ('Dachbedieneinheit', (-.36, .10, 1.40), 46, 28, 22, '')]
+KAMERA = [('Fahrersitz', (-.432, .30, 1.47), 58, 5, -6, ''), ('Instrumente und Zielanzeige', (-.420, .42, 1.42), 40, 1, -22, ''), ('Mittelkonsole und Bildschirm', (-.02, .42, 1.273), 46, 2, -29, ''), *([('IVU Fahrscheindrucker', (-.13, .42, 1.37), 38, 45, -30, '[view_ticketselling]')] if IVU else []), ('Fahrplan', (-.30, .40, 1.42), 46, 22, -26, '[view_schedule]'),
+          ('Linker Spiegel', (-.432, .28, 1.45), 26, -49, -11, ''), ('Rechter Spiegel', (-.432, .28, 1.45), 26, 53, -11, ''), ('Blick zur Schiebetür', (-.36, .22, 1.47), 62, 128, -14, ''), ('Dachbedieneinheit', (-.01, .33, 1.353), 42, 0, 47, ''), ('Fahrertür und Lichtschalter', (-.64, .46, 1.153), 46, -8, -22, '')]
 MITFAHRER = [('Beifahrer außen', (.60, .26, 1.45), 60, -8, -6), ('Beifahrer Mitte', (.21, .26, 1.45), 60, 0, -6)] + [(f'Reihe {r + 1} {n}', (x, y + .17, 1.44), 62, s, -5) for r, R in enumerate((Z.REIHE1, Z.REIHE2)) for (x, y), n, s in zip(R, ('links', 'Mitte', 'rechts'), (12, 0, -12))]
 # Spiegel: 0 links, 1 rechts, 2 Innenspiegel, 3 Rückfahrkamera (Nummer = Textur reflexionN.bmp)
 SPIEGEL = [((-1.03, 1.02, 1.17), 38, 191, -5), ((1.03, 1.02, 1.17), 38, 169, -5), ((0, 1.02, 1.62), 42, 180, -4), (W.KAM['ort'], W.KAM['fov'], 180, W.KAM['neig'])]

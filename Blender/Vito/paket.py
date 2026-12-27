@@ -97,8 +97,9 @@ def fahrzeug(ziel):
 
 
 if __name__ == '__main__':
-    ziel, was = sys.argv[1], set(sys.argv[2:]) or {'modell', 'texturen', 'fahrzeug'}; t0 = time.time(); zeit = lambda *a: print(*a, f'{time.time() - t0:.1f} s', flush=True)
+    ziel, was = sys.argv[1], set(sys.argv[2:]) or {'modell', 'texturen', 'fahrzeug', 'klang'}; t0 = time.time(); zeit = lambda *a: print(*a, f'{time.time() - t0:.1f} s', flush=True)
     if 'modell' in was: T, texte = teile(); z, L = modell(T, texte, ziel); zeit('Teile', len(T), 'Texte', len(texte), z)
     if 'farben' in was: dds.schreibe_roh(os.path.join(ziel, FZ, 'Texture', 'farben.dds'), __import__('stoffe').farbtafel()); zeit('Farbtafel')
     if 'texturen' in was: g = texturen(ziel); zeit('Texturen', len(g), f'{sum(g.values()) / 1e6:.0f} MB')
     if 'fahrzeug' in was: osc, b, u = fahrzeug(ziel); zeit('Skripte', len(osc), 'Befunde', len(b)); print('\n'.join(b))
+    if 'klang' in was: n, s = __import__('klang').schreibe(os.path.join(ziel, FZ, 'Sound')); zeit('Klänge', n, f'{s:.0f} s')
