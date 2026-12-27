@@ -5,6 +5,7 @@ from shapely.ops import unary_union
 from netz import *
 import form as F
 import umriss as U
+from merk import gemerkt
 
 A = np.asarray
 
@@ -142,29 +143,27 @@ def rueckleuchte(H):
 
 
 # ---------------------------------------------------------------- Spiegel
+SP_T = np.arctan(.477); SP_M = rahmen((1.0135, .9707, 1.1800), (np.cos(SP_T), -np.sin(SP_T), 0), (0, 0, 1))       # Ebene der Spiegelöffnung: u nach außen, v hoch, w nach hinten
+_sp = lambda p: np.c_[(A(p)[:, 0] - 1.0135) / np.cos(SP_T), A(p)[:, 1] - 1.1800]
+SP_RAND = _sp([(.9047, 1.2540), (.9140, 1.2630), (.9527, 1.2660), (1.001, 1.2612), (1.0499, 1.2490), (1.0813, 1.2325), (1.1015, 1.2105), (1.1165, 1.1825), (1.1225, 1.1563), (1.1175, 1.1330), (1.0963, 1.1010), (1.0870, 1.0975), (1.0362, 1.0977), (.966, 1.1002), (.9400, 1.1065), (.9290, 1.1190), (.9166, 1.1862)])
+SP_GLAS = _sp([(.9205, 1.2455), (.9265, 1.2512), (.9603, 1.2506), (1.0207, 1.2445), (1.0480, 1.2385), (1.0671, 1.2270), (1.0815, 1.2000), (1.0911, 1.1710), (1.0920, 1.1480), (1.0836, 1.1310), (1.0730, 1.1190), (1.0650, 1.1157), (1.0042, 1.1140), (.9553, 1.1155), (.9465, 1.1235), (.9346, 1.1726)])
+
+
+@gemerkt('anbau', 'brett', 'karosse')
 def aussenspiegel():
-    """Rechter Außenspiegel: Gehäuse, Fuß, Glas (eigenes Teil), Blinkleuchte. Liefert (gehaeuse, glas, blinker, mitte)."""
-    n = Netz(); s = np.r_[0, .03, .08, .16, .30, .48, .64, .78, .88, .95, .985, 1.0]; X = .905 + (1.122 - .905) * s
-    zo = np.interp(s, [0, .06, .3, .55, .75, .9, 1], [1.238, 1.2535, 1.2565, 1.2495, 1.2345, 1.206, 1.160]); zu = np.interp(s, [0, .06, .3, .6, .8, .93, 1], [1.112, 1.103, 1.0885, 1.0845, 1.0875, 1.099, 1.128]); yv = np.interp(s, [0, .1, .35, .65, .85, 1], [1.128, 1.150, 1.166, 1.158, 1.126, 1.040]); yh = np.interp(s, [0, .5, 1], [.968, .958, .964])
-    w = np.linspace(-90, 90, 13); P = []
-    for x, o, u, v, h in zip(X, zo, zu, yv, yh):
-        zm, a = (o + u) / 2, (o - u) / 2; r = []
-        for g in np.radians(w): c, si = np.cos(g), np.sin(g); r.append((x, h + .018 + (v - h - .018) * np.sign(c) * abs(c) ** .60, zm + a * np.sign(si) * abs(si) ** .68))
-        r = [(x, h, zm - a * .97), (x, h + .006, zm - a)] + r + [(x, h + .006, zm + a), (x, h, zm + a * .97)]; P.append(r)
-    P = A(P); n.flaeche('spiegelkappe', P, winkel=50, nach='aus')
-    # Rand hinten, Einfassung des Glases
-    ri = P[:, [0, -1]]; mitte = A([X.mean(), .966, (zo.mean() + zu.mean()) / 2]); ko = np.r_[P[:, -1], P[::-1, 0]]; ko2 = mitte + (ko - mitte) * [.945, 1, .925]; ko2[:, 1] = .9675; n.flaeche('glanz', np.stack([ko, ko2], 0), ring_v=True, nach=(0, -1, 0), winkel=30); ko3 = ko2 + [0, .014, 0]; n.flaeche('schwarz', np.stack([ko2 + (ko2 - mitte) * 1e-6, ko3], 0), ring_v=True, nach='aus', winkel=30); n.setze(T=n.T) 
-    k = len(P); n.flaeche('spiegelkappe', np.stack([P[0], np.tile(P[0].mean(0), (P.shape[1], 1))], 0), ring_v=True, winkel=60, nach=(-1, 0, 0)); n.flaeche('spiegelkappe', np.stack([P[-1], np.tile(P[-1].mean(0), (P.shape[1], 1))], 0), ring_v=True, winkel=60, nach=(1, 0, 0))
-    # Glas (eben, leicht versenkt)
-    f = Polygon(ko2[:, [0, 2]] * [1, 1]).buffer(-.0025).simplify(.0008); gl = Netz(); x0, z0, x1, z1 = f.bounds; m = rahmen((0, .9715, 0), (-1, 0, 0), (0, 0, 1), (0, -1, 0)); fs = Polygon(A(f.exterior.coords) * [-1, 1]).buffer(0)
-    Q, T = dreiecke(fs); p = np.c_[-Q[:, 0], np.full(len(Q), .9715), Q[:, 1]]; uv = np.c_[(-Q[:, 0] - x0) / (x1 - x0), (z1 - Q[:, 1]) / (z1 - z0)]; t = einheit(np.cross(p[T[0, 1]] - p[T[0, 0]], p[T[0, 2]] - p[T[0, 0]])); T = T if t[1] < 0 else T[:, [0, 2, 1]]; gl.dazu(p, T, 'spiegelglas', np.tile([0., -1, 0], (len(p), 1)), uv)
-    # Fuß zur Tür
-    fuss = [(.855, 1.118, 1.088), (.880, 1.112, 1.098), (.908, 1.100, 1.118), (.925, 1.092, 1.135)]; pr = [(.052 * np.cos(a), .026 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 17)[:-1]]; n.zug('spiegelkappe', pr, fuss, winkel=60)
+    """Rechter Außenspiegel nach dem Pressefoto: Gehäuse mit Fuß und Fuge, Glas (eigenes Teil), Blinkleuchte. Liefert (gehaeuse, glas, blinker, mitte, Grenzen)."""
+    import weich as W; from brett import bogen, stufe, band, dicht
+    ra, gl_ = W.vieleck(bogen(SP_RAND, 4)), W.vieleck(bogen(SP_GLAS, 4)); R, o = SP_M[:3, :3], SP_M[:3, 3]
+    def lokal(x, y, z): a, b, c = x - o[0], y - o[1], z - o[2]; return a * R[0, 0] + b * R[1, 0] + c * R[2, 0], a * R[0, 1] + b * R[1, 1] + c * R[2, 1], a * R[0, 2] + b * R[1, 2] + c * R[2, 2]
+    def kappe(x, y, z): u, v, w = lokal(x, y, z); t = np.clip(-w / .118, 0, 1.4); enger = .058 * t ** 2 * stufe(-.110, .030, u) - .050 * t * stufe(.0, -.110, u); return W._min_max(W._min_max(ra(u, v) + enger + .010 * t ** 2, -w - .118 + .30 * np.maximum(-u - .02, 0), .070), w, .007) * .93
+    fuss = W.plus(.020, W.stab((.845, 1.108, 1.105), (.930, 1.062, 1.128), .024, .030), W.stab((.845, 1.075, 1.112), (.930, 1.050, 1.128), .022, .028))
+    loch = lambda x, y, z: (lambda u, v, w: W._zug(gl_(u, v) - .0035, w - .043, .055, .002))(*lokal(x, y, z)); f = W.minus(.003, W.plus(.018, kappe, fuss), loch); n = W.netzhaut(f, (.835, .870, 1.070), (1.150, 1.160, 1.300), .0036, 3200, 'spiegelkappe', lambda P: P[:, 0] > .850)
+    m = n.P[n.T].mean(1); u, v, w = lokal(m[:, 0], m[:, 1], m[:, 2]); k = (gl_(u, v) < .0036) & (w > -.016); q = n.auswahl(~k); q += n.auswahl(k).umbenannt(spiegelkappe='schwarz'); n = q
+    p = dicht(bogen(SP_RAND, 4), .010, True); P = W.anlegen(f, o + np.c_[p * 1.0, np.full(len(p), -.021)] @ R.T, 8); n += band(P, einheit(W.gradient(f, P)), .0024, 'schwarz', .0006, True)
+    # Glas mit Knicklinie und Zeichen des Totwinkel-Warners
+    fs = Polygon(bogen(SP_GLAS, 4)).buffer(.0010).simplify(.0004); gl = Netz().platte('spiegelglas', fs, -.0085, mx=SP_M); li = _sp([(1.0512, 1.2360), (1.0563, 1.198), (1.0555, 1.1698), (1.0491, 1.1160)]); li = LineString(kurve(li, 5)).buffer(.0005).intersection(fs); n.platte('schwarz', li, -.0080, mx=SP_M); d = _sp([(1.0650, 1.1590), (1.0596, 1.1445), (1.0710, 1.1445)]); d = Polygon(d); n.platte('blinkhell', d, -.0080, mx=SP_M)
     # LED-Blinkleuchte außen an der Kappe
-    b = Netz(); i = slice(4, 11); z = (zu + (zo - zu) * .30)[i]; xx = X[i]; j = 5; PP = []
-    for d in (-.006, .006): 
-        zz = z + d; yy = [np.interp(c, P[a, 2:-2, 2], P[a, 2:-2, 1]) for a, c in zip(range(4, 11), zz)]; PP.append(np.stack([xx, A(yy) + .0015, zz], -1))
-    b.flaeche('blinkhell', np.stack(PP, 0), nach=(.2, 1, 0), winkel=60); return n, gl, b, mitte, (x0, x1, z0, z1)
+    u = np.linspace(-.030, .104, 20); Q = W.auf(f, o + np.c_[u, -.006 + .10 * u, np.full(20, -.24)] @ R.T, R[:, 2]); b = band(Q, einheit(W.gradient(f, Q)), .0105, 'blinkhell', .0011); e = np.c_[gl.P[:, 0], gl.P[:, 2]]; return n, gl, b, gl.P.mean(0), (e[:, 0].min(), e[:, 0].max(), e[:, 1].min(), e[:, 1].max())
 
 
 # ---------------------------------------------------------------- Griffe, Leuchte, Schiene

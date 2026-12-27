@@ -1,7 +1,7 @@
 """Setzt Innenraum, Cockpit, Sitze, Tasten und Geräte zu Teilen zusammen."""
 import numpy as np
 from netz import *
-import umriss as U, innen as I, cockpit as C, sitze as Z, ivu as V, tasten as Ta, zusatz as X
+import umriss as U, innen as I, cockpit as C, sitze as Z, ivu as V, tasten as Ta, zusatz as X, verkleidung as Vk
 from bau import Teil
 from ausstattung import IVU
 from shapely.geometry import box
@@ -14,7 +14,7 @@ def beide(n): q = Netz(); q += n; q += n.gespiegelt(); return q
 
 def tuer_kleider():
     """Verkleidungen und Schmalseiten, die mit den Türen mitgehen: Name der Tür → Netz."""
-    r = I.tuer_vorn(); r += I.tuerrand(A(U.TUER.exterior.coords)); s = I.tuer_schiebe(); s += I.tuerrand(A(U.SCHIEB.exterior.coords)); return dict(tuer_r=r, tuer_l=r.gespiegelt(), schiebetuer=s, heckklappe=I.heck_innen())
+    r = Vk.tuer_vorn(); r += I.tuerrand(A(U.TUER.exterior.coords)); s = I.tuer_schiebe(); s += I.tuerrand(A(U.SCHIEB.exterior.coords)); return dict(tuer_r=r, tuer_l=r.gespiegelt(), schiebetuer=s, heckklappe=I.heck_innen())
 
 
 def baue_innen():
@@ -24,7 +24,7 @@ def baue_innen():
     for n, q in tuer_kleider().items(): dazu('innen_' + n, q, 7, n)
     se = Netz(); se += Z.sitz_fahrer().kopie(verschiebe(*Z.FAHRER, Z.ZB)); se += Z.doppelsitz().kopie(verschiebe(*Z.DOPPEL, Z.ZB)); sh = Z.sitz_hinten()
     for q in Z.REIHE1 + Z.REIHE2: se += sh.kopie(verschiebe(*q, Z.ZB))
-    se.kasten_uv(.16, ['s_mitte']); dazu('sitze', se, 7); n, o = Z.armlehne(); m = verschiebe(*Z.FAHRER, Z.ZB); dazu('armlehne', n.kopie(m), 3, None, [dict(art='rot', ort=tuple(o + m[:3, 3]), achse=(1, 0, 0), var='Armlehne', faktor=78)], None, 'cp_armlehne')
+    dazu('sitze', se, 7); n, o = Z.armlehne(); m = verschiebe(*Z.FAHRER, Z.ZB); dazu('armlehne', n.kopie(m), 3, None, [dict(art='rot', ort=tuple(o + m[:3, 3]), achse=(1, 0, 0), var='Armlehne', faktor=78)], None, 'cp_armlehne')
     dazu('brett', C.armaturenbrett(), 7); g, gl = C.innenspiegel(); dazu('innenspiegel', g, 3); dazu('innenspiegelglas', X.spiegelbild(gl, (1, 0, 0), (0, 0, 1)), 2, zusatz=dict(spiegel='i'))
     t = Ta.alle(); T += t.T; t.symbolteile = []
     E = dict(brett=None, lenkrad='lenkrad', dach=None, raum=None, tuer='tuer_l')

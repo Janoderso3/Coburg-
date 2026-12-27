@@ -57,7 +57,12 @@ function schreibe(feld, t) {
 // ------------------------------------------------------------ Stoffe
 const KOPF = `uniform vec4 uLampOrt[4]; uniform vec3 uLampFarbe[4]; uniform mat4 uWagen; varying vec3 vWagen;`;
 export class Umfeld {            // gemeinsame Werte aller Stoffe des Wagens
-  constructor() { this.lampOrt = { value: [0, 1, 2, 3].map(() => new T.Vector4()) }; this.lampFarbe = { value: [0, 1, 2, 3].map(() => new T.Vector3()) }; this.env = { value: null }; this.envStark = { value: 1 }; this.himmel = { value: new T.Color(1, 1, 1) }; this.innen = { value: .75 }; }
+  constructor() { this.lampOrt = { value: [0, 1, 2, 3].map(() => new T.Vector4()) }; this.lampFarbe = { value: [0, 1, 2, 3].map(() => new T.Vector3()) }; this.env = { value: null }; this.envStark = { value: 1 }; this.himmel = { value: new T.Color(1, 1, 1) }; this.innen = { value: new T.Color(1, 1, 1) }; }      // innen: Tageslicht im Wagen (die Schatten stecken schon in den Farben)
+}
+
+// Tonwerte: bis 0,62 unverändert (dunkle Kunststoffe behalten ihre Zeichnung), darüber weich auslaufend
+export function tonwerte(r) {
+  T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', 'vec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure; vec3 h = .62 + .38 * (1. - exp(-(color - .62) / .38)); return mix(color, h, step(.62, color)); }'); r.toneMapping = T.CustomToneMapping;
 }
 
 function stoff(q, art, u, innen, map) {
@@ -67,9 +72,9 @@ function stoff(q, art, u, innen, map) {
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { uLampOrt: u.lampOrt, uLampFarbe: u.lampFarbe, uEnv: u.env, uEnvStark: u.envStark, uSkala: m.userData.skala, uInnen: u.innen });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWagen; varying vec3 vWelt; varying vec3 vNWelt;').replace('#include <project_vertex>', '#include <project_vertex>\nvWagen = position; vWelt = (modelMatrix * vec4(transformed, 1.)).xyz; vNWelt = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec4 uLampOrt[4]; uniform vec3 uLampFarbe[4]; uniform samplerCube uEnv; uniform float uEnvStark, uSkala, uInnen; varying vec3 vWagen, vWelt, vNWelt;`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec4 uLampOrt[4]; uniform vec3 uLampFarbe[4]; uniform samplerCube uEnv; uniform float uEnvStark, uSkala; uniform vec3 uInnen; varying vec3 vWagen, vWelt, vNWelt;`)
       .replace('#include <map_fragment>', `#include <map_fragment>\nfloat glanz = diffuseColor.a; ${art.alpha === 2 ? '' : 'diffuseColor.a = 1.;'} ${art.skala ? 'diffuseColor.a *= uSkala;' : ''}`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${innen && !eigen ? `{ reflectedLight.indirectDiffuse *= uInnen; vec3 nW = normalize(vNWelt); for (int i = 0; i < 4; i++) { vec3 d = uLampOrt[i].xyz - vWelt; float e = length(d), w = uLampOrt[i].w; float a = clamp(1. - e / (w * 2.2), 0., 1.); a *= a * (.35 + .65 * max(dot(nW, d / max(e, .01)), 0.)); reflectedLight.directDiffuse += diffuseColor.rgb * uLampFarbe[i] * a; } }` : ''}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${innen && !eigen ? `{ vec3 nW = normalize(vNWelt); reflectedLight.indirectDiffuse = diffuseColor.rgb * uInnen * (.92 + .08 * nW.y); for (int i = 0; i < 4; i++) { vec3 d = uLampOrt[i].xyz - vWelt; float e = length(d), w = uLampOrt[i].w; float a = clamp(1. - e / (w * 2.2), 0., 1.); a *= a * (.35 + .65 * max(dot(nW, d / max(e, .01)), 0.)); reflectedLight.directDiffuse += diffuseColor.rgb * uLampFarbe[i] * a; } }` : ''}`)
       .replace('#include <opaque_fragment>', `${spiegel ? `{ vec3 nW = normalize(vNWelt), bl = normalize(vWelt - cameraPosition); float c = clamp(dot(-bl, nW), 0., 1.), fr = pow(1. - c, 5.); vec3 r = reflect(bl, nW); vec3 e = textureCube(uEnv, vec3(-r.x, r.yz)).rgb * uEnvStark; ${glas ? `float f = (.05 + .70 * fr) * ${innen ? '.0' : '1.'}; outgoingLight = mix(outgoingLight * diffuseColor.a, e, f) / max(diffuseColor.a + (1. - diffuseColor.a) * f, .001); diffuseColor.a = diffuseColor.a + (1. - diffuseColor.a) * f;` : `float f = clamp(glanz * (.55 + 3.2 * fr), 0., 1.) * ${innen ? '.5' : '1.'}; outgoingLight = mix(outgoingLight, e, f);`} }` : ''}\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => ['w', innen, eigen, glas, spiegel, art.alpha, !!art.skala].join('_'); return m;

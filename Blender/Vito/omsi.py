@@ -29,6 +29,7 @@ def stoffart(m, zusatz):
     if m in ('symbol', 'symbol_d'): return ('vito_symbole.dds' if m == 'symbol' else 'vito_symbole_d.dds'), 'aufdruck'
     if m in ('symbol_an', 'halttext', 'linien'): return b + '.dds', 'druck_an'
     if m == 'schriftzug': return b + '.dds', 'schriftzug'
+    if m == 'schatten': return b + '.dds', 'schatten'
     if m.startswith('regen'): return b + '.dds', 'regen'
     if m in ('tft', 'mbux', 'ivu'): return f"{b}{zusatz.get('seite', 0)}.dds", 'anzeige'
     if s['durch'] == 2: return b + '.dds', 'glas'
@@ -36,16 +37,16 @@ def stoffart(m, zusatz):
     return b + '.dds', 'anzeige' if s['leucht'] >= 1 else 'fest'
 
 
-RANG = dict(fest=0, spiegel=0, leucht=1, anzeige=1, aufdruck=3, schriftzug=3, druck_an=4, text=5, zieltext=5, maske=6, glas=7, regen=8, klick=9)
-SATZ = dict(fest=((1, 1, 1, 1), (.10, .10, .10), (0, 0, 0), 25.), spiegel=((.25, .25, .25, 1), (0, 0, 0), (.75, .75, .75), 0.), leucht=((.0, .0, .0, 1), (0, 0, 0), (1, 1, 1), 0.), anzeige=((.12, .12, .12, 1), (0, 0, 0), (.86, .86, .86), 0.), aufdruck=((.90, .90, .90, 1), (0, 0, 0), (.16, .16, .16), 0.), schriftzug=((1, 1, 1, 1), (.4, .4, .4), (0, 0, 0), 30.),
+RANG = dict(fest=0, spiegel=0, leucht=1, anzeige=1, schatten=2, aufdruck=3, schriftzug=3, druck_an=4, text=5, zieltext=5, maske=6, glas=7, regen=8, klick=9)
+SATZ = dict(fest=((1, 1, 1, 1), (.10, .10, .10), (0, 0, 0), 25.), schatten=((0, 0, 0, 1), (0, 0, 0), (0, 0, 0), 0.), spiegel=((.25, .25, .25, 1), (0, 0, 0), (.75, .75, .75), 0.), leucht=((.0, .0, .0, 1), (0, 0, 0), (1, 1, 1), 0.), anzeige=((.12, .12, .12, 1), (0, 0, 0), (.86, .86, .86), 0.), aufdruck=((.90, .90, .90, 1), (0, 0, 0), (.16, .16, .16), 0.), schriftzug=((1, 1, 1, 1), (.4, .4, .4), (0, 0, 0), 30.),
             druck_an=((0, 0, 0, 1), (0, 0, 0), (1, 1, 1), 0.), text=((0, 0, 0, 1), (0, 0, 0), (1, 1, 1), 0.), zieltext=((0, 0, 0, 1), (0, 0, 0), (1, 1, 1), 0.), maske=((1, 1, 1, 1), (0, 0, 0), (0, 0, 0), 0.), glas=((1, 1, 1, 1), (.5, .5, .5), (0, 0, 0), 60.), regen=((1, 1, 1, 1), (.3, .3, .3), (0, 0, 0), 30.), klick=((1, 1, 1, 1), (0, 0, 0), (0, 0, 0), 0.))
 
 
 def stoffzeilen(tex, art, nr, zusatz):
     z = ['[matl]', tex, str(nr), '']
     if art in ('fest', 'glas') and tex in MIT_GLANZ: z += ['[matl_envmap]', ENV, zahl(MIT_GLANZ[tex]), '']
-    if art in ('aufdruck', 'druck_an', 'text', 'zieltext', 'maske', 'schriftzug', 'regen', 'klick', 'glas'): z += ['[matl_alpha]', '2', '']
-    if art in ('aufdruck', 'druck_an', 'text', 'zieltext', 'maske', 'schriftzug', 'regen', 'klick'): z += ['[matl_noZwrite]', '']
+    if art in ('schatten', 'aufdruck', 'druck_an', 'text', 'zieltext', 'maske', 'schriftzug', 'regen', 'klick', 'glas'): z += ['[matl_alpha]', '2', '']
+    if art in ('schatten', 'aufdruck', 'druck_an', 'text', 'zieltext', 'maske', 'schriftzug', 'regen', 'klick'): z += ['[matl_noZwrite]', '']
     if art in ('text', 'zieltext'): z += ['[useTextTexture]', str(zusatz['nummer']), '']
     if art == 'zieltext': z += ['[texcoordtransX]', 'Ziel_Lauf', '']
     if art == 'spiegel' and zusatz['spiegel'] in 'lr': q = zusatz['spiegel'].upper(); z += ['[texcoordtransX]', f'Spiegel_{q}X', '', '[texcoordtransY]', f'Spiegel_{q}Y', '']

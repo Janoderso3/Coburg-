@@ -47,3 +47,16 @@ def schreibe(datei, bild, alpha=None):
     kopf = struct.pack('<4sIIIIIII44xII4sIIIIIIIIII', b'DDS ', 124, 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000, h, w, len(st[0]), 0, len(st), 32, 4, b'DXT5' if alpha else b'DXT1', 0, 0, 0, 0, 0, 0x1000 | 0x8 | 0x400000, 0, 0, 0, 0); assert len(kopf) == 128, len(kopf)
     with open(datei, 'wb') as f: f.write(kopf); [f.write(s) for s in st]
     return len(kopf) + sum(map(len, st))
+
+
+def schreibe_roh(datei, bild):
+    """Bild ungepackt als A8R8G8B8 mit Mipmaps schreiben (für die Farbtafel: feine Verläufe ohne Stufen)."""
+    a = np.asarray(bild.convert('RGBA')).astype(np.float32); h, w = a.shape[:2]; st = []; k = a
+    while True:
+        st.append(np.round(k[..., [2, 1, 0, 3]]).astype(np.uint8).tobytes()); hh, ww = k.shape[:2]
+        if hh == 1 and ww == 1: break
+        if hh > 1: k = (k[0::2] + k[1::2]) / 2
+        if ww > 1: k = (k[:, 0::2] + k[:, 1::2]) / 2
+    kopf = struct.pack('<4sIIIIIII44xIIIIIIIIIIIII', b'DDS ', 124, 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x8, h, w, w * 4, 0, len(st), 32, 0x41, 0, 32, 0xff0000, 0xff00, 0xff, 0xff000000, 0x1000 | 0x8 | 0x400000, 0, 0, 0, 0); assert len(kopf) == 128, len(kopf)
+    with open(datei, 'wb') as f: f.write(kopf); [f.write(q) for q in st]
+    return len(kopf) + sum(map(len, st))

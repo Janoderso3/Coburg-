@@ -4,6 +4,7 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from symbole import zeichne, SYMBOLE
+from ausstattung import IVU
 
 INTER = '/usr/share/fonts/opentype/inter/Inter-%s.otf'
 _f = {}
@@ -228,10 +229,11 @@ def ledmaske(n=8, px=16):
     m = np.zeros((n * px, n * px, 4), np.uint8); m[..., :3] = 9; y, x = np.mgrid[0:px, 0:px] + .5; r = np.hypot(x - px / 2, y - px / 2); a = np.clip((r - px * .40) * 1.2 + .5, 0, 1) * 235 + 20 * (r < px * .4) * 0; m[..., 3] = np.tile(a, (n, n)).astype(np.uint8); return Image.fromarray(m, 'RGBA')
 
 
-def sitzstoff(n=512):
-    """Schwarzer Webstoff mit kleinen versetzten Rechtecken in zwei Grautönen (wiederholbar)."""
-    y, x = np.mgrid[0:n, 0:n]; r = np.random.default_rng(5); z = r.normal(0, 1, (n, n)); hoch, breit = 32, 64; j = y // hoch; u = (x + (j % 2) * breit // 2) % breit; v = y % hoch; i = ((x + (j % 2) * breit // 2) // breit) % (n // breit); t = r.uniform(0, 1, (n // hoch, n // breit)); g = 26 + 20 * (t[j % (n // hoch), i] > .45) + 6 * t[j % (n // hoch), i]
-    rand = (u < 4) | (v < 4); faden = np.where((x // 2 + y // 2) % 2 == 0, 5., -4.) + 3 * np.sin(x * math.pi / 4); g = np.where(rand, 13 + 2 * ((x + y) % 4 < 2), g + faden * .8) + z * 2.2; f = np.stack([g * .97, g * .99, g * 1.05], -1); return Image.fromarray(np.clip(f, 0, 255).astype(np.uint8), 'RGB')
+def sitzstoff(n=1024, sp=16, re=32):
+    """Schwarzer Webstoff nach dem Foto: schmale Spalten mit dunklen Trennfäden, darin kurze helle Querfäden in wechselnder Helligkeit (wiederholbar)."""
+    y, x = np.mgrid[0:n, 0:n]; r = np.random.default_rng(5); z = r.normal(0, 1, (n, n)); b, h = n / sp, n / re; i = (x / b).astype(int) % sp; u = x / b % 1; ver = r.integers(0, 2, sp) * .5 + r.uniform(-.12, .12, sp); q = y / h + ver[i]; j = np.floor(q).astype(int) % re; v = q % 1
+    hell = r.uniform(0, 1, (re, sp)); hell = np.where(hell > .62, .55 + .45 * (hell - .62) / .38, .16 + .30 * hell / .62)[j, i]; kante = lambda a, lo, hi, w: np.clip((a - lo) / w, 0, 1) * np.clip((hi - a) / w, 0, 1); faden = kante(u, .14, .88, .05) * kante(v, .30, .64, .10); grund = 24 + 5 * kante(u, .08, .94, .05) + 3.5 * np.sin(y * 2 * math.pi / (n / 128)) * kante(u, .08, .94, .05)
+    rille = 1 - kante(u, .035, .985, .045); g = grund * (1 - .62 * rille) + faden * hell * (62 + 7 * np.sin(x * 2 * math.pi / (n / 128))) + z * 2.; f = np.stack([g * .97, g * .99, g * 1.06], -1); return Image.fromarray(np.clip(f, 0, 255).astype(np.uint8), 'RGB')
 
 
 # ---------------------------------------------------------------- Veränderliche Textfelder
@@ -259,8 +261,8 @@ SEITE = dict(tft=(TW, TH), mbux=(MW, MH), ivu=(IW, IH), kunde=(296, 200))
 
 def alle():
     """Name → Bild, für die Texturen des Pakets."""
-    d = {'vito_kombi': kombi(), 'vito_ivu_kunde': kunde(), 'vito_fahrschein': fahrschein(), 'vito_ledmaske': ledmaske(), 'vito_stoff': sitzstoff()}
-    for k, q in (('vito_tft', tft_seiten()), ('vito_mbux', mbux_seiten()), ('vito_ivu', ivu_seiten())):
+    d = {'vito_kombi': kombi(), **({'vito_ivu_kunde': kunde(), 'vito_fahrschein': fahrschein()} if IVU else {}), 'vito_ledmaske': ledmaske(), 'vito_stoff': sitzstoff()}
+    for k, q in (('vito_tft', tft_seiten()), ('vito_mbux', mbux_seiten()), *([('vito_ivu', ivu_seiten())] if IVU else [])):
         for i, b in enumerate(q): d[f'{k}{i}'] = b
     return d
 

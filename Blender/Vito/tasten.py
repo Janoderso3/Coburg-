@@ -4,7 +4,7 @@ import numpy as np
 from shapely.geometry import Polygon, Point, box
 from shapely import affinity
 from netz import *
-import cockpit as C, brett as B, innen as I, ivu as V, anzeigen as Z
+import cockpit as C, brett as B, innen as I, ivu as V, anzeigen as Z, verkleidung as Vk
 from ausstattung import IVU
 from symbole import zelle_uv
 from bau import Teil
@@ -130,24 +130,33 @@ def dach(t):
     # Innenlicht hinten: zwei Leuchten im Himmel
     for i, y in enumerate((-.55, -1.70)): k = rahmen((0, y, 1.6985), (1, 0, 0), (0, -1, 0)); t.teil(f'innenleuchte_{i}', Netz().prisma('i_hell', rrecht(-.110, -.040, .110, .040, .012), -.01, .010, .004, mx=k).prisma('lampenglas_i', rrecht(-.095, -.028, .095, .028, .008), .008, .0125, .002, mx=k)); t.teil(f'innenleuchte_an_{i}', Netz().platte('licht_w', rrecht(-.092, -.025, .092, .025, .007), .0130, mx=k), None, (), None, ('Leuchte_Hinten', 1))
     # Anzeige „Wagen hält“ und Haltewunschtasten
-    k = rahmen((.0, .235, 1.655), (-1, 0, 0), (0, -.10, .995)); t.teil('haltanzeige', Netz().prisma('i_schwarz', rrecht(-.105, -.024, .105, .024, .005), -.020, 0, .003, mx=k)); t.teil('haltanzeige_an', Netz().platte('halttext', box(-.096, -.018, .096, .018), .0006, mx=k, uv=lambda q: np.c_[(q[:, 0] + .096) / .192, (.018 - q[:, 1]) / .036]), None, (), None, ('Haltewunsch', 1))
+    k = rahmen((.0, .235, 1.655), (1, 0, 0), (0, -.10, .995)); t.teil('haltanzeige', Netz().prisma('i_dunkel', rrecht(-.112, -.031, .112, .060, .012), -.030, 0, .009, mx=k, stufen=4).prisma('i_schwarz', rrecht(-.102, -.023, .102, .023, .004), -.002, .0004, .0003, mx=k, unten=False)); t.teil('haltanzeige_an', Netz().platte('halttext', box(-.096, -.018, .096, .018), .0006, mx=k, uv=lambda q: np.c_[(q[:, 0] + .096) / .192, (.018 - q[:, 1]) / .036]), None, (), None, ('Haltewunsch', 1))
     for i, (y, z) in enumerate(((.165, 1.06), (-1.075, 1.12))):
         for s, q in ((1, 'r'), (-1, 'l')):
             x = float(I.innenwand(y, z)) - .004; k = rahmen((s * x, y, z), (0, -s, 0), (0, 0, 1)); t.teil(f'haltetaste_{i}{q}', Netz().prisma('i_gelb', rrecht(-.022, -.034, .022, .034, .008), -.01, .012, .004, mx=k)); f = Point(0, .004).buffer(.0140, 14); t.taste(f'halt_{i}{q}', f, k, .0165, 'i_rot', 'halt', .0205, gruppe='raum', druck=.0025, tief=0, fase=.0015)
 
 
 def tuer(t):
-    """Schalterinsel in der Fahrertür und Klickflächen der Griffe."""
-    r = I.schalterinsel(); o = r[:3, 3] * [-1, 1, 1]; m = rahmen(o, (1, 0, 0), (0, 1, 0)); f = rundeck([(-.030, -.170), (.034, -.170), (.034, .100), (-.022, .100)], [.014, .014, .012, .018]); t.teil('insel', Netz().prisma('i_schwarz', f, -.030, .004, .003, mx=m, stufen=2), None, (), 'tuer_l'); kw = dict(gruppe='tuer', eltern='tuer_l')
-    for x, q in ((-.0125, 'l'), (.0175, 'r')):          # Fensterheber: vorn öffnen, hinten schließen
-        for y, w, sy in ((-.1105, 'auf', None), (-.1345, 'zu', None)): t.taste(f'fenster_{q}_{w}', rrecht(x - .0118, y - .0112, x + .0118, y + .0112, .003), m, .0095 if w == 'auf' else .0125, 'c_mitte', 'fenster' if w == 'auf' else None, .0125, druck=.0020, fase=.0015, **kw)
-    k = Point(.002, -.052); t.teil('spiegelfeld', Netz().prisma('c_mitte', k.buffer(.0245, 20), .002, .0062, .0012, mx=m), None, (), 'tuer_l')
+    """Schalterfeld in der Fahrertür, Fensterschalter der Beifahrertür, Türöffner und Klickflächen der Griffe."""
+    r = Vk.insel(); sp = A([-1., 1, 1]); m = rahmen(r[:3, 3] * sp, -r[:3, 0] * sp, r[:3, 1] * sp); kw = dict(gruppe='tuer', eltern='tuer_l'); n = Netz().prisma('c_feld', rrecht(-.0300, -.1215, .0265, .0600, .0070), -.014, .0012, .0008, mx=m, unten=False)
+    # Fensterheber in Silber: vorn drücken öffnet, hinten schließt; davor das schwarze Feld mit den Zeichen
+    for x, q in ((-.0152, 'l'), (.0118, 'r')):
+        for y0, y1, w, h in ((-.1035, -.0915, 'auf', .0062), (-.1170, -.1040, 'zu', .0088)): t.taste(f'fenster_{q}_{w}', rrecht(x - .0124, y0, x + .0124, y1, .0024), m, h, 'c_silber', None, druck=.0018, fase=.0016, **kw)
+        t.sym('tuer', 'fenster', x, -.0810, .0125, m, .0014)
+    for x, q, sy, led in ((-.0192, 'spiegel_l', 'spiegel', 'Spiegelwahl_L'), (-.0017, 'spiegel_klappen', 'spiegel_klapp', None), (.0158, 'spiegel_r', 'spiegel', 'Spiegelwahl_R')): t.taste(q, rrecht(x - .0081, -.0668, x + .0081, -.0510, .0020), m, .0034, 'i_schwarz', sy, .0118, so=(0, .0010), druck=.0012, fase=.0007, led=(0, -.0058, led, 'licht_o') if led else None, **kw)
+    # Spiegelversteller: silberner Ring, vier Richtungen
+    k = Point(-.0017, -.0205); n.prisma('c_silber', k.buffer(.0250, 28).difference(k.buffer(.0218, 28)), .0005, .0062, .0014, mx=m, unten=False, stufen=2); t.teil('insel', n, None, (), 'tuer_l')
     for w, sy, q in ((90, 'auf_p', 'auf'), (270, 'ab_p', 'ab'), (180, 'li_p', 'li'), (0, 're_p', 're')):
-        a = np.radians(w); g = k.buffer(.0225, 20).difference(k.buffer(.0055)).intersection(Polygon([k.coords[0]] + [(k.x + .05 * np.cos(a + d), k.y + .05 * np.sin(a + d)) for d in (-.76, 0, .76)])); t.taste('spiegel_' + q, g, m, .0072, 'c_mitte', None, druck=.0012, fase=.0006, tief=.002, **kw); t.sym('tuer', sy, k.x + .0145 * np.cos(a), k.y + .0145 * np.sin(a), .0080, m, .0075)
-    for x, y, q, sy, led in ((-.0140, -.012, 'spiegel_l', 'spiegel', 'Spiegelwahl_L'), (.0180, -.012, 'spiegel_r', 'spiegel', 'Spiegelwahl_R'), (.002, .014, 'spiegel_klappen', 'spiegel_klapp', None), (-.0115, .044, 'zv_zu', 'zu', 'Verriegelt'), (.0170, .044, 'zv_auf', 'auf', None), (.002, .076, 'tuer_heckklappe', 'heckklappe', 'Heck_LED')): b = .0118 if x != .002 else .0170; t.taste(q, rrecht(x - b, y - .0105, x + b, y + .0105, .003), m, .0085, 'c_mitte', sy, .0130, so=(0, .0012), druck=.0016, fase=.0012, led=(0, -.0078, led, 'licht_o') if led else None, **kw)
+        a = np.radians(w); g = k.buffer(.0214, 24).difference(k.buffer(.0052)).intersection(Polygon([k.coords[0]] + [(k.x + .05 * np.cos(a + d), k.y + .05 * np.sin(a + d)) for d in (-.77, 0, .77)])); t.taste('spiegel_' + q, g, m, .0044, 'i_schwarz', None, druck=.0012, fase=.0006, tief=.002, **kw); t.sym('tuer', sy, k.x + .0140 * np.cos(a), k.y + .0140 * np.sin(a), .0080, m, .0046)
+    for x, y, b, q, sy, led in ((-.0147, .0180, .0118, 'zv_zu', 'zu', 'Verriegelt'), (.0113, .0180, .0118, 'zv_auf', 'auf', None), (-.0017, .0420, .0248, 'tuer_heckklappe', 'heckklappe', 'Heck_LED')): t.taste(q, rrecht(x - b, y - .0092, x + b, y + .0092, .0024), m, .0036, 'i_schwarz', sy, .0130, so=(0, .0010), druck=.0014, fase=.0008, led=(0, -.0068, led, 'licht_o') if led else None, **kw)
+    # Beifahrertür: ein silberner Schalter
+    for y0, y1, w, h in ((-.0440, -.0320, 'auf', .0050), (-.0575, -.0445, 'zu', .0074)): t.teil('t_fenster_b_' + w, Netz().prisma('c_silber', rrecht(-.0100, y0, .0130, y1, .0024), -.004, h, .0016, mx=r, unten=False, stufen=2), 'cp_fenster_r_' + w, [dict(art='trans', achse=tuple(-r[:3, 2]), var='Taste_fenster_r_' + w, faktor=.0018)], 'tuer_r')
+    # Türöffner aus Chrom, drehen sich beim Ziehen
+    o, p = Vk.oeffner()
+    for s, q in ((1, 'r'), (-1, 'l')): t.teil('oeffner_' + q, o if s > 0 else o.gespiegelt(), 'cp_tuer_f' + q, [dict(art='rot', ort=(s * p[0], p[1], p[2]), achse=(0, 0, 1), var='Griff_F' + q.upper(), faktor=-s * 24.)], 'tuer_' + q)
     # Griffe: innen und außen
-    gr = Netz().quader('klick', (.05, .20, .07), (0, 0, 0)); x = float(I._tw(.70, .935)) - .01
-    for s, q in ((1, 'r'), (-1, 'l')): t.klick('griff_' + q, gr.kopie(verschiebe(s * x, .70, .935)), 'cp_tuer_f' + q, 'tuer_' + q); t.klick('aussen_' + q, Netz().quader('klick', (.07, .26, .08), (s * .955, .38, 1.027)), 'cp_tuer_f' + q, 'tuer_' + q, 1)
+    gr = Netz().quader('klick', (.05, .30, .085), (0, 0, 0)); x = .830
+    for s, q in ((1, 'r'), (-1, 'l')): t.klick('griff_' + q, gr.kopie(verschiebe(s * x, .810, 1.000)), 'cp_tuer_f' + q, 'tuer_' + q); t.klick('aussen_' + q, Netz().quader('klick', (.07, .26, .08), (s * .955, .38, 1.027)), 'cp_tuer_f' + q, 'tuer_' + q, 1)
     t.klick('griff_schiebe', Netz().quader('klick', (.06, .15, .07), (float(I.innenwand(-.04, .955)) - .02, -.04, .955)), 'cp_schiebetuer_griff', 'schiebetuer'); t.klick('aussen_schiebe', Netz().quader('klick', (.07, .26, .08), (.96, -.055, 1.040)), 'cp_schiebetuer_griff', 'schiebetuer', 1); t.klick('griff_heck', Netz().quader('klick', (.50, .08, .12), (0, -2.66, .72)), 'cp_heckklappe_griff', 'heckklappe', 1); t.klick('griff_haube', Netz().quader('klick', (.60, .14, .10), (0, 2.52, .93)), 'cp_haube', 'haube', 1)
 
 

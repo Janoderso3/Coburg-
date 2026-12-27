@@ -2,6 +2,7 @@
 import numpy as np
 import bau, omsi, form as F, sitze as Z, zusatz as W
 from festwerte import MOTOREN
+from ausstattung import IVU
 
 A = np.asarray
 z = omsi.zahl
@@ -14,7 +15,7 @@ def xyz(*p): return [z(round(float(v), 4)) for v in H(*p)]
 
 
 # ---------------------------------------------------------------- .bus
-KAMERA = [('Fahrersitz', (-.432, .30, 1.47), 58, 5, -6, ''), ('Instrumente und Zielanzeige', (-.420, .42, 1.42), 40, 1, -22, ''), ('Mittelkonsole und Bildschirm', (-.30, .36, 1.40), 48, 32, -30, ''), ('IVU Fahrscheindrucker', (-.13, .42, 1.37), 38, 45, -30, '[view_ticketselling]'), ('Fahrplan', (-.30, .40, 1.42), 46, 22, -26, '[view_schedule]'),
+KAMERA = [('Fahrersitz', (-.432, .30, 1.47), 58, 5, -6, ''), ('Instrumente und Zielanzeige', (-.420, .42, 1.42), 40, 1, -22, ''), ('Mittelkonsole und Bildschirm', (-.30, .36, 1.40), 48, 32, -30, ''), *([('IVU Fahrscheindrucker', (-.13, .42, 1.37), 38, 45, -30, '[view_ticketselling]')] if IVU else []), ('Fahrplan', (-.30, .40, 1.42), 46, 22, -26, '[view_schedule]'),
           ('Linker Spiegel', (-.432, .28, 1.45), 26, -49, -11, ''), ('Rechter Spiegel', (-.432, .28, 1.45), 26, 53, -11, ''), ('Blick zur Schiebetür', (-.36, .22, 1.47), 62, 128, -14, ''), ('Dachbedieneinheit', (-.36, .10, 1.40), 46, 28, 22, '')]
 MITFAHRER = [('Beifahrer außen', (.60, .26, 1.45), 60, -8, -6), ('Beifahrer Mitte', (.21, .26, 1.45), 60, 0, -6)] + [(f'Reihe {r + 1} {n}', (x, y + .17, 1.44), 62, s, -5) for r, R in enumerate((Z.REIHE1, Z.REIHE2)) for (x, y), n, s in zip(R, ('links', 'Mitte', 'rechts'), (12, 0, -12))]
 # Spiegel: 0 links, 1 rechts, 2 Innenspiegel, 3 Rückfahrkamera (Nummer = Textur reflexionN.bmp)
@@ -27,7 +28,7 @@ def bus(motor):
     q += [f'Mercedes-Benz Vito Tourer {motor} CDI extralang (W447, Modelljahr 2024)', 'Eigenes Modell für OMSI 2. Marken und Zeichen gehören ihren Inhabern.', '']
     b('[friendlyname]', 'Mercedes-Benz', f'Vito Tourer {motor} CDI 9G-TRONIC extralang', 'OVR Rennsteig-Linie')
     q += ['[description]', f'Mercedes-Benz Vito Tourer {motor} CDI (Baureihe 447, zweite Modellpflege 2024), extralang 5,37 m, 8 Fahrgastplätze.', f'Motor OM 654 mit {m["kw"]} kW ({round(m["kw"] * 1.35962)} PS) und {m["nm"]} Nm, Neungang-Automatik 9G-TRONIC, Hinterradantrieb, Höchstgeschwindigkeit {m["vmax"]} km/h.',
-          'Elektrische Schiebetür rechts, elektrische Heckklappe, Rückfahrkamera, Fahrscheindrucker nach dem Vorbild der IVU.ticket.box, kleine LED-Zielanzeige auf dem Armaturenbrett.', 'Bedienung siehe ANLEITUNG.txt im Fahrzeugordner.', '[end]', '']
+          'Elektrische Schiebetür rechts, elektrische Heckklappe, Rückfahrkamera, ' + ('Fahrscheindrucker nach dem Vorbild der IVU.ticket.box, ' if IVU else '') + 'kleine LED-Zielanzeige auf dem Armaturenbrett.', 'Bedienung siehe ANLEITUNG.txt im Fahrzeugordner.', '[end]', '']
     b('[registration_free]'); b('[mass]', z((m['masse'] + 75) / 1000)); b('[momentofintertia]', '4.9', '5.3', '1.15'); b('[boundingbox]', '1.92', '5.36', '1.78', *[z(v) for v in (0, H(0, -.072, 0)[1], .12 + .20 + .89)]); b('[schwerpunkt]', '0.70'); b('[rollwiderstand]', '260'); b('[rot_pnt_long]', z(F.YH)); b('[inv_min_turnradius]', '0.247')
     for i, (y, sp, fe, dm, an) in enumerate(((F.YV, F.SPV, 51, 4.6, 0), (F.YH, F.SPH, 47, 4.4, 1))): b('[newachse]'); b('[achse_long]', z(y)); b('[achse_maxwidth]', z(sp + .215)); b('[achse_minwidth]', z(sp - .215)); b('[achse_raddurchmesser]', z(2 * F.RAD)); b('[achse_feder]', fe); b('[achse_maxforce]', 22); b('[achse_daempfer]', dm); b('[achse_antrieb]', an); b('[achse_inertia_inv]', '0.02')
     for n, p, fov, pan, tilt, extra in KAMERA:
@@ -65,8 +66,8 @@ def wege():
 
 
 def kabine():
-    n = list(WEG); q = ['Türen, Kasse und Plätze des Vito Tourer (8 Fahrgäste)', '', 'Schiebetür rechts', '[entry]', str(n.index('tuer')), '', 'Beifahrertür (nur wer nichts kaufen muss)', '[entry]', str(n.index('vorntuer')), '{noticketsale}', '{withbutton}', '', '[exit]', str(n.index('tuer')), '', '[exit]', str(n.index('vorntuer')), '{withbutton}', '']
-    q += ['Fahrscheinverkauf: Fahrgast steht zwischen den Vordersitzen, Schein am Drucker, Geld auf dem Zahlteller', '[ticket_sale]', str(n.index('kasse')), *xyz(*SCHEIN), '', '[ticket_sale_money_point]', *xyz(*GELD), '0.03', '0.03', '', '[ticket_sale_change_point]', *xyz(*GELD), '0.02', '0.02', '']
+    n = list(WEG); q = ['Türen, Kasse und Plätze des Vito Tourer (8 Fahrgäste)', '', 'Schiebetür rechts', '[entry]', str(n.index('tuer')), *([] if IVU else ['{noticketsale}']), '', 'Beifahrertür (nur wer nichts kaufen muss)', '[entry]', str(n.index('vorntuer')), '{noticketsale}', '{withbutton}', '', '[exit]', str(n.index('tuer')), '', '[exit]', str(n.index('vorntuer')), '{withbutton}', '']
+    if IVU: q += ['Fahrscheinverkauf: Fahrgast steht zwischen den Vordersitzen, Schein am Drucker, Geld auf dem Zahlteller', '[ticket_sale]', str(n.index('kasse')), *xyz(*SCHEIN), '', '[ticket_sale_money_point]', *xyz(*GELD), '0.03', '0.03', '', '[ticket_sale_change_point]', *xyz(*GELD), '0.02', '0.02', '']
     def platz(t, x, y, h, dreh=0): q.extend([t, '[passpos]', *xyz(x, y, h), '0.44', str(dreh), ''])
     platz('Beifahrer Mitte', .215, .39, Z.ZB + .43); platz('Beifahrer außen', .60, .39, Z.ZB + .43)
     for r, R in enumerate((Z.REIHE1, Z.REIHE2)):

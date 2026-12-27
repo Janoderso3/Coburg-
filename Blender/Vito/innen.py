@@ -5,6 +5,7 @@ import numpy as np
 from shapely.geometry import Polygon, LineString, box
 from shapely.ops import unary_union
 from netz import *
+from merk import gemerkt
 import form as F, umriss as U
 
 A = np.asarray
@@ -59,17 +60,20 @@ def seitenwaende():
     D['links'] = seite(lf, [OF1, OF2]); D['rechts'] = seite(rf, [OF2]); return D
 
 
+def himmelzeile(v):
+    """Querschnitt des Dachhimmels bei y = v als (x, z), von der Mitte nach rechts."""
+    zm = min(F._dz(np.clip(v, -2.9, .868)) - .080, ZH + .012 * np.cos(np.clip((v + .8) / 2.4, -1, 1) * np.pi / 2)); h = F.holm(min(v, 1.6))[1]; zr = min(zm, h - .052); za = min(ZW, zr - .07); a = float(innenwand(v, za)); p = [(0, zm), (.22, zm - .001), (.42, zm - .006), (.55, zm - .014)]
+    return np.r_[p[:-1], kurve([(.55, zm - .014), (.64, zr - .016), (a - .055, (zr + za) / 2 + .010), (a, za)], 5)]
+
+
 def himmel():
-    """Dachhimmel ganze Breite: von der Seitenverkleidung mit großer Rundung in die Mitte."""
-    y = np.r_[np.linspace(.795, .60, 6), np.linspace(.52, Y_HI, 34)]; K = []
-    xw = innenwand(y, np.full(len(y), ZW)); zm = np.minimum(F._dz(np.clip(y, -2.9, .868)) - .080, ZH + .012 * np.cos(np.clip((y + .8) / 2.4, -1, 1) * np.pi / 2))
-    rows = []
-    for i, v in enumerate(y):
-        h = F.holm(min(v, 1.6))[1]; zr = min(zm[i], h - .052); za = min(ZW, zr - .07); a = float(innenwand(v, za)); p = [(0, zm[i]), (.22, zm[i] - .001), (.42, zm[i] - .006), (.55, zm[i] - .014)]; e = (a, za); q = kurve([(.55, zm[i] - .014), (.64, zr - .016), (a - .055, (zr + za) / 2 + .010), e], 5)
-        rows.append(np.r_[p[:-1], q])
-    P = np.zeros((len(y), len(rows[0]), 3))
-    for i, r in enumerate(rows): P[i, :, 0], P[i, :, 1], P[i, :, 2] = r[:, 0], y[i], r[:, 1]
-    n = Netz().flaeche('i_himmel', P, nach=(0, 0, -1)); return n
+    """Dachhimmel ganze Breite: von der Seitenverkleidung mit großer Rundung in die Mitte, vorn mit rundem Übergang an die Frontscheibe."""
+    y = np.r_[np.linspace(.795, .60, 6), np.linspace(.52, Y_HI, 34)]; R = np.stack([himmelzeile(v) for v in y], 0); n = Netz().flaeche('i_himmel', np.stack([R[..., 0], np.broadcast_to(y[:, None], R.shape[:2]), R[..., 1]], -1), nach=(0, 0, -1))
+    import karosse as K; s = K.scheibe(8, 25); x = np.r_[0, .08, .15, .22, .30, .42, .50, .55, R[0, 4:, 0]]; x = x[x < .705]; z0 = np.interp(x, R[0, :, 0], R[0, :, 1]); P = np.zeros((8, len(x), 3))
+    for j, (u, z) in enumerate(zip(x, z0)):
+        q = np.array([[np.interp(u, r[:, 0], r[:, 1]), np.interp(u, r[:, 0], r[:, 2])] for r in s]); q = q[np.argsort(q[:, 1])]; zg = 1.678 - .015 * (u / .648) ** 2.1; yg = np.interp(zg, q[:, 1], q[:, 0]); e = A([yg - .0015, zg - .0030]); a = A([.795, z]); m = A([yg - .012, z + .20 * (zg - z)])
+        for i, t in enumerate(np.linspace(0, 1, 8)): v = a * (1 - t) ** 2 + 2 * m * t * (1 - t) + e * t ** 2; P[i, j] = [u, v[0], v[1]]
+    n += Netz().flaeche('i_himmel', P, nach=(0, 0, -1)); return n
 
 
 def himmel_ganz():
@@ -77,14 +81,15 @@ def himmel_ganz():
 
 
 def saeule_a():
-    """Verkleidung der A-Säule (rechts): zwischen Scheibe und Türausschnitt, hell."""
-    y = np.linspace(1.545, .79, 18); r = F.holm(np.minimum(y, 1.6)); import karosse as K; s = K.scheibe(8, 3)[:, -1]; o = np.argsort(s[:, 1]); sx, sz = np.interp(y, s[o, 1], s[o, 0]), np.interp(y, s[o, 1], s[o, 2])
-    P = np.zeros((len(y), 6, 3))
+    """Verkleidung der A-Säule (rechts) nach dem Pressefoto: gewölbt zwischen Scheibe und Türausschnitt, oben bündig an den Himmel mit Fuge, Klappe des Kopfairbags."""
+    import karosse as K; y = np.r_[np.linspace(1.545, 1.01, 15), np.linspace(.98, .7975, 10)]; r = F.holm(np.minimum(y, 1.6)); s = K.scheibe(8, 3)[:, -1]; o = np.argsort(s[:, 1]); sx, sz = np.interp(y, s[o, 1], s[o, 0]), np.interp(y, s[o, 1], s[o, 2]); m_ = 11
+    k = himmelzeile(.795); k = k[k[:, 0] > .600]; l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(k, axis=0), axis=1))]; la = np.interp(.664, k[:, 0], l); k = np.c_[np.interp(np.linspace(la, l[-1], m_), l, k[:, 0]), np.interp(np.linspace(la, l[-1], m_), l, k[:, 1])]; h0 = F.holm(.795); t = np.linspace(0, 1, m_); P = np.zeros((len(y), m_ + 1, 3))
     for i, v in enumerate(y):
-        a = A([sx[i] - .028, sz[i] - .030]); zt = r[i, 1] - .115 - .02 * F.stufe(1.4, 1.0, v); zt = max(zt, 1.12); b = A([float(F.seite(v, zt)) - .045, zt]); m = (a + b) / 2; d = einheit(A([-(b - a)[1], (b - a)[0]])); d = d if d[1] < 0 else -d; d = d if d[0] < 0 or True else d
-        q = [a + [.010, .022], a, a * .72 + b * .28 + d * .012, m * 1.0 + d * .018, a * .25 + b * .75 + d * .012, b]
-        for j, w in enumerate(q): P[i, j] = [w[0], v + (.03 if j == 0 else 0), w[1]]
-    return Netz().flaeche('i_hell', P, nach=(-1, 0, -.3))
+        a = A([sx[i] - .028, sz[i] - .030]); zt = max(r[i, 1] - .105 - .02 * F.stufe(1.4, 1.0, v), 1.12); b = A([float(F.seite(v, zt)) - .045, zt]); d = einheit(A([-(b - a)[1], (b - a)[0]])); d = d if d[1] < 0 else -d; q = a + (b - a) * t[:, None] + d * (.0185 * (4 * t * (1 - t)) ** .75)[:, None]; w = float(F.stufe(.985, .815, v)); q = q * (1 - w) + (k + r[i] - h0 + [-.0010, -.0016]) * w; g = A([sx[i] - .018, sz[i] - .008])
+        P[i, 1:, 0], P[i, 1:, 1], P[i, 1:, 2] = q[:, 0], v, q[:, 1]; P[i, 0] = [g[0], v + .03, g[1]]
+    n = Netz().flaeche('i_hell', P, nach=(-1, 0, -.3)); e = P[-1, 1:]; n.flaeche('c_fuge', np.stack([e, e + [.0014, -.0010, .0045]], 0), nach=(0, -1, 0))
+    # Fuge zum Himmel und Klappe „Airbag“
+    f = P[-1, 1:] * .5 + P[-2, 1:] * .5; o_ = P[-6, 5]; tu, tv = einheit(P[-7, 5] - P[-5, 5]), einheit(P[-6, 7] - P[-6, 3]); w = einheit(np.cross(tu, tv)); w = w if w[0] < 0 else -w; tv = np.cross(w, tu); m = rahmen(tuple(o_ + w * .0004), tuple(tu), tuple(tv)); n.prisma('i_hell', rrecht(-.021, -.0085, .021, .0085, .0070), -.004, .0010, .0007, mx=m, unten=False); return n
 
 
 def saeule_b():
@@ -111,11 +116,20 @@ def radkasten():
 STUFE = Polygon([(.700, -.955), (.99, -.955), (.99, .118), (.700, .118)])       # Trittstufe an der Schiebetür (x, y)
 
 
+def boden_h(x, y):
+    """Höhe des Bodens vorn: Rampe zur Spritzwand, Mitteltunnel unter der Konsole, Radhäuser, Fußstütze links."""
+    x, y = np.broadcast_arrays(A(x, float), A(y, float)); st = F.stufe; z = ZB + .100 * st(1.17, 1.52, y) + 2.4 * np.maximum(y - 1.500, 0) ** 1.12
+    z = z + .042 * st(.60, .98, y) * st(-.190, -.060, x) * st(.302 + .116 * (y - 1.), .268 + .116 * (y - 1.), x)
+    rad = .34 * st(.600, .800, np.abs(x)) * st(1.10, 1.46, y); fs = ZB - .012 + .56 * (y - 1.075) - 3. * np.maximum(-.600 - x, 0) * 0 - 6. * np.maximum(x + .590, 0); h = np.maximum(.05 - np.abs(z + rad - fs), 0) / .05; return np.maximum(z + rad, fs) + h ** 3 * .05 / 6
+
+
+@gemerkt('innen')
 def boden():
     """Gummiboden von der Spritzwand bis zur Heckklappe, Trittstufe rechts, Fußraum vorn hochgezogen."""
-    n = Netz(); y = np.r_[np.linspace(-2.452, 1.26, 48), 1.30, 1.35, 1.40, 1.46, 1.52, 1.56]; zf = lambda v: ZB + .47 * np.clip((v - 1.27) / .29, 0, 1) ** 1.12
-    x = np.linspace(-.90, .90, 31); X, Y = np.meshgrid(x, y, indexing='ij'); xw = np.minimum(innenwand(Y, np.maximum(zf(Y), ZB + .02)) + .025, .90 + 0 * Y); X = np.clip(X, -xw, xw); P = np.stack([X, Y, zf(Y)], -1); g = Netz().flaeche('i_boden', P, nach=(0, -.2, 1)); XY = lambda p: p[:, :2]
+    import weich as W
+    n = Netz(); yv = .560; y = np.linspace(-2.452, yv, 40); x = np.linspace(-.90, .90, 31); X, Y = np.meshgrid(x, y, indexing='ij'); xw = np.minimum(innenwand(Y, 0 * Y + ZB + .02) + .025, .90 + 0 * Y); X = np.clip(X, -xw, xw); g = Netz().flaeche('i_boden', np.stack([X, Y, 0 * Y + ZB], -1), nach=(0, 0, 1)); XY = lambda p: p[:, :2]
     g = schneide(g, STUFE, XY)[1]; n += g
+    feld = lambda x, y, z: (z - boden_h(x, y)) * .62; v = W.netzhaut(feld, (-.915, yv - .012, ZB - .02), (.915, 1.590, .96), .011, 4200, 'i_boden', lambda P: P[:, 2] < .95); n += schneide(v, box(-.900, yv, .900, 1.60), XY)[0]
     # Stufe
     a, b, c, d = STUFE.bounds; zs = ZB - .082; xa = .905; n.flaeche('i_boden', A([[(a, b, ZB), (a, d, ZB)], [(a + .004, b, zs + .012), (a + .004, d, zs + .012)], [(a + .016, b, zs), (a + .016, d, zs)], [(xa, b, zs), (xa, d, zs)]]), nach=(.5, 0, 1), winkel=50)
     for v, s in ((b, 1), (d, -1)): n.flaeche('i_dunkel', A([[(a, v, zs), (xa, v, zs)], [(a, v, ZB), (xa, v, ZB)]]), nach=(0, s, 0))

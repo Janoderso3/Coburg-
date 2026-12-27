@@ -5,6 +5,7 @@ import numpy as np
 from shapely.geometry import Polygon, Point
 from netz import *
 import weich as W
+from merk import gemerkt
 
 A = np.asarray
 XF = -.432
@@ -39,6 +40,7 @@ def nabe():
     return f
 
 
+@gemerkt('volant', 'brett', 'karosse', 'anbau')
 def lenkrad():
     """Alles, was mit dem Lenkrad dreht, in der Ebene des Lenkrads."""
     f = kranz_leder(); n = W.netzhaut(f, (-.200, -.200, -.026), (.200, .200, .026), .0030, 9000, 'leder'); g = nabe(); q = W.netzhaut(g, (-.08, -.10, -.060), (.08, .06, .022), .0028, 2200, 'c_nabe'); q = q.auswahl(q.P[q.T].mean(1)[:, 2] > -.034); n += q
@@ -68,6 +70,7 @@ def B_band(P, N, b, mat, hoch): from brett import band; return band(P, N, b, mat
 FLH = lambda x: -.0115 + .175 * max(abs(x) - .083, 0) + .0068 + .0032      # Höhe der Tastfeldfläche über der Lenkradebene bei x
 
 
+@gemerkt('volant', 'brett', 'karosse')
 def lenksaeule():
     """Verkleidung der Lenksäule (steht fest): obere und untere Schale."""
     um = W.vieleck(rund([(-.0600, -.1330), (.0600, -.1330), (.0735, -.0800), (.0745, .0300), (.0560, .0480), (-.0560, .0480), (-.0745, .0300), (-.0735, -.0800)], [.018, .018, .05, .02, .02, .02, .02, .05])); f = lambda x, y, z: W._zug(um(x, y + .10 * (z + .05)), z + .155, .105, .014); n = W.netzhaut(f, (-.085, -.160, -.265), (.085, .080, -.045), .0045, 2600, 'c_mitte'); c = n.P[n.T].mean(1); n = n.auswahl(c[:, 2] > -.250)
@@ -76,18 +79,21 @@ def lenksaeule():
     N = einheit(W.gradient(f, P)); n += __import__('brett').band(P[1:-1], N[1:-1], .0016, 'c_fuge', .0005); return n.kopie(LRM)
 
 
+@gemerkt('volant', 'brett', 'karosse')
 def hebel_links():
     """Kombihebel (Blinker, Fernlicht, Wischer): Netz, Drehpunkt. Schwarzer Schaft, silbergraue Spitze."""
     R_ = LRM[:3, :3]; o = LRO + R_ @ A([-.060, .030, -.068]); e = LRO + R_ @ A([-.166, .0335, -.054]); d = e - o; l = float(np.linalg.norm(d)); m = rahmen(o, d / l, LRM[:3, 1])
     fo = W.vieleck(rund([(0, -.0065), (.055, -.0075), (l - .02, -.0085), (l, -.0070), (l + .002, .0050), (l - .012, .0085), (.055, .0075), (0, .0065)], [0, .03, .02, .003, .004, .012, .03, 0])); f = lambda x, y, z: W._zug(fo(x, y), z, .0075 + 0 * x, .0055); c = l - .034; n = W.netzhaut(lambda x, y, z: np.maximum(f(x, y, z) + .0004, x - c + .0004), (.004, -.014, -.012), (l + .008, .014, .012), .0018, 700, 'c_unten'); n += W.netzhaut(lambda x, y, z: np.maximum(f(x, y, z), c + .0004 - x), (.004, -.014, -.012), (l + .008, .014, .012), .0018, 700, 'c_silber'); return n.kopie(m), o
 
 
+@gemerkt('volant', 'brett', 'karosse')
 def hebel_rechts():
     """DIRECT SELECT-Wählhebel rechts am Lenkrad: flacher grauer Hebel mit schräger Spitze."""
     R_ = LRM[:3, :3]; o = LRO + R_ @ A([.060, .030, -.068]); e = LRO + R_ @ A([.170, .0405, -.054]); d = e - o; l = float(np.linalg.norm(d)); m = rahmen(o, d / l, LRM[:3, 1])
     fo = W.vieleck(rund([(0, -.0070), (.055, -.0085), (l - .012, -.0100), (l + .004, .0085), (l - .010, .0100), (.055, .0080), (0, .0070)], [0, .03, .006, .003, .02, .03, 0])); f = lambda x, y, z: W._zug(fo(x, y), z, .0065, .0050); n = W.netzhaut(f, (.004, -.014, -.012), (l + .010, .014, .012), .0018, 1400, 'c_mitte'); return n.kopie(m), o
 
 
+@gemerkt('volant', 'brett', 'karosse')
 def paddel(s):
     """Schaltwippe hinter dem Lenkrad (dreht mit): s = 1 rechts (hoch), −1 links (runter)."""
     f = Polygon([(s * a, b) for a, b in rund([(.112, .026), (.138, .046), (.150, .036), (.150, .006), (.112, .002)], .007)]).buffer(0); return Netz().prisma('paddel', f, -.034, -.030, .001).kopie(LRM)

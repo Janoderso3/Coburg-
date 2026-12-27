@@ -18,11 +18,11 @@ def hupe_los():
 
 
 def trigger_collision():
-    """Aufprall: ab gut 25 km/h Warnblinken, Türen entriegelt, Motor aus"""
-    if S.coll_energy > 40000:
+    """Aufprall (Energie in kJ): ab gut 20 km/h Warnblinken, Türen entriegelt, Motor aus"""
+    if S.coll_energy > 40:
         Licht_Warn_An = 1
         entriegeln()
-        if S.coll_energy > 120000 and Motor_an: motor_stopp()
+        if S.coll_energy > 120 and Motor_an: motor_stopp()
 
 
 def trigger_malfunction_gettime():

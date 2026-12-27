@@ -26,24 +26,25 @@ def ist_uni(n): return S[n]['bild'] is None
 
 
 # ---------------------------------------------------------------- Farbtafel
-ZELLE = 32; SEITE = 512; JE = SEITE // ZELLE
+SEITE = 512; ZEILE = 8; F0, F1 = .05, 1.15       # Tafelgröße, Zeilenhöhe, Helligkeitsfaktor am Anfang und Ende jedes Verlaufs
 
 
 def _reihe(): return [n for n in S if ist_uni(n)]
 
 
-def farb_uv(name):
-    i = _reihe().index(name); return ((i % JE + .5) / JE, (i // JE + .5) / JE)
+def farb_uv(name, f=1.):
+    """Bildkoordinate eines einfarbigen Stoffs mit Helligkeitsfaktor f (Zahl oder Feld)."""
+    i = _reihe().index(name); u = (i % 2 * 256 + 4 + 248 * np.clip((np.asarray(f, float) - F0) / (F1 - F0), 0, 1)) / SEITE; v = (i // 2 * ZEILE + ZEILE / 2) / SEITE; return (float(u), v) if u.ndim == 0 else np.c_[u, np.full(len(u), v)]
 
 
 def srgb(c): c = np.clip(np.asarray(c, float), 0, 1); return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
 
 
 def farbtafel():
-    """512er-Tafel mit einer Zelle je einfarbigem Stoff; Alpha = Spiegelung."""
-    a = np.zeros((SEITE, SEITE, 4), np.uint8); a[..., 3] = 0
-    for i, n in enumerate(_reihe()): x, y = i % JE * ZELLE, i // JE * ZELLE; a[y:y + ZELLE, x:x + ZELLE, :3] = np.round(srgb(S[n]['farbe']) * 255); a[y:y + ZELLE, x:x + ZELLE, 3] = round(S[n]['glanz'] * 255)
-    return Image.fromarray(a, 'RGBA')
+    """512er-Tafel, je einfarbigem Stoff ein Verlauf von dunkel (F0) nach hell (F1); Alpha = Spiegelung, in dunklen Ecken schwächer."""
+    a = np.zeros((SEITE, SEITE, 4)); f = F0 + (F1 - F0) * np.clip((np.arange(256) + .5 - 4) / 248, 0, 1)
+    for i, n in enumerate(_reihe()): x, y = i % 2 * 256, i // 2 * ZEILE; a[y:y + ZEILE, x:x + 256, :3] = np.clip(srgb(S[n]['farbe']) * f[:, None], 0, 1); a[y:y + ZEILE, x:x + 256, 3] = S[n]['glanz'] * np.clip((f - .10) / .60, .08, 1)
+    return Image.fromarray(np.round(a * 255).astype(np.uint8), 'RGBA')
 
 
 def grund(name):
@@ -52,9 +53,9 @@ def grund(name):
 
 # innen
 stoff('i_dunkel', (.042, .044, .049), .70, 0, .02, korn=.10); stoff('i_mittel', (.115, .120, .130), .72, 0, .02, korn=.08); stoff('i_hell', (.300, .315, .335), .75, 0, .02, korn=.06); stoff('i_himmel', (.42, .43, .44), .95, korn=.12); stoff('i_boden', (.060, .063, .068), .80, 0, .02, korn=.10); stoff('i_teppich', (.030, .031, .033), .98, korn=.2)
-stoff('i_schwarz', (.018, .018, .020), .60, 0, .04, korn=.05); stoff('i_glanz', (.008, .008, .010), .10, 0, .22); stoff('i_chrom', (.62, .63, .65), .18, 1, .50); stoff('i_alu', (.42, .43, .44), .40, .8, .15); stoff('i_gelb', (.75, .52, .02), .6); stoff('i_gitter', (.012, .012, .013), .7); stoff('gurt', (.020, .020, .022), .85)
+stoff('i_schwarz', (.018, .018, .020), .60, 0, .04, korn=.05); stoff('i_glanz', (.008, .008, .010), .10, 0, .22); stoff('i_chrom', (.33, .335, .345), .18, 1, .62); stoff('i_alu', (.42, .43, .44), .40, .8, .15); stoff('i_gelb', (.75, .52, .02), .6); stoff('i_gitter', (.012, .012, .013), .7); stoff('gurt', (.020, .020, .022), .85)
 stoff('c_oben', (.074, .077, .084), .55, 0, .03, korn=.05); stoff('c_mitte', (.068, .071, .078), .52, 0, .035, korn=.04); stoff('c_unten', (.040, .042, .047), .55, 0, .03, korn=.05); stoff('leder', (.062, .064, .070), .48, 0, .05, korn=.04);
-stoff('c_platte', (.070, .073, .079), .42, 0, .04, korn=.02); stoff('c_nabe', (.070, .073, .080), .50, 0, .04, korn=.03); stoff('c_feld', (.020, .021, .024), .22, 0, .12); stoff('c_fuge', (.004, .004, .005), .9); stoff('c_licht', (.150, .155, .165), .5, 0, .03); stoff('c_linie', (.300, .310, .325), .5); stoff('c_silber', (.400, .410, .430), .32, .6, .30)
+stoff('c_platte', (.070, .073, .079), .42, 0, .04, korn=.02); stoff('c_nabe', (.070, .073, .080), .50, 0, .04, korn=.03); stoff('c_feld', (.020, .021, .024), .22, 0, .12); stoff('c_fuge', (.004, .004, .005), .9); stoff('c_licht', (.150, .155, .165), .5, 0, .03); stoff('c_linie', (.300, .310, .325), .5); stoff('c_silber', (.290, .297, .310), .32, .6, .26)
 stoff('zeiger', (.80, .02, .015), .4)
 stoff('kombi', (.02, .02, .02), .4, 0, 0, 'vito_kombi'); stoff('tft', (.02, .05, .2), .3, 0, 0, 'vito_tft', leucht=1); stoff('mbux', (.02, .05, .2), .3, 0, 0, 'vito_mbux', leucht=1); stoff('innenspiegel', (.5, .55, .6), .02, 1, .9, 'vito_spiegel'); stoff('lampenglas_i', (.75, .76, .74), .35, 0, .08)
 stoff('paddel', (.085, .088, .092), .40, .5, .08)
@@ -64,3 +65,4 @@ stoff('fahrschein', (.92, .93, .92), .8, bild='vito_fahrschein'); stoff('led_gru
 stoff('symbol', (.80, .82, .84), .5, 0, 0, 'vito_symbole', durch=2, leucht=.35); stoff('symbol_d', (.05, .05, .06), .5, 0, 0, 'vito_symbole', durch=2); stoff('symbol_an', (1, 1, 1), .5, 0, 0, 'vito_symbole', durch=2, leucht=1); stoff('symbol_w', (.85, .86, .88), .5); stoff('licht_g', (.10, .95, .25), 1, leucht=1); stoff('klick', (1, 1, 1), 1, 0, 0, 'vito_klick', durch=2, alpha=0); stoff('halttext', (1, .3, .1), 1, 0, 0, 'vito_halt', durch=2, leucht=1); stoff('text', (1, 1, 1), 1, 0, 0, 'vito_text', durch=2, leucht=1)
 stoff('kamera', (.05, .05, .06), .5, 0, 0, 'vito_kamera', leucht=1); stoff('linien', (1, .8, .1), 1, 0, 0, 'vito_linien', durch=2, leucht=1)
 stoff('regen', (.6, .62, .65), .1, 0, 0, 'vito_regen', durch=2); stoff('regen_w', (.6, .62, .65), .1, 0, 0, 'vito_regen_w', durch=2); stoff('regen_r', (.6, .62, .65), .1, 0, 0, 'vito_regen_r', durch=2)
+stoff('schatten', (0, 0, 0), 1, 0, 0, 'vito_schatten', durch=2)

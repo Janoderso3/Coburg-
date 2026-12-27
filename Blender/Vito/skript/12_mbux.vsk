@@ -1,4 +1,4 @@
-"""Mittelbildschirm MBUX: Seiten 2 Start, 3 Radio, 4 Fahrzeug, 5 Karte, 6 Kamera, 7 Klima. Berührung in 8 × 6 Feldern."""
+"""Mittelbildschirm MBUX: Seiten 2 Start, 3 Radio, 4 Fahrzeug, 5 Karte, 6 Kamera, 7 Klima, 8 Linie und Ziel. Berührung in 8 × 6 Feldern."""
 
 
 def mbux_frame():
@@ -36,6 +36,11 @@ def mbux_frame():
             Radio_Halten = 0
             Radio_Laut = begrenze(Radio_Laut + Radio_Taste, 0, 20)
             Radio_Stumm = 0
+    """Neue Fahrt übernommen: Karte mit dem nächsten Halt zeigen"""
+    if Fahrt_Neu:
+        Fahrt_Neu = 0
+        Fahrt_Info = "Linie " + Linie_Text + " " + Ziel_Text
+        if MB_Merker == 8: MB_Merker = 5
     if Takt and MB_An: mbux_texte()
 
 
@@ -56,6 +61,11 @@ def mbux_texte():
     if MB_Seite == 5:
         zeige(MB_Halt, kurz(Halt_Naechst, 24))
         zeige(MB_Abw, Abw_Text)
+    if MB_Seite == 8:
+        zeige(MB_E1, Linie_E + ("_" if Feld_Nr == 0 else ""))
+        zeige(MB_E2, Route_E + ("_" if Feld_Nr == 1 else ""))
+        zeige(MB_E3, Ziel_E + ("_" if Feld_Nr == 2 else ""))
+        zeige(MB_Info, kurz(Fahrt_Info, 30))
 
 
 def MB_Druck():
@@ -73,6 +83,7 @@ def MB_Druck():
         elif MB_Seite == 3: mbux_radio()
         elif MB_Seite == 4: mbux_fahrzeug()
         elif MB_Seite == 7: mbux_klima()
+        elif MB_Seite == 8: mbux_linie()
 
 
 def kamera_aus():
@@ -93,11 +104,42 @@ def mbux_leiste():
 
 
 def mbux_start():
-    MB_Feld = int(MB_Spalte / 2)
-    if MB_Feld == 0: MB_Merker = 5
-    if MB_Feld == 1: MB_Merker = 3
-    if MB_Feld == 2: MB_Merker = 4
-    if MB_Feld == 3: Kamera_Hand = 1
+    """Vier Kacheln öffnen ihre Seite, die kleinen Zeichen darunter (Zeile 4) schalten sofort"""
+    if MB_Zeile <= 3:
+        MB_Feld = int(MB_Spalte / 2)
+        MB_Merker = 5 if MB_Feld == 0 else 8 if MB_Feld == 1 else 3 if MB_Feld == 2 else 4
+    else:
+        if MB_Spalte == 0: ansagen()
+        if MB_Spalte == 1: Kamera_Hand = 1
+        if MB_Spalte == 2: halt_zurueck()
+        if MB_Spalte == 3: halt_weiter()
+        if MB_Spalte == 4: Radio_Stumm = not Radio_Stumm
+        if MB_Spalte == 5: sender_weiter()
+        if MB_Spalte == 6: schiebetuer_umschalten()
+        if MB_Spalte == 7: Innenlicht_An = not Innenlicht_An
+
+
+def sender_weiter():
+    if Radio_An: Radio_Sender = (Radio_Sender + 1) % 4
+    Radio_An = 1
+    Radio_Stumm = 0
+
+
+def mbux_linie():
+    """Linie, Route und Ziel eingeben, Fahrt starten, Halte schalten"""
+    Zif_Zeile = MB_Zeile
+    Zif_Spalte = MB_Spalte
+    if MB_Spalte <= 2 and MB_Zeile <= 3: Feld_Nr = MB_Zeile - 1
+    if MB_Spalte >= 5: eingeben()
+    if MB_Spalte == 3 or MB_Spalte == 4:
+        if MB_Zeile == 1: fahrt_starten()
+        if MB_Zeile == 2:
+            ziel_loeschen()
+            Fahrt_Info = "Ziel gelöscht"
+        if MB_Zeile == 3: ansagen()
+        if MB_Zeile == 4:
+            if MB_Spalte == 3: halt_zurueck()
+            else: halt_weiter()
 
 
 def mbux_radio():
@@ -158,6 +200,22 @@ def Taste_kamera():
 
 def Taste_fahrzeug():
     MB_Merker = 4
+    kamera_aus()
+
+
+def Taste_karte():
+    MB_Merker = 5
+    kamera_aus()
+
+
+def Taste_radio():
+    if MB_Merker == 3 and MB_Seite == 3: Radio_An = not Radio_An
+    MB_Merker = 3
+    kamera_aus()
+
+
+def Taste_linie():
+    MB_Merker = 8
     kamera_aus()
 
 

@@ -3,7 +3,7 @@ import os, sys, time, pickle, shutil
 import numpy as np
 from PIL import Image
 from netz import *
-import bau, innenbau, tasten, omsi, anbau as B, anzeigen, symbole, zusatz, dds, busdatei, festwerte, skripte, schriften, texturen as texturen_mod
+import bau, innenbau, tasten, omsi, licht, anbau as B, anzeigen, symbole, zusatz, dds, busdatei, festwerte, skripte, schriften, texturen as texturen_mod
 from bau import Teil
 from stoffe import S
 
@@ -22,7 +22,7 @@ def teile():
     for k, e in (('v', None), ('h', 'heckklappe')):
         q = next(t for t in T if t.name == 'kennz_' + k).netz; P, U = q.P, q.U; n = Netz(); u0, u1, b = 112 / 1024, 1008 / 1024, 128 / 216 * 1.0; X = lambda u, v: A([P[A(U)[:, 0].argmin()] * 0]) ; a = _ebene(P, U); qu = A([[a(u, v) for v in (.20, .20 + .72)] for u in (u0, u1)]); s = (u1 - u0) * .52 / (.72 * .110) * 128 / 1024; uv = A([[(0, 0), (0, 1)], [(s, 0), (s, 1)]]); nn = q.N.mean(0); n.flaeche('text', qu + nn * .0008, uv=uv, winkel=20, nach=tuple(nn)); T.append(Teil('kennz_text_' + k, n, 7, e, zusatz=dict(text=i, nummer=i)))
     i = len(texte); texte.append(dict(var='Ziel_Anzeige', schrift='Vito_LED_16', breite=512, hoehe=16, bunt=0, farbe=(200, 240, 60), lage=1)); z = next(t for t in T if t.name == 'zieltext'); z.zusatz = dict(text=i, nummer=i); z.netz.setze(U=z.netz.U * [96 / 512, 1])
-    bau.strasse(T); h = verschiebe(0, 0, omsi.S0)
+    licht.anwenden(T); bau.strasse(T); h = verschiebe(0, 0, omsi.S0)
     for t in T:
         if any(a['var'].startswith(('Axle_', 'Wheel_')) for a in t.anim): continue
         t.netz = t.netz.kopie(h)
@@ -70,11 +70,11 @@ def schreibe_text(datei, zeilen):
 def bilder():
     """Alle Bilder des Pakets: Name → PIL-Bild."""
     leer = lambda: Image.new('RGBA', (8, 8), (255, 255, 255, 0)); B = bau.bilder(); [B.pop(k) for k in ('vito_rad', 'vito_spiegel')]; B.update(anzeigen.alle()); t = symbole.tafel(); B['vito_symbole'] = t; d = Image.new('RGBA', t.size, (10, 10, 12, 0)); d.putalpha(t.getchannel('A')); B['vito_symbole_d'] = d
-    B.update(zusatz.regenbilder()); B.update(vito_linien=zusatz.linienbild(), vito_halt=zusatz.halttext().resize((512, 128), Image.LANCZOS), umgebung=zusatz.umgebung(), vito_klick=leer(), vito_text=leer(), vito_ziel=leer(), vito_kennz=B['vito_kennz'].resize((1024, 256), Image.LANCZOS)); return B
+    B.update(zusatz.regenbilder()); B.update(vito_schatten=licht.schattenbild(), vito_linien=zusatz.linienbild(), vito_halt=zusatz.halttext().resize((512, 128), Image.LANCZOS), umgebung=zusatz.umgebung(), vito_klick=leer(), vito_text=leer(), vito_ziel=leer(), vito_kennz=B['vito_kennz'].resize((1024, 256), Image.LANCZOS)); return B
 
 
 def _dds(auftrag):
-    datei, bild, alpha = auftrag; return datei, dds.schreibe(datei, bild, alpha)
+    datei, bild, alpha = auftrag; return datei, dds.schreibe_roh(datei, bild) if os.path.basename(datei) in ('farben.dds', 'vito_schatten.dds') else dds.schreibe(datei, bild, alpha)
 
 
 def texturen(ziel, prozesse=4):

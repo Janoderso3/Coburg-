@@ -14,15 +14,15 @@ class Teil:
         s.name, s.netz, s.sicht, s.eltern, s.anim, s.sichtbar, s.klick, s.licht, s.schatten, s.zusatz, s.gruppe = name, netz, sicht, eltern, list(anim), sichtbar, klick, licht, schatten, zusatz or {}, gruppe; s.innen = innen
 
 
-def uv_setzen(n):
-    """Bildkoordinaten: Lack nach Lage, einfarbige Stoffe auf ihre Zelle der Farbtafel."""
+def uv_setzen(n, uni=True):
+    """Bildkoordinaten: Lack nach Lage, einfarbige Stoffe auf ihre Zeile der Farbtafel (uni=False: dort steht schon das eingerechnete Licht)."""
     for m in list(n.mats):
         if m == 'lack_s': n.uv(X.lack_uv('s'), [m])
         elif m == 'lack_h': n.uv(X.lack_uv('h'), [m])
         elif m == 'lack_m': n.uv(X.lack_uv('m'), [m])
         elif m == 'lack_o': n.uv(X.lack_uv('d'), [m])
         elif m == 'rueckleuchte': n.uv(X.leuchte_uv, [m])
-        elif m in S and ist_uni(m): u = farb_uv(m); n.uv(lambda P, N, u=u: np.tile(u, (len(P), 1)), [m])
+        elif m in S and ist_uni(m) and (uni or S[m]['leucht'] >= 1): u = farb_uv(m); n.uv(lambda P, N, u=u: np.tile(u, (len(P), 1)), [m])
     return n
 
 
@@ -100,7 +100,7 @@ def strasse(T):
     """Bildkoordinaten setzen, dann alles so drehen, dass beide Achsen auf z = 0 stehen."""
     p = lambda o: tuple(M_STR[:3, :3] @ A(o, float) + M_STR[:3, 3]); v = lambda a: tuple(M_STR[:3, :3] @ A(a, float))
     for t in T:
-        t.netz = uv_setzen(getrennt(t.netz)); t.netz.mats = [grund(m) for m in t.netz.mats]; t.netz = t.netz.kopie(M_STR)
+        t.netz = uv_setzen(t.netz, False) if getattr(t, 'hell', False) else uv_setzen(getrennt(t.netz)); t.netz.mats = [grund(m) for m in t.netz.mats]; t.netz = t.netz.kopie(M_STR)
         for a in t.anim:
             if 'ort' in a: a['ort'] = p(a['ort'])
             if a['var'].startswith(('Axle_', 'Wheel_')): continue

@@ -61,10 +61,15 @@ ZB_, ZH_ = .432, .072                                                      # LED
 
 
 def zielanzeige():
-    """Kleine LED-Zielanzeige hinter der Frontscheibe: Gehäuse mit Fuß."""
-    n = Netz(); f = rrecht(-.236, -.047, .236, .047, .008); n.prisma('i_schwarz', f, -.034, 0, .003, mx=ZM); n.prisma('i_schwarz', f.difference(rrecht(-.222, -.0395, .222, .0395, .003)), 0, .004, .002, mx=ZM, unten=False); n.platte('led_grund', rrecht(-.222, -.0395, .222, .0395, .003), .0004, mx=ZM)
-    for s in (-1, 1): n.quader_mm('i_schwarz', (s * .16 - .02, -.062, -.030), (s * .16 + .02, -.044, .012), .004, ZM)
-    n.rohr('i_schwarz', rundweg([tuple((ZM @ A([-.20, -.020, -.036, 1]))[:3]), tuple((ZM @ A([-.20, -.035, -.060, 1]))[:3]), (.62, 1.36, 1.252), (.70, 1.42, 1.245)], .02, 4), .0032, 7); return n
+    """Kleine LED-Zielanzeige hinter der Frontscheibe: Gehäuse mit Fuß, Rückseite mit Lüftungsschlitzen, Schrauben, Stecker und Kabel."""
+    n = Netz(); f = rrecht(-.236, -.047, .236, .047, .010); n.prisma('c_mitte', f, -.028, 0, .003, mx=ZM); n.prisma('i_schwarz', f.difference(rrecht(-.222, -.0395, .222, .0395, .003)), 0, .004, .002, mx=ZM, unten=False); n.platte('led_grund', rrecht(-.222, -.0395, .222, .0395, .003), .0004, mx=ZM)
+    R = ZM @ rahmen((0, 0, -.028), (-1, 0, 0), (0, 1, 0)); n.prisma('c_mitte', rrecht(-.224, -.037, .224, .037, .008), -.004, .0085, .0040, mx=R, unten=False, stufen=3)
+    for x in np.linspace(-.060, .060, 13): n.prisma('c_fuge', rrecht(x - .0014, .004, x + .0014, .028, .0013), .0080, .0089, 0, mx=R, unten=False)
+    for x in (-.212, .212):
+        for y in (-.026, .026): n.zylinder('c_silber', (x, y, .0060), (x, y, .0094), .0030, n=10, mx=R)
+    n.prisma('i_schwarz', rrecht(.150, -.030, .186, -.012, .002), .0070, .0190, .0015, mx=R, unten=False)
+    for s in (-1, 1): n.quader_mm('c_mitte', (s * .16 - .022, -.062, -.034), (s * .16 + .022, -.044, .012), .005, ZM)
+    n.rohr('i_schwarz', rundweg([tuple((R @ A([.168, -.021, .018, 1]))[:3]), tuple((R @ A([.172, -.030, .046, 1]))[:3]), tuple((R @ A([.215, -.056, .040, 1]))[:3]), (.62, 1.36, 1.2545), (.70, 1.42, 1.247)], .018, 4), .0030, 8); return n
 
 
 def ziel_text(z=.0010): return Netz().platte('ziel', box(-ZB_ / 2, -ZH_ / 2, ZB_ / 2, ZH_ / 2), z, mx=ZM, uv=lambda q: np.c_[q[:, 0] / ZB_ + .5, .5 - q[:, 1] / ZH_])

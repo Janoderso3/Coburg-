@@ -5,7 +5,8 @@ def init():
     werte_anfang()
     antrieb_anfang()
     klima_anfang()
-    ivu_anfang()
+    fahrt_anfang()
+    ivu_anfang()  # IVU
 
 
 def frame():
@@ -33,7 +34,8 @@ def frame():
     meldung_frame()
     tacho_frame()
     mbux_frame()
-    ivu_frame()
+    fahrt_frame()
+    ivu_frame()  # IVU
     ziel_frame()
     kennzeichen_frame()
 
@@ -60,11 +62,9 @@ def werte_anfang():
     TFT_Seite = 0
     MB_Seite = 0
     MB_Merker = 2
-    IVU_Seite = 0
     Radio_Laut = 8
     Radio_Sender = 0
     Ansage_An = 1
-    Hell_IVU = 3
     Kunde_Wahl = -1
     GivenTicket = -1
     Spot_Select = -1

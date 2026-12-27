@@ -4,14 +4,8 @@ Seiten: 1 Startbild, 2 Anmeldung, 3 Linie und Ziel, 4 Fahrt, 5 Fahrscheine, 6 Ei
 
 def ivu_anfang():
     IVU_Merker = 2
-    Feld_Nr = 0
+    IVU_Seite = 0
     Eingabe = ""
-    Linie_E = ""
-    Route_E = ""
-    Ziel_E = ""
-    Route_Nr = -1
-    Ziel_Nr = -1
-    Halt_Nr = 0
     Schein_Nr = -1
     Geld_Nr = 0
     Hell_IVU = 3
@@ -40,7 +34,12 @@ def ivu_frame():
             GivenTicket = Schein_Nr
             klang('ev_abriss')
         if Druck_Lauf > 4.5: fahrschein_weg()
-    if Sekunde_Voll: fahrt_verfolgen()
+    """Neue Fahrt (Fahrplan, Route oder Ziel): Fahrtseite zeigen"""
+    if Fahrplan_An != IVU_Plan or Route_Nr != IVU_Route or Ziel_Nr != IVU_Ziel:
+        IVU_Plan = Fahrplan_An
+        IVU_Route = Route_Nr
+        IVU_Ziel = Ziel_Nr
+        if IVU_Merker == 3 and Angemeldet: IVU_Merker = 4
     if Takt and IVU_An: ivu_texte()
 
 
@@ -53,114 +52,6 @@ def fahrschein_weg():
 
 def trigger_cp_fahrschein():
     if Druck_Lauf > 1.6: fahrschein_weg()
-
-
-def fahrt_verfolgen():
-    """Fahrplan aus dem Spiel, sonst die Route aus der Hofdatei, die der Fahrer eingegeben hat"""
-    if schedule_active:
-        Halt_Anzahl = V.GetTTBusstopCount()
-        Halt_Plan = V.GetTTBusstopIndex()
-        if Halt_Plan != Halt_Nr or not Fahrplan_An:
-            Halt_Nr = Halt_Plan
-            Haltewunsch = 0
-            if Fahrplan_An and Ansage_An: ansagen()
-        if not Fahrplan_An:
-            Fahrplan_An = 1
-            Linie_Text = V.GetTTLineString()
-            Ziel_Nr = V.GetTTTerminusIndex()
-            ziel_setzen()
-            if IVU_Merker == 3: IVU_Merker = 4
-        Abw_Min = V.GetTTDelay() / 60
-        abweichung_text()
-    else:
-        if Fahrplan_An:
-            Fahrplan_An = 0
-            Halt_Nr = 0
-        Abw_Text = "--"
-        """Eigene Route: weiterschalten, wenn die Tür nach dem Halt zu ist und der Wagen rollt"""
-        if Route_Nr >= 0:
-            if Schiebetuer_Weg > .8 and v_Fzg < 2: Halt_Bedient = 1
-            if Halt_Bedient and v_Fzg > 12:
-                Halt_Bedient = 0
-                halt_weiter()
-    halt_namen()
-
-
-def abweichung_text():
-    Abw_Ganz = rund(abs(Abw_Min))
-    Abw_Text = ("+" if Abw_Min > 0 else "-") + text(Abw_Ganz) if Abw_Ganz > 0 else "0"
-
-
-def halt_namen():
-    """Fünf Halte ab dem nächsten"""
-    Halt_N = Halt_Nr
-    halt_holen()
-    Halt_Naechst = Halt_T
-    Halt_0 = Halt_T
-    Zeit_0 = Halt_U
-    Halt_N = Halt_Nr + 1
-    halt_holen()
-    Halt_1 = Halt_T
-    Zeit_1 = Halt_U
-    Halt_N = Halt_Nr + 2
-    halt_holen()
-    Halt_2 = Halt_T
-    Zeit_2 = Halt_U
-    Halt_N = Halt_Nr + 3
-    halt_holen()
-    Halt_3 = Halt_T
-    Zeit_3 = Halt_U
-    Halt_N = Halt_Nr + 4
-    halt_holen()
-    Halt_4 = Halt_T
-    Zeit_4 = Halt_U
-
-
-def halt_holen():
-    """Name und Abfahrtszeit des Halts Halt_N"""
-    Halt_T = ""
-    Halt_U = ""
-    if Halt_N >= 0 and Halt_N < Halt_Anzahl:
-        if schedule_active:
-            Halt_T = trimm(V.GetTTBusstopName(Halt_N))
-            Halt_S = V.GetTTBusstopDep(Halt_N)
-            if Halt_S > 0: Halt_U = text(int(Halt_S / 3600) % 24, "02") + ":" + text(int(Halt_S / 60) % 60, "02")
-        elif Route_Nr >= 0:
-            Halt_T = trimm(V.GetRouteBusstopIdent(Route_Nr, Halt_N))
-            Halt_Ix = V.GetBusstopIndex(Halt_T)
-            if Halt_Ix >= 0:
-                Halt_L = trimm(V.GetBusstopString(Halt_Ix, C.hof_halt))
-                if Halt_L != "": Halt_T = Halt_L
-
-
-def halt_weiter():
-    if Halt_Nr < Halt_Anzahl - 1:
-        Halt_Nr = Halt_Nr + 1
-        Haltewunsch = 0
-        if Ansage_An: ansagen()
-    halt_namen()
-
-
-def halt_zurueck():
-    if Halt_Nr > 0: Halt_Nr = Halt_Nr - 1
-    halt_namen()
-
-
-def ansagen():
-    """Gong und, wenn die Hofdatei eine Aufnahme nennt, die Ansage des nächsten Halts"""
-    klang('ev_gong')
-    Ansage_Datei = ""
-    Halt_N = Halt_Nr
-    halt_holen()
-    if schedule_active: Halt_Ix = V.GetBusstopIndex(Halt_T)
-    if Halt_T != "" and Halt_Ix >= 0:
-        Ansage_Name = trimm(V.GetBusstopString(Halt_Ix, C.hof_ansage))
-        Ansage_Ort = trimm(V.GetDepotStringGlobal(0))
-        if Ansage_Name != "" and Ansage_Ort != "": klang('ev_ansage', "..\\..\\Announcements\\" + Ansage_Ort + "\\" + Ansage_Name + ".wav")
-
-
-def Taste_ansage():
-    ansagen()
 
 
 def ivu_texte():
@@ -254,15 +145,9 @@ def IVU_Druck():
         else: ivu_einstellen()
 
 
-def ziffer():
-    """Tastenfeld rechts: Ziffer_Nr 0 bis 9, 10 = C, 11 = OK, -1 daneben"""
-    Ziffer_Nr = -1
-    if IVU_Spalte >= 5 and IVU_Zeile <= 4:
-        Ziffer_Nr = (IVU_Zeile - 1) * 3 + IVU_Spalte - 4
-        if IVU_Zeile == 4: Ziffer_Nr = 10 if IVU_Spalte == 5 else 0 if IVU_Spalte == 6 else 11
-
-
 def ivu_anmelden():
+    Zif_Zeile = IVU_Zeile
+    Zif_Spalte = IVU_Spalte
     ziffer()
     if Ziffer_Nr >= 0 and Ziffer_Nr < 10 and laenge(Eingabe) < 8: Eingabe = Eingabe + text(Ziffer_Nr)
     if Ziffer_Nr == 10: Eingabe = ""
@@ -273,58 +158,15 @@ def ivu_anmelden():
 
 
 def ivu_linie():
-    ziffer()
     if IVU_Spalte == 3 and IVU_Zeile <= 3: Feld_Nr = IVU_Zeile - 1
-    if Ziffer_Nr >= 0 and Ziffer_Nr < 10:
-        if Feld_Nr == 0 and laenge(Linie_E) < 4: Linie_E = Linie_E + text(Ziffer_Nr)
-        if Feld_Nr == 1 and laenge(Route_E) < 2: Route_E = Route_E + text(Ziffer_Nr)
-        if Feld_Nr == 2 and laenge(Ziel_E) < 5: Ziel_E = Ziel_E + text(Ziffer_Nr)
-    if Ziffer_Nr == 10:
-        if Feld_Nr == 0: Linie_E = ""
-        if Feld_Nr == 1: Route_E = ""
-        if Feld_Nr == 2: Ziel_E = ""
-    if Ziffer_Nr == 11:
-        if Feld_Nr < 2: Feld_Nr = Feld_Nr + 1
-        else: fahrt_starten()
+    Zif_Zeile = IVU_Zeile
+    Zif_Spalte = IVU_Spalte
+    eingeben()
     if IVU_Zeile == 5:
         if IVU_Spalte <= 1: fahrplan_holen()
         elif IVU_Spalte <= 3: fahrt_starten()
         elif IVU_Spalte == 4: IVU_Merker = 4
-
-
-def fahrplan_holen():
-    if schedule_active:
-        Fahrplan_An = 0
-        IVU_Merker = 4
-    else:
-        zeige(IVU_Info, "Kein Fahrplan aktiv")
-
-
-def fahrt_starten():
-    """Linie und Route suchen (Schlüssel = Linie × 100 + Route); ein Zielcode allein schildert nur das Ziel"""
-    Route_Nr = -1
-    if Linie_E != "": Linie_Text = Linie_E
-    if Linie_E != "" and Ziel_E == "":
-        Route_Code = zahl(Linie_E) * 100 + (1 if Route_E == "" else zahl(Route_E))
-        Route_Nr = V.GetRouteIndex(Route_Code)
-        if Route_Nr >= 0:
-            Halt_Anzahl = V.GetBusstopCount(Route_Nr)
-            Halt_Nr = 0
-            Ziel_Nr = V.GetRouteTerminusIndex(Route_Nr)
-            ziel_setzen()
-            IVU_Merker = 4
-            halt_namen()
-        else:
-            zeige(IVU_Info, "Route nicht in der Hofdatei")
-    if Ziel_E != "":
-        Ziel_Nr = V.GetTerminusIndex(zahl(Ziel_E))
-        if Ziel_Nr >= 0:
-            Halt_Anzahl = 0
-            ziel_setzen()
-            halt_namen()
-            IVU_Merker = 4
-        else:
-            zeige(IVU_Info, "Zielcode unbekannt")
+    zeige(IVU_Info, Fahrt_Info)
 
 
 def ivu_fahrt():

@@ -10,7 +10,7 @@ GROSS = {'vito_lack': 2048, 'ovr_alt': 2048, 'vito_kombi': 2048, 'vito_symbole':
 def bild(auftrag):
     n, p = auftrag; im = Image.open(p); im.load(); b = os.path.splitext(os.path.basename(p))[0].lower(); g = GROSS.get(b, 1024); alpha = im.mode == 'RGBA' and im.getextrema()[3][0] < 255
     if max(im.size) > g: f = g / max(im.size); im = im.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS)
-    f = io.BytesIO(); im.convert('RGBA' if alpha else 'RGB').save(f, 'WEBP', quality=88, method=5, exact=True, alpha_quality=92); return n, f.getvalue(), im.size
+    f = io.BytesIO(); im.convert('RGBA' if alpha else 'RGB').save(f, 'WEBP', **(dict(lossless=True) if b in ('farben', 'vito_schatten') else dict(quality=88, alpha_quality=92)), method=5, exact=True); return n, f.getvalue(), im.size
 
 
 def baue(omsi, ziel):

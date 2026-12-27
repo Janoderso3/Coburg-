@@ -158,10 +158,14 @@ def vordertueren_frame():
 
 
 def trigger_cp_tuer_fl():
+    Griff_FL_Soll = 1
+    klang('ev_griff')
     if Tuer_FL_Soll or v_Fzg < 3: Tuer_FL_Soll = not Tuer_FL_Soll
 
 
 def trigger_cp_tuer_fr():
+    Griff_FR_Soll = 1
+    klang('ev_griff')
     beifahrertuer()
 
 
@@ -181,6 +185,11 @@ def kleinteile_frame():
     Blende_L = rampe(Blende_L, Blende_L_Soll, Dt * 2.5)
     Blende_R = rampe(Blende_R, Blende_R_Soll, Dt * 2.5)
     Armlehne = rampe(Armlehne, Armlehne_Soll, Dt * 2.2)
+    """Türöffner innen: ziehen und zurückfedern"""
+    Griff_FL = rampe(Griff_FL, Griff_FL_Soll, Dt * 6)
+    Griff_FR = rampe(Griff_FR, Griff_FR_Soll, Dt * 6)
+    if Griff_FL >= 1: Griff_FL_Soll = 0
+    if Griff_FR >= 1: Griff_FR_Soll = 0
     if Spiegel_Klappen != Spiegel_Soll: Spiegel_Klappen = rampe(Spiegel_Klappen, Spiegel_Soll, Dt / 2.6)
     Spiegel_Laeuft = 1 if Spiegel_Klappen != Spiegel_Soll else 0
     """Spiegelglas verstellen, solange eine Pfeiltaste gedrückt ist"""

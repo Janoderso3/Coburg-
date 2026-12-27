@@ -4,6 +4,7 @@ Alle Lagen aus einem Pressefoto gemessen (Kamera über die bekannte Karosserie e
 import numpy as np
 from netz import *
 import weich as W, form as F, karosse as K
+from merk import gemerkt
 
 A = np.asarray
 XF = -.432                                  # Längsachse des Fahrerplatzes
@@ -104,6 +105,7 @@ def auf_brett(P, ri=(0, 1, 0), y0=.86):
     return Q, einheit(W.gradient(f, Q))
 
 
+@gemerkt('brett', 'karosse')
 def lage(x, z):
     """Rahmen auf der Oberfläche: u nach rechts, v nach oben, w nach außen (zum Fahrer)."""
     P, N = auf_brett([(x, z)]); n = N[0]; u = einheit(np.cross((0, 0, 1.), n)); return rahmen(P[0], u, np.cross(n, u))
@@ -126,6 +128,7 @@ def fuge(p, b=.0013, zu=False, mat='c_fuge', hoch=.0005, glanz=True):
     return n
 
 
+@gemerkt('brett', 'karosse')
 def deckel():
     """Handschuhfachdeckel als Schale aus der Oberfläche: (Netz, Drehpunkt)."""
     k = koerper_(); um = W.vieleck(DECKEL); mu = W.vieleck(rund([(.2915, .9660), (.3800, .9705), (.3925, .9630), (.3880, .9450), (.3000, .9415), (.2890, .9480)], [.006, .010, .008, .008, .006, .006])); f = lambda x, y, z: -W._min(-W._min_max(k(x, y, z) - .0006, um(x, z) + .0012, .004), k(x, y, z) + .0120, .002)

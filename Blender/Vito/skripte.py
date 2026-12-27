@@ -2,6 +2,7 @@
 import ast, glob, os, re
 import oscbau
 from oscbau import Uebersetzer, Fehler, ordnung
+from ausstattung import IVU
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 VORDEF = set('''Refresh_Strings Envir_Brightness StreetCond Spot_Select Colorscheme M_Wheel n_Wheel Throttle Brake Clutch Brakeforce Velocity Velocity_Ground tank_percent kmcounter_km kmcounter_m relrange
@@ -23,6 +24,7 @@ TASTATUR = {
     'wischer_weiter': ['kw_wischer_toggle', 'kw_scheibenwischer_toggle', 'kw_wiper_toggle'], 'wischer_intervall': ['kw_wischer_int_toggle', 'kw_wischer_intervall_toggle', 'kw_scheibenwischer_intervall_toggle'],
     'feststellbremse_taste': ['parking_brake_toggle', 'kw_parkbremse_toggle', 'haltestellenbremse_toggle'], 'tempomat_taste': ['kw_tempomat_toggle', 'cp_tempomat', 'tempomat_toggle'], 'ticket_taste': ['ticket_give', 'kw_ticket_print'], 'haltewunsch_setzen': ['door_kinderwagenwunsch'], 'Taste_ansage': ['ibis_ansage', 'cp_ibis_ansage'],
 }
+if not IVU: TASTATUR.pop('ticket_taste')
 HALTEN = {'hupe': ['horn', 'bus_horn', 'kw_hupe'], 'waschen': ['kw_waschen', 'kw_scheibenwaschen', 'kw_wascher'], 'lichthupe': ['kw_lichthupe', 'headlight_flash']}      # mit Loslassen
 
 
@@ -33,7 +35,7 @@ def tasten_quelle(namen, makros):
     for n in namen:
         if n == 'licht': aus('cp_licht', 'Taste_licht()'); continue
         aus('cp_' + n, f'Taste_{n} = 1', "klang('ev_taste')", *([f'Taste_{n}()'] if f'Taste_{n}' in makros else [])); aus(f'cp_{n}_off', f'Taste_{n} = 0', *([f'Taste_{n}_los()'] if f'Taste_{n}_los' in makros else []))
-    for a, b in (('mb', 'MB'), ('ivu', 'IVU')):
+    for a, b in (('mb', 'MB'), ('ivu', 'IVU'))[:2 if IVU else 1]:
         for j in range(6):
             for i in range(8): aus(f'cp_{a}_{j}{i}', f'{b}_Taste = {j * 10 + i}', f'{b}_Druck()')
     return '\n'.join(z)
@@ -64,8 +66,8 @@ def textvariablen(baeume):
 
 def baue(ordner, namen, festwerte, modell=None, klang=None):
     """Schreibt Script/. namen = Tasten, festwerte = Text der Festwertdatei. Liefert (Dateilisten, Bericht)."""
-    q = {os.path.basename(f)[3:-4]: open(f, encoding='utf-8').read() for f in sorted(glob.glob(os.path.join(HIER, 'skript', '*.vsk')))}; baum = {k: ast.parse(v) for k, v in q.items()}; makros = {d.name for b in baum.values() for d in b.body if isinstance(d, ast.FunctionDef)}
-    q = {'haupt': q.pop('haupt'), 'tasten': tasten_quelle(namen, makros), 'sonstiges': q.pop('sonstiges'), 'mbux': q.pop('mbux'), 'ivu': q.pop('ivu'), **q}; tv = textvariablen([ast.parse(v) for v in q.values()]); u = Uebersetzer(tv); D = {}
+    q = {os.path.basename(f)[3:-4]: open(f, encoding='utf-8').read() for f in sorted(glob.glob(os.path.join(HIER, 'skript', '*.vsk')) + (glob.glob(os.path.join(HIER, 'skript', 'ivu', '*.vsk')) if IVU else []))}; q['haupt'] = '\n'.join(z for z in q['haupt'].split('\n') if IVU or not z.endswith('# IVU')); baum = {k: ast.parse(v) for k, v in q.items()}; makros = {d.name for b in baum.values() for d in b.body if isinstance(d, ast.FunctionDef)}
+    q = {'haupt': q.pop('haupt'), 'tasten': tasten_quelle(namen, makros), 'sonstiges': q.pop('sonstiges'), 'mbux': q.pop('mbux'), **({'ivu': q.pop('ivu')} if IVU else {}), **q}; tv = textvariablen([ast.parse(v) for v in q.values()]); u = Uebersetzer(tv); D = {}
     for k, v in q.items(): D[k] = u.datei_(v, k)
     B, r = tastatur_bloecke(); D['sonstiges'] += B; u.rufe += r; u.ausloeser.update({b[0]: 'sonstiges' for b in B})
     alle = [b[0] for d in D.values() for b in d]; doppelt = {n for n in alle if alle.count(n) > 1}; fehler = [f'doppelt: {n}' for n in doppelt]; def_ = {n for n in alle if not n.startswith('trigger_')}

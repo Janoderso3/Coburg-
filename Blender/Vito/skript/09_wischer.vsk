@@ -12,12 +12,12 @@ def wischer_frame():
     Regen_Heck = begrenze(Regen_Heck + Dt * (Regen_Zu * .8 - .006), 0, 1)
     if Waschen: Regen_Wisch = min(Regen_Wisch + Dt * 1.2, .8)
     """Pause zwischen zwei Hüben"""
-    Wisch_Pause = 99
+    Wisch_Pause = 9999
     if Wischer_Stufe == 1 and Regen_Wisch > .10: Wisch_Pause = begrenze(6 - Regen_Wisch * 16, 0, 6)
     if Wischer_Stufe == 2: Wisch_Pause = 3.4
     if Wischer_Stufe >= 3: Wisch_Pause = 0
     if Waschen or Wasch_Nach > 0: Wisch_Pause = 0
-    if Zuendung == 0: Wisch_Pause = 99
+    if Zuendung == 0: Wisch_Pause = 9999
     Wasch_Nach = 2.6 if Waschen else max(Wasch_Nach - Dt, 0)
     Wisch_Schnell = 1 if Wischer_Stufe == 4 or Regen > .75 and Wischer_Stufe == 1 else 0
     if Wisch_Phase > 0:
@@ -32,7 +32,7 @@ def wischer_frame():
             Wisch_Phase = 0
             Wisch_Warte = 0
     else:
-        Wisch_Warte = Wisch_Warte + Dt
+        Wisch_Warte = min(Wisch_Warte + Dt, 120)
         if Wisch_Warte > Wisch_Pause:
             Wisch_Phase = .0001
             klang('ev_wischer_auf')

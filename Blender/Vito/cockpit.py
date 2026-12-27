@@ -7,6 +7,7 @@ from shapely.ops import unary_union
 from shapely import affinity
 from netz import *
 import form as F, karosse as K, brett as B, weich as W
+from merk import gemerkt
 from volant import LRM, LRO, LR_ACHSE, LR_NEIG, FLH, lenkrad, lenksaeule, hebel_links, hebel_rechts, paddel
 
 A = np.asarray
@@ -40,6 +41,7 @@ KM = FR(KY(1.0135) + .0035, 1.0135)                                             
 DS = [FR(B.KNOPF_Y, B.DUESE[1], 0, s * B.DUESE[0]) for s in (1, -1)]
 
 
+@gemerkt('brett', 'karosse', 'cockpit')
 def armaturenbrett():
     """Alle festen Teile des Armaturenbretts."""
     n, _ = B.brett_netz(.004, 30000); X = Netz()
@@ -53,7 +55,7 @@ def armaturenbrett():
     def oben(p, zu=False): q = B.dicht(p, .008, zu); P = np.c_[q, np.full(len(q), 1.36)]; P = W.auf(f, P, (0, 0, -1)); return P, einheit(W.gradient(f, P))
     for s in (1, -1):
         P, N = oben(kurve([(s * .150, 1.560), (s * .30, 1.545), (s * .45, 1.500), (s * .60, 1.420)], 6)); n += B.band(P, N, .0190, 'i_schwarz', .0007); n += B.band(P, N, .0012, 'c_mitte', .0012); [n.anhang(B.band(P + [0, v, 0], N, .0016, 'c_licht', .0010)) for v in (-.0105, .0105)]
-        P, N = oben(kurve([(s * .515, 1.1080), (s * .555, 1.1230), (s * .600, 1.1180), (s * .612, 1.1020), (s * .585, 1.0900), (s * .535, 1.0930)], 4, zu=True)[:-1], True); m = P.mean(0); T = np.array([(len(P), i, (i + 1) % len(P)) for i in range(len(P))]); Q = np.r_[P + N * .0006, [m + N.mean(0) * .0006]]; q = Netz().dazu(Q, T, 'i_schwarz', np.r_[N, [einheit(N.mean(0))]]); q = q if (np.cross(Q[T[0, 1]] - Q[T[0, 0]], Q[T[0, 2]] - Q[T[0, 0]]) @ N[0]) > 0 else q.umgedreht(); q.setze(N=np.r_[N, [einheit(N.mean(0))]]); n += q; n += B.band(P, N, .0018, 'c_licht', .0009, True)
+        P, N = oben(kurve([(s * .515, 1.1080), (s * .555, 1.1230), (s * .600, 1.1180), (s * .612, 1.1020), (s * .585, 1.0900), (s * .535, 1.0930)], 4, zu=True)[:-1], True); m = P.mean(0); T = np.array([(len(P), i, (i + 1) % len(P)) for i in range(len(P))]); Q = np.r_[P + N * .0006, [m + N.mean(0) * .0006]]; w = (np.cross(Q[T[:, 1]] - Q[T[:, 0]], Q[T[:, 2]] - Q[T[:, 0]]) @ N.mean(0)) < 0; T[w] = T[w][:, [0, 2, 1]]; n.dazu(Q, T, 'i_schwarz', np.r_[N, [einheit(N.mean(0))]]); n += B.band(P, N, .0018, 'c_licht', .0009, True)
     P, _ = oben([(.285, 1.470)]); n.anhang(Netz().prisma('c_oben', affinity.scale(Point(0, 0).buffer(.034, 20), 1.7, .85), -.012, .0075, .0065, stufen=4), rahmen(P[0], (1, 0, 0), (0, 1, 0)))
     # Düsen außen mit Ablage
     for s in (1, -1):
@@ -130,42 +132,50 @@ def bildschirm(z=0.): return Netz().platte('mbux', rrecht(-BX, -BZ, BX, BZ, .001
 
 # ---------------------------------------------------------------- Pedale, Spiegel, Dachkonsole, Blenden
 def pedal_bremse():
-    n = Netz(); m = rahmen((-.350, 1.262, .560), (1, 0, 0), (0, .50, .866)); n.prisma('gummi', rrecht(-.052, -.036, .052, .036, .012), -.012, .006, .003, mx=m)
-    for x in np.linspace(-.036, .036, 7): n.prisma('i_schwarz', rrecht(x - .0028, -.028, x + .0028, .028, .002), .005, .0085, .0008, mx=m)
-    n.zug('stahl', [(-.006, -.012), (.006, -.012), (.006, .012), (-.006, .012)], rundweg([(-.350, 1.272, .570), (-.350, 1.31, .66), (-.350, 1.27, .84)], .05, 5), oben=(0, 1, 0)); return n, A([-.350, 1.27, .84])
+    """Breites Bremspedal der Automatik mit Riffelgummi: (Netz, Drehpunkt)."""
+    n = Netz(); m = rahmen((-.346, 1.262, .583), (.998, -.02, -.055), (0, .50, .866)); f = Polygon(rund([(-.050, -.044), (.052, -.044), (.061, .030), (.055, .044), (-.055, .044), (-.061, .030)], [.012, .012, .02, .012, .012, .02])); n.prisma('c_unten', f, -.014, .0040, .0040, mx=m, stufen=3)
+    for x in np.linspace(-.048, .048, 13): n.prisma('c_mitte', rrecht(x - .0022, -.036, x + .0022, .036, .0010), .0030, .0062, .0009, mx=m, unten=False)
+    for y in np.linspace(-.030, .030, 5): n.prisma('i_schwarz', rrecht(-.053, y - .0010, .053, y + .0010, .0005), .0050, .0066, 0, mx=m, unten=False)
+    n.zug('stahl', [(-.0070, -.013), (.0070, -.013), (.0070, .013), (-.0070, .013)], rundweg([(-.322, 1.286, .606), (-.322, 1.318, .690), (-.322, 1.275, .87)], .05, 6), oben=(0, 1, 0)); return n, A([-.322, 1.275, .87])
 
 
 def pedal_gas():
-    n = Netz(); m = rahmen((-.202, 1.270, .610), (1, 0, 0), (0, .42, .907)); n.prisma('gummi', rundeck([(-.019, -.062), (.019, -.062), (.017, .062), (-.017, .062)], .008), -.008, .005, .003, mx=m)
-    for z in np.linspace(-.048, .048, 9): n.prisma('i_schwarz', rrecht(-.013, z - .002, .013, z + .002, .001), .004, .0068, .0006, mx=m)
-    n.zug('i_schwarz', [(-.006, -.010), (.006, -.010), (.006, .010), (-.006, .010)], rundweg([(-.202, 1.296, .650), (-.202, 1.320, .72), (-.202, 1.29, .84)], .05, 5), oben=(0, 1, 0)); return n, A([-.202, 1.29, .84])
+    """Schmales Fahrpedal: Trittfläche mit Längsrillen, Hebel darüber: (Netz, Drehpunkt)."""
+    n = Netz(); m = rahmen((-.199, 1.268, .600), (1, 0, 0), (0, .40, .917)); f = Polygon(rund([(-.017, -.046), (.017, -.046), (.0195, -.036), (.0195, .030), (.0140, .046), (.0130, .120), (-.0130, .120), (-.0140, .046), (-.0195, .030), (-.0195, -.036)], [.006, .006, .01, .012, .02, .003, .003, .02, .012, .01])); n.prisma('c_unten', f, -.012, .0040, .0036, mx=m, stufen=3)
+    for x in np.linspace(-.0125, .0125, 6): n.prisma('i_schwarz', rrecht(x - .0012, -.038, x + .0012, .030, .0006), .0034, .0050, .0004, mx=m, unten=False)
+    n.zug('c_unten', [(-.0110, -.006), (.0110, -.006), (.0110, .006), (-.0110, .006)], rundweg([(-.199, 1.310, .705), (-.199, 1.330, .760), (-.199, 1.300, .87)], .05, 5), oben=(0, 1, 0)); return n, A([-.199, 1.30, .87])
 
 
 def innenspiegel():
-    """Innenspiegel mit Fuß: (Gehäuse, Glas)."""
-    m = rahmen((0, .845, 1.568), (.985, -.17, 0), (0, 0, 1)) @ drehe('x', -6); f = Polygon(rund([(-.110, -.026), (-.105, -.034), (.105, -.034), (.112, -.026), (.116, .026), (.106, .035), (-.106, .035), (-.116, .026)], .010)); n = Netz(); n.prisma('i_schwarz', f, -.030, .002, .010, mx=m, stufen=3); n.zylinder('i_schwarz', (0, .872, 1.585), (0, .925, 1.632), .010, n=12); n.quader('i_schwarz', (.055, .040, .030), (0, .935, 1.640), .010); n.quader('i_schwarz', (.012, .010, .012), tuple((m @ A([0, -.038, -.004, 1]))[:3]), .003)
+    """Innenspiegel mit Arm und Kameragehäuse an der Frontscheibe: (Gehäuse, Glas)."""
+    m = rahmen((0, .845, 1.568), (.985, -.17, 0), (0, 0, 1)) @ drehe('x', -6); f = Polygon(rund([(-.110, -.026), (-.105, -.034), (.105, -.034), (.112, -.026), (.116, .026), (.106, .035), (-.106, .035), (-.116, .026)], .010)); n = Netz(); n.prisma('i_schwarz', f, -.030, .002, .010, mx=m, stufen=3); n.quader('i_schwarz', (.012, .010, .012), tuple((m @ A([0, -.038, -.004, 1]))[:3]), .003)
+    k = rahmen((0, .996, 1.6530), (1, 0, 0), (0, -.455, .8905)); g = Polygon(rund([(-.050, -.058), (.050, -.058), (.064, .010), (.096, .038), (-.096, .038), (-.064, .010)], [.018, .018, .03, .008, .008, .03])); n.prisma('i_schwarz', g, -.006, .030, .012, mx=k, unten=False, stufen=4); n.prisma('i_schwarz', rrecht(-.026, -.050, .026, .002, .020), .026, .044, .009, mx=k, unten=False, stufen=3)
+    n.rohr('i_schwarz', rundweg([tuple((k @ A([0, -.024, .038, 1]))[:3]), (0, .925, 1.6010), (0, .868, 1.5830)], .022, 4), .0105, 12); n.zylinder('i_schwarz', (0, .876, 1.5850), (0, .862, 1.5790), .0170, n=16)
     g = Netz().platte('innenspiegel', f.buffer(-.005), .0024, mx=m, uv=lambda q: np.c_[(q[:, 0] + .115) / .23, (.034 - q[:, 1]) / .068]); return n, g
 
 
 DK = rahmen((0, .610, 1.690), (-1, 0, 0), (0, 1, .035))      # Dachkonsole: u nach links, v nach vorn, w nach unten
 
 
+BLZ = (1.6380, 1.6520)                         # Höhe der Sonnenblende vorn und hinten
+
+
+def sonnenblende(s):
+    """Sonnenblende (s = −1 Fahrer, 1 Beifahrer): Netz und Drehpunkt; weich gepolstert, hochgeklappt am Himmel, außen Gelenk, innen Clip."""
+    x0, x1 = .128, .578; f = Polygon(rund([(s * x0, 0), (s * x1, 0), (s * (x1 - .006), -.150), (s * (x0 + .018), -.158)], [.016, .020, .045, .045])).buffer(0); m = rahmen((0, .812, BLZ[0]), (1, 0, 0), (0, .16, BLZ[0] - BLZ[1])); n = Netz(); n.prisma('i_hell', f, -.0095, .0095, .0090, mx=m, stufen=5)
+    b = lambda v: -.016 * np.clip((np.abs(v[:, 0]) - .15) / .43, 0, 1) ** 2; n.setze(P=n.P + np.c_[np.zeros((len(n.P), 2)), b(n.P)]); o = (m @ A([0, -.010, 0, 1]))[:3]
+    for a, l in ((x1 + .006, .030), (x0 - .010, .022)): c = (m @ A([s * a, -.010, 0, 1]))[:3]; c[2] += b(c[None])[0]; n.zylinder('i_dunkel', (c[0] - l / 2, c[1], c[2]), (c[0] + l / 2, c[1], c[2]), .0062, n=14)
+    return n, o
+
+
 def dachkonsole():
     """Bedieneinheit am Himmel: Leuchten, Tasten, SOS."""
-    n = Netz(); f = rrecht(-.120, -.085, .120, .095, .030); n.prisma('i_hell', f, -.02, .016, .008, mx=DK, stufen=3); n.prisma('i_dunkel', rrecht(-.075, -.050, .075, .040, .010), .012, .0170, .001, mx=DK); return n
+    n = Netz(); f = rrecht(-.120, -.085, .120, .095, .030); n.prisma('i_hell', f, -.02, .016, .012, mx=DK, stufen=5); n.prisma('i_dunkel', rrecht(-.075, -.050, .075, .040, .010), .012, .0170, .001, mx=DK); return n
 
 
 def leselampen():
     """Zwei Leseleuchten (Gläser) als eigene Netze: links, rechts."""
     return [Netz().prisma('lampenglas_i', rrecht(s * .098 - .016, -.045, s * .098 + .016, .035, .010), .014, .0185, .002, mx=DK) for s in (1, -1)]
-
-
-BLZ = (1.633, 1.656)                           # Höhe der Sonnenblende vorn und hinten
-
-
-def sonnenblende(s):
-    """Sonnenblende (s = −1 Fahrer, 1 Beifahrer): Netz und Drehpunkt; hochgeklappt am Himmel."""
-    x0, x1 = .115, .560; f = Polygon(rund([(s * x0, 0), (s * x1, 0), (s * (x1 - .01), -.150), (s * (x0 + .02), -.160)], [.01, .02, .03, .03])).buffer(0); m = rahmen((0, .775, BLZ[0]), (1, 0, 0), (0, .16, BLZ[0] - BLZ[1])); n = Netz(); n.prisma('i_hell', f, -.008, .008, .006, mx=m, stufen=2); n.rohr('i_dunkel', [tuple((m @ A([s * a, -.006, 0, 1]))[:3]) for a in (x0 - .02, x1 + .03)], .0055, n=8); return n, (m @ A([0, -.006, 0, 1]))[:3]
 
 
 def handschuhfach():
