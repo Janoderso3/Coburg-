@@ -138,9 +138,9 @@ def lenkrad():
     for t in (22, 158, 235, 305): c = A([np.cos(np.radians(t)), np.sin(np.radians(t)), 0]); n.dreh('i_schwarz', [(.0168, -.0006), (.0171, 0), (.0168, .0006)], ort=c * R, achse=(-c[1], c[0], 0), n=16)
     # Prallplatte
     n.dreh('i_mittel', [(.0560, -.030), (.0700, -.022), (.0715, -.004), (.0690, .010), (.0600, .0195), (.045, .0245), (.025, .0268), (.0, .0275)], n=48, winkel=60)
-    n.dreh('i_chrom', [(.0400, .0215), (.0400, .0262), (.0390, .0275), (.0372, .0275), (.0362, .0260), (.0362, .0230)], n=48, winkel=45); n.platte('i_schwarz', Point(0, 0).buffer(.0365, 24), .0266)
+    n.dreh('i_chrom', [(.0402, .0200), (.0402, .0282), (.0392, .0296), (.0374, .0296), (.0364, .0284), (.0364, .0240)], n=48, winkel=45); n.prisma('i_schwarz', Point(0, 0).buffer(.0366, 24), .020, .0282, 0, unten=False)
     from anbau import stern
-    n.anhang(stern(.0395, 0, 0, 'i_chrom', .0035), rahmen((0, 0, .0262), (-1, 0, 0), (0, 0, 1), (0, 1, 0)))
+    n.anhang(stern(.0395, 0, 0, 'i_chrom', .0035), rahmen((0, 0, .0272), (-1, 0, 0), (0, 0, 1), (0, 1, 0)))
     # Seitenspeichen mit Tastenfeld
     for s in (1, -1):
         f = Polygon([(s * a_, b) for a_, b in rund([(.060, .036), (.140, .037), (.1615, .026), (.1655, .004), (.152, -.014), (.095, -.022), (.060, -.040)], [0, .01, .012, .012, .02, .03, 0])]).buffer(0); n.prisma('i_mittel', f.buffer(.003), -.016, -.004, .006); n.prisma('i_glanz', f.buffer(-.0010), -.005, .0045, .0025, stufen=3)
@@ -167,7 +167,7 @@ def hebel_rechts():
 
 def paddel(s):
     """Schaltwippe hinter dem Lenkrad (dreht mit): s = 1 rechts (hoch), −1 links (runter)."""
-    f = Polygon([(s * a, b) for a, b in rund([(.105, .034), (.150, .062), (.162, .045), (.158, .005), (.105, .006)], .008)]).buffer(0); return Netz().prisma('paddel', f, -.030, -.026, .001).kopie(LRM)
+    f = Polygon([(s * a, b) for a, b in rund([(.118, .030), (.146, .052), (.157, .040), (.154, .008), (.118, .008)], .007)]).buffer(0); return Netz().prisma('paddel', f, -.030, -.026, .001).kopie(LRM)
 
 
 # ---------------------------------------------------------------- Pedale, Spiegel, Dachkonsole, Blenden
@@ -202,9 +202,12 @@ def leselampen():
     return [Netz().prisma('lampenglas_i', rrecht(s * .098 - .016, -.045, s * .098 + .016, .035, .010), .014, .0185, .002, mx=DK) for s in (1, -1)]
 
 
+BLZ = (1.633, 1.656)                           # Höhe der Sonnenblende vorn und hinten
+
+
 def sonnenblende(s):
     """Sonnenblende (s = −1 Fahrer, 1 Beifahrer): Netz und Drehpunkt; hochgeklappt am Himmel."""
-    x0, x1 = .115, .560; f = Polygon(rund([(s * x0, 0), (s * x1, 0), (s * (x1 - .01), -.150), (s * (x0 + .02), -.160)], [.01, .02, .03, .03])).buffer(0); m = rahmen((0, .790, 1.668), (1, 0, 0), (0, .985, -.10)); n = Netz(); n.prisma('i_hell', f, -.008, .008, .006, mx=m, stufen=2); n.rohr('i_dunkel', [tuple((m @ A([s * a, -.006, 0, 1]))[:3]) for a in (x0 - .02, x1 + .03)], .0055, n=8); return n, (m @ A([0, -.006, 0, 1]))[:3]
+    x0, x1 = .115, .560; f = Polygon(rund([(s * x0, 0), (s * x1, 0), (s * (x1 - .01), -.150), (s * (x0 + .02), -.160)], [.01, .02, .03, .03])).buffer(0); m = rahmen((0, .775, BLZ[0]), (1, 0, 0), (0, .16, BLZ[0] - BLZ[1])); n = Netz(); n.prisma('i_hell', f, -.008, .008, .006, mx=m, stufen=2); n.rohr('i_dunkel', [tuple((m @ A([s * a, -.006, 0, 1]))[:3]) for a in (x0 - .02, x1 + .03)], .0055, n=8); return n, (m @ A([0, -.006, 0, 1]))[:3]
 
 
 def handschuhfach():

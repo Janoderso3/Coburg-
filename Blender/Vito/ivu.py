@@ -9,7 +9,7 @@ from netz import *
 A = np.asarray
 B, L, H = .258, .284, .158                  # Breite, Tiefe, Höhe
 K_ = .094                                   # Beginn der Schräge
-IM = verschiebe(.345, .705, 1.030) @ drehe('z', 24) @ rahmen((0, 0, 0), (1, 0, 0), (0, 1, 0))          # Lage im Wagen, zum Fahrer gedreht
+IM = verschiebe(.300, .650, 1.030) @ drehe('z', -40) @ rahmen((0, 0, 0), (1, 0, 0), (0, 1, 0))          # Lage im Wagen, zum Fahrer gedreht
 NEIG = np.degrees(np.arctan2(K_ - .004, H - .006))
 SM = rahmen((0, .002 + (K_ - .004) / 2, .003 + (H - .006) / 2), (1, 0, 0), (0, K_ - .004, H - .006))                                                 # Ebene des Bildschirms (Mitte der Schräge)
 
@@ -41,7 +41,7 @@ def gehaeuse():
 
 def halter():
     """Tragplatte und Arm zur Mittelkonsole (Wagenkoordinaten)."""
-    n = Netz(); n.quader_mm('i_schwarz', (-.095, .035, -.012), (.095, .235, -.001), .003, IM); p = lambda *a: tuple((IM @ A([*a, 1]))[:3]); n.rohr('i_schwarz', rundweg([p(0, .15, -.010), p(0, .15, -.085), (.235, 1.02, .905)], .05, 6), .0135, 12); n.zylinder('i_schwarz', p(0, .15, -.030), p(0, .15, -.010), .032, n=20, fase=.003); return n
+    n = Netz(); n.quader_mm('i_schwarz', (-.095, .035, -.012), (.095, .235, -.001), .003, IM); p = lambda *a: tuple((IM @ A([*a, 1]))[:3]); n.rohr('i_schwarz', rundweg([p(0, .15, -.010), p(0, .15, -.085), (.20, 1.02, .860)], .05, 6), .0135, 12); n.zylinder('i_schwarz', p(0, .15, -.030), p(0, .15, -.010), .032, n=20, fase=.003); return n
 
 
 def schirm(z=.0170): return Netz().platte('ivu', rrecht(-.1085, -.0660, .1085, .0700, .001), z, mx=SM, uv=lambda q: np.c_[(q[:, 0] + .1085) / .217, (.0700 - q[:, 1]) / .136])

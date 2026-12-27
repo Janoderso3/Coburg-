@@ -52,7 +52,7 @@ def seitenwaende():
     """Feste Seitenverkleidung: links ganze Länge, rechts hinter der Schiebetür. (links liegt gespiegelt auf x > 0)"""
     unten = lambda y0, y1: box(y0, ZB - .02, y1, 1.02)
     D = {}
-    lf = box(Y_HI, ZB - .02, .150, ZW); rf = Polygon(np.r_[[(Y_HI, ZB - .02), (-1.02, ZB - .02)], [(-1.075, 1.0), (-1.045, 1.20), (-1.030, ZW), (Y_HI, ZW)]])
+    lf = box(Y_HI, ZB - .02, .150, ZW); rf = max(polys(box(Y_HI, ZB - .02, -.90, ZW).difference(U.SCHIEB.buffer(.004, join_style=1)).difference(box(-1.0, 0, 0, 9))), key=lambda p: p.area)
     def seite(f, fen):
         n = Netz(); a, b, c, d = f.bounds
         u = f.intersection(box(-9, 0, 9, 1.005)); o = f.intersection(box(-9, 1.005, 9, 9)); n += wand(u, 'i_dunkel', (), .04); n += wand(o, 'i_mittel', fen); return n
@@ -132,7 +132,7 @@ def falz(ring, tief=.058, mat='lack_s', innen_=None):
     p = _dicht(A(ring), .035); p = p[np.r_[True, np.linalg.norm(np.diff(p, axis=0), axis=1) > 1e-5]]; d = einheit(np.gradient(p, axis=0)); q = np.c_[-d[:, 1], d[:, 0]]; m = Polygon(ring).representative_point(); m = A([m.x, m.y]); q = np.where((((m - p) * q).sum(1) < 0)[:, None], -q, q)
     S = lambda v: F.seite(v[:, 0], np.minimum(v[:, 1], F.holm(np.minimum(v[:, 0], 1.6))[:, 1] - .004)); n = Netz()
     r = lambda a, t: np.stack([S(p) - t, (p + q * a)[:, 0], (p + q * a)[:, 1]], -1)
-    n.flaeche(mat, np.stack([r(-.012, .013), r(.006, .013), r(.014, .018), r(.014, .045), r(.018, .050), r(.034, .049), r(.036, np.minimum(tief, _d(p[:, 0], p[:, 1]) + .003))], 0), nach=None, winkel=40); 
+    n.flaeche(mat, np.stack([r(-.012, .013), r(.006, .013), r(.014, .018), r(.014, .040), r(.016, .043)], 0), nach=None, winkel=40); n.flaeche('i_schwarz', np.stack([r(.016, .043), r(.018, .050), r(.034, .049), r(.036, np.minimum(tief, _d(p[:, 0], p[:, 1]) + .003))], 0), nach=None, winkel=40)
     a = n.P[n.T]; g = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]); n = n if (g[:, 0]).sum() > 0 else n.umgedreht()
     w = r(.030, .047); k = [(np.cos(t) * .0075, np.sin(t) * .0075) for t in np.linspace(0, 2 * np.pi, 9)[:-1]]; n.zug('gummi', k, w[::2], oben=(1, 0, 0), winkel=70, deckel=False); return n
 
@@ -152,27 +152,27 @@ SI = U.SCHIEB.buffer(-.024, join_style=1)
 
 def _tw(y, z):
     """Lage der Türverkleidung vorn (rechts): Brüstung, Armlehne, Kartentasche."""
-    y, z = A(y, float), A(z, float); g = F.zb(y); d = .060 + .030 * F.stufe(g + .005, g - .07, z) + .016 * F.stufe(.97, .90, z); arm = F.stufe(.885, .845, z) * F.stufe(.72, .775, z); vor = F.stufe(1.13, 1.02, y) * F.stufe(.18, .26, y); d = d + .034 * arm * vor
+    y, z = A(y, float), A(z, float); g = F.zb(y); d = .060 + .030 * F.stufe(g + .005, g - .07, z) + .016 * F.stufe(.97, .90, z); arm = F.stufe(.888, .872, z) * F.stufe(.70, .775, z); vor = F.stufe(1.13, 1.02, y) * F.stufe(.18, .26, y); d = d + .062 * arm * vor
     tasche = F.stufe(.66, .62, z) * F.stufe(.36, .40, z) * vor; return F.seite(y, z) - d - .022 * tasche
 
 
 def tuer_vorn():
     """Innenverkleidung der vorderen Tür (rechts) mit Fensterrahmen, Griffmulde, Armlehne, Lautsprecher und Tasche."""
-    n = Netz(); unten = TI.intersection(box(0, 0, 9, 1.092)); a, b, c, d = unten.bounds; y = np.linspace(a, c, 30); z = np.r_[np.linspace(b, .60, 8), .62, .64, .66, .70, .725, .74, .76, .78, .80, .82, .84, .85, .86, .87, .88, .90, .92, .94, .97, 1.0, 1.02, 1.04, 1.055, 1.07, d]; Y, Z = np.meshgrid(y, z, indexing='ij'); g = Netz().flaeche('i_dunkel', np.stack([_tw(Y, Z), Y, Z], -1), nach=(-1, 0, 0)); g = schneide(g, unten, YZ)[0]
+    n = Netz(); unten = TI.intersection(box(0, 0, 9, 1.092)); a, b, c, d = unten.bounds; y = np.linspace(a, c, 30); z = np.r_[np.linspace(b, .60, 8), .62, .64, .66, .70, .725, .74, .76, .78, .80, .82, .84, .86, .870, .874, .878, .882, .886, .890, .90, .92, .94, .97, 1.0, 1.02, 1.04, 1.055, 1.07, d]; Y, Z = np.meshgrid(y, z, indexing='ij'); g = Netz().flaeche('i_dunkel', np.stack([_tw(Y, Z), Y, Z], -1), nach=(-1, 0, 0)); g = schneide(g, unten, YZ)[0]
     oben = box(0, .955, 9, 1.2); h, u = schneide(g, oben, YZ)[:2]; n += h.umbenannt(i_dunkel='i_mittel'); mulde = rundeck([(.86, .985), (.845, .925), (.60, .895), (.565, .935), (.60, .975)], [.02, .03, .03, .03, .02])
     n = schneide(n, mulde, YZ)[1]; u = schneide(u, mulde, YZ)[1]; n += u
     m = schneide(g, mulde, YZ)[0]; m.setze(P=m.P + [.018, 0, 0]); n += neu_glatt(m, 60).umbenannt(i_dunkel='i_glanz'); lp = A(mulde.exterior.coords); rr = np.stack([np.stack([_tw(lp[:, 0], lp[:, 1]) + t, lp[:, 0], lp[:, 1]], -1) for t in (0, .018)], 0); g2 = Netz().flaeche('i_glanz', rr, winkel=60); mi = g2.P.mean(0); g2 = g2 if ((mi - g2.P) * g2.N)[:, 1:].sum() > 0 else g2.umgedreht(); n += g2
     # Fensterrahmen oben
     ra = TI.intersection(box(0, 1.080, 9, 9)).difference(OT); r = wand(ra, 'i_schwarz', (), .03, dy=.03); k = kante(r, .038, .004, 'i_schwarz', wo=lambda P: entfernung(P[:, 1:3], OT) < 2e-3); n += r; n += k
     # Zuziehgriff in Chrom, Schalterinsel auf der Armlehne
-    x = float(_tw(.70, .935)) - .004; n.zug('i_chrom', [(-.006, -.010), (.006, -.010), (.006, .010), (-.006, .010)], rundweg([(x + .016, .775, .952), (x - .014, .74, .945), (x - .016, .66, .925), (x + .012, .62, .918)], .02, 4), oben=(0, 0, 1))
+    x = float(_tw(.70, .935)) - .004; n.zug('i_chrom', [(-.006, -.010), (.006, -.010), (.006, .010), (-.006, .010)], kurve([(x + .018, .785, .955), (x - .002, .768, .9515), (x - .015, .735, .9435), (x - .018, .700, .9350), (x - .016, .665, .9265), (x - .002, .632, .9190), (x + .016, .615, .9155)], 4), oben=(0, 0, 1))
     la = kreis(0, 0, .072, 40); n.prisma('i_dunkel', la, 0, .010, .004, mx=rahmen((float(_tw(.98, .50)) + .002, .98, .50), (0, -1, 0), (0, 0, 1), (-1, 0, 0))); n.prisma('i_gitter', kreis(0, 0, .060, 40), .010, .0115, 0, mx=rahmen((float(_tw(.98, .50)) + .002, .98, .50), (0, -1, 0), (0, 0, 1), (-1, 0, 0)), unten=False)
     return n
 
 
 def schalterinsel(links=True):
     """Lage der Schalterinsel auf der Armlehne der Tür (rechte Seite gerechnet): Ursprung, Matrix."""
-    x = float(_tw(.90, .86)) - .001; return rahmen((x + .030, .90, .8895), (0, 1, 0), (1, 0, 0), (0, 0, 1))
+    x = float(_tw(.90, .86)) - .001; return rahmen((x + .036, .90, .8880), (0, 1, 0), (1, 0, 0), (0, 0, 1))
 
 
 def tuer_schiebe():
@@ -213,10 +213,10 @@ def fussraum():
     """Seitliche Verkleidung im Fußraum und Abschluss zwischen Armaturenbrett und Tür (rechts), Blende am Dreieckfenster."""
     n = Netz(); xw = .812; n.flaeche('i_dunkel', A([[(xw, 1.205, ZB - .02), (xw, 1.58, ZB - .02)], [(xw, 1.205, .90), (xw, 1.58, .90)]]), nach=(-1, 0, 0)); xs = lambda z: float(innenwand(1.205, z)) + .045
     zz = np.linspace(ZB - .03, 1.225, 14); n.flaeche('i_dunkel', A([[(xw if z < .885 else .755, 1.205, z), (max(xs(z), .84), 1.198, z)] for z in zz]), nach=(0, -1, 0)); n.flaeche('i_dunkel', A([[(.755, 1.205, .885), (.755, 1.55, .885)], [(xw + .002, 1.205, .885), (xw + .002, 1.55, .885)]]), nach=(0, 0, -1))
-    f = Polygon([(1.160, 1.04), (1.60, 1.04), (1.60, 1.190), (1.50, 1.262), (1.40, 1.330), (1.30, 1.395), (1.160, 1.480)]); n += wand(f, 'i_schwarz', [U.DREIECK.buffer(-.030, join_style=1).buffer(.006)], .03, .040, .03); return n
+    yy = np.linspace(1.160, 1.56, 12); f = Polygon(np.r_[[(1.160, 1.04), (1.56, 1.04)], np.c_[yy, F.holm(yy)[:, 1] - .060][::-1]]).buffer(0); n += wand(f, 'i_schwarz', [U.DREIECK.buffer(-.030, join_style=1).buffer(.006)], .03, .040, .03); return n
 
 
-def flansch(ring, a=-.032, b=.004, tief=.032, mat='i_schwarz'):
+def flansch(ring, a=-.046, b=.026, tief=.030, mat='i_schwarz'):
     """Schmaler dunkler Ring hinter einer Türfuge, von innen gesehen (schließt den Spalt zwischen Tür- und Wandverkleidung)."""
     from anbau import _dicht
     p = _dicht(A(ring), .04); p = p[np.r_[True, np.linalg.norm(np.diff(p, axis=0), axis=1) > 1e-5]]; d = einheit(np.gradient(p, axis=0)); q = np.c_[-d[:, 1], d[:, 0]]; m = Polygon(ring).representative_point(); m = A([m.x, m.y]); q = np.where((((m - p) * q).sum(1) < 0)[:, None], -q, q); q = -q
@@ -227,6 +227,6 @@ def flansch(ring, a=-.032, b=.004, tief=.032, mat='i_schwarz'):
 def flansch_heck(mat='i_schwarz'):
     """Dasselbe für die Heckklappe (ganze Breite)."""
     from anbau import hinten_y
-    f = U.KLAPPE_INNEN.union(box(-1, .347, .01, 1.9)); a = f.buffer(-.034, join_style=1); b = f.buffer(.004, join_style=1); g = b.difference(a).intersection(box(0, .30, .95, 1.125)); n = Netz()
+    f = U.KLAPPE_INNEN.union(box(-1, .347, .01, 1.9)); a = f.buffer(-.050, join_style=1); b = f.buffer(.030, join_style=1); g = b.difference(a).intersection(box(0, .30, .95, 1.125)); n = Netz()
     for p in polys(g): Q, T = dreiecke(p.segmentize(.05)); n.dazu(np.c_[Q[:, 0], hinten_y(np.minimum(Q[:, 0], .90), Q[:, 1]) + .036, Q[:, 1]], T, mat)
     n = n if n.N[:, 1].sum() > 0 else n.umgedreht(); z = np.linspace(1.10, 1.665, 16); y = np.interp(z, U.D_KANTE[::-1, 1], U.D_KANTE[::-1, 0]) + .020; xo = F.seite(y, z); n.flaeche(mat, np.stack([np.stack([xo - .085, y - .004, z], -1), np.stack([xo - .018, y, z], -1)], 0), nach=(0, 1, 0)); x = np.linspace(0, .70, 9); n.flaeche(mat, np.stack([np.stack([x, x * 0 - 2.462, x * 0 + 1.635], -1), np.stack([x, x * 0 - 2.468, x * 0 + 1.705], -1)], 0), nach=(0, 1, 0)); q = Netz(); q += n; q += n.gespiegelt(); return q
