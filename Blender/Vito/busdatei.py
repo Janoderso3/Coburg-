@@ -1,6 +1,6 @@
 """Fahrzeugdateien für OMSI 2: vier .bus, Türen und Plätze (passengercabin.cfg), Laufwege (paths.cfg), Hofdatei (.hof) und Lackierungen (.cti)."""
 import numpy as np
-import bau, omsi, form as F, sitze as Z
+import bau, omsi, form as F, sitze as Z, zusatz as W
 from festwerte import MOTOREN
 
 A = np.asarray
@@ -18,7 +18,7 @@ KAMERA = [('Fahrersitz', (-.432, .30, 1.47), 58, 5, -6, ''), ('Instrumente und Z
           ('Linker Spiegel', (-.432, .28, 1.45), 26, -49, -11, ''), ('Rechter Spiegel', (-.432, .28, 1.45), 26, 53, -11, ''), ('Blick zur Schiebetür', (-.36, .22, 1.47), 62, 128, -14, ''), ('Dachbedieneinheit', (-.36, .10, 1.40), 46, 28, 22, '')]
 MITFAHRER = [('Beifahrer außen', (.60, .26, 1.45), 60, -8, -6), ('Beifahrer Mitte', (.21, .26, 1.45), 60, 0, -6)] + [(f'Reihe {r + 1} {n}', (x, y + .17, 1.44), 62, s, -5) for r, R in enumerate((Z.REIHE1, Z.REIHE2)) for (x, y), n, s in zip(R, ('links', 'Mitte', 'rechts'), (12, 0, -12))]
 # Spiegel: 0 links, 1 rechts, 2 Innenspiegel, 3 Rückfahrkamera (Nummer = Textur reflexionN.bmp)
-SPIEGEL = [((-1.03, 1.02, 1.17), 38, 191, -5), ((1.03, 1.02, 1.17), 38, 169, -5), ((0, 1.02, 1.62), 42, 180, -4), ((0, -2.73, .98), 88, 180, -34)]
+SPIEGEL = [((-1.03, 1.02, 1.17), 38, 191, -5), ((1.03, 1.02, 1.17), 38, 169, -5), ((0, 1.02, 1.62), 42, 180, -4), (W.KAM['ort'], W.KAM['fov'], 180, W.KAM['neig'])]
 
 
 def bus(motor):
@@ -47,7 +47,7 @@ def bus_skripte(motor, osc):
 
 # ---------------------------------------------------------------- Laufwege und Plätze
 # Punkt: Name → (x, y, Fußhöhe über dem Wagenboden; None = Straße), Raumhöhe
-SCHEIN, GELD = (.02, .60, 1.06), (.05, .60, .92)   # Schein am Drucker, Zahlteller
+SCHEIN, GELD = W.schein_ort(), W.teller_ort()   # Schein am Drucker, Zahlteller
 YT = -.42                                  # Mitte der Schiebetür
 WEG = dict(tuer=((1.02, YT, -.40), None), stufe=((.80, YT, -.082), 1.25), innen=((.42, YT, 0), 1.28), kasse=((.02, -.12, 0), 1.28), luecke=((-.05, .10, 0), 1.28), bank=((.22, .50, .0), 1.25), vorntuer=((1.06, .52, -.40), None), vorn=((.80, .52, .0), 1.20),
            r1l=((-.36, -.10, 0), 1.28), r1m=((-.03, -.14, 0), 1.28), r1r=((.45, -.14, 0), 1.28), gang=((.215, -.62, 0), 1.28), gang2=((.215, -1.02, 0), 1.28), r2l=((-.478, -1.04, 0), 1.28), r2m=((0, -1.04, 0), 1.28), r2r=((.478, -1.04, 0), 1.28))

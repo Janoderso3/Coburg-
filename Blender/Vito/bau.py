@@ -1,7 +1,7 @@
 """Baut alle Teile des Vito und fasst sie zu benannten, beweglichen Baugruppen zusammen."""
 import numpy as np
 from netz import *
-import form as F, umriss as U, karosse as K, anbau as B, texturen as X
+import form as F, umriss as U, karosse as K, anbau as B, texturen as X, zusatz as W
 from stoffe import S, farb_uv, grund, ist_uni
 
 A = np.asarray
@@ -54,7 +54,7 @@ def baue_aussen():
     dr = dict(art='rot', ort=(.93, 1.205, .7), achse=(0, 0, 1), var='Tuer_FR', faktor=68); dl = dict(art='rot', ort=(-.93, 1.205, .7), achse=(0, 0, 1), var='Tuer_FL', faktor=-68)
     dazu('tuer_r', tr, anim=[dr]); dazu('tuer_l', tl, anim=[dl])
     for s, n in ((1, 'r'), (-1, 'l')):
-        q = (lambda a: a) if s > 0 else (lambda a: a.gespiegelt()); kl = dict(art='rot', ort=(s * .90, 1.11, 1.12), achse=(0, 0, 1), var='Spiegel_Klappen', faktor=s * 62); dazu('spiegel_' + n, q(sp), eltern='tuer_' + n, anim=[kl]); dazu('spiegelblinker_' + n, q(sb), eltern='spiegel_' + n); dazu('spiegelglas_' + n, q(sg), eltern='spiegel_' + n, zusatz=dict(spiegel=n))
+        q = (lambda a: a) if s > 0 else (lambda a: a.gespiegelt()); kl = dict(art='rot', ort=(s * .90, 1.11, 1.12), achse=(0, 0, 1), var='Spiegel_Klappen', faktor=s * 62); dazu('spiegel_' + n, q(sp), eltern='tuer_' + n, anim=[kl]); dazu('spiegelblinker_' + n, q(sb), eltern='spiegel_' + n); dazu('spiegelglas_' + n, W.spiegelbild(q(sg), (1, 0, 0), (0, 0, 1)), eltern='spiegel_' + n, zusatz=dict(spiegel=n))
     # Schiebetür rechts: schwenkt 60 mm aus und läuft 0,86 m nach hinten
     sc = mit_kante(D['schiebe'], D['f1r_rand']); sc += B.griff(.055, -.165, 1.040, .004); sa = [dict(art='trans', achse=(1, 0, 0), var='Schiebetuer_Raus', faktor=.062), dict(art='trans', achse=(0, 1, 0), var='Schiebetuer_Weg', faktor=-.905)]; dazu('schiebetuer', sc, anim=sa)
     # Heckklappe
@@ -81,6 +81,11 @@ def baue_aussen():
     fe = Netz(); fe += D['f2r_glas']; fe += D['f1l_glas'].gespiegelt(); fe += D['f2l_glas'].gespiegelt(); dazu('glas_seite', fe); fe2 = beide(D['dreieckglas']).umbenannt(glas='glasklar'); dazu('glas_dreieck', fe2)
     dazu('glas_schiebe', D['f1r_glas'], eltern='schiebetuer'); dazu('glas_heck', beide(Hk['heck_glas']), eltern='heckklappe')
     for s, n in ((1, 'r'), (-1, 'l')): g2 = D['tuerglas'].umbenannt(glas='glasklar'); g2.setze(P=g2.P - g2.N * .006); dazu('glas_tuer_' + n, g2 if s > 0 else g2.gespiegelt(), eltern='tuer_' + n, anim=[dict(art='trans', achse=(0, 0, 1), var='Fenster_' + ('FR' if s > 0 else 'FL'), faktor=-.50)])
+    # Regentropfen auf den Scheiben und Schriften am Heck
+    rg = lambda n, netz, art, var, mat='regen', **k: dazu('regen_' + n, W.regenhaut(netz, art, mat), zusatz=dict(regen=var), **k); rg('wisch', g, 'v', 'Regen_Wisch', 'regen_w'); rg('rand', g, 'v', 'Regen_Rand', 'regen_r'); rg('seite', fe, 's', 'Regen_Seite'); rg('dreieck', fe2, 's', 'Regen_Seite'); rg('schiebe', D['f1r_glas'], 's', 'Regen_Seite', eltern='schiebetuer'); rg('heck', beide(Hk['heck_glas']), 'h', 'Regen_Heck', eltern='heckklappe')
+    for t in [t for t in T if t.name.startswith('glas_tuer_')]: rg('tuer_' + t.name[-1], t.netz, 's', 'Regen_Seite', eltern=t.eltern, anim=t.anim)
+    _, so = X.schriftzuege(); dazu('heckschrift', W.heckschrift('VITO TOURER', -.46, .872, .043, so), eltern='heckklappe')
+    for i, m_ in enumerate(('114', '116', '119', '124')): dazu('heckschrift_' + m_, W.heckschrift(m_ + ' CDI', .52, .872, .043, so), eltern='heckklappe', sichtbar=('Motor_Nr', i))
     return T, dict(lampen=T_orte)
 
 
@@ -103,7 +108,7 @@ def strasse(T):
     return T
 
 
-def bilder(lack='ovr_neu', kennz='LIT RV 612'):
+def bilder(lack='ovr_neu', kennz=None):
     """Alle Texturen als PIL-Bilder (Name → Bild)."""
     from stoffe import farbtafel
     ein = lambda r, g, b, a: Image.new('RGBA', (16, 16), (r, g, b, a)); from PIL import Image as I; ein = lambda r, g, b, a: I.new('RGBA', (16, 16), (r, g, b, a)); s, orte = X.schriftzuege()

@@ -1,9 +1,9 @@
-"""Baut das OMSI-2-Paket des Vito. Aufruf: python paket.py <Zielordner> [teile|modell|alles]"""
+"""Baut das OMSI-2-Paket des Vito. Aufruf: python paket.py <Zielordner> [modell] [texturen] [fahrzeug] (ohne Angabe: alles)"""
 import os, sys, time, pickle, shutil
 import numpy as np
 from PIL import Image
 from netz import *
-import bau, innenbau, tasten, omsi, anbau as B
+import bau, innenbau, tasten, omsi, anbau as B, anzeigen, symbole, zusatz, dds, busdatei, festwerte, skripte, schriften, texturen as texturen_mod
 from bau import Teil
 from stoffe import S
 
@@ -66,5 +66,38 @@ def schreibe_text(datei, zeilen):
     with open(datei, 'wb') as f: f.write(t.replace('\r', '').replace('\n', '\r\n').encode('cp1252'))
 
 
+# ---------------------------------------------------------------- Texturen
+def bilder():
+    """Alle Bilder des Pakets: Name → PIL-Bild."""
+    leer = lambda: Image.new('RGBA', (8, 8), (255, 255, 255, 0)); B = bau.bilder(); [B.pop(k) for k in ('vito_rad', 'vito_spiegel')]; B.update(anzeigen.alle()); t = symbole.tafel(); B['vito_symbole'] = t; d = Image.new('RGBA', t.size, (10, 10, 12, 0)); d.putalpha(t.getchannel('A')); B['vito_symbole_d'] = d
+    B.update(zusatz.regenbilder()); B.update(vito_linien=zusatz.linienbild(), vito_halt=zusatz.halttext().resize((512, 128), Image.LANCZOS), umgebung=zusatz.umgebung(), vito_klick=leer(), vito_text=leer(), vito_ziel=leer(), vito_kennz=B['vito_kennz'].resize((1024, 256), Image.LANCZOS)); return B
+
+
+def _dds(auftrag):
+    datei, bild, alpha = auftrag; return datei, dds.schreibe(datei, bild, alpha)
+
+
+def texturen(ziel, prozesse=4):
+    """Texture/*.dds und Texture/Anstriche/* (Lackierungen mit .cti). DXT1 ohne, DXT5 mit Alpha."""
+    from concurrent.futures import ProcessPoolExecutor
+    o = os.path.join(ziel, FZ, 'Texture'); a = os.path.join(o, 'Anstriche'); shutil.rmtree(o, ignore_errors=True); os.makedirs(a); L = [(os.path.join(o, k + '.dds'), b, b.mode == 'RGBA') for k, b in bilder().items()]
+    for name, datei, art in busdatei.LACKE[1:]:
+        b = texturen_mod.lackierung(art); b = b.resize((64, 64), Image.BOX) if art.startswith('uni') else b; L.append((os.path.join(a, datei), b, True)); schreibe_text(os.path.join(a, datei[:-4] + '.cti'), busdatei.cti(name, datei))
+    with ProcessPoolExecutor(prozesse) as ex: g = dict(ex.map(_dds, L))
+    return g
+
+
+# ---------------------------------------------------------------- Fahrzeugdateien
+def fahrzeug(ziel):
+    """Skripte, .bus, Türen, Wege, Hofdatei, Schriften. Liefert die Befunde des Skriptgenerators."""
+    o = os.path.join(ziel, FZ); m = open(os.path.join(o, 'Model', 'model.cfg'), encoding='cp1252').read(); kl = os.path.join(o, 'Sound', 'sound.cfg'); k = open(kl, encoding='cp1252').read() if os.path.exists(kl) else None; namen = sorted({l[6:] for l in m.replace('\r', '').split('\n') if l.startswith('Taste_')} | {'licht'})
+    osc, b, u = skripte.baue(os.path.join(o, 'Script'), namen, festwerte.text() + '\n' + festwerte.text('116'), m, k); w = lambda n, t: schreibe_text(os.path.join(o, n), t); w('Script/vito_constfile.txt', festwerte.text())
+    for q in festwerte.MOTOREN: w(f'Script/motor_{q}.txt', festwerte.text(q)); w(f'Vito_{q}CDI.bus', busdatei.bus(q) + busdatei.bus_skripte(q, osc))
+    w('Model/paths.cfg', busdatei.wege()); w('Model/passengercabin.cfg', busdatei.kabine()); w('OVR_Rennsteig.hof', busdatei.hof()); schriften.alle(os.path.join(ziel, 'Fonts')); return osc, b, u
+
+
 if __name__ == '__main__':
-    ziel = sys.argv[1]; t0 = time.time(); T, texte = teile(); print('Teile', len(T), 'Texte', len(texte), f'{time.time() - t0:.1f} s'); z, L = modell(T, texte, ziel); print(z, len(L), f'{time.time() - t0:.1f} s')
+    ziel, was = sys.argv[1], set(sys.argv[2:]) or {'modell', 'texturen', 'fahrzeug'}; t0 = time.time(); zeit = lambda *a: print(*a, f'{time.time() - t0:.1f} s', flush=True)
+    if 'modell' in was: T, texte = teile(); z, L = modell(T, texte, ziel); zeit('Teile', len(T), 'Texte', len(texte), z)
+    if 'texturen' in was: g = texturen(ziel); zeit('Texturen', len(g), f'{sum(g.values()) / 1e6:.0f} MB')
+    if 'fahrzeug' in was: osc, b, u = fahrzeug(ziel); zeit('Skripte', len(osc), 'Befunde', len(b)); print('\n'.join(b))

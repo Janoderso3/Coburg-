@@ -22,8 +22,8 @@ class Tasten:
     def sym(s, gruppe, sym, x, y, g, m, h):
         s.symbole.setdefault(gruppe, Netz()).anhang(zeichen(sym, x, y, g, m, h))
 
-    def teil(s, name, netz, ausloeser=None, anim=(), eltern=None, sichtbar=None, sicht=2):
-        t = Teil(name, netz, sicht, eltern, anim, sichtbar, ausloeser); s.T.append(t); return t
+    def teil(s, name, netz, ausloeser=None, anim=(), eltern=None, sichtbar=None, sicht=2, zusatz=None):
+        t = Teil(name, netz, sicht, eltern, anim, sichtbar, ausloeser, zusatz=zusatz); s.T.append(t); return t
 
     def taste(s, name, form, m, h=.0015, mat='c_mitte', sym=None, sg=.011, so=(0, 0), druck=.0012, gruppe='brett', eltern=None, led=None, fase=.0008, tief=.004, klick=None, sh=None):
         """Druckknopf: Umriss in der Ebene m. led = (dx, dy, Variable, Stoff)."""
@@ -108,7 +108,7 @@ def instrumente(t):
     for x, v, q in ((-C.TACHO_X, 'Anz_Tank', 'tank'), (C.TACHO_X, 'Anz_Wasser', 'wasser')):
         m = KP @ verschiebe(x, C.TACHO_Z - .0385, 0); n = Netz().prisma('zeiger', Polygon([(-.004, -.0010), (.0165, -.0004), (.0165, .0004), (-.004, .0010)]), .0022, .0030, 0, mx=m @ drehe('z', Z.KLEIN_W0)); n.zylinder('i_schwarz', (0, 0, .0005), (0, 0, .0042), .0042, n=16, fase=.0006, mx=m); t.teil('zeiger_' + q, n, None, [dict(art='rot', ort=tuple(m[:3, 3]), achse=tuple(m[:3, 2]), var=v, faktor=Z.KLEIN_W1 - Z.KLEIN_W0)])
     for sy, var, x, y, g in KONTROLLE: t.teil('kontr_' + sy[2:], zeichen(sy, x, y, g, KP, .0024 if abs(x) < .04 and y > .07 else .0010, 'symbol_an'), None, (), None, (var, 1))
-    t.teil('tft', C.tft())
+    for i in range(7): t.teil(f'tft_{i}', C.tft(), sichtbar=('TFT_Seite', i), zusatz=dict(seite=i))
 
 
 def dach(t):
@@ -142,7 +142,7 @@ def tuer(t):
 
 def geraet(t):
     """Fahrscheindrucker und Zielanzeige."""
-    M = V.IM; t.teil('ivu_geraet', V.gehaeuse().kopie(M)); t.teil('ivu_halter', V.halter()); t.teil('ivu_schirm', V.schirm().kopie(M)); t.teil('ivu_kunde', V.kundenanzeige().kopie(M)); w = tuple(M[:3, 2]); t.teil('fahrschein', V.fahrschein().kopie(M @ verschiebe(0, 0, -.072)), 'cp_fahrschein', [dict(art='trans', achse=w, var='IVU_Papier', faktor=.072)], None, ('IVU_Papier_Da', 1)); S = M @ V.SM
+    M = V.IM; t.teil('ivu_geraet', V.gehaeuse().kopie(M)); t.teil('ivu_halter', V.halter()); [t.teil(f'ivu_schirm_{i}', V.schirm().kopie(M), sichtbar=('IVU_Seite', i), zusatz=dict(seite=i)) for i in range(7)]; t.teil('ivu_kunde', V.kundenanzeige().kopie(M), sichtbar=('IVU_An', 1)); w = tuple(M[:3, 2]); t.teil('fahrschein', V.fahrschein().kopie(M @ verschiebe(0, 0, -.072)), 'cp_fahrschein', [dict(art='trans', achse=w, var='IVU_Papier', faktor=.072)], None, ('IVU_Papier_Da', 1)); S = M @ V.SM
     for j in range(6):
         for i in range(8): x0, y1 = -.1085 + i * .217 / 8, .0700 - j * .136 / 6; t.feld(f'ivu_{j}{i}', x0, y1 - .136 / 6, x0 + .217 / 8, y1, S, .0190)
     t.teil('zielkasten', V.zielanzeige(), None, (), None, None, 7)

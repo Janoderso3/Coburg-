@@ -21,15 +21,16 @@ def zahl(v): s = f'{float(v):.6g}'; return '0' if s == '-0' else s
 def stoffart(m, zusatz):
     """Stoffname → (Textur, Klasse). Klasse: fest, leucht, anzeige, aufdruck, druck_an, glas, text, klick, spiegel, maske."""
     s = S[m]; b = s['bild']
-    if m == 'text': return f"text{zusatz['text']:02d}.dds", 'text'
+    if m == 'text': return 'vito_text.dds', 'text'
     if m in ('spiegelglas', 'innenspiegel', 'kamera'): return f"reflexion{SPIEGEL[zusatz['spiegel']]}.bmp", 'spiegel'
     if m == 'klick': return 'vito_klick.dds', 'klick'
     if m == 'ziel': return 'vito_ziel.dds', 'zieltext'
     if m == 'led_maske': return 'vito_ledmaske.dds', 'maske'
     if m in ('symbol', 'symbol_d'): return ('vito_symbole.dds' if m == 'symbol' else 'vito_symbole_d.dds'), 'aufdruck'
-    if m in ('symbol_an', 'halttext'): return b + '.dds', 'druck_an'
+    if m in ('symbol_an', 'halttext', 'linien'): return b + '.dds', 'druck_an'
     if m == 'schriftzug': return b + '.dds', 'schriftzug'
-    if m == 'regen': return b + '.dds', 'regen'
+    if m.startswith('regen'): return b + '.dds', 'regen'
+    if m in ('tft', 'mbux', 'ivu'): return f"{b}{zusatz.get('seite', 0)}.dds", 'anzeige'
     if s['durch'] == 2: return b + '.dds', 'glas'
     if b is None: return 'farben.dds', 'leucht' if s['leucht'] >= 1 else 'fest'
     return b + '.dds', 'anzeige' if s['leucht'] >= 1 else 'fest'
@@ -47,6 +48,7 @@ def stoffzeilen(tex, art, nr, zusatz):
     if art in ('aufdruck', 'druck_an', 'text', 'zieltext', 'maske', 'schriftzug', 'regen', 'klick'): z += ['[matl_noZwrite]', '']
     if art in ('text', 'zieltext'): z += ['[useTextTexture]', str(zusatz['nummer']), '']
     if art == 'zieltext': z += ['[texcoordtransX]', 'Ziel_Lauf', '']
+    if art == 'spiegel' and zusatz['spiegel'] in 'lr': q = zusatz['spiegel'].upper(); z += ['[texcoordtransX]', f'Spiegel_{q}X', '', '[texcoordtransY]', f'Spiegel_{q}Y', '']
     if art == 'regen': z += ['[alphascale]', zusatz['regen'], '']
     return z
 

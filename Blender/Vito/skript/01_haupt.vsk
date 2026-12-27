@@ -44,6 +44,7 @@ def frame_ai():
 
 def werte_anfang():
     """Zustand beim Einsteigen: alles aus, Wählhebel P, Feststellbremse angezogen."""
+    Motor_Nr = C.motor_nr
     Wahl = 0
     Parkbremse = 1
     Park_Kraft = 1

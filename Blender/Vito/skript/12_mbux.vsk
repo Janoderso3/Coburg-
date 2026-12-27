@@ -18,6 +18,15 @@ def mbux_frame():
     if MB_Hoch > .8 and (Kamera_Selbst or Kamera_Hand): MB_Seite = 6
     MB_An = 1 if MB_Seite > 1 and MB_Seite != 6 else 0
     Kamera_Taste_LED = 1 if MB_Seite == 6 else 0
+    """Hilfslinien im Kamerabild drehen sich mit dem Lenkrad: 15 Stufen, 7 = geradeaus"""
+    Kamera_Linie = rund(begrenze(Axle_Steering_0_R * 57.3 / 5, -7, 7)) + 7 if MB_Seite == 6 else -1
+    """Offene Türen im Fahrzeugbild"""
+    Zeig = 1 if MB_Seite == 4 else 0
+    MB_Auf_fl = Zeig * (Tuer_FL > .05)
+    MB_Auf_fr = Zeig * (Tuer_FR > .05)
+    MB_Auf_schiebe = Zeig * (Schiebetuer_Weg > .02)
+    MB_Auf_heck = Zeig * (Heckklappe > .05)
+    MB_Auf_haube = Zeig * (Haube > .05)
     """Radio"""
     if Zuendung == 0 and Nachlauf == 0: Radio_An = 0
     Radio_Klang = Radio_An * (not Radio_Stumm) * Radio_Laut / 20

@@ -100,6 +100,12 @@ def tacho_frame():
     if TFT_Hoch > .3: TFT_Seite = 1
     if TFT_Hoch > 1.5: TFT_Seite = 6 if Tuer_Offen and v_Fzg < 5 else TFT_Wahl
     TFT_An = 1 if TFT_Seite > 1 else 0
+    Zeig = 1 if TFT_Seite == 6 else 0
+    TFT_Auf_fl = Zeig * (Tuer_FL > .05)
+    TFT_Auf_fr = Zeig * (Tuer_FR > .05)
+    TFT_Auf_schiebe = Zeig * (Schiebetuer_Weg > .02)
+    TFT_Auf_heck = Zeig * (Heckklappe > .05)
+    TFT_Auf_haube = Zeig * (Haube > .05)
     if Takt and TFT_An: tacho_texte()
 
 

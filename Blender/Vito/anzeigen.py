@@ -176,9 +176,9 @@ def ivu_seiten():
     s.feld(706, 418, 794, 494, 8, (40, 150, 90)); s.text(750, 446, 'Halt', 20, HELL, 'SemiBold', 'mm'); s.text(750, 470, 'fertig', 20, HELL, 'SemiBold', 'mm'); Q.append(s)
     s = grund('Fahrscheine')
     for i in range(6): x, y = 6 + i % 3 * 200, 83 + i // 3 * 166; s.feld(x + 3, y + 3, x + 191, y + 160, 10, ((0, 128, 150), (0, 128, 150), (52, 104, 160), (52, 104, 160), (96, 108, 126), (96, 108, 126))[i])
-    s.feld(606, 86, 794, 243, 8, (236, 240, 245)); s.text(622, 112, 'Zu zahlen', 19, (60, 80, 110)); s.text(622, 180, 'Gegeben', 19, (60, 80, 110)); s.feld(606, 252, 794, 326, 8, (40, 150, 90)); s.text(700, 289, 'Drucken', 24, HELL, 'SemiBold', 'mm'); s.feld(606, 335, 794, 409, 8, (214, 120, 30)); s.text(700, 372, 'Rückgeld', 24, HELL, 'SemiBold', 'mm'); s.feld(606, 418, 794, 494, 8, (90, 100, 116)); s.symbol('zurueck', 700, 456, 44); s.text(20, 456, 'Fahrgast möchte:', 21, (170, 200, 226), 'Regular'); Q.append(s)
+    s.feld(606, 86, 794, 243, 8, (236, 240, 245)); s.text(622, 112, 'Zu zahlen', 19, (60, 80, 110)); s.text(622, 180, 'Rückgeld', 19, (60, 80, 110)); s.feld(606, 252, 794, 326, 8, (40, 150, 90)); s.text(700, 289, 'Drucken', 24, HELL, 'SemiBold', 'mm'); s.feld(606, 335, 794, 409, 8, (214, 120, 30)); s.text(700, 372, 'Gegeben', 24, HELL, 'SemiBold', 'mm'); s.feld(606, 418, 794, 494, 8, (90, 100, 116)); s.symbol('zurueck', 700, 456, 44); s.text(20, 456, 'Auswahl:', 21, (170, 200, 226), 'Regular'); Q.append(s)
     s = grund('Einstellung')
-    for i, t in enumerate(('Helligkeit −', 'Helligkeit +', 'Ansagen ein/aus', 'Ziel löschen', 'Abmelden', 'Testdruck')): x, y = 6 + i % 2 * 300, 83 + i // 2 * 110; s.feld(x + 3, y + 3, x + 291, y + 102, 10, IHELL); s.text(x + 147, y + 52, t, 25, HELL, 'SemiBold', 'mm')
+    for i, t in enumerate(('Helligkeit −', 'Helligkeit +', 'Ansagen ein/aus', 'Ziel löschen', 'Abmelden', 'Testdruck')): x, y = 6 + i % 2 * 300, 83 + i // 2 * 83; s.feld(x + 3, y + 3, x + 291, y + 77, 10, IHELL); s.text(x + 147, y + 40, t, 25, HELL, 'SemiBold', 'mm')
     s.feld(606, 418, 794, 494, 8, (90, 100, 116)); s.symbol('zurueck', 700, 456, 44); Q.append(s); return [q.fertig(1024, 512) for q in Q]
 
 

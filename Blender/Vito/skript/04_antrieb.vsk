@@ -27,6 +27,8 @@ def antrieb_gas():
     if Tempo_Aktiv and Tempo_Modus == 2 and not Kickdown: Gas_Soll = min(Gas_Soll, Tempo_Gas)
     if Tuersperre and v_Fzg < 6: Gas_Soll = 0
     if Brake > .15: Gas_Soll = 0
+    """Bei Höchstgeschwindigkeit regelt der Motor ab"""
+    Gas_Soll = min(Gas_Soll, begrenze((C.v_max + 4 - v_Rad) / 4, 0, 1))
     """Wer den Fuß schnell wegnimmt, behält den Gang noch etwas"""
     if Gas_Soll < Gas - .25: Gas_Weg = 1.6
     Gas_Weg = max(Gas_Weg - Dt, 0)
@@ -80,7 +82,7 @@ def antrieb_schaltung():
 def schalten():
     Schalt_Hoch = 1 if Gang_Neu > Gang else 0
     Gang = Gang_Neu
-    Schalt_Sperre = .34 if Kickdown else .75
+    Schalt_Sperre = .30 if Kickdown else .75
     klang('ev_schalten')
 
 
@@ -95,7 +97,7 @@ def antrieb_motor():
     n_Leer = 760 + begrenze((62 - Wasser) * 3, 0, 220) + Klima_AC * 30
     Leer_I = begrenze(Leer_I + (n_Leer - Motor_n) * Dt * .9, 0, 90) * Motor_an
     M_Leer = begrenze(Leer_I + (n_Leer - Motor_n) * .55, 0, 230)
-    Eingriff = rampe(Eingriff, .62 if Schaltet and Schalt_Hoch and Gas > .3 else 1, Dt * 9)
+    Eingriff = rampe(Eingriff, .70 if Schaltet and Schalt_Hoch and Gas > .3 else 1, Dt * 9)
     M_Motor = max(Fuellung * (M_Voll - M_Schub) * Eingriff, M_Leer) * Motor_an + M_Schub
     if Wahl == 0 or Wahl == 2: M_Motor = min(M_Motor, (3900 - Motor_n) * .3 + M_Schub)
     """Wandler: Schlupf bestimmt Aufnahme und Verstärkung"""
