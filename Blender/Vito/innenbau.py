@@ -29,7 +29,9 @@ def baue_innen():
     E = dict(brett=None, lenkrad='lenkrad', dach=None, raum=None, tuer='tuer_l')
     for g_, q in t.symbole.items(): T.append(Teil('symbole_' + g_, q, 2, E[g_])); n = q.umbenannt(symbol='symbol_an', symbol_d='symbol_an'); n.setze(P=n.P + n.N * .00015); T.append(Teil('symbole_nacht_' + g_, n, 2, E[g_], (), ('Licht_Instrumente', 1)))
     T.append(Teil('mbux', C.bildschirm(), 2)); T.append(Teil('kamerabild', kamerabild(), 2, None, (), ('MB_Seite', 6), zusatz=dict(spiegel='k')))
-    T.append(Teil('zieltext', V.ziel_text(), 7)); T.append(Teil('zielmaske', V.ziel_maske(), 7)); return T, t
+    T.append(Teil('zieltext', V.ziel_text(), 7)); T.append(Teil('zielmaske', V.ziel_maske(), 7))
+    for q in T: q.innen = True
+    return T, t
 
 
 def kamerabild():

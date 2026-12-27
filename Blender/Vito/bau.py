@@ -10,8 +10,8 @@ A = np.asarray
 class Teil:
     """Ein Objekt des Modells. sicht: 1 außen, 2 innen, 4 KI (Summe). anim: Liste aus dict(art 'rot'/'trans', ort, achse, var, faktor, …).
     sichtbar: (Variable, Wert). klick: Auslöser bei Mausklick."""
-    def __init__(s, name, netz, sicht=7, eltern=None, anim=(), sichtbar=None, klick=None, licht=None, schatten=False, zusatz=None, gruppe=0):
-        s.name, s.netz, s.sicht, s.eltern, s.anim, s.sichtbar, s.klick, s.licht, s.schatten, s.zusatz, s.gruppe = name, netz, sicht, eltern, list(anim), sichtbar, klick, licht, schatten, zusatz or {}, gruppe
+    def __init__(s, name, netz, sicht=7, eltern=None, anim=(), sichtbar=None, klick=None, licht=None, schatten=False, zusatz=None, gruppe=0, innen=False):
+        s.name, s.netz, s.sicht, s.eltern, s.anim, s.sichtbar, s.klick, s.licht, s.schatten, s.zusatz, s.gruppe = name, netz, sicht, eltern, list(anim), sichtbar, klick, licht, schatten, zusatz or {}, gruppe; s.innen = innen
 
 
 def uv_setzen(n):
@@ -86,6 +86,9 @@ def baue_aussen():
 
 # ---------------------------------------------------------------- Fahrzeug auf die Straße stellen
 NEIGUNG = np.degrees(np.arctan2(F.ZRV - F.ZRH, F.YV - F.YH)); M_STR = um((0, F.YV, 0), drehe('x', -NEIGUNG))
+
+
+def punkt(o): return tuple(M_STR[:3, :3] @ A(o, float) + M_STR[:3, 3])
 
 
 def strasse(T):
