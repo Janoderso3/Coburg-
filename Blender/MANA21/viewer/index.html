@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>MAN A21 SÜC Coburg</title>
+<meta name="claude:search" content="3D-Modell des Stadtbusses MAN Lion's City A21 in der weißen Lackierung der SÜC Coburg. Bus drehen, einsteigen, auf dem Fahrerplatz sitzen, losfahren, Türen öffnen, absenken, Rampe klappen, Lichter und Wischer schalten und das Fahrziel auf der bernsteinfarbenen Leuchtanzeige wechseln. Mit Ton. Bus-Betrachter, Bus-Simulator im Kleinen.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="stil.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body>
+<header>
+  <div id="ziel" role="group" aria-label="Zielanzeige">
+    <button id="z-zurueck" aria-label="Vorheriges Ziel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <canvas id="led" width="960" height="120" role="img" aria-label="1402 Wüstenahorn"></canvas>
+    <button id="z-weiter" aria-label="Nächstes Ziel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div id="name"><h1>MAN Lion’s City A21</h1><p>SÜC Coburg, Nr. 134</p><output id="tempo">0 km/h</output></div>
+</header>
+<div id="status" role="status"></div>
+<section id="dock" aria-label="Bedienung">
+  <div class="feld" id="f-ansicht" role="tabpanel" aria-labelledby="r-ansicht">
+    <button id="k-vorn">Vorn</button><button id="k-hinten">Hinten</button><button id="k-links">Linke Seite</button><button id="k-oben">Dach</button><button id="k-fahrer">Fahrerplatz</button><button id="k-einstieg">Einstieg</button><button id="k-raum">Fahrgastraum</button><button id="k-steh">Stehplatz</button><button id="k-bank">Rückbank</button>
+  </div>
+  <div class="feld" id="f-bus" role="tabpanel" aria-labelledby="r-bus" hidden>
+    <button id="b-tuer1">Tür 1</button><button id="b-tuer2">Tür 2</button><button id="b-knie">Absenken</button><button id="b-rampe">Rampe</button><button id="b-wunsch">Haltewunsch</button><button id="b-wisch">Wischer</button><button id="b-hupe">Hupe</button>
+    <label for="lenk">Lenken <input type="range" id="lenk" min="-100" max="100" value="0"></label>
+  </div>
+  <div class="feld" id="f-licht" role="tabpanel" aria-labelledby="r-licht" hidden>
+    <button id="b-nacht">Nacht</button><button id="b-abblend">Abblendlicht</button><button id="b-fern">Fernlicht</button><button id="b-nebel">Nebellicht</button><button id="b-blinkl">Blinker links</button><button id="b-blinkr">Blinker rechts</button><button id="b-warn">Warnblinker</button><button id="b-innen">Innenlicht</button><button id="b-fahrer">Fahrerlicht</button><button id="b-anzeige">Anzeigen</button>
+  </div>
+  <div class="feld" id="f-fahrt" role="tabpanel" aria-labelledby="r-fahrt" hidden>
+    <button id="b-fahrt" class="haupt">Losfahren</button><button id="b-ton">Ton</button>
+    <label for="regler">Tempo <input type="range" id="regler" min="10" max="80" step="5" value="50"> <output id="soll" for="regler">50 km/h</output></label>
+  </div>
+  <div id="reiter" role="tablist">
+    <button role="tab" id="r-ansicht" aria-controls="f-ansicht" aria-selected="true">Ansicht</button><button role="tab" id="r-bus" aria-controls="f-bus" aria-selected="false">Bedienen</button><button role="tab" id="r-licht" aria-controls="f-licht" aria-selected="false">Licht</button><button role="tab" id="r-fahrt" aria-controls="f-fahrt" aria-selected="false">Fahren</button>
+  </div>
+</section>
+<div id="laden"><p id="ladetext">Der Bus wird geladen</p><progress id="balken" max="1" value="0"></progress></div>
+<script type="module" src="ansicht.js" data-modell="modelle/man_a21_suec.glb" data-bytes="4338724" id="start"></script>
+</body>
+</html>

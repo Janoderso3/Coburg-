@@ -1,0 +1,44 @@
+/* Kopf = Leuchtanzeige des Busses, unten weißes Bedienfeld mit SÜC-Rot */
+:root { color-scheme: light dark; --feld: light-dark(#ffffff, #1b1c1f); --ink: light-dark(#17181a, #f2f2f0); --leise: light-dark(#5b5f66, #a8acb3); --knopf: light-dark(#eceded, #2e3034); --rot: #c8102e; --blech: #0e0f10; --led: #ff9d2e; }
+:root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none !important }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #aebdc9; color: var(--ink); font: 16px/1.4 Inter, "Helvetica Neue", Arial, system-ui, sans-serif; }
+canvas#bild { position: fixed; left: 0; top: 0; display: block; touch-action: none; }
+header { position: fixed; left: 0; top: 0; right: 0; background: var(--blech); color: #fff; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+#ziel { display: grid; grid-template-columns: 44px minmax(0, 560px) 44px; justify-content: center; align-items: center; }
+#led { display: block; width: 100%; height: auto; }
+#ziel button { height: 100%; min-height: 48px; border: 0; padding: 0; background: none; color: var(--led); cursor: pointer; }
+#ziel svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; display: block; margin: auto; }
+#name { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; padding: 8px 16px 9px; background: var(--rot); }
+h1 { margin: 0; font-size: 18px; line-height: 1.15; font-weight: 700; }
+#name p { margin: 0; font-size: 14px; white-space: nowrap; }
+#tempo { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#dock { position: fixed; left: 0; right: 0; bottom: 0; background: var(--feld); padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+#reiter { display: flex; border-top: 1px solid var(--knopf); max-width: 760px; margin: 0 auto; }
+#reiter button { flex: 1 1 0; min-height: 50px; border: 0; border-top: 3px solid transparent; margin-top: -1px; background: none; color: var(--leise); font: inherit; font-weight: 600; padding: 0 4px; cursor: pointer; }
+#reiter button[aria-selected=true] { color: var(--ink); border-top-color: var(--rot); }
+.feld { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; align-items: center; max-width: 760px; margin: 0 auto; max-height: 34vh; overflow-y: auto; }
+.feld button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--knopf); color: inherit; font: inherit; cursor: pointer; }
+.feld button.an, .feld button.haupt { background: var(--rot); color: #fff; }
+label { display: inline-flex; flex: 1 1 260px; align-items: center; gap: 12px; min-height: 44px; }
+input[type=range] { flex: 1; height: 44px; accent-color: var(--rot); margin: 0; }
+#soll { min-width: 66px; font-variant-numeric: tabular-nums; }
+button:focus-visible, input:focus-visible { outline: 3px solid #2a7de1; outline-offset: 2px; }
+#reiter button:focus-visible, #ziel button:focus-visible { outline-offset: -4px; }
+#status { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--dock, 130px) + 12px); padding: 8px 14px; border-radius: 6px; background: var(--feld); max-width: calc(100% - 32px); text-align: center; }
+#status:empty { display: none; }
+#laden { position: fixed; left: 0; right: 0; top: 42%; display: grid; justify-items: center; gap: 12px; padding: 0 16px; }
+#laden p { margin: 0; font-size: 20px; font-weight: 600; color: #17181a; text-align: center; }
+#laden progress { width: min(300px, 70vw); height: 8px; accent-color: var(--rot); }
+@media (max-width: 430px) { .feld { padding: 10px 12px; gap: 6px; } .feld button { padding: 0 11px; font-size: 15px; } #name { padding-inline: 12px; column-gap: 10px; } #name p { font-size: 13px; } h1, #tempo { font-size: 16px; } #reiter button { font-size: 15px; } }
+/* Handy quer: Anzeige, Knöpfe und Reiter als Leiste rechts, links bleibt die volle Höhe für das Bild */
+@media (max-height: 460px) and (orientation: landscape) {
+  :root { --leiste: calc(318px + env(safe-area-inset-right, 0px)); }
+  header { left: auto; width: var(--leiste); padding-left: 0; }
+  #name { grid-template-columns: minmax(0, 1fr) auto; padding: 7px 12px; } #name p { display: none; }
+  #dock { left: auto; width: var(--leiste); top: var(--kopf, 84px); padding-left: 0; display: flex; flex-direction: column; }
+  .feld { flex: 1 1 auto; width: 100%; max-height: none; min-height: 0; align-content: flex-start; padding: 10px 12px; gap: 6px; margin: 0; } .feld button { padding: 0 11px; font-size: 15px; }
+  #reiter { width: 100%; flex: none; } #reiter button { min-height: 44px; font-size: 14px; padding: 0 2px; }
+  #status { left: calc((100% - var(--leiste)) / 2); bottom: 12px; max-width: calc(100% - var(--leiste) - 32px); }
+}
