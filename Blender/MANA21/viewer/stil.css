@@ -21,6 +21,9 @@ h1 { margin: 0; font-size: 18px; line-height: 1.15; font-weight: 700; }
 .feld { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; align-items: center; max-width: 760px; margin: 0 auto; max-height: 34vh; overflow-y: auto; }
 .feld button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--knopf); color: inherit; font: inherit; cursor: pointer; }
 .feld button.an, .feld button.haupt { background: var(--rot); color: #fff; }
+.reihe { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.stufen { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; border-radius: 6px; background: var(--knopf); }
+.feld .stufen button { padding: 0 6px; background: none; } .feld .stufen button.an { background: var(--ink); color: var(--feld); font-weight: 600; }
 label { display: inline-flex; flex: 1 1 260px; align-items: center; gap: 12px; min-height: 44px; }
 input[type=range] { flex: 1; height: 44px; accent-color: var(--rot); margin: 0; }
 #soll { min-width: 66px; font-variant-numeric: tabular-nums; }
@@ -31,14 +34,14 @@ button:focus-visible, input:focus-visible { outline: 3px solid #2a7de1; outline-
 #laden { position: fixed; left: 0; right: 0; top: 42%; display: grid; justify-items: center; gap: 12px; padding: 0 16px; }
 #laden p { margin: 0; font-size: 20px; font-weight: 600; color: #17181a; text-align: center; }
 #laden progress { width: min(300px, 70vw); height: 8px; accent-color: var(--rot); }
-@media (max-width: 430px) { .feld { padding: 10px 12px; gap: 6px; } .feld button { padding: 0 11px; font-size: 15px; } #name { padding-inline: 12px; column-gap: 10px; } #name p { font-size: 13px; } h1, #tempo { font-size: 16px; } #reiter button { font-size: 15px; } }
+@media (max-width: 430px) { .feld { padding: 10px 12px; gap: 6px; } .reihe { gap: 6px; } .feld button { padding: 0 10px; font-size: 15px; } #name { padding-inline: 12px; column-gap: 10px; } #name p { font-size: 13px; } h1, #tempo { font-size: 16px; } #reiter button { font-size: 15px; } }
 /* Handy quer: Anzeige, Knöpfe und Reiter als Leiste rechts, links bleibt die volle Höhe für das Bild */
 @media (max-height: 460px) and (orientation: landscape) {
   :root { --leiste: calc(318px + env(safe-area-inset-right, 0px)); }
   header { left: auto; width: var(--leiste); padding-left: 0; }
   #name { grid-template-columns: minmax(0, 1fr) auto; padding: 7px 12px; } #name p { display: none; }
   #dock { left: auto; width: var(--leiste); top: var(--kopf, 84px); padding-left: 0; display: flex; flex-direction: column; }
-  .feld { flex: 1 1 auto; width: 100%; max-height: none; min-height: 0; align-content: flex-start; padding: 10px 12px; gap: 6px; margin: 0; } .feld button { padding: 0 11px; font-size: 15px; }
+  .feld { flex: 1 1 auto; width: 100%; max-height: none; min-height: 0; align-content: flex-start; padding: 10px 12px; gap: 6px; margin: 0; } .reihe { gap: 6px; } .feld button { padding: 0 10px; font-size: 15px; }
   #reiter { width: 100%; flex: none; } #reiter button { min-height: 44px; font-size: 14px; padding: 0 2px; }
   #status { left: calc((100% - var(--leiste)) / 2); bottom: 12px; max-width: calc(100% - var(--leiste) - 32px); }
 }

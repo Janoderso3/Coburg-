@@ -132,7 +132,7 @@ def teile():
         m = pm(*B['ort'], -.0004, B['w']); rx, ry = B['raster']
         for i, zeile in enumerate(B['tasten']):
             for j, t in enumerate(zeile): T['Taste_' + t] = (wippe(t, rx - .0035, ry - .0050), m @ verschiebe((j - 2) * rx, (.5 - i) * ry, 0) @ drehe('x', 5), dict(kipp=-10.))
-    T['Knopf_Licht'] = (_knopf(), pm(*LICHT, 0, -35), dict(dreh=1)); T['Knopf_Gang'] = (_knopf(), pm(*GANG, 0, 35), dict(dreh=1))
+    T['Knopf_Licht'] = (_knopf(), pm(*LICHT, 0, -70), dict(grad=-70.)); T['Knopf_Gang'] = (_knopf(), pm(*GANG, 0, 35), dict(grad=35.))
     # Haltestellenbremse: kleiner Hebel mit runder Kappe
     n = Netz(); n.dreh('griffschwarz', [(.0120, -.012), (.0120, -.004), (.0100, .001), (.0060, .004), (.0052, .016), (.0080, .021), (.0105, .027), (.0105, .032), (.0085, .0365), (0, .0385)], n=26); n.dreh('Licht_HSB', [(.0060, .0372), (.0055, .0386), (0, .0392)], n=20); T['Hebel_Haltestellenbremse'] = (n, pm(.341, .046, 0, 0), dict(hub=-.006))
     G = (2048, 1024)
@@ -150,14 +150,14 @@ def _oeffnungen():
 
 def lenkrad():
     """Vier breite Speichen als eine Schale mit vier Öffnungen, Kranz mit genarbtem Griff, Markenschild; eigene Achsen, Drehung um z."""
-    n = Netz(); w = np.linspace(0, -2 * math.pi, 19); n.dreh('lenkradkranz', [(RL + .0155 * math.cos(v), .0168 * math.sin(v)) for v in w], n=88, winkel=60)
+    n = Netz(); w = np.linspace(0, 2 * math.pi, 19); n.dreh('lenkradkranz', [(RL + .0155 * math.cos(v), .0168 * math.sin(v)) for v in w], n=88, winkel=60)
     s = Point(0, 0).buffer(RL - .006, 48); tief = lambda x, y: (lambda q: -.036 * (1 - q * q * (3 - 2 * q)))(np.clip((np.hypot(x, y) - .085) / (RL - .012 - .085), 0, 1)) + .008 * np.exp(-(x / .10) ** 4 - ((y + .005) / .066) ** 4); f = s
     for o in _oeffnungen(): f = f.difference(o)
     n += _schale('lenkradplaste', f, tief, .0065, -.0125, .0065, .0125)
     # Markenschild: Schrift und Löwe auf dunklem Grund mit hellem Rand
     q = rundeck([(-.040, .036), (.040, .036), (.0465, .018), (.043, -.026), (.034, -.032), (-.034, -.032), (-.043, -.026), (-.0465, .018)], [.006, .006, .012, .010, .008, .008, .010, .012], 5); h = -.036 + .0085 + .0065; n.prisma('griffschwarz', q.buffer(.003), h - .010, h + .0012, .002); n.prisma('chrom', q.difference(q.buffer(-.0017)), h, h + .0026, .0006); n.platte('band', q.buffer(-.0015), h + .0016); n.prisma('chrom', affinity.translate(Z.man(.060, .0150), 0, .014), h + .0014, h + .0026, .0004); n.prisma('chrom', affinity.translate(affinity.scale(Z.loewe(.040, .024)[1], 1.25, 1.25, origin=(0, 0)), 0, -.0140), h + .0014, h + .0024, .0003)
     # Nabe nach unten
-    n.dreh('lenkradplaste', [(0, -.090), (.040, -.090), (.046, -.084), (.056, -.060), (.075, -.047)], n=32); return n
+    n.dreh('lenkradplaste', [(0, -.090), (.040, -.090), (.046, -.084), (.051, -.060), (.052, -.046), (0, -.046)], n=32); return n
 
 
 def _schale(mat, form, h, oben, unten, fase, d):

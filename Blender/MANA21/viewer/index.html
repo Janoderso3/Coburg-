@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>MAN A21 SÜC Coburg</title>
-<meta name="claude:search" content="3D-Modell des Stadtbusses MAN Lion's City A21 in der weißen Lackierung der SÜC Coburg. Bus drehen, einsteigen, auf dem Fahrerplatz sitzen, losfahren, Türen öffnen, absenken, Rampe klappen, Lichter und Wischer schalten und das Fahrziel auf der bernsteinfarbenen Leuchtanzeige wechseln. Mit Ton. Bus-Betrachter, Bus-Simulator im Kleinen.">
+<meta name="claude:search" content="3D-Modell des Stadtbusses MAN Lion's City A21 in der weißen Lackierung der SÜC Coburg. Bus drehen, einsteigen, im Führerhaus jeden Schalter antippen, in die Spiegel schauen, losfahren, Türen öffnen, absenken, Rampe klappen, Lichter und Wischer schalten, Fahrscheine verkaufen und das Fahrziel auf der bernsteinfarbenen Leuchtanzeige wechseln. Mit Ton. Bus-Betrachter, Bus-Simulator im Kleinen.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="stil.css">
 <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
@@ -20,7 +20,10 @@
 <div id="status" role="status"></div>
 <section id="dock" aria-label="Bedienung">
   <div class="feld" id="f-ansicht" role="tabpanel" aria-labelledby="r-ansicht">
-    <button id="k-vorn">Vorn</button><button id="k-hinten">Hinten</button><button id="k-links">Linke Seite</button><button id="k-oben">Dach</button><button id="k-fahrer">Fahrerplatz</button><button id="k-einstieg">Einstieg</button><button id="k-raum">Fahrgastraum</button><button id="k-steh">Stehplatz</button><button id="k-bank">Rückbank</button>
+    <div class="stufen" role="group" aria-label="Standort"><button id="g-aussen">Außen</button><button id="g-haus">Führerhaus</button><button id="g-raum">Fahrgastraum</button></div>
+    <div class="reihe" id="v-aussen"><button id="k-vorn">Vorn</button><button id="k-hinten">Hinten</button><button id="k-links">Linke Seite</button><button id="k-oben">Dach</button></div>
+    <div class="reihe" id="v-haus" hidden><button id="k-fahrer">Fahrersitz</button><button id="k-pult">Pult</button><button id="k-konsole">Konsole</button><button id="k-kasse">Kasse</button><button id="k-dach">Dach</button></div>
+    <div class="reihe" id="v-raum" hidden><button id="k-einstieg">Einstieg</button><button id="k-raum">Blick nach hinten</button><button id="k-steh">Stehplatz</button><button id="k-bank">Rückbank</button></div>
   </div>
   <div class="feld" id="f-bus" role="tabpanel" aria-labelledby="r-bus" hidden>
     <button id="b-tuer1">Tür 1</button><button id="b-tuer2">Tür 2</button><button id="b-knie">Absenken</button><button id="b-rampe">Rampe</button><button id="b-wunsch">Haltewunsch</button><button id="b-wisch">Wischer</button><button id="b-hupe">Hupe</button>
@@ -38,6 +41,6 @@
   </div>
 </section>
 <div id="laden"><p id="ladetext">Der Bus wird geladen</p><progress id="balken" max="1" value="0"></progress></div>
-<script type="module" src="ansicht.js" data-modell="modelle/man_a21_suec.glb" data-bytes="4338724" id="start"></script>
+<script type="module" src="ansicht.js" data-modell="modelle/man_a21_suec.glb" data-bytes="7595348" id="start"></script>
 </body>
 </html>

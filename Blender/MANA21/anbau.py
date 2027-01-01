@@ -1,4 +1,5 @@
 """Spiegel, Scheibenwischer, Beschriftung, Kennzeichen und Zielanzeigen."""
+import json
 import math
 import numpy as np
 from shapely import affinity
@@ -11,17 +12,28 @@ import zeichen as Z
 
 
 # ---------------------------------------------------------------- Außenspiegel (kurze eckige Gehäuse der SÜC-Wagen)
-SPIEGEL = {'R': ((1.262, 5.725, 2.150), 16), 'L': ((-1.365, 5.610, 2.010), -22)}
+def glas(L, o=(0, 0, 0)):
+    """Angaben für echte Spiegelbilder als Text: je Glas Stoff, Mitte, Achsen nach rechts und oben (vor dem Glas stehend), Breite, Höhe, Wölbungsradius (m)."""
+    return json.dumps([dict(stoff=s, mitte=[round(float(v), 5) for v in (m @ A([*c, 1.]))[:3] - A(o)], x=[round(float(v), 5) for v in m[:3, 0]], y=[round(float(v), 5) for v in m[:3, 1]], b=b, h=h, r=r) for s, m, c, b, h, r in L])
+
+
+AUGE = (-.735, 4.560, 1.860)                                    # Auge des Fahrers
+SPIEGEL = {'R': ((1.300, 5.740, 2.150), (1.62, -9.0, .95)), 'L': ((-1.380, 5.625, 2.010), (-1.70, -9.0, .95))}     # Ort des Gehäuses, Punkt in der Mitte des Spiegelbilds
+def spiegelwinkel(ort, ziel, auge=AUGE):
+    """Schwenk und Neigung (Grad), bei denen der Fahrer den Punkt ziel in der Mitte des Spiegels sieht."""
+    c = A(ort, float); n = einheit(A(auge) - c) + einheit(A(ziel) - c); n = einheit(n); return math.degrees(math.atan2(n[0], -n[1])), math.degrees(math.asin(-n[2]))
 def spiegel(s):
     """Gehäuse mit Haupt- und Weitwinkelglas, Bügel an der A-Säule. Glas zeigt nach hinten innen."""
-    (x, y, z), w = SPIEGEL[s]; v = 1 if s == 'R' else -1; n = Netz(); m = verschiebe(x, y, z) @ drehe('z', w); n.quader('spiegelhaus', (.200, .105, .385), (0, .012, 0), .030, m, 4); n.quader('gummi', (.186, .012, .371), (0, -.042, 0), .004, m)
-    for z0, z1 in ((-.045, .180), (-.180, -.060)): g = rrecht(-.087, z0, .087, z1, .016); b = m @ rahmen((0, -.0485, 0), (1, 0, 0), (0, 0, 1)); n.prisma('spiegelglas', g, 0, .0015, .001, b)
+    (x, y, z), ziel = SPIEGEL[s]; w, g = spiegelwinkel((x, y, z + .04), ziel); v = 1 if s == 'R' else -1; n = Netz(); m = verschiebe(x, y, z) @ drehe('z', w) @ drehe('x', g); n.quader('spiegelhaus', (.200, .105, .385), (0, .012, 0), .030, m, 4); n.quader('gummi', (.186, .012, .371), (0, -.042, 0), .004, m)
+    b = m @ rahmen((0, -.0485, 0), (1, 0, 0), (0, 0, 1)); ang = glas([(mat, b, (0, (z0 + z1) / 2, .0016), .174, z1 - z0, r) for z0, z1, mat, r in ((-.045, .180, 'spiegelglas', 1.6), (-.180, -.060, 'spiegelglas_weit', .38))], (x, y, z))
+    for z0, z1, mat in ((-.045, .180, 'spiegelglas'), (-.180, -.060, 'spiegelglas_weit')):               # Bildkoordinaten 0…1 je Glas, damit ein Programm echte Spiegelbilder darauf legen kann
+        g = rrecht(-.087, z0, .087, z1, .016); n.prisma('gummi', g, -.001, .0012, .001, b); n.platte(mat, g.buffer(-.0008), .0016, b, uv=lambda p, z0=z0, z1=z1: np.c_[(p[:, 0] + .087) / .174, (p[:, 1] - z0) / (z1 - z0)])
     # Bügel: zwei Rohre vom Gehäuse über die Ecke zur A-Säule
     P = lambda *q: (m @ A([*q, 1.0]))[:3]
     if s == 'R': fuss = [(1.168, 5.700, 2.478), (1.175, 5.745, 2.478)]; wege = [[P(-.03, .01, .19), P(-.03, .01, .315), (1.215, 5.745, 2.478), fuss[0]], [P(.03, .01, .19), P(.03, .01, .335), (1.235, 5.775, 2.478), fuss[1]]]
     else: wege = [[P(-.045, .01, .19), P(-.045, .01, .32), P(.045, .01, .32), P(.045, .01, .19)], [P(.045, .01, .30), (-1.255, 5.66, 2.345), (-1.185, 5.655, 2.385)]]
     for q in wege: n.rohr('spiegelhaus', rundweg(q, [0] + [.03] * (len(q) - 2) + [0], 6), .0125, 12)
-    f = (1.170, 5.720, 2.478) if s == 'R' else (-1.192, 5.655, 2.385); n.quader('spiegelhaus', (.03, .12, .10), f, .010, verschiebe(*f) @ drehe('z', v * 24) @ verschiebe(*(-A(f)))); return n, A([x, y, z])
+    f = (1.170, 5.720, 2.478) if s == 'R' else (-1.192, 5.655, 2.385); n.quader('spiegelhaus', (.03, .12, .10), f, .010, verschiebe(*f) @ drehe('z', v * 24) @ verschiebe(*(-A(f)))); return n, A([x, y, z]), ang
 
 
 # ---------------------------------------------------------------- Scheibenwischer: Arm mit Gelenk, Blatt fast waagerecht

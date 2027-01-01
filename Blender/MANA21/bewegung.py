@@ -50,7 +50,7 @@ def bewegungen(O):
     for n in ('Rad_VR', 'Rad_VL', 'Rad_HR', 'Rad_HL'): spur(O[n], 'Raeder_rollen', 2., lambda z: (None, um((1, 0, 0), -180 * z)), 12)
 
 
-def exportiere(datei):
+def exportiere(datei, licht=False):
     for o in bpy.context.scene.objects: o.select_set(False)
     bpy.context.scene.render.fps = FPS; bpy.context.scene.frame_set(1)
-    bpy.ops.export_scene.gltf(filepath=datei, export_format='GLB', export_yup=True, export_apply=False, export_extras=True, export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=True, export_texcoords=True, export_normals=True, export_materials='EXPORT', export_image_format='AUTO', export_optimize_animation_size=True)
+    bpy.ops.export_scene.gltf(filepath=datei, export_format='GLB', export_yup=True, export_apply=False, export_extras=True, export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=True, export_texcoords=True, export_normals=True, export_materials='EXPORT', export_image_format='AUTO', export_optimize_animation_size=True, export_vertex_color='ACTIVE' if licht else 'NONE')

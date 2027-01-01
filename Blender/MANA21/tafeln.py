@@ -69,22 +69,28 @@ LCD = (172, 190, 166); LT = (20, 27, 24)
 def display(d, im, gang='N', zeilen=('Haltestelle', 'Coburg ZOB'), uhr='13:42', grad='18 °C'):
     """Inhalt des Fahrerdisplays: links Bremszeichen, Mitte Gang im Kasten, rechts Uhr und Außentemperatur, darunter zwei Zeilen."""
     x0, y0 = (DISPLAY[0] - MITTE[0]) * KA, (MITTE[3] - DISPLAY[3]) * KA; x1, y1 = (DISPLAY[2] - MITTE[0]) * KA, (MITTE[3] - DISPLAY[1]) * KA; d.rounded_rectangle([x0, y0, x1, y1], 16, fill=LCD, outline=(60, 66, 62), width=4)
+    if gang is None: return                                       # leeres Feld
     SY.zeichen(im, 'halt', x0 + 78, y0 + 78, 104, LT); d.rectangle([x0 + 160, y0 + 22, x0 + 410, y0 + 134], outline=LT, width=5); [t_(d, (x0 + 200, y0 + 36 + i * 25), c, 25, LT, 'Bold') for i, c in enumerate('AUTO')]; t_(d, (x0 + 316, y0 + 78), gang, 104, LT, 'Bold'); t_(d, (x1 - 24, y0 + 50), uhr, 60, LT, 'SemiBold', 'rm'); t_(d, (x1 - 24, y0 + 108), grad, 40, LT, 'Medium', 'rm')
     d.line([(x0 + 14, y0 + 152), (x1 - 14, y0 + 152)], fill=LT, width=3); t_(d, (x0 + 24, y0 + 190), zeilen[0], 46, LT, 'SemiBold', 'lm'); t_(d, (x0 + 24, y0 + 246), zeilen[1], 46, LT, 'SemiBold', 'lm')
 
 
-def anzeige(alle=False):
-    """alle = jede Leuchte an (Vorlage, aus der der Betrachter einzelne Leuchten ausschneidet)."""
-    im = Image.new('RGB', (AB, AH), (24, 26, 29)); d = ImageDraw.Draw(im); d.rounded_rectangle([0, 0, 699, 993], 46, fill=(36, 39, 42), outline=(58, 62, 66), width=4); display(d, im)
+def vorlage():
+    """Für Programme, die das Mittelfeld laufend neu zeichnen: links alle Leuchten aus, rechts alle an, ohne Texte."""
+    im = Image.new('RGB', (2 * AB, AH)); im.paste(anzeige(None, False), (0, 0)); im.paste(anzeige(True, False), (AB, 0)); return im
+
+
+def anzeige(alle=False, text=True):
+    """alle: None = jede Leuchte aus, True = jede an, False = Bus steht an der Haltestelle."""
+    im = Image.new('RGB', (AB, AH), (24, 26, 29)); d = ImageDraw.Draw(im); d.rounded_rectangle([0, 0, 699, 993], 46, fill=(36, 39, 42), outline=(58, 62, 66), width=4); display(d, im) if text else display(d, im, '' if alle else None, ('', ''), '', '')
     for i, z in enumerate(LEUCHTEN):
         for j, n in enumerate(z):
             x, y = (LX[j] - MITTE[0]) * KA, (MITTE[3] - LY[i]) * KA
             if not n: d.rectangle([x - 20, y - 4, x + 20, y + 4], fill=(66, 70, 74)); continue
-            an = alle or n in AN; f = FARBE.get(n, GELB); SY.zeichen(im, n, x, y, LG * KA, f if an else (74, 78, 82))
-    for k, t in (('lcd_n', '13:42'), ('lcd_v', '512408,6')): x0, y0, x1, y1 = FL[k]; d.rounded_rectangle([x0, y0, x1, y1], 14, fill=LCD, outline=(50, 55, 52), width=4); t_(d, ((x0 + x1) / 2, (y0 + y1) / 2), t, 74 if k == 'lcd_n' else 66, LT, 'SemiBold')
-    for k, z, f in (('blink_l', 'links', GRUEN), ('blink_r', 'rechts', GRUEN), ('licht', 'abblendlicht', GRUEN), ('abgas', 'partikel', GELB)): x0, y0, x1, y1 = FL[k]; d.rectangle([x0, y0, x1, y1], fill=(19, 20, 23) if k in ('licht', 'abgas') else (27, 29, 32)); an = alle or k == 'licht'; SY.zeichen(im, z, (x0 + x1) / 2, (y0 + y1) / 2, (y1 - y0) * (.92 if 'blink' in k else .98), f if an else (52, 56, 58))
-    x0, y0, x1, y1 = FL['tacho']; d.rectangle([x0, y0, x1, y1], fill=(148, 172, 116)); t_(d, (x0 + 10, y0 + 26), '13:42', 34, LT, 'SemiBold', 'lm'); t_(d, (x1 - 10, y0 + 26), '0 km/h', 34, LT, 'SemiBold', 'rm'); t_(d, (x0 + 10, y0 + 68), '512408,6 km', 34, LT, 'SemiBold', 'lm')
-    x0, y0, x1, y1 = FL['heizung']; d.rectangle([x0, y0, x1, y1], fill=(150, 170, 120)); t_(d, ((x0 + x1) / 2, (y0 + y1) / 2), 'MO  13:42', 46, LT, 'SemiBold'); return im
+            an = alle or (alle is False and n in AN); f = FARBE.get(n, GELB); SY.zeichen(im, n, x, y, LG * KA, f if an else (74, 78, 82))
+    for k, t in (('lcd_n', '13:42'), ('lcd_v', '512408,6')): x0, y0, x1, y1 = FL[k]; d.rounded_rectangle([x0, y0, x1, y1], 14, fill=LCD, outline=(50, 55, 52), width=4); text and t_(d, ((x0 + x1) / 2, (y0 + y1) / 2), t, 74 if k == 'lcd_n' else 66, LT, 'SemiBold')
+    for k, z, f in (('blink_l', 'links', GRUEN), ('blink_r', 'rechts', GRUEN), ('licht', 'abblendlicht', GRUEN), ('abgas', 'partikel', GELB)): x0, y0, x1, y1 = FL[k]; d.rectangle([x0, y0, x1, y1], fill=(19, 20, 23) if k in ('licht', 'abgas') else (27, 29, 32)); an = alle or (alle is False and k == 'licht'); SY.zeichen(im, z, (x0 + x1) / 2, (y0 + y1) / 2, (y1 - y0) * (.92 if 'blink' in k else .98), f if an else (52, 56, 58))
+    x0, y0, x1, y1 = FL['tacho']; d.rectangle([x0, y0, x1, y1], fill=(148, 172, 116)); text and (t_(d, (x0 + 10, y0 + 26), '13:42', 34, LT, 'SemiBold', 'lm'), t_(d, (x1 - 10, y0 + 26), '0 km/h', 34, LT, 'SemiBold', 'rm'), t_(d, (x0 + 10, y0 + 68), '512408,6 km', 34, LT, 'SemiBold', 'lm'))
+    x0, y0, x1, y1 = FL['heizung']; d.rectangle([x0, y0, x1, y1], fill=(150, 170, 120)); text and t_(d, ((x0 + x1) / 2, (y0 + y1) / 2), 'MO  13:42', 46, LT, 'SemiBold'); return im
 
 
 # ---------------------------------------------------------------- Tasten: Feld 128 × 256 je Taste, 8 × 4

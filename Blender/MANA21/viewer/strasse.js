@@ -31,6 +31,7 @@ class Bau {
   netz(stoff) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(this.U, 2)); g.setAttribute('color', new T.Float32BufferAttribute(this.F, 3)); g.setIndex(this.I); return new T.Mesh(g, stoff); }
 }
 
+const LINIEN = { 1401: '#d5281e', 1402: '#1c86b8', 1403: '#1f6fd1', 1405: '#8a3fa0', 1406: '#5f7f9c', 1408: '#5c8f17', 1410: '#c4287c' };     // Farben wie im Netzplan
 const BORD = 1.46, WEITE = 4.6;                                        // rechter Bordstein (Hochbord 18 cm an der Haltestelle), Gehwegbreite
 export class Strasse {
   constructor() {
@@ -63,12 +64,13 @@ export class Strasse {
     for (const m of teile.slice(0, 4)) m.receiveShadow = true; teile[7].renderOrder = 2; teile[6].renderOrder = 3;
     for (const k of [1, 0, -1]) { const g = new T.Group(); g.userData.k = k; for (const m of teile) g.add(k === 1 ? m : Object.assign(m.clone(), {})); this.g.add(g); this.stuecke.push(g); } this.setze(0);
   }
-  schild() {                                                             // linke Hälfte: Haltestellenschild, rechte Hälfte: Fahrplanaushang
-    return bild(512, (x, n) => {
-      x.fillStyle = '#ffffff'; x.fillRect(0, 0, n, n); x.fillStyle = '#f7f7f4'; x.fillRect(0, 0, 256, n); x.beginPath(); x.arc(128, 150, 104, 0, 7); x.fillStyle = '#f6c500'; x.fill(); x.lineWidth = 17; x.strokeStyle = '#1f7a3d'; x.stroke(); x.fillStyle = '#1f7a3d'; x.fillRect(86, 92, 24, 116); x.fillRect(146, 92, 24, 116); x.fillRect(100, 138, 56, 24);
-      const t = (s, X, y, g, c, a = 'center', w = 700) => { x.font = `${w} ${g}px Inter, Arial, sans-serif`; x.fillStyle = c; x.textAlign = a; x.fillText(s, X, y); }; t('Theaterplatz', 128, 318, 36, '#17181a'); [['1401', '#d5281e'], ['1402', '#1c86b8'], ['1405', '#8a3fa0'], ['1410', '#c4287c']].forEach(([s, c], i) => { const X = 20 + (i % 2) * 112, y = 352 + Math.floor(i / 2) * 66; x.fillStyle = c; x.fillRect(X, y, 102, 54); t(s, X + 51, y + 39, 34, '#fff'); });
-      t('Fahrplan 1402', 384, 56, 28, '#17181a'); x.fillStyle = '#1c86b8'; x.fillRect(276, 72, 216, 8); for (let i = 0; i < 17; i++) { t(String(5 + i), 284, 110 + i * 23, 17, '#17181a', 'left'); t(i % 3 ? '08  28  48' : '18  38  58', 330, 110 + i * 23, 17, '#3a3d42', 'left', 400); }
-    });
+  schild() { const t = bild(512, x => { this.tafel = x; }); this.tafelbild = t; this.beschrifte('Coburg ZOB', ['1402']); return t; }
+  // linke Hälfte: Haltestellenschild mit Namen und Linien, rechte Hälfte: Fahrplanaushang
+  beschrifte(name, linien) {
+    const m = name + linien; if (m === this.tafelstand) return; this.tafelstand = m; const x = this.tafel, n = 512, t = (s, X, y, g, c, a = 'center', w = 700, breit = 236) => { x.font = `${w} ${g}px BusInter, Inter, Arial, sans-serif`; const b = x.measureText(s).width; if (b > breit) x.font = `${w} ${Math.floor(g * breit / b)}px BusInter, Inter, Arial, sans-serif`; x.fillStyle = c; x.textAlign = a; x.fillText(s, X, y); }, F = l => LINIEN[l] || '#4a4f55';
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, n, n); x.fillStyle = '#f7f7f4'; x.fillRect(0, 0, 256, n); x.beginPath(); x.arc(128, 150, 104, 0, 7); x.fillStyle = '#f6c500'; x.fill(); x.lineWidth = 17; x.strokeStyle = '#1f7a3d'; x.stroke(); x.fillStyle = '#1f7a3d'; x.fillRect(86, 92, 24, 116); x.fillRect(146, 92, 24, 116); x.fillRect(100, 138, 56, 24);
+    t(name, 128, 318, 36, '#17181a'); linien.slice(0, 4).forEach((l, i) => { const X = linien.length > 1 ? 20 + (i % 2) * 112 : 76, y = 352 + Math.floor(i / 2) * 66; x.fillStyle = F(l); x.fillRect(X, y, 102, 54); t(l, X + 51, y + 39, 34, '#fff'); });
+    t('Fahrplan ' + linien[0], 384, 56, 28, '#17181a'); x.fillStyle = F(linien[0]); x.fillRect(276, 72, 216, 8); for (let i = 0; i < 17; i++) { t(String(5 + i), 284, 110 + i * 23, 17, '#17181a', 'left'); t(i % 3 ? '08  28  48' : '18  38  58', 330, 110 + i * 23, 17, '#3a3d42', 'left', 400); } this.tafelbild.needsUpdate = true;
   }
   setze(s) { this.s = s; const m = ((s % STUECK) + STUECK) % STUECK; for (const g of this.stuecke) { let z = g.userData.k * STUECK + m; if (z > 1.5 * STUECK) z -= 3 * STUECK; g.position.z = z; } }
   links(an) { if (an !== this.li) { this.li = an; this.g.traverse(o => { if (o.name === 'haus_links') o.visible = an; }); return true; } return false; }            // Häuser links ausblenden, wenn die Kamera dahinter steht

@@ -6,6 +6,7 @@ from shapely import affinity
 from shapely.geometry import Polygon, Point, box as sbox
 from shapely.ops import unary_union
 import haut as H
+from anbau import glas, spiegelwinkel
 from haut import A, UF, ort, normale, stueck, rand, links
 from netz import Netz, rrecht, kreis, rundeck, rundweg, kurve, einheit, verschiebe, drehe, rahmen, kissen, rund
 from aussen import FAHRERFENSTER
@@ -59,10 +60,10 @@ def kabine():
     m = rahmen((-.2925, 4.50, .475), (0, 1, 0), (0, 0, 1)); n.prisma('dunkel', rrecht(-.17, -.055, .17, .055, .006), 0, .002, 0, m); [n.quader('podest', (.300, .0050, .003), (0, -.044 + .0125 * i, .0030), 0, m) for i in range(8)]; [n.quader('podest', (.004, .100, .003), (x, 0, .0032), 0, m) for x in (-.10, 0, .10)]
     bildplatte(n, 'Licht_Tafeln', (-.105, -.0156, .105, .0156), TA.TF['blick'], G, 0, rahmen((-.2665, 4.632, 1.090), (0, 1, 0), (0, 0, 1)), .003)
     # Trennwand hinter dem Fahrer: Scheibe mit schwarzem Rahmen, darunter Polster
-    m = rahmen((0, 4.115, 0), (-1, 0, 0), (0, 0, 1)); wa = Polygon([(.30, B0), (1.19, B0), (1.175, 1.226), (1.140, 2.34), (1.08, 2.37), (.80, 2.60), (.62, 2.655), (.30, 2.668)]); fe = rrecht(.385, 1.33, 1.090, 2.12, .05); n.prisma('fahrergrau', wa.difference(fe), -.018, .018, .004, m); n.prisma('griffschwarz', fe.buffer(.012).difference(fe.buffer(-.022)), -.022, .022, .005, m); n.platte('acryldunkel', fe.buffer(-.02), 0, m); m = rahmen((0, 4.134, 0), (1, 0, 0), (0, 0, 1)) @ np.diag([1., 1., 1., 1.]); m = rahmen((0, 4.134, 0), (-1, 0, 0), (0, 0, 1)); n.prisma('haube', rrecht(.42, .66, 1.12, 1.26, .05), -.002, .022, .012, m, stufen=3)
+    m = rahmen((0, 4.115, 0), (-1, 0, 0), (0, 0, 1)); wa = Polygon([(.30, B0), (1.19, B0), (1.175, 1.226), (1.140, 2.34), (1.08, 2.37), (.80, 2.60), (.62, 2.655), (.30, 2.668)]); fe = rrecht(.385, 1.33, 1.090, 2.12, .05); n.prisma('fahrergrau', wa.difference(fe), -.018, .018, .004, m); n.prisma('griffschwarz', fe.buffer(.012).difference(fe.buffer(-.022)), -.022, .022, .005, m); n.platte('acryldunkel', fe.buffer(-.02), 0, m); m = rahmen((0, 4.134, 0), (-1, 0, 0), (0, 0, 1)); n.prisma('haube', rrecht(.42, .66, 1.12, 1.26, .05), -.002, .022, .012, m, stufen=3)
     # Pfosten mit Griffen, Scheibe neben dem Zahltisch
     n.quader_mm('fahrerweiss', (-.345, 4.075, B0), (-.255, 4.195, 2.655), .022); n.quader_mm('fahrergrau', (-.40, 4.06, 2.36), (-.235, 4.23, 2.66), .030)
-    for z0, z1 in ((.98, 1.30), (1.52, 1.98)): n.zug('taster', rund_(.016, .013), rundweg([(-.255, 4.135, z0), (-.185, 4.135, z0 + .04), (-.165, 4.135, (z0 + z1) / 2), (-.185, 4.135, z1 - .04), (-.255, 4.135, z1)], .09, 6), oben=(0, 1, 0)); [n.dreh('stange_gelb', [(.026, 0), (.026, .012), (.019, .022)], (-.257, 4.135, z), (1, 0, .0), 18) for z in (z0, z1)]
+    for z0, z1 in ((.98, 1.30), (1.52, 1.98)): n.zug('taster', rund_(.016, .013), rundweg([(-.255, 4.135, z0), (-.185, 4.135, z0 + .04), (-.165, 4.135, (z0 + z1) / 2), (-.185, 4.135, z1 - .04), (-.255, 4.135, z1)], .09, 6), oben=(0, 1, 0)); [n.dreh('stange_gelb', [(.026, 0), (.026, .010), (.0235, .0135), (0, .0150)], (-.257, 4.135, z), (1, 0, .0), 28) for z in (z0, z1)]
     m = rahmen((-.300, 0, 0), (0, 1, 0), (0, 0, 1)); g = rundeck([(4.200, 1.056), (4.390, 1.064), (4.462, 1.180), (4.470, 1.98), (4.400, 2.30), (4.200, 2.34)], [.004, .06, .05, .10, .12, .01]); n.prisma('griffschwarz', g.difference(g.buffer(-.014)), -.0065, .0065, .003, m); n.prisma('acryl', g.buffer(-.012), -.003, .003, .001, m)
     # Rahmen des Fahrerfensters mit Schiebescheibe, Griff, Fensterbank
     fo = rundeck([(float(links(y)), z) for y, z in FAHRERFENSTER], [.05, .03, .03, .05, .05]); rk = lambda z0, z1: Polygon([(float(links(5.62)), z0), (float(links(5.62)), z1), (float(links(4.10)), z1), (float(links(4.10)), z0)]).buffer(0); n += stueck('fahrerschwarz', rk(1.02, 2.36).difference(fo), -.050).umgedreht(); n += rand('gummi', fo, [(0, -.012), (0, -.050)], .05); n += stueck('fahrergrau', rk(.60, 1.03), -.050).umgedreht()
@@ -85,9 +86,14 @@ def dach():
     # Mikrofon am Schwanenhals neben der A-Säule
     w = kurve([(-1.085, 5.340, 2.085), (-1.088, 5.335, 1.98), (-1.080, 5.300, 1.86), (-1.055, 5.245, 1.76), (-1.035, 5.190, 1.700)], 6); n.dreh('griffschwarz', [(.018, 0), (.018, .010), (.010, .022), (.0075, .030)][::1], (-1.085, 5.340, 2.088), (0, 0, -1), 20); n.rohr('griffschwarz', w, .0048, 10); d = einheit(w[-1] - w[-2]); n.dreh('griffschwarz', [(.0060, -.010), (.0110, 0), (.0125, .010), (.0125, .034), (.0105, .042), (0, .046)], w[-1], d, 22); [n.dreh('dunkel', [(.0127, .012 + i * .006), (.0127, .0135 + i * .006)], w[-1], d, 22) for i in range(4)]
     # Rollos: vorn und seitlich mit Zugschnur
-    n.quader_mm('rollo', (-1.12, 5.500, 1.985), (-.18, 5.507, 2.13), .002); n.zylinder('fahrergrau', (-1.12, 5.52, 2.120), (-.18, 5.52, 2.120), .020, n=18); n.quader('alu', (.94, .014, .012), (-.65, 5.504, 1.985), .004); n.quader_mm('rollo', (-1.146, 4.24, 1.905), (-1.142, 5.16, 2.080), .001); n.quader('alu', (.012, .92, .012), (-1.144, 4.70, 1.905), .004)
-    for x, y, z0, z1 in ((-.30, 5.497, 1.985, 1.800), (-1.139, 5.08, 1.905, 1.740)): n.rohr('griffschwarz', kurve([(x, y, z0), (x - .002, y - .002, (z0 + z1) / 2), (x, y, z1)], 3), .0011, 6); n.dreh('griffschwarz', [(.0018, 0), (.0055, .007), (.0062, .018), (.0045, .026), (0, .028)], (x, y, z1), (0, 0, -1), 14)
+    n.zylinder('fahrergrau', (-1.12, 5.52, 2.120), (-.18, 5.52, 2.120), .020, n=18); n.quader_mm('rollo', (-1.146, 4.24, 1.990), (-1.142, 5.16, 2.080), .001); n.quader('alu', (.012, .92, .012), (-1.144, 4.70, 1.990), .004)
+    for x, y, z0, z1 in ((-.15, 5.497, 2.120, 1.800), (-1.139, 5.08, 1.990, 1.825)): n.rohr('griffschwarz', kurve([(x, y, z0), (x - .002, y - .002, (z0 + z1) / 2), (x, y, z1)], 3), .0011, 6); n.dreh('griffschwarz', [(.0018, 0), (.0055, .007), (.0062, .018), (.0045, .026), (0, .028)], (x, y, z1), (0, 0, -1), 14)
     return n
+
+
+def rollo():
+    """Sonnenrollo vor der Frontscheibe: Tuch (wird nach unten länger) und Stab, Ursprung an der Wickelrolle."""
+    m = verschiebe(-.65, 5.5035, 2.120); return {'Rollo_Tuch': (Netz().quader_mm('rollo', (-.47, -.0035, -.135), (.47, .0035, 0), .001), m, {}), 'Rollo_Stab': (Netz().quader('alu', (.94, .014, .012), (0, 0, 0), .004), m @ verschiebe(0, 0, -.135), {})}
 
 
 # ---------------------------------------------------------------- Pedale
@@ -111,11 +117,11 @@ def fahrersitz():
     m = verschiebe(XF, y0 - .222, z0 + .012) @ drehe('x', 12) @ rahmen((0, 0, 0), (-1, 0, 0), (0, 0, 1)); g = [(-.225, .0), (.225, .0), (.248, .12), (.256, .30), (.246, .44), (.205, .555), (.152, .625), (.136, .700), (.132, .790), (.105, .858), (0, .876), (-.105, .858), (-.132, .790), (-.136, .700), (-.152, .625), (-.205, .555), (-.246, .44), (-.256, .30), (-.248, .12)]; f = Polygon(kurve(g, 5, True)).buffer(0)
     hb = lambda x, y: .066 * np.clip((np.abs(x) - .115) / .125, 0, 1) ** 1.5 * np.clip((.600 - y) / .17, 0, 1) * np.clip((y + .05) / .15, 0, 1) + .020 * np.sin(np.clip(y / .42, 0, 1) * math.pi) + .024 * (lambda q: q * q * (3 - 2 * q))(np.clip((y - .580) / .11, 0, 1)); an(kissen('fahrersitz', f, hb, .036, -.050, .034, .026, 4), m); mi = Polygon(kurve([(-.110, .045), (.110, .045), (.122, .20), (.124, .36), (.108, .520), (.090, .585), (-.090, .585), (-.108, .520), (-.124, .36), (-.122, .20)], 4, True)).buffer(0); an(kissen('fahrersitz_mitte', mi, hb, .0400, .030, .008, .026, 3), m)
     for q in (mi, Polygon(kurve([(-.092, .655), (.092, .655), (.100, .740), (.080, .820), (0, .836), (-.080, .820), (-.100, .740)], 5, True)).buffer(0)): R = A(q.buffer(.0015).exterior.coords); an(Netz().rohr('naht', np.c_[R, hb(R[:, 0], R[:, 1]) + .0368], .0022, 6, deckel=False), m)
-    an(kissen('griffschwarz', Polygon(kurve([(x * .90, y * .80 + .02) for x, y in g[:8] + g[12:]], 4, True)).buffer(0), lambda x, y: 0 * x, .018, -.02, .016, .04, 3), m @ verschiebe(0, 0, -.058) @ drehe('y', 180) @ np.eye(4))
+    an(kissen('griffschwarz', Polygon(kurve([(x * .965, y * .92 + .01) for x, y in g[:8] + g[12:]], 4, True)).buffer(0), lambda x, y: 0 * x, .018, -.108, .020, .04, 3), m @ verschiebe(0, 0, -.058) @ drehe('y', 180))
     # Seitenverkleidung mit Tasten, Gurtschloss, Hebeln
     for v in (1, -1):
-        g = rundeck([(-.300, -.150), (.225, -.150), (.262, -.118), (.262, -.092), (.040, -.075), (-.110, -.010), (-.200, .050), (-.285, .055), (-.318, -.020)], [.04, .03, .012, .012, .06, .08, .05, .04, .05], 5); m = rahmen((XF + v * .262, y0, z0), (0, 1, 0), (0, 0, 1)); n.prisma('griffschwarz', g, -.020 if v > 0 else -.018, .018 if v > 0 else .020, 0, m); n.prisma('griffschwarz', g, .0, .026, .012, m if v > 0 else rahmen((XF - .262, y0, z0), (0, -1, 0), (0, 0, 1)) @ np.diag([1., 1., 1., 1.]) @ np.eye(4), stufen=3) if v > 0 else None
-    m = rahmen((XF + .262, y0 + .052, z0 - .070), (0, 1, -.075), (-1, 0, 0)) @ np.eye(4); m = rahmen((XF + .266, y0 + .110, z0 - .0765), (0, -1, .075), (-1, 0, 0)); m = rahmen((XF + .262, y0 + .110, z0 - .0785), (0, 1, -.075), (1, 0, 0)); m = m if m[2, 2] > 0 else rahmen((XF + .262, y0 + .110, z0 - .0785), (0, -1, .075), (1, 0, 0)); n.prisma('griffschwarz', rrecht(-.078, -.024, .078, .024, .006), -.010, .006, .003, m); bildplatte(n, 'Licht_Tafeln', (-.071, -.0205, .071, .0205), TA.TF['sitz'], G, .0068, m, .003)
+        g = rundeck([(-.300, -.150), (.225, -.150), (.262, -.118), (.262, -.092), (.040, -.075), (-.110, -.010), (-.200, .050), (-.285, .055), (-.318, -.020)], [.04, .03, .012, .012, .06, .08, .05, .04, .05], 5); m = rahmen((XF + v * .262, y0, z0), (0, 1, 0), (0, 0, 1)); n.prisma('griffschwarz', g, -.020 if v > 0 else -.018, .018 if v > 0 else .020, 0, m); n.prisma('griffschwarz', g, .0, .026, .012, m, stufen=3) if v > 0 else None
+    m = rahmen((XF + .262, y0 + .110, z0 - .0785), (0, -1, .075), (1, 0, 0)); n.prisma('griffschwarz', rrecht(-.078, -.024, .078, .024, .006), -.010, .006, .003, m); bildplatte(n, 'Licht_Tafeln', (-.071, -.0205, .071, .0205), TA.TF['sitz'], G, .0068, m, .003)
     n.quader('griffschwarz', (.034, .046, .100), (XF + .262, y0 - .140, z0 + .022), .010); n.quader('tasterrot', (.022, .030, .008), (XF + .262, y0 - .140, z0 + .0735), .003); [n.quader('tasthell', (.020, .062, .014), (XF + .286, y, z0 - .118), .006) for y in (y0 + .115, y0 + .205)]
     # Armlehne rechts, Gurt links
     m = verschiebe(XF + .295, y0 - .165, z0 + .195); n.quader('leder', (.056, .330, .048), (0, .125, .012), .020, m, seg=3); n.dreh('griffschwarz', [(.030, -.020), (.030, .014), (.024, .020), (0, .020)], (XF + .262, y0 - .165, z0 + .200), (1, 0, 0), 24); w = kurve([(XF - .175, y0 - .360, z0 + .610), (XF - .222, y0 - .300, z0 + .500), (XF - .268, y0 - .235, z0 + .300), (XF - .280, y0 - .190, z0 + .080), (XF - .276, y0 - .160, z0 - .090)], 5); n.zug('gurtband', [(-.0235, -.0008), (.0235, -.0008), (.0235, .0008), (-.0235, .0008)], w, oben=(1, 0, 0)); n.quader('griffschwarz', (.060, .036, .024), (XF - .182, y0 - .352, z0 + .616), .008); m = rahmen((XF - .283, y0 - .200, z0 + .130), (0, 1, 0), (0, 0, 1)); n.prisma('chromdunkel', rrecht(-.026, -.016, .026, .016, .004), -.003, .0005, 0, m); return n
@@ -126,12 +132,12 @@ def spiegelstange():
     n = Netz(); n.rohr('griffschwarz', [(-.95, 5.40, 2.075), (.55, 5.40, 2.075)], .0135, 14); [n.rohr('griffschwarz', [(x, 5.40, 2.075), (x, 5.45, 2.16)], .012, 12) for x in (-.93, .53)]; [n.quader('griffschwarz', (.050, .040, .040), (x, 5.398, 2.072), .010) for x in (.16, -.29)]; return n
 
 
-SPIEGEL = {'Spiegel_Innen': ((.16, 5.345, 1.985), 21, -11), 'Spiegel_Rund': ((-.29, 5.335, 2.010), 19, -13)}            # Ort, Schwenk um z, Neigung
+SPIEGEL = {'Spiegel_Innen': ((.16, 5.345, 1.985), (.10, -6.0, 1.55)), 'Spiegel_Rund': ((-.29, 5.335, 2.010), (.95, -1.0, 1.15))}            # Ort, Punkt in der Mitte des Spiegelbilds (Fahrgastraum, Tür 2)
 def spiegel():
-    """Breiter Innenspiegel und runder Beobachtungsspiegel für Tür 2; x nach links, y nach oben, z zum Fahrer. Das Glas trägt Bildkoordinaten 0…1."""
-    T = {}; m = lambda k: (lambda o, w, g: rahmen(o, (-1, 0, 0), (0, 0, 1)) @ drehe('y', w) @ drehe('x', g))(*k)
-    n = Netz(); f = rrecht(-.170, -.070, .170, .070, .045, 8); n.prisma('griffschwarz', f, -.026, .0030, .014, None, stufen=4); n.prisma('griffschwarz', f.difference(f.buffer(-.0095)), -.001, .0055, .003); n.platte('spiegelglas', f.buffer(-.0085), .0036, uv=lambda p: np.c_[p[:, 0] / .324 + .5, p[:, 1] / .124 + .5]); n.rohr('griffschwarz', [(0, .015, -.02), (0, .055, -.060)], .010, 12); T['Spiegel_Innen'] = (n, m(SPIEGEL['Spiegel_Innen']), dict(spiegel=[.324, .124]))
-    n = Netz(); n.dreh('griffschwarz', [(0, -.050), (.030, -.045), (.095, -.030), (.124, -.004), (.126, .004), (.1225, .0075), (.1175, .0065)], n=48); n.dreh('spiegelglas', [(.1180, .0045), (.100, .0075), (.080, .0110), (.055, .0142), (.028, .0160), (0, .0166)], n=48, winkel=60, uv=True); n.rohr('griffschwarz', [(0, .015, -.03), (0, .050, -.065)], .010, 12); T['Spiegel_Rund'] = (n, m(SPIEGEL['Spiegel_Rund']), dict(spiegel=[.236, .236], gewoelbt=1)); return T
+    """Breiter Innenspiegel und runder Beobachtungsspiegel für Tür 2; x nach rechts, y nach oben, z zum Fahrer. Das Glas trägt Bildkoordinaten 0…1."""
+    T = {}; m = lambda k: (lambda w, g: rahmen(k[0], (1, 0, 0), (0, 0, 1)) @ drehe('y', w) @ drehe('x', g))(*spiegelwinkel(*k))
+    n = Netz(); f = rrecht(-.170, -.070, .170, .070, .045, 8); n.prisma('griffschwarz', f, -.026, .0030, .014, None, stufen=4); n.prisma('griffschwarz', f.difference(f.buffer(-.0095)), -.001, .0055, .003); n.platte('spiegelglas', f.buffer(-.0085), .0036, uv=lambda p: np.c_[p[:, 0] / .324 + .5, p[:, 1] / .124 + .5]); n.rohr('griffschwarz', [(0, .015, -.02), (0, .078, -.060)], .010, 12); T['Spiegel_Innen'] = (n, m(SPIEGEL['Spiegel_Innen']), dict(spiegel=glas([('spiegelglas', np.eye(4), (0, 0, .0036), .324, .124, 1.2)])))
+    n = Netz(); n.dreh('griffschwarz', [(0, -.050), (.030, -.045), (.095, -.030), (.124, -.004), (.126, .004), (.1225, .0075), (.1175, .0065)], n=48); n.dreh('spiegelglas', [(.1180, .0045), (.100, .0075), (.080, .0110), (.055, .0142), (.028, .0160), (0, .0166)], n=48, winkel=60, uv=True); n.rohr('griffschwarz', [(0, .015, -.03), (0, .050, -.065)], .010, 12); T['Spiegel_Rund'] = (n, m(SPIEGEL['Spiegel_Rund']), dict(spiegel=glas([('spiegelglas', np.eye(4), (0, 0, .0045), .236, .236, .42)]))); return T
 
 
 # ---------------------------------------------------------------- zusammen
@@ -148,7 +154,7 @@ def alles():
 
 def teile():
     T = {}
-    for d in (PU.teile(), PU.hebel(), KO.teile(), spiegel()): T.update(d)
+    for d in (PU.teile(), PU.hebel(), KO.teile(), spiegel(), rollo()): T.update(d)
     return {k: (_narben(n), l, e) for k, (n, l, e) in T.items()}
 
 
