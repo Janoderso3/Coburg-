@@ -18,7 +18,7 @@ def glas(L, o=(0, 0, 0)):
 
 
 AUGE = (-.735, 4.560, 1.860)                                    # Auge des Fahrers
-SPIEGEL = {'R': ((1.300, 5.740, 2.150), (1.62, -9.0, .95)), 'L': ((-1.380, 5.625, 2.010), (-1.70, -9.0, .95))}     # Ort des Gehäuses, Punkt in der Mitte des Spiegelbilds
+SPIEGEL = {'R': ((1.352, 6.030, 2.156), (1.62, -9.0, .95)), 'L': ((-1.380, 5.625, 2.010), (-1.70, -9.0, .95))}     # Ort des Gehäuses, Punkt in der Mitte des Spiegelbilds
 def spiegelwinkel(ort, ziel, auge=AUGE):
     """Schwenk und Neigung (Grad), bei denen der Fahrer den Punkt ziel in der Mitte des Spiegels sieht."""
     c = A(ort, float); n = einheit(A(auge) - c) + einheit(A(ziel) - c); n = einheit(n); return math.degrees(math.atan2(n[0], -n[1])), math.degrees(math.asin(-n[2]))
@@ -30,7 +30,7 @@ def spiegel(s):
         g = rrecht(-.087, z0, .087, z1, .016); n.prisma('gummi', g, -.001, .0012, .001, b); n.platte(mat, g.buffer(-.0008), .0016, b, uv=lambda p, z0=z0, z1=z1: np.c_[(p[:, 0] + .087) / .174, (p[:, 1] - z0) / (z1 - z0)])
     # Bügel: zwei Rohre vom Gehäuse über die Ecke zur A-Säule
     P = lambda *q: (m @ A([*q, 1.0]))[:3]
-    if s == 'R': fuss = [(1.168, 5.700, 2.478), (1.175, 5.745, 2.478)]; wege = [[P(-.03, .01, .19), P(-.03, .01, .315), (1.215, 5.745, 2.478), fuss[0]], [P(.03, .01, .19), P(.03, .01, .335), (1.235, 5.775, 2.478), fuss[1]]]
+    if s == 'R': fuss = [(1.168, 5.700, 2.478), (1.175, 5.745, 2.478)]; wege = [[P(-.03, .01, .19), P(-.03, .01, .315), (1.228, 5.800, 2.478), fuss[0]], [P(.03, .01, .19), P(.03, .01, .335), (1.252, 5.815, 2.478), fuss[1]]]
     else: wege = [[P(-.045, .01, .19), P(-.045, .01, .32), P(.045, .01, .32), P(.045, .01, .19)], [P(.045, .01, .30), (-1.255, 5.66, 2.345), (-1.185, 5.655, 2.385)]]
     for q in wege: n.rohr('spiegelhaus', rundweg(q, [0] + [.03] * (len(q) - 2) + [0], 6), .0125, 12)
     f = (1.170, 5.720, 2.478) if s == 'R' else (-1.192, 5.655, 2.385); n.quader('spiegelhaus', (.03, .12, .10), f, .010, verschiebe(*f) @ drehe('z', v * 24) @ verschiebe(*(-A(f)))); return n, A([x, y, z]), ang
