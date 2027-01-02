@@ -10,7 +10,7 @@ from netz import Netz, rrecht, kreis, rundweg, einheit, rahmen, drehe, verschieb
 from aussen import LED, form_h
 import zeichen as Z
 
-AUGE = (-.640, 4.580, 1.830)                                        # Auge des Fahrers
+AUGE = (-.750, 4.870, 1.870)                                        # Auge des Fahrers
 
 
 # ---------------------------------------------------------------- Außenspiegel

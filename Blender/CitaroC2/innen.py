@@ -13,7 +13,7 @@ import zeichen as Z
 
 B0, BE, BP = .370, .322, .680                                # Fußboden, Schwelle der Türen, Podest hinten
 IW = -.055                                                   # Innenwand hinter der Außenhaut
-YI, YK = -5.800, 4.020                                       # Innenraum von der Rückwand bis zur Wand hinter dem Fahrer
+YI, YK = -5.800, 4.130                                       # Innenraum von der Rückwand bis zur Wand hinter dem Fahrer
 ZW, ZDK = 2.345, 2.690                                       # Oberkante Seitenwand, Decke Mitte
 TURM = dict(x=-.345, y=-4.360)                               # stehender Motor hinten links
 GANG = .335                                                  # halbe Gangbreite zwischen den Podesten
@@ -36,7 +36,7 @@ def waende():
         n += _platte_innen('leistengrau', seite(-5.66, -1.90 if s == 'r' else y1, 1.240, 1.268, s, .004), .012)
         if s == 'r': n += _platte_innen('leistengrau', seite(-.24, y1, 1.240, 1.268, s, .004), .012)
         for a, b in (((-.20, 1.15), (1.18, 2.66)) if s == 'r' else ((-1.80, -.40), (-.37, 1.15), (1.18, 2.24))):
-            v = 1 if s == 'r' else -1; x = wx(.5); q = rundeck([(0, B0), (.082, B0), (.082, B0 + .150), (.066, B0 + .172), (0, B0 + .172)], [0, 0, .012, .012, 0]); m = rahmen((v * x, 0, 0), (-v, 0, 0), (0, 0, 1)); p = q if v > 0 else q; n.prisma('wand_oben', p, (a if v > 0 else -b), (b if v > 0 else -a), .003, m @ streck(1, 1, 1)) if False else n.quader_mm('wand_oben', (min(v * x, v * (x - .082)), a, B0), (max(v * x, v * (x - .082)), b, B0 + .172), .014)
+            v = 1 if s == 'r' else -1; x = wx(.5); n.quader_mm('wand_oben', (min(v * x, v * (x - .082)), a, B0), (max(v * x, v * (x - .082)), b, B0 + .172), .014)
             n.quader_mm('dunkel', (min(v * (x - .014), v * (x - .066)), a + .05, B0 + .168), (max(v * (x - .014), v * (x - .066)), b - .05, B0 + .1735))
         # rote Nothämmer und grüne Hinweise an den Säulen
         for y in ((-3.485, .893, 2.402) if s == 'r' else (-3.530, -.370, 2.358)):
@@ -107,7 +107,7 @@ def boden():
         for (a, b), q in zip(zip(c[:-1], c[1:]), k):
             if abs(q[0]) > 1.20 or q[1] < -5.7: continue
             z0 = float(bodenhoehe(*q)) - .01; n.dazu([(a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], BP), (a[0], a[1], BP)], [(0, 1, 2), (0, 2, 3)], 'podest', winkel=40)
-    n.verschmelze('podest') if hasattr(n, 'verschmelze') else None; kg = LineString([(GANG, -1.86)] + [q for q in gangform().exterior.coords if q[1] < -1.72 and q[1] > -9][1:-1] + [(-GANG, -1.86)]) if False else gangform().boundary.intersection(sbox(-.5, -4.2, .5, -1.90)); saum = kg.buffer(.036, cap_style=2).intersection(pd); n.prisma('kantengelb', saum, BP - .001, BP + .0032, .0012); inn = kg.buffer(.003).difference(pd.buffer(-.0005)); n.prisma('kantengelb', inn, BP - .035, BP + .0025, 0)
+    kg = gangform().boundary.intersection(sbox(-.5, -4.2, .5, -1.90)); saum = kg.buffer(.036, cap_style=2).intersection(pd); n.prisma('kantengelb', saum, BP - .001, BP + .0032, .0012); inn = kg.buffer(.003).difference(pd.buffer(-.0005)); n.prisma('kantengelb', inn, BP - .035, BP + .0025, 0)
     for v in (1, -1): n.quader_mm('kantengelb', (min(v * GANG, v * .36), -1.853, BP - .030), (max(v * GANG, v * 1.19), -1.846, BP + .003)) if v > 0 else n.quader_mm('kantengelb', (-1.19, -1.853, BP - .030), (-GANG, -1.846, BP + .003))
     # Stufe hinter dem linken vorderen Radkasten
     st = Polygon(rund([(-1.215, 2.25), (-GANG, 2.25), (-GANG, 2.70), (-1.215, 2.70)], [0, .06, .02, 0])); n.prisma('podest', st, B0 - .01, BP - .002, 0); n.platte('boden', st, BP); n.prisma('kantengelb', st.difference(st.buffer(-.034)).intersection(sbox(-.45, 2.2, -.30, 2.69).union(sbox(-1.19, 2.2, -.3, 2.285))), BP - .001, BP + .003, .001)
@@ -170,7 +170,7 @@ def stange(n, x, y, z0, v, bogen=.215, mat='stange_gelb', r=.0165):
 def klemme(n, x, y, z, mat='stange_gelb'): n.quader(mat, (.046, .042, .046), (x, y, z), .016, seg=2)
 def taster(n, x, y, z, dx=-1):
     """Haltewunschtaster um die Stange: graue Tropfenform mit rotem Knopf zum Gang."""
-    n.dreh('taster', [(.0170, -.072), (.026, -.066), (.0335, -.035), (.036, 0), (.0335, .035), (.026, .066), (.0170, .072)], (x, y, z), n=18); m = rahmen((x + dx * .031, y, z), (0, -dx, 0), (0, 0, 1)); n.dreh('tasterring', [(.0245, -.008), (.0245, .006), (.0215, .008)], n=22, mx=m); n.dreh('Licht_Haltewunsch', [(.0210, .004), (.0200, .0095), (.012, .0125), (0, .013)], n=20, mx=m)
+    n.dreh('taster', [(.0170, -.072), (.026, -.066), (.0335, -.035), (.036, 0), (.0335, .035), (.026, .066), (.0170, .072)], (x, y, z), n=18); m = rahmen((x + dx * .031, y, z), (0, dx, 0), (0, 0, 1)); n.dreh('tasterring', [(.0245, -.008), (.0245, .006), (.0215, .008)], n=22, mx=m); n.dreh('Licht_Haltewunsch', [(.0210, .004), (.0200, .0095), (.012, .0125), (0, .013)], n=20, mx=m)
 def schlaufe(n, x, y, z):
     n.quader('griffschwarz', (.038, .034, .032), (x, y, z - .012), .009); w = [(x, y - .012, z - .03), (x, y - .050, z - .16), (x, y - .044, z - .222), (x, y, z - .248), (x, y + .044, z - .222), (x, y + .050, z - .16), (x, y + .012, z - .03)]; n.zug('griffschwarz', [(.0085 * math.cos(a), .0055 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 8)[:-1]], kurve(w, 2), oben=(1, 0, 0))
 
@@ -199,13 +199,13 @@ def trennscheibe(n, y, x0, z0, s, mat='acryl'):
 def tuerzone():
     n = Netz()
     for t, (a, b) in TUER.items():                                                   # Abdeckung der Türantriebe
-        q = rundeck([(1.168, 2.322), (1.168, 2.440), (.985, 2.462), (.955, 2.440), (.955, 2.345), (.975, 2.322)], [0, 0, .02, .02, .015, .01]); n.prisma('wand_oben', Polygon([(-x, z) for x, z in A(q.exterior.coords)]), a - .05 if t == 2 else a - .03, b + .05 if t == 2 else min(b, 5.55), .006, rahmen((0, 0, 0), (-1, 0, 0), (0, 0, 1)) @ np.diag([1., 1., 1., 1.])) if False else n.quader_mm('wand_oben', (.955, a - .05, 2.322), (1.168, min(b + .05, 5.56), 2.450), .018)
+        n.quader_mm('wand_oben', (.955, a - .05, 2.322), (1.168, min(b + .05, 5.56), 2.450), .018)
         m = rahmen((.9545, (a + b) / 2, 2.386), (0, -1, 0), (0, 0, 1)); n.dreh('tasterrot', [(.028, 0), (.028, .010), (.022, .016), (0, .016)], mx=m, n=22); n.platte('schriftweiss', rrecht(.050, -.018, .170, .018, .004), .0012, m); n.dreh('Licht_Tuerwarnung', [(.020, 0), (.020, .009), (.012, .014), (0, .014)], n=18, mx=m @ verschiebe(-.42, 0, 0)); n.quader('leistengrau', (.003, b - a - .02, .004), (.9540, (a + b) / 2, 2.345))
     stange(n, .352, -.235, B0, 1); taster(n, .352, -.235, 1.48, -1); stange(n, .352, -1.795, B0 - .01, 1); taster(n, .352, -1.795, 1.48, -1); stange(n, .352, -1.795, B0 - .01, -1); taster(n, -.352, -1.795, 1.48, 1)
     trennscheibe(n, -.235, .400, .50, -1, 'punktglas'); trennscheibe(n, -1.795, .400, .50, 1, 'punktglas')
     # Doppelbügel in der Mitte des Einstiegs, Entwerter an der Stange vor dem Radkasten
     e = lambda x, y: float(bodenhoehe(x, y)); _stab(n, 'stange_gelb', [(1.040, 4.872, e(1.04, 4.872)), (1.030, 4.872, 1.32), (.700, 4.872, 1.36), (.720, 4.872, e(.72, 4.872))], .0175, 13, [0, .15, .15, 0]); [n.dreh('stange_gelb', [(.040, 0), (.040, .010), (.024, .018)], (x, 4.872, e(x, 4.872)), n=18) for x in (1.040, .720)]
-    stange(n, .560, 3.930, B0, 1, .08); taster(n, .560, 3.930, 1.18, -1); entwerter(n, .560, 3.930 + .055, 1.47); stange(n, .352, -.235, B0, 1) if False else None
+    stange(n, .560, 3.930, B0, 1, .08); taster(n, .560, 3.930, 1.18, -1); entwerter(n, .560, 3.930 + .055, 1.47)
     n.quader('schildgelb', (.045, .075, .140), (1.125, 4.085, 1.50), .012); n.dreh('Licht_Haltewunsch', [(.021, 0), (.021, .008), (.014, .012), (0, .012)], (1.102, 4.085, 1.51), (-1, 0, 0), 18); return n
 
 

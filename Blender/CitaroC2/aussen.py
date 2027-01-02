@@ -152,6 +152,15 @@ def teiler():
     oben = [(x, z + .012) for x, z in GRAT[:-1]]; unten = [(x, z - .010) for x, z in GRAT[:-1]]; streif = [form_v([(v * x, z) for x, z in oben + unten[::-1]]) for v in (1, -1)]; gu = [form_v([(v * x, z) for x, z in [(x - .006, z + .022) for x, z in GRAT_U[2:-1]] + GRAT_U[2:-1][::-1]]) for v in (1, -1)]; kz = [(.262, .4725), (.286, .457), (.307, .412), (.345, .330), (.352, .29)]; mulde_ = [form_v([(0, .4735)] + L + [(-x, z) for x, z in L[::-1]]) for L in ([(x - .014, z - (.012 if i == 0 else .004)) for i, (x, z) in enumerate(kz)], kz)]; return [f(kern), f(T)] + streif + gu + mulde_
 
 
+def fahrerfenster():
+    """Scheiben der Fahrerseite auf der Haut: vorderes Schiebefenster, unteres Glas, hinteres Fenster."""
+    fl = lambda L, r: Polygon(seit(rund(L, r), 'l', .03)).buffer(0)
+    return [fl([(5.500, 1.145), (4.580, 1.165), (4.562, 1.378), (5.520, 1.378)], .035), fl([(5.545, 1.470), (4.962, 1.470), (4.962, 2.262), (5.552, 2.262)], .030), fl([(4.880, 1.482), (4.366, 1.482), (4.371, 2.262), (4.880, 2.262)], .030)]
+def eckglas(v):
+    """Rundes Eckglas zwischen Seite und Frontscheibe (v = +1 rechts, −1 links)."""
+    s = 'r' if v > 0 else 'l'; e = np.r_[seit([(5.635, 1.16), (5.655, 1.13)], s, .02), vorn([(v * 1.262, 1.115), (v * 1.240, 1.130), (v * 1.225, 1.165), (v * 1.216, 1.24), (v * 1.209, 1.70), (v * 1.207, 2.10), (v * 1.209, 2.285)], .03), seit([(5.685, 2.315), (5.655, 2.315)], s, .03)]; return Polygon(e).buffer(0).buffer(-.004).buffer(.004)
+
+
 def seitenband(band, tueren, fu):
     """Glänzend schwarzes Band: Glas mit Druckrändern, Klappfenster, Anzeigen, senkrechte Stöße, Dachleiste."""
     n = Netz(); glas, kipp, an, pf, gitter = [], [], [], [], []
@@ -164,11 +173,7 @@ def seitenband(band, tueren, fu):
         for a, b in (((.893, 5.584), (-1.755, -.293)) if s == 'r' else ((2.353, 4.129),)): pf.append(strich([(u_(a, s), 2.3415), (u_(b, s), 2.3415)], .0018))
     for a, b, s in ((2.614, 3.920, 'r'), (-5.180, -4.735, 'l')): an.append(seite(a, b, 2.433, 2.665, s, .012) if s == 'r' else seite(a, b, 2.560, 2.700, s, .012))
     # Fahrerseite: Schiebefenster, unteres Glas, rundes Eckglas; gegenüber das Eckglas vor Tür 1
-    fl = lambda L, r: Polygon(seit(rund(L, r), 'l', .03)).buffer(0)
-    fahrer = [fl([(5.500, 1.145), (4.580, 1.165), (4.562, 1.378), (5.520, 1.378)], .035), fl([(5.545, 1.470), (4.962, 1.470), (4.962, 2.262), (5.552, 2.262)], .030), fl([(4.880, 1.482), (4.366, 1.482), (4.371, 2.262), (4.880, 2.262)], .030)]; eck = []
-    for v, s in ((1, 'r'), (-1, 'l')):
-        e = np.r_[seit([(5.635, 1.16), (5.655, 1.13)], s, .02), vorn([(v * 1.262, 1.115), (v * 1.240, 1.130), (v * 1.225, 1.165), (v * 1.216, 1.24), (v * 1.209, 1.70), (v * 1.207, 2.10), (v * 1.209, 2.285)], .03), seit([(5.685, 2.315), (5.655, 2.315)], s, .03)]; eck.append(Polygon(e).buffer(0).buffer(-.004).buffer(.004))
-    glas += fahrer + eck; louv = [seite(4.155, 4.255, 1.215, 2.325, 'l', .004), seite(-5.690, -5.400, 1.480, 2.645, 'l', .006)]
+    glas += fahrerfenster() + [eckglas(1), eckglas(-1)]; louv = [seite(4.155, 4.255, 1.215, 2.325, 'l', .004), seite(-5.690, -5.400, 1.480, 2.645, 'l', .006)]
     fest = unary_union(glas + an + louv); ki = unary_union(kipp); rahm = ki.difference(ki.buffer(-.011)); pf = unary_union(pf).difference(tueren); pf = wickel(pf)
     extra = unary_union([seite(4.126, 4.285, 1.176, 2.363, 'l').difference(seite(4.126 + .0035, 4.285 - .0035, 1.1795, 2.3595, 'l')), strich(seit([(5.556, 1.452), (4.948, 1.452), (4.948, 2.300)], 'l', .05), .0035), strich(seit([(5.585, .995), (5.585, 2.345), (5.585, 2.78)], 'l', .05), .0026), strich(seit([(5.585, 2.345), (5.66, 2.345), (5.76, 2.335)], 'l', .05), .0016)]); extra = extra.union(strich(seit([(5.592, 2.345), (5.66, 2.345), (5.76, 2.335)], 'r', .05), .0016))
     feld_ = band.difference(unary_union([tueren, fest, rahm, pf, extra])); n += stueck('band', feld_, innen=.014); n += stueck('bandfuge', unary_union([pf, extra]).intersection(band).difference(fest), -.004); klar = unary_union(glas).difference(rahm); n += stueck('glas', klar, -.0005); n += stueck('glas_anzeige', unary_union(an), -.0005)
