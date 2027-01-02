@@ -4,7 +4,9 @@ import oscbau
 from oscbau import Uebersetzer, Fehler, ordnung
 from ausstattung import IVU
 
-HIER = os.path.dirname(os.path.abspath(__file__))
+HIER = os.path.dirname(os.path.abspath(__file__))                     # darin liegt skript/; andere Fahrzeuge setzen HIER, VORSILBE, WAGEN, FELDER und TASTATUR um
+VORSILBE, WAGEN = 'vito', 'Mercedes-Benz Vito Tourer (W447)'
+FELDER = (('mb', 'MB'), ('ivu', 'IVU'))[:2 if IVU else 1]             # Berührungsfelder mit 6 × 8 Zellen
 VORDEF = set('''Refresh_Strings Envir_Brightness StreetCond Spot_Select Colorscheme M_Wheel n_Wheel Throttle Brake Clutch Brakeforce Velocity Velocity_Ground tank_percent kmcounter_km kmcounter_m relrange
 Driver_Seat_VertTransl Debug_0 Debug_1 Debug_2 Debug_3 Debug_4 Debug_5 A_Trans_X A_Trans_Y A_Trans_Z AI AI_Blinker_L AI_Blinker_R AI_Light AI_Interiorlight AI_Brakelight AI_Engine AI_target_index target_index_int
 AI_Scheduled_AtStation GivenTicket humans_count FF_Vib_Period FF_Vib_Amp Snd_OutsideVol Snd_Microphone Snd_Radio Cabinair_Temp Cabinair_absHum Cabinair_relHum PrecipRate PrecipType Dirt_Norm DirtRate schedule_active
@@ -35,7 +37,7 @@ def tasten_quelle(namen, makros):
     for n in namen:
         if n == 'licht': aus('cp_licht', 'Taste_licht()'); continue
         aus('cp_' + n, f'Taste_{n} = 1', "klang('ev_taste')", *([f'Taste_{n}()'] if f'Taste_{n}' in makros else [])); aus(f'cp_{n}_off', f'Taste_{n} = 0', *([f'Taste_{n}_los()'] if f'Taste_{n}_los' in makros else []))
-    for a, b in (('mb', 'MB'), ('ivu', 'IVU'))[:2 if IVU else 1]:
+    for a, b in FELDER:
         for j in range(6):
             for i in range(8): aus(f'cp_{a}_{j}{i}', f'{b}_Taste = {j * 10 + i}', f'{b}_Druck()')
     return '\n'.join(z)
@@ -67,7 +69,7 @@ def textvariablen(baeume):
 def baue(ordner, namen, festwerte, modell=None, klang=None):
     """Schreibt Script/. namen = Tasten, festwerte = Text der Festwertdatei. Liefert (Dateilisten, Bericht)."""
     q = {os.path.basename(f)[3:-4]: open(f, encoding='utf-8').read() for f in sorted(glob.glob(os.path.join(HIER, 'skript', '*.vsk')) + (glob.glob(os.path.join(HIER, 'skript', 'ivu', '*.vsk')) if IVU else []))}; q['haupt'] = '\n'.join(z for z in q['haupt'].split('\n') if IVU or not z.endswith('# IVU')); baum = {k: ast.parse(v) for k, v in q.items()}; makros = {d.name for b in baum.values() for d in b.body if isinstance(d, ast.FunctionDef)}
-    q = {'haupt': q.pop('haupt'), 'tasten': tasten_quelle(namen, makros), 'sonstiges': q.pop('sonstiges'), 'mbux': q.pop('mbux'), **({'ivu': q.pop('ivu')} if IVU else {}), **q}; tv = textvariablen([ast.parse(v) for v in q.values()]); u = Uebersetzer(tv); D = {}
+    q = {'haupt': q.pop('haupt'), 'tasten': tasten_quelle(namen, makros), 'sonstiges': q.pop('sonstiges'), **({'mbux': q.pop('mbux')} if 'mbux' in q else {}), **({'ivu': q.pop('ivu')} if IVU else {}), **q}; tv = textvariablen([ast.parse(v) for v in q.values()]); u = Uebersetzer(tv); D = {}
     for k, v in q.items(): D[k] = u.datei_(v, k)
     B, r = tastatur_bloecke(); D['sonstiges'] += B; u.rufe += r; u.ausloeser.update({b[0]: 'sonstiges' for b in B})
     alle = [b[0] for d in D.values() for b in d]; doppelt = {n for n in alle if alle.count(n) > 1}; fehler = [f'doppelt: {n}' for n in doppelt]; def_ = {n for n in alle if not n.startswith('trigger_')}
@@ -87,7 +89,7 @@ def baue(ordner, namen, festwerte, modell=None, klang=None):
     def schreib(n, z): open(os.path.join(ordner, n), 'wb').write('\r\n'.join(z).encode('cp1252') + b'\r\n')
     TITEL = dict(hilfen='Makros, die von mehreren Baugruppen gerufen werden (müssen in OMSI hinter ihren Aufrufern stehen).')
     for k, d in D.items():
-        t = TITEL.get(k) or (ast.get_docstring(ast.parse(q[k])) or k); z = ["'" + '=' * 78] + ["' " + s for s in t.split('\n')] + ["' Mercedes-Benz Vito Tourer (W447) - eigenes Skript, erzeugt aus skript/*.vsk; die deutsche Zeile steht je über dem OMSI-Befehl.", "'" + '=' * 78, '']
+        t = TITEL.get(k) or (ast.get_docstring(ast.parse(q[k])) or k); z = ["'" + '=' * 78] + ["' " + s for s in t.split('\n')] + [f"' {WAGEN} - eigenes Skript, erzeugt aus skript/*.vsk; die deutsche Zeile steht je über dem OMSI-Befehl.", "'" + '=' * 78, '']
         for n, kopf, zz in d: z += [kopf] + zz + ['{end}', '']
         schreib(k + '.osc', z); osc.append(k + '.osc')
     # Variablen
@@ -102,4 +104,4 @@ def baue(ordner, namen, festwerte, modell=None, klang=None):
         bericht += [f'Taste ohne Klickfläche: {n}' for n in namen if 'cp_' + n not in ev]
     if klang:
         kl = set(re.findall(r'\[trigger\]\s+(\S+)', klang)); bericht += [f'Klang fehlt: {n}' for n in sorted(u.klaenge - kl)] + [f'Klang nie ausgelöst: {n}' for n in sorted(kl - u.klaenge)]
-    schreib('vito_varlist.txt', zahlen); schreib('vito_stringvarlist.txt', texte); schreib('vito_constfile.txt', festwerte.split('\n')); return osc, bericht, u
+    schreib(VORSILBE + '_varlist.txt', zahlen); schreib(VORSILBE + '_stringvarlist.txt', texte); schreib(VORSILBE + '_constfile.txt', festwerte.split('\n')); return osc, bericht, u

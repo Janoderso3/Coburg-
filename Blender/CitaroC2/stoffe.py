@@ -37,6 +37,10 @@ stoff('sitzschwarz', (.0170, .0174, .0185), .92); stoff('fsitz', rgb(30, 31, 33)
 stoff('decke_loch', rgb(206, 208, 207), .6, 0, .02, 'c2_loch'); stoff('boden', rgb(84, 86, 90), .7, 0, .02, 'c2_boden'); stoff('podest', rgb(84, 86, 90), .7, 0, .02, 'c2_boden'); stoff('sitzstoff', rgb(40, 52, 92), .9, 0, 0, 'c2_sitz'); stoff('riffel', rgb(40, 41, 43), .7, 0, .02, 'c2_riffel'); stoff('punktglas', (.75, .78, .78), .05, 0, .8, 'c2_punktglas', durch=2, alpha=.16)
 stoff('bild_schirm', (.02, .05, .12), 1, bild='c2_schirm', leucht=1); stoff('bild_entwerter', (.1, .5, .3), 1, bild='c2_entwerter', leucht=1)
 
+# Beleuchtete Fassungen, Texte, Spiegelkamera, unsichtbare Klickflächen, Regen, eingerechnete Schatten
+stoff('tastenbild_an', (1, 1, 1), 1, bild='c2_tasten', leucht=1); stoff('led_leer', rgb(30, 21, 13), .7); stoff('led_maske', (.01, .01, .01), .6, bild='c2_ledmaske', durch=2); stoff('bild_stop', (.8, .05, .05), 1, bild='c2_stop', leucht=1); stoff('kamera', (.05, .05, .06), .5, bild='c2_kamera', leucht=1)
+stoff('text', (1, 1, 1), 1, bild='c2_text', durch=2, leucht=1); stoff('klick', (1, 1, 1), 1, bild='c2_klick', durch=2, alpha=0); stoff('regen', (.6, .62, .65), .1, bild='c2_regen', durch=2); stoff('regen_w', (.6, .62, .65), .1, bild='c2_regen_w', durch=2); stoff('regen_r', (.6, .62, .65), .1, bild='c2_regen_r', durch=2); stoff('schatten', (0, 0, 0), 1, bild='c2_schatten', durch=2)
+
 LICHTSTOFF = dict(Abblend='linse', Fern='linse', Nebel='linse', Tag='led_aus', Blinker='blink_aus', Blinker_hinten='rueck_orange', Blinker_seite='orange', Rueckfahr='rueck_weiss', Nebelschluss='rueck_rot', Bremse='rueck_rot', Schluss='rueck_dunkel', Seite='orange', Umriss_vorn='led_aus', Tuertaster='taster_gruen', Kennzeichen='led_aus', Bremse_oben='led_aus', Innen='leuchte_aus', Fahrer='leuchte_aus', Haltewunsch='haltewunsch_aus', Tuerwarnung='warn_aus')
 
 

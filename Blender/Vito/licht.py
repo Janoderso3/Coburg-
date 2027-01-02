@@ -19,6 +19,9 @@ BODEN = .30                                 # Rückstrahlung der Straße
 AUGE = (-.432, .260, 1.480)                 # Auge des Fahrers; von hier aus gelten die Glanzlichter
 BLENDE = 1 / .42                            # Belichtung der Glanzlichter
 KASTEN = (1.5, -.70, -.70, .70, -.10, 1.555)  # Lichtkasten für die Glanzlichter: Stärke, x0, y0, x1, y1, Höhe
+GLANZ_AB = -1.2                             # Glanzlichter nur für Punkte mit y > GLANZ_AB
+HAUT = ('s_mitte',)                         # gemusterte Stoffe, die eine Schattenhaut bekommen
+DURCH = dict(glas=(.62, .68, .67), glasklar=(.88, .92, .91), klarglas=(.9, .9, .9), klarglas2=(.9, .9, .9), lampenglas_i=(.9, .9, .9))      # Scheiben: Farbe des durchgelassenen Lichts
 
 
 def hell(m): return m == 'schatten' or (m in S and ist_uni(m) and S[m]['leucht'] < 1)
@@ -61,7 +64,7 @@ def getrennt(n):
 def vorbereite(T):
     """Alle Teile nach Stoffen trennen, Sitzbezug mit Schattenhaut versehen, große Flächen fein genug teilen."""
     for t in T:
-        n = getrennt(t.netz); s = n.nur('s_mitte') if 's_mitte' in n.mats else Netz()
+        n = getrennt(t.netz); h = [m for m in HAUT if m in n.mats]; s = n.nur(*h) if h else Netz()
         if len(s): s = s.kopie(mat='schatten'); s.setze(P=s.P + s.N * .0004); n += feiner(s, lambda p: np.full(len(p), .055), .010)
         t.netz = getrennt(feiner(n, kante_innen if t.innen else kante_aussen))
 
@@ -92,8 +95,8 @@ def _netz(bpy, name, P, T, M=None, mats=()):
 def _stoff(bpy, name):
     m = bpy.data.materials.get(name)
     if m: return m
-    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; q = S.get(name) or S['lack']; aus = nt.nodes['Material Output']; nt.nodes.remove(nt.nodes['Principled BSDF'])
-    if name in ('glas', 'glasklar', 'klarglas', 'klarglas2', 'lampenglas_i'): b = nt.nodes.new('ShaderNodeBsdfTransparent'); b.inputs[0].default_value = (*{'glas': (.62, .68, .67), 'glasklar': (.88, .92, .91)}.get(name, (.9, .9, .9)), 1)
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; q = S.get(name) or S[next(iter(S))]; aus = nt.nodes['Material Output']; nt.nodes.remove(nt.nodes['Principled BSDF'])
+    if name in DURCH: b = nt.nodes.new('ShaderNodeBsdfTransparent'); b.inputs[0].default_value = (*DURCH[name], 1)
     else: b = nt.nodes.new('ShaderNodeBsdfDiffuse'); f = np.clip(A(q['farbe'], float) * (.8 if q['metall'] else 1), 0, .85); b.inputs[0].default_value = (*f, 1)
     nt.links.new(b.outputs[0], aus.inputs[0]); return m
 
@@ -185,7 +188,7 @@ def anwenden(T, spp=int(os.environ.get('VITO_LICHT', 512)), melde=print):
         P, N, U, F, M = t.netz._zus(); h.update(repr((t.name, d, t.netz.mats, t.sichtbar)).encode()); [h.update(np.ascontiguousarray(q).tobytes()) for q in (np.round(P, 5), np.round(N, 3), F, M)]
     p = os.path.join(merk.ORT, f'licht_{h.hexdigest()}.npz'); t0 = time.time()
     # Punkte im Innenraum, die der Fahrer sehen kann und die glänzen
-    R = np.concatenate([_rauh(t.netz, v) for t, v in wer]); PG, NG = np.concatenate([q[1] for q in pr]), np.concatenate([q[2] for q in pr]); g = np.concatenate([np.full(v.sum(), bool(t.innen)) for t, v in wer]) & (R < .93) & (((A(AUGE) - PG) * NG).sum(1) > 0) & (PG[:, 1] > -1.2)
+    R = np.concatenate([_rauh(t.netz, v) for t, v in wer]); PG, NG = np.concatenate([q[1] for q in pr]), np.concatenate([q[2] for q in pr]); g = np.concatenate([np.full(v.sum(), bool(t.innen)) for t, v in wer]) & (R < .93) & (((A(AUGE) - PG) * NG).sum(1) > 0) & (PG[:, 1] > GLANZ_AB)
     if os.path.exists(p): E, G = (q := np.load(p))['E'], q['G']
     else:
         E, gg = rechne([(d, n.P, n.T, n.M, n.mats) for d, n in G.items()], pr, spp, None, (PG[g], NG[g], np.maximum(R[g], .20))); E = np.concatenate(E).astype(np.float32); G = np.zeros(len(E), np.float32); G[g] = gg; os.makedirs(merk.ORT, exist_ok=True); np.savez_compressed(p, E=E, G=G); melde('Licht gerechnet:', len(E), 'Punkte,', int(g.sum()), 'mit Glanz', f'{time.time() - t0:.0f} s')

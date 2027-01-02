@@ -43,8 +43,9 @@ def schirm(linie='2', ziel='Lauterer Höhe', halte=('Mohrenstraße', 'Lossaustra
     for x0 in (0, m): d.rectangle([x0 + 6, 6, x0 + m - 7, h - 7], fill=HELL)
     d.rectangle([6, 6, m - 7, 98], fill=BLAU); d.rectangle([m + 6, 6, w - 7, 98], fill=BLAU); d.text((m + 34, 52), 'Nächster Halt', fill=(255, 255, 255), font=F(46), anchor='lm'); d.line([(70, 150), (70, h - 46)], fill=BLAU, width=10)
     for i in range(4): y = 150 + i * 92; d.ellipse([70 - 18, y - 18, 70 + 18, y + 18], fill=(255, 255, 255) if i else ROT, outline=BLAU, width=7)
+    d.rounded_rectangle([26, 20, 26 + 92, 84], 10, fill=ROT)
     if text:
-        d.rounded_rectangle([26, 20, 26 + 92, 84], 10, fill=ROT); d.text((72, 52), linie, fill=(255, 255, 255), font=F(50, 'Bold'), anchor='mm'); d.text((142, 52), ziel, fill=(255, 255, 255), font=F(46), anchor='lm')
+        d.text((72, 52), linie, fill=(255, 255, 255), font=F(50, 'Bold'), anchor='mm'); d.text((142, 52), ziel, fill=(255, 255, 255), font=F(46), anchor='lm')
         for i, t in enumerate(halte): d.text((116, 150 + i * 92), t, fill=(20, 26, 36) if i == 0 else (74, 82, 96), font=F(48, 'Bold' if i == 0 else 'Medium'), anchor='lm')
         d.text((m + 34, 210), halte[0], fill=(16, 20, 28), font=F(84, 'Bold'), anchor='lm'); d.rounded_rectangle([m + 34, 330, m + 300, 440], 16, fill=ROT); d.text((m + 167, 385), 'STOP', fill=(255, 255, 255), font=F(66, 'Bold'), anchor='mm')
     return im

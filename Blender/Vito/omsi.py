@@ -21,18 +21,18 @@ def zahl(v): s = f'{float(v):.6g}'; return '0' if s == '-0' else s
 def stoffart(m, zusatz):
     """Stoffname → (Textur, Klasse). Klasse: fest, leucht, anzeige, aufdruck, druck_an, glas, text, klick, spiegel, maske."""
     s = S[m]; b = s['bild']
-    if m == 'text': return 'vito_text.dds', 'text'
-    if m in ('spiegelglas', 'innenspiegel', 'kamera'): return f"reflexion{SPIEGEL[zusatz['spiegel']]}.bmp", 'spiegel'
-    if m == 'klick': return 'vito_klick.dds', 'klick'
-    if m == 'ziel': return 'vito_ziel.dds', 'zieltext'
-    if m == 'led_maske': return 'vito_ledmaske.dds', 'maske'
+    if m == 'text': return b + '.dds', 'text'
+    if m in ('spiegelglas', 'spiegelglas_weit', 'innenspiegel', 'kamera'): return f"reflexion{SPIEGEL[zusatz['spiegel']]}.bmp", 'spiegel'
+    if m == 'klick': return b + '.dds', 'klick'
+    if m == 'ziel': return b + '.dds', 'zieltext'
+    if m == 'led_maske': return b + '.dds', 'maske'
     if m in ('symbol', 'symbol_d'): return ('vito_symbole.dds' if m == 'symbol' else 'vito_symbole_d.dds'), 'aufdruck'
     if m in ('symbol_an', 'halttext', 'linien'): return b + '.dds', 'druck_an'
     if m == 'schriftzug': return b + '.dds', 'schriftzug'
     if m in ('schatten', 'leder_loch'): return b + '.dds', 'schatten'
     if m.startswith('regen'): return b + '.dds', 'regen'
     if m in ('tft', 'mbux', 'ivu'): return f"{b}{zusatz.get('seite', 0)}.dds", 'anzeige'
-    if s['durch'] == 2: return b + '.dds', 'glas'
+    if s['durch'] == 2: return b + '.dds', 'druck_an' if s['leucht'] >= 1 else 'glas'
     if b is None: return 'farben.dds', 'leucht' if s['leucht'] >= 1 else 'fest'
     return b + '.dds', 'anzeige' if s['leucht'] >= 1 else 'fest'
 

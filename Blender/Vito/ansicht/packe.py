@@ -1,17 +1,18 @@
 """Packt Fahrzeugordner und Schriften für die Browser-Ansicht in eine Datei: Netze, Texte und Schriften gepackt (gzip), Texturen als WebP in kleinerer Größe.
-Aufruf: python packe.py <OMSI-Ordner> <ziel.pak>"""
+Aufruf: python packe.py <OMSI-Ordner> <ziel.pak> [Fahrzeugordner]"""
 import gzip, io, json, os, re, struct, sys, wave
 import numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from PIL import Image
 
-GROSS = {'vito_lack': 3072, 'ovr_modern': 3072, 'ovr_alt': 2048, 'vito_kombi': 2048, 'vito_symbole': 2048, 'vito_symbole_d': 1024, 'vito_regen': 512, 'vito_regen_w': 1024, 'vito_regen_r': 1024, 'vito_linien': 2048}
+GROSS = {'vito_lack': 3072, 'ovr_modern': 3072, 'ovr_alt': 2048, 'vito_kombi': 2048, 'vito_symbole': 2048, 'vito_symbole_d': 1024, 'vito_regen': 512, 'vito_regen_w': 1024, 'vito_regen_r': 1024, 'vito_linien': 2048,
+         'c2_lack': 2048, 'c2_kombi': 2048, 'c2_tasten': 1024, 'c2_regen': 512, 'c2_schirm': 1024, 'c2_sitz': 1024}
 
 
 def bild(auftrag):
     n, p = auftrag; im = Image.open(p); im.load(); b = os.path.splitext(os.path.basename(p))[0].lower(); g = GROSS.get(b, 1024); alpha = im.mode == 'RGBA' and im.getextrema()[3][0] < 255
     if max(im.size) > g: f = g / max(im.size); im = im.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS)
-    f = io.BytesIO(); im.convert('RGBA' if alpha else 'RGB').save(f, 'WEBP', **(dict(lossless=True) if b in ('farben', 'vito_schatten') else dict(quality=88, alpha_quality=92)), method=5, exact=True); return n, f.getvalue(), im.size
+    f = io.BytesIO(); im.convert('RGBA' if alpha else 'RGB').save(f, 'WEBP', **(dict(lossless=True) if b == 'farben' or b.endswith('_schatten') else dict(quality=88, alpha_quality=92)), method=5, exact=True); return n, f.getvalue(), im.size
 
 
 def klang(p):
@@ -23,8 +24,8 @@ def klang(p):
     return f.getvalue()
 
 
-def baue(omsi, ziel):
-    fz = os.path.join(omsi, 'Vehicles', 'MB_Vito_W447'); D, T = {}, []
+def baue(omsi, ziel, wagen='MB_Vito_W447'):
+    fz = os.path.join(omsi, 'Vehicles', wagen); D, T = {}, []
     for o, _, fs in os.walk(fz):
         for f in sorted(fs):
             p = os.path.join(o, f); n = os.path.relpath(p, fz).replace(os.sep, '/').lower()
@@ -43,4 +44,4 @@ def baue(omsi, ziel):
     print('Netze', len(grp['a']), f"{J['gruppen'][0]['l'] / 1e6:.1f} MB, Texte und Schriften {J['gruppen'][1]['l'] / 1e6:.2f} MB, Klänge {len(grp['c'])}: {J['gruppen'][2]['l'] / 1e6:.1f} MB, Bilder {len(T)}: {sum(b[2] for b in J['bilder']) / 1e6:.1f} MB, zusammen {os.path.getsize(ziel) / 1e6:.1f} MB")
 
 
-if __name__ == '__main__': baue(sys.argv[1], sys.argv[2])
+if __name__ == '__main__': baue(*sys.argv[1:4])

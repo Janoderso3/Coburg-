@@ -93,8 +93,8 @@ def leuchten():
 def bildschirm(text=True):
     """Farbbildschirm im Kombiinstrument: Kopfzeile, Fahrstufe, nächster Halt, Tür- und Luftzustand."""
     B, H = 768, 610; im = Image.new('RGB', (B, H), (8, 14, 24)); d = ImageDraw.Draw(im); d.rectangle([0, 0, B, 84], fill=(18, 40, 74)); d.rectangle([0, H - 92, B, H], fill=(14, 24, 40)); d.line([0, 84, B, 84], fill=(74, 130, 200), width=3); d.line([0, H - 92, B, H - 92], fill=(44, 78, 122), width=2)
-    d.rounded_rectangle([26, 320, B - 26, 500], 14, outline=(44, 78, 122), width=3); SY.zeichen(im, 'bustuer', 70, H - 46, 64, (120, 150, 190))
-    if text: t_(d, (28, 44), '13:42', 50, anker='lm', art='SemiBold'); t_(d, (B - 28, 44), '18 °C', 46, anker='rm'); t_(d, (150, 200), 'N', 190, art='SemiBold'); t_(d, (B - 40, 168), '146 218 km', 50, (190, 204, 220), anker='rm'); t_(d, (B - 40, 240), '8,4 bar', 50, (190, 204, 220), anker='rm'); t_(d, (50, 366), 'Nächster Halt', 38, (150, 176, 208), anker='lm'); t_(d, (50, 436), 'Theaterplatz', 62, anker='lm', art='SemiBold'); t_(d, (130, H - 46), 'Türen zu', 44, (150, 220, 160), anker='lm')
+    d.rounded_rectangle([26, 320, B - 26, 500], 14, outline=(44, 78, 122), width=3); SY.zeichen(im, 'bustuer', 70, H - 46, 64, (120, 150, 190)); t_(d, (50, 366), 'Nächster Halt', 38, (150, 176, 208), anker='lm')
+    if text: t_(d, (28, 44), '13:42', 50, anker='lm', art='SemiBold'); t_(d, (B - 28, 44), '18 °C', 46, anker='rm'); t_(d, (150, 200), 'N', 190, art='SemiBold'); t_(d, (B - 40, 168), '146 218 km', 50, (190, 204, 220), anker='rm'); t_(d, (B - 40, 240), '8,4 bar', 50, (190, 204, 220), anker='rm'); t_(d, (50, 436), 'Theaterplatz', 62, anker='lm', art='SemiBold'); t_(d, (130, H - 46), 'Türen zu', 44, (150, 220, 160), anker='lm')
     return im
 
 
