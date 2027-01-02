@@ -50,7 +50,7 @@ def _oft(ordner, name, bild, maske, hoehe, abstand, felder):
     """Schriftdatei und Bilder schreiben. felder: (Zeichen, links, rechts, oben)."""
     maske.convert('RGB').save(os.path.join(ordner, name + '_a.bmp'), 'BMP'); f = name + '_a.bmp'
     if bild is not None: f = name + '_f.bmp'; bild.convert('RGB').save(os.path.join(ordner, f), 'BMP')
-    z = ['Schrift fuer den Vito, eigene Bitmap', '', '[newfont]', name, f, name + '_a.bmp', str(hoehe), str(abstand), '']
+    z = ['Eigene Bitmapschrift', '', '[newfont]', name, f, name + '_a.bmp', str(hoehe), str(abstand), '']
     for c, l, r, o in felder: z += ['[char]', c, str(l), str(r), str(o), '']
     with open(os.path.join(ordner, name + '.oft'), 'wb') as d: d.write('\r\n'.join(z).encode('cp1252'))
 

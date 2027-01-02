@@ -21,6 +21,7 @@ BLENDE = 1 / .42                            # Belichtung der Glanzlichter
 KASTEN = (1.5, -.70, -.70, .70, -.10, 1.555)  # Lichtkasten für die Glanzlichter: Stärke, x0, y0, x1, y1, Höhe
 GLANZ_AB = -1.2                             # Glanzlichter nur für Punkte mit y > GLANZ_AB
 HAUT = ('s_mitte',)                         # gemusterte Stoffe, die eine Schattenhaut bekommen
+HAUT_KANTE = .055                           # größte Kantenlänge dieser Haut
 DURCH = dict(glas=(.62, .68, .67), glasklar=(.88, .92, .91), klarglas=(.9, .9, .9), klarglas2=(.9, .9, .9), lampenglas_i=(.9, .9, .9))      # Scheiben: Farbe des durchgelassenen Lichts
 
 
@@ -65,7 +66,7 @@ def vorbereite(T):
     """Alle Teile nach Stoffen trennen, Sitzbezug mit Schattenhaut versehen, große Flächen fein genug teilen."""
     for t in T:
         n = getrennt(t.netz); h = [m for m in HAUT if m in n.mats]; s = n.nur(*h) if h else Netz()
-        if len(s): s = s.kopie(mat='schatten'); s.setze(P=s.P + s.N * .0004); n += feiner(s, lambda p: np.full(len(p), .055), .010)
+        if len(s): s = s.kopie(mat='schatten'); s.setze(P=s.P + s.N * .0004); n += feiner(s, lambda p: np.full(len(p), HAUT_KANTE), .010)
         t.netz = getrennt(feiner(n, kante_innen if t.innen else kante_aussen))
 
 

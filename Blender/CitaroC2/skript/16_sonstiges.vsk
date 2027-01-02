@@ -1,0 +1,34 @@
+"""Hupe, Unfall, Reparatur und die Tastatur."""
+
+
+def trigger_cp_hupe():
+    hupe_an()
+
+
+def trigger_cp_hupe_off():
+    hupe_los()
+
+
+def hupe_an():
+    Hupe = 1
+
+
+def hupe_los():
+    Hupe = 0
+
+
+def trigger_collision():
+    """Aufprall (Energie in kJ): Warnblinken, bei starkem Aufprall geht der Motor aus"""
+    if S.coll_energy > 120:
+        Licht_Warn_An = 1
+        if S.coll_energy > 400 and Motor_an: motor_stopp()
+
+
+def trigger_malfunction_gettime():
+    """Dauer der Reparatur in Minuten"""
+    Reparatur = 8
+    Reparatur + 0
+
+
+def trigger_malfunction_reset():
+    Licht_Warn_An = 0

@@ -1,0 +1,120 @@
+"""Betriebsbremse (EBS) mit ABS, Retarder im Getriebe, Haltestellenbremse, Feststellbremse, Antriebsschlupfregelung und Luftwiderstand.
+Der Retarder übernimmt den ersten Teil jeder Bremsung; die Scheibenbremsen machen den Rest. Hold = Haltestellenbremse."""
+
+
+def bremse_frame():
+    Masse_Ist = C.masse + humans_count * 75
+    haltebremse_frame()
+    if Park_Kraft != Parkbremse: Park_Kraft = rampe(Park_Kraft, Parkbremse, Dt / .45)
+    Park_Knopf = rampe(Park_Knopf, Parkbremse, Dt * 7)
+    retarder_frame()
+    F_Pedal = F.brems_kennlinie(Brake) * Masse_Ist * C.brems_max
+    F_Reib = max(F_Pedal - F_Ret * (Ret_Pedal > 0), 0)
+    berghilfe_frame()
+    F_Halt = max(Hold * 52000, Berg_Kraft)
+    F_Luft = .5 * 1.22 * C.cw_flaeche * quad(v_Fzg / 3.6)
+    """ABS: je mehr ein Rad hinter dem Wagen herhinkt, desto weniger Bremskraft; jedes Rad für sich"""
+    ABS_Teil = 5.5 / max(v_Fzg, 5) if v_Fzg > 6 and Zuendung == 2 else 0
+    Schlupf_Frei = v_Fzg * .93 - 1.5
+    ABS_VL = glatt(ABS_VL, begrenze(1 - (Schlupf_Frei - abs(Wheel_RotationSpeed_0_L) * C.rad_kmh) * ABS_Teil, .15, 1), .05)
+    ABS_VR = glatt(ABS_VR, begrenze(1 - (Schlupf_Frei - abs(Wheel_RotationSpeed_0_R) * C.rad_kmh) * ABS_Teil, .15, 1), .05)
+    ABS_HL = glatt(ABS_HL, begrenze(1 - (Schlupf_Frei - abs(Wheel_RotationSpeed_1_L) * C.rad_kmh) * ABS_Teil, .15, 1), .05)
+    ABS_HR = glatt(ABS_HR, begrenze(1 - (Schlupf_Frei - abs(Wheel_RotationSpeed_1_R) * C.rad_kmh) * ABS_Teil, .15, 1), .05)
+    ABS_Regelt = 1 if min(ABS_VL, ABS_VR, ABS_HL, ABS_HR) < .92 and F_Pedal > 2500 else 0
+    """Hinten: Betriebsbremse, Retarder, Federspeicher der Feststellbremse"""
+    F_Hinten = Park_Kraft * 70000
+    Axle_Brakeforce_0_L = (F_Reib * .52 + F_Halt * .5) * .5 * ABS_VL + F_Luft * .25
+    Axle_Brakeforce_0_R = (F_Reib * .52 + F_Halt * .5) * .5 * ABS_VR + F_Luft * .25
+    Axle_Brakeforce_1_L = (F_Reib * .48 + F_Halt * .5 + F_Ret) * .5 * ABS_HL + F_Hinten * .5 + F_Luft * .25
+    Axle_Brakeforce_1_R = (F_Reib * .48 + F_Halt * .5 + F_Ret) * .5 * ABS_HR + F_Hinten * .5 + F_Luft * .25
+    """ASR: nimmt Gas weg, wenn die Hinterräder schneller drehen als der Wagen fährt"""
+    v_Antrieb = (abs(Wheel_RotationSpeed_1_L) + abs(Wheel_RotationSpeed_1_R)) * .5 * C.rad_kmh
+    ASR_Schlupf = v_Antrieb - v_Fzg * 1.05 - 1.2
+    ASR_Regelt = 1 if ASR_Schlupf > .3 and Gas > .02 and Zuendung == 2 and not ASR_Aus else 0
+    ASR = glatt(ASR, 1 if ASR_Aus else begrenze(1 - ASR_Schlupf * .11, .10, 1), .07)
+    """Geräusch der Scheibenbremsen kurz vor dem Anhalten"""
+    Brems_Klang = begrenze(F_Reib / 50000, 0, 1) * begrenze(v_Fzg / 5, 0, 1) * (v_Fzg < 32)
+
+
+def berghilfe_frame():
+    """Anfahrhilfe am Berg: rollt der Wagen gegen die Fahrtrichtung, greift die Bremse so stark wie nötig und gibt mit dem Anfahrmoment nach"""
+    v_Vor = Velocity * ((Wahl == 3) - (Wahl == 1))
+    if v_Vor < -.15 and v_Vor > -6 and Brake < .05: Berg_Halt = min(Berg_Halt + Dt * 90000, 45000)
+    if v_Vor > .4 or Wahl == 2 or Hold or Brake > .3: Berg_Halt = 0
+    Berg_Kraft = max(Berg_Halt - abs(M_Wheel) / C.rad * 1.05, 0)
+
+
+def haltebremse_frame():
+    """Haltestellenbremse: von Hand, bei offener Tür von selbst, beim festen Tritt im Stand; löst beim Anfahren"""
+    Tuersperre = 1 if Schiebetuer_Weg > .002 or Schiebe_Soll or Rampe > .01 else 0
+    if not Hold and v_Fzg < 1 and (Tuersperre or (Brake > .72 and Wahl == 3 and Motor_an and v_Fzg < .4 and not Parkbremse)):
+        Hold = 1
+        Halt_Hand = 0
+        klang('ev_haltebremse')
+    if Hold and not Tuersperre and Throttle > .05 and Wahl != 2 and Motor_an:
+        Hold = 0
+        Halt_Hand = 0
+        klang('ev_haltebremse_los')
+    Haltebremse = Hold
+
+
+def retarder_frame():
+    """Retarder: wirkt ab etwa 8 km/h, das Pedal ruft ihn zuerst ab, der Hebel stuft ihn von Hand"""
+    Ret_Pedal = begrenze(Brake * 2.2, 0, 1)
+    Ret_Soll = max(Ret_Pedal, Retarder_Hebel / 3) * begrenze((v_Rad - 7) / 9, 0, 1) * (Wahl == 3) * (Zuendung == 2) * (ABS_Regelt == 0)
+    Ret_Ist = rampe(Ret_Ist, Ret_Soll, Dt * 2.4)
+    F_Ret = Ret_Ist * C.retarder_m / C.rad
+    """Höchstens so viel, wie das Pedal verlangt"""
+    if Retarder_Hebel == 0: F_Ret = min(F_Ret, F.brems_kennlinie(Brake) * Masse_Ist * C.brems_max)
+    Retarder_Klang = Ret_Ist * begrenze(v_Rad / 45, .25, 1)
+    Hebel_R = rampe(Hebel_R, Retarder_Hebel / 3, Dt * 5)
+
+
+def trigger_cp_retarder():
+    """Hebel rechts: Stufe 1, 2, 3 und wieder aus"""
+    Retarder_Hebel = (Retarder_Hebel + 1) % 4
+    Meldung = 50 + Retarder_Hebel
+    Meldung_Zeit = 2
+    klang('ev_hebel')
+
+
+def Taste_haltebremse():
+    if Hold:
+        if not Tuersperre:
+            Hold = 0
+            klang('ev_haltebremse_los')
+    elif v_Fzg < 5:
+        Hold = 1
+        klang('ev_haltebremse')
+    else:
+        melde_fahrt()
+
+
+def haltebremse_taste():
+    Taste_haltebremse()
+
+
+def Taste_asr():
+    ASR_Aus = not ASR_Aus
+
+
+def trigger_cp_parkbremse():
+    feststellbremse_taste()
+
+
+def feststellbremse_taste():
+    if Parkbremse: parkbremse_loesen()
+    else: parkbremse_ziehen()
+
+
+def parkbremse_loesen():
+    """Federspeicher mit Luft füllen; dafür braucht der Kessel genug Druck"""
+    if Parkbremse and Luft > 5:
+        Parkbremse = 0
+        Luft = Luft - .15
+        klang('ev_parkbremse_los')
+
+
+def parkbremse_ziehen():
+    Parkbremse = 1
+    klang('ev_parkbremse')

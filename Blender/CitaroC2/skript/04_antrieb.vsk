@@ -1,0 +1,197 @@
+"""Dieselmotor OM 936 mit Abgasturbolader, Viergang-Automatik Voith DIWA mit Anfahrwandler und Retarder.
+Wahl: 1 R, 2 N, 3 D. Gang: -1, 0, 1 bis 4. Im ersten Gang treibt allein der Wandler, ab dem zweiten ist der Durchtrieb starr."""
+
+
+def antrieb_anfang():
+    Wasser = 58 + zufall(24)
+    Oel = Wasser
+    Getr_i = 0
+    Gang = 0
+
+
+def antrieb_frame():
+    n_ab = n_Wheel * C.achse_i
+    antrieb_gas()
+    antrieb_wahl()
+    antrieb_schaltung()
+    antrieb_motor()
+    antrieb_verbrauch()
+
+
+def antrieb_gas():
+    """Fahrpedal: gesperrt bei offener Tür, ausgeklappter Rampe und getretener Bremse; bei Höchstgeschwindigkeit regelt der Motor ab"""
+    Gas_Pedal = Throttle
+    Kickdown = 1 if Throttle > .97 else 0
+    Gas_Soll = F.gas_kennlinie(Throttle)
+    if Tuersperre and v_Fzg < 6: Gas_Soll = 0
+    if Brake > .15 or Retarder_Hebel: Gas_Soll = 0
+    Gas_Soll = min(Gas_Soll, begrenze((C.v_max + 3 - v_Rad) / 3, 0, 1))
+    """Wer den Fuß schnell wegnimmt, behält den Gang noch etwas"""
+    if Gas_Soll < Gas - .25: Gas_Weg = 1.4
+    Gas_Weg = max(Gas_Weg - Dt, 0)
+    Gas = rampe(Gas, Gas_Soll, Dt * 2.6 if Gas_Soll > Gas else Dt * 7)
+
+
+def antrieb_wahl():
+    """Kraftschluss baut sich nach dem Einlegen weich auf; im Stand auf der Bremse trennt das Getriebe fast ganz"""
+    Kraft_Soll = 1 if (Wahl == 1 or Wahl == 3) and Motor_an else 0
+    if Kraft_Soll and v_Fzg < 2 and Gas < .02: Kraft_Soll = .08 if Brake > .1 or Hold or Parkbremse or Tuersperre else .24
+    Kraftschluss = rampe(Kraftschluss, Kraft_Soll, Dt * (3.6 if Gas > .02 else 2))
+    """Feststellbremse löst beim Anfahren von selbst"""
+    if Parkbremse and Kraft_Soll > 0 and Throttle > .10 and not Tuersperre: parkbremse_loesen()
+    Stufe_D = 1 if Wahl == 3 and Zuendung == 2 else 0
+    Stufe_N = 1 if Wahl == 2 and Zuendung == 2 else 0
+    Stufe_R = 1 if Wahl == 1 and Zuendung == 2 else 0
+
+
+def antrieb_schaltung():
+    """Der erste Wechsel richtet sich nach Tempo und Gas, die anderen nach der Drehzahl. Hochgeschaltet wird nur, wenn der nächste Gang die Last am Berg noch zieht.
+    Beim Bremsen mit dem Retarder schaltet das Getriebe früher zurück"""
+    Last_Rad = glatt(Last_Rad, M_Wheel - Masse_Ist * Beschl * C.rad, .5)
+    Schalt_Sperre = max(Schalt_Sperre - Dt, 0)
+    Gang_Neu = Gang
+    if Wahl == 3:
+        if Gang < 1:
+            Gang = 1
+            Gang_Neu = 1
+        n_Rechen = n_ab * F.gang_i(Gang)
+        if Gang == 1:
+            if v_Rad > F.schalt_eins(Gas): Gang_Neu = 2
+            if v_Rad > 34: Last_Rad = 0
+        else:
+            if n_Rechen > F.schalt_hoch(Gas) and Gang < 4 and Gas_Weg == 0 and Ret_Ist < .05: Gang_Neu = Gang + 1
+            if n_Rechen < F.schalt_runter(Gas) + Ret_Ist * 170 and Gang > 2: Gang_Neu = Gang - 1
+            if Gang == 2 and (v_Rad < F.schalt_eins(Gas) * .52 or (v_Rad < 24 and Gas > .4 and Beschl < -.05)): Gang_Neu = 1
+        if Gang_Neu > Gang and F.motor_voll(n_ab * F.gang_i(Gang_Neu)) * max(Gas, .3) * F.gang_i(Gang_Neu) * C.achse_i * .94 < Last_Rad * 1.08: Gang_Neu = Gang
+        if Gang_Neu != Gang and Schalt_Sperre == 0:
+            Schalt_Hoch = 1 if Gang_Neu > Gang else 0
+            Gang = Gang_Neu
+            Schalt_Sperre = .9
+            klang('ev_schalten')
+    else:
+        Gang = -1 if Wahl == 1 else 0
+    """Übersetzung gleitet in rund einer halben Sekunde zum neuen Gang"""
+    Getr_Soll = F.gang_i(Gang)
+    if Gang != Gang_Alt:
+        Getr_Schritt = max(abs(Getr_Soll - Getr_i), .05) / (.42 if Gang > Gang_Alt else .50)
+        if Gang_Alt < 1 or Gang < 1: Getr_Schritt = 40
+        Gang_Alt = Gang
+    Getr_i = rampe(Getr_i, Getr_Soll, Getr_Schritt * Dt)
+    Schaltet = 1 if abs(Getr_i - Getr_Soll) > .001 else 0
+
+
+def antrieb_motor():
+    """Lader: baut sich je nach Drehzahl schneller oder langsamer auf"""
+    Lader_n = F.lader_n(Motor_n)
+    Lader = glatt(Lader, Gas * Lader_n, .30 + 1.0 * (1 - Lader_n))
+    Fuellung = min(Gas, .45 + .55 * Lader)
+    M_Schub = F.motor_schub(Motor_n)
+    M_Voll = F.motor_voll(Motor_n)
+    """Leerlaufregler: 620 Umdrehungen, kalt und mit Klimaanlage etwas mehr"""
+    n_Leer = 620 + begrenze((50 - Wasser) * 3, 0, 120) + Klima_AC * 25 + Kompressor * 10
+    Leer_I = begrenze(Leer_I + (n_Leer - Motor_n) * Dt * 4.5, 0, 420) * Motor_an
+    M_Leer = begrenze(Leer_I + (n_Leer - Motor_n) * 2.6, 0, 900)
+    Eingriff = rampe(Eingriff, .45 if Schaltet and Schalt_Hoch and Gas > .2 else 1, Dt * 6)
+    M_Motor = max(Fuellung * (M_Voll - M_Schub) * Eingriff, M_Leer) * Motor_an + M_Schub
+    if Wahl == 2: M_Motor = min(M_Motor, (2100 - Motor_n) * 2 + M_Schub)
+    """Wandler: Schlupf bestimmt Aufnahme und Verstärkung"""
+    n_Turbine = n_ab * Getr_i
+    Schlupf_nu = n_Turbine / max(Motor_n, 300)
+    Wandler_My = F.wandler_my(Schlupf_nu)
+    """Beschleunigungsbegrenzung: höchstens rund 1,4 m/s², damit im Stehen niemand fällt; am Berg bleibt die volle Kraft. Dazu Schlupfregelung"""
+    Beschl = glatt(Beschl, begrenze((v_Fzg - v_Alt) / max(Dt, .005) / 3.6, -4, 4), .18)
+    v_Alt = v_Fzg
+    Beschl_Halt = glatt(Beschl_Halt, begrenze(1 - (Beschl - 1.05) * 1.5, .30, 1), .22)
+    i_Ges = abs(Getr_i) * C.achse_i * .94
+    if i_Ges > .5: M_Motor = min(M_Motor, C.m_rad_max * ASR * Beschl_Halt / (i_Ges * Wandler_My) + 60)
+    """Durchkupplung: ab dem zweiten Gang starr, öffnet kurz beim Schalten und unter 560 Umdrehungen"""
+    Zu_Soll = 1 if Gang > 1 and n_Turbine > 560 and Motor_an else 0
+    if Schaltet: Zu_Soll = Zu_Soll * .30
+    Wandler_Zu = rampe(Wandler_Zu, Zu_Soll, Dt * 3)
+    M_Pumpe = C.wandler_k * Motor_n * Motor_n * F.wandler_lambda(Schlupf_nu) * Kraftschluss * (1 - .7 * Wandler_Zu)
+    Kuppl_D = C.kupplung_d * Wandler_Zu * Kraftschluss
+    """Drehzahl des Motors (stabil auch bei wenigen Bildern je Sekunde)"""
+    Traegheit = Dt * 9.549 / C.motor_j
+    if Anlasser: M_Motor = max((210 - Motor_n) * 9, M_Motor)
+    n_Neu = (Motor_n + Traegheit * (M_Motor - M_Pumpe + Kuppl_D * n_Turbine)) / (1 + Traegheit * Kuppl_D)
+    M_Kuppl = Kuppl_D * (n_Neu - n_Turbine)
+    """Mehr als 2400 Nm hält die Kupplung nicht, dann rutscht sie"""
+    if abs(M_Kuppl) > 2400:
+        M_Kuppl = 2400 * sgn(M_Kuppl)
+        n_Neu = Motor_n + Traegheit * (M_Motor - M_Pumpe - M_Kuppl)
+    M_Turbine = M_Pumpe * Wandler_My + M_Kuppl
+    Motor_n = begrenze(n_Neu, 0, 2900)
+    if not Motor_an and not Anlasser and Motor_n < 40: Motor_n = 0
+    """Moment an den Hinterrädern in Nm"""
+    M_Wheel = M_Turbine * Getr_i * C.achse_i * .94
+    Motor_Last = glatt(Motor_Last, begrenze((M_Motor - M_Schub) / max(M_Voll - M_Schub, 150), 0, 1), .10)
+    """Klang des Anfahrwandlers: heult im ersten Gang mit dem Tempo hoch, beim Zurückschalten noch einmal kurz"""
+    Voith_n = glatt(Voith_n, abs(n_ab) * 1.9 + Motor_n * .22, .08)
+    Voith_Laut = glatt(Voith_Laut, Kraftschluss * (Gang == 1 or Gang == -1) * (.25 + .75 * Motor_Last) * begrenze(v_Rad / 6, .1, 1), .16)
+
+
+def antrieb_verbrauch():
+    """Kraftstoff in l/h aus innerer Arbeit"""
+    Verbrauch_h = max((M_Motor - M_Schub) * Motor_n * .0000247 + Motor_n * .0016, 0) * Motor_an
+    Tank = max(Tank - Verbrauch_h * Dt / 3600, 0)
+    AdBlue = max(AdBlue - Verbrauch_h * Dt / 3600 * .18, 0)
+    if Tank < .2 and Motor_an: motor_stopp()
+    tank_percent = Tank / 260
+    """Kühlwasser und Öl"""
+    Wasser = Wasser + Dt * ((.008 + Verbrauch_h * .0055) * (Wasser < 86) - (Wasser - S.Weather_Temperature) * .00014 * (1 + 3 * (Wasser > 88)))
+    Oel = glatt(Oel, Wasser + 6, 300)
+
+
+def trigger_veh_tank():
+    """Tanken: gut drei Liter je Sekunde, AdBlue gleich mit"""
+    Tank = min(Tank + min(S.Timegap, .1) * 3.4, 260)
+    AdBlue = min(AdBlue + S.Timegap * 6, 100)
+    tank_percent = Tank / 260
+
+
+def wahl_n():
+    if Wahl != 2: klang('ev_taste')
+    Wahl = 2
+
+
+def wahl_d():
+    wahl_pruefen()
+    if Wahl_Frei and (Wahl != 1 or Velocity > -5): Wahl = 3
+
+
+def wahl_r():
+    wahl_pruefen()
+    if Wahl_Frei and Velocity < 5: Wahl = 1
+
+
+def wahl_pruefen():
+    """Aus N nur mit laufendem Motor und gebremstem Wagen"""
+    Wahl_Frei = Motor_an
+    if not Wahl_Frei:
+        Meldung = 10
+        Meldung_Zeit = 3
+    elif Wahl == 2 and v_Fzg < 1 and Brake < .05 and not Hold and not Parkbremse:
+        Wahl_Frei = 0
+        Meldung = 3
+        Meldung_Zeit = 3
+
+
+def Taste_gang_d():
+    wahl_d()
+
+
+def Taste_gang_n():
+    wahl_n()
+
+
+def Taste_gang_r():
+    wahl_r()
+
+
+def trigger_cp_gang_p():
+    """Ein Bus hat keine Parkstufe: neutral und Feststellbremse"""
+    if v_Fzg < 3:
+        wahl_n()
+        if not Parkbremse: parkbremse_ziehen()
+    else:
+        melde_fahrt()

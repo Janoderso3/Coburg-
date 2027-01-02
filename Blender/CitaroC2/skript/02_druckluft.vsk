@@ -1,0 +1,21 @@
+"""Druckluft: Kompressor, Kessel und Lufttrockner. Luft verbrauchen Bremsen, Türen und die Federung."""
+
+
+def luft_frame():
+    """Beim Treten der Bremse strömt Luft in die Zylinder, beim Lösen entweicht sie hörbar"""
+    Druck_Alt = Brems_Druck
+    Brems_Druck = rampe(Brems_Druck, Brake, Dt * 7)
+    if Brems_Druck > Druck_Alt: Luft = Luft - (Brems_Druck - Druck_Alt) * .07
+    Brems_Spitze = max(Brems_Spitze, Brems_Druck)
+    if Brems_Druck < .06:
+        if Brems_Spitze > .30: klang('ev_bremse_los')
+        Brems_Spitze = 0
+    """Kompressor: läuft bis gut 10 bar, dann bläst der Lufttrockner ab"""
+    if Luft < 8.7: Kompressor_An = 1
+    if Kompressor_An and Motor_an:
+        Luft = Luft + Dt * (.030 + Motor_n * .00004)
+        if Luft > 10.2:
+            Kompressor_An = 0
+            klang('ev_lufttrockner')
+    Kompressor = Kompressor_An * Motor_an
+    Luft = begrenze(Luft, 3, 10.4)

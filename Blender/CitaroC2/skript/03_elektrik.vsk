@@ -1,0 +1,93 @@
+"""Batterie, Zündschloss, Anlasser. Zuendung: 0 aus, 1 Stufe 1, 2 Fahrt."""
+
+
+def elektrik_frame():
+    """Bordnetz mit 24 Volt"""
+    Spannung = glatt(Spannung, 28.2 if Motor_an else 19.5 if Anlasser else 24.8, .25)
+    if Anlasser:
+        Anlass_Zeit = Anlass_Zeit + Dt
+        if Anlass_Zeit > Anlass_Dauer:
+            Anlasser = 0
+            Motor_an = 1
+            Start_Zeit = 0
+            klang('ev_motor_an')
+    if Motor_an: Start_Zeit = Start_Zeit + Dt
+    """Nachlauf der Bildschirme nach dem Abstellen"""
+    if Zuendung: Nachlauf = 20
+    else: Nachlauf = max(Nachlauf - Dt, 0)
+    Schirme = 1 if Zuendung or Nachlauf > 0 else 0
+    Schirm_An = Schirme
+    Kamera_An = 1 if Zuendung == 2 else 0
+    Zuend_Zeit = Zuend_Zeit + Dt if Zuendung == 2 else 0
+    Lampentest = 1 if Zuendung == 2 and Zuend_Zeit < 2.6 and not Motor_an else 0
+    """Schlüssel: steckt senkrecht, dreht zum Fahren und federt nach dem Starten zurück"""
+    Schluessel = rampe(Schluessel, 105 if Anlasser else 70 if Zuendung == 2 else 35 if Zuendung == 1 else 0, Dt * 420)
+
+
+def anlassen():
+    """Motor starten (Zündung an, Anlasser)"""
+    if not Motor_an and not Anlasser and Tank > 1:
+        if Zuendung != 2: klang('ev_zuendung')
+        Zuendung = 2
+        Anlasser = 1
+        Anlass_Zeit = 0
+        Anlass_Dauer = .95 + begrenze((20 - Wasser) * .02, 0, .9)
+        klang('ev_anlasser')
+
+
+def motor_stopp():
+    if Motor_an or Anlasser:
+        if Motor_an: klang('ev_motor_aus')
+        Motor_an = 0
+        Anlasser = 0
+        Zuendung = 0
+        Hold = 0
+        Wahl = 2
+        if not Parkbremse: parkbremse_ziehen()
+
+
+def trigger_cp_start():
+    """Zündschloss: mit getretener oder angezogener Bremse startet der Motor, sonst schaltet es nur die Zündung"""
+    if Motor_an:
+        if v_Fzg < 3: motor_stopp()
+        else: melde_fahrt()
+    elif Brake > .08 or Hold:
+        anlassen()
+    elif Zuendung == 2:
+        Zuendung = 0
+        klang('ev_schloss')
+    else:
+        Zuendung = 2
+        Meldung = 1
+        Meldung_Zeit = 5
+        klang('ev_zuendung')
+
+
+def melde_fahrt():
+    Meldung = 2
+    Meldung_Zeit = 3
+
+
+def taste_m():
+    """Tastatur M: Motor an, im Stand wieder aus"""
+    if Motor_an:
+        if v_Fzg < 1: motor_stopp()
+    else:
+        anlassen()
+
+
+def taste_e():
+    """Tastatur E: Zündung an und aus"""
+    if Zuendung:
+        if v_Fzg < 1:
+            motor_stopp()
+            Zuendung = 0
+    else:
+        Zuendung = 2
+        klang('ev_zuendung')
+
+
+def Taste_notaus():
+    """Rote Klappe: Hauptschalter, alles aus"""
+    if v_Fzg < 5: motor_stopp()
+    else: melde_fahrt()

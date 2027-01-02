@@ -42,8 +42,8 @@ def tasten():
         ob and SY.zeichen(im, ob, m, b + 46, 44, f); un and SY.zeichen(im, ZEIGT.get(un, un), m, e - 40, 46, f)
     # Lichtschalter: Zeichen rund um den Griff
     a, b, c, e = LAGE['lichtschalter']; d.rectangle([a, b, c, e], fill=(17, 18, 20)); mx, my = (a + c) / 2, (b + e) / 2; d.ellipse([mx - 120, my - 120, mx + 120, my + 120], outline=(60, 64, 68), width=2)
-    for w, z, k in ((90, '0', 26), (62, 'standlicht', 40), (34, 'abblendlicht', 40), (212, 'nebel', 44), (-118, 'nebelschluss', 0)):
-        x, y = mx + 92 * math.cos(math.radians(w)), my - 92 * math.sin(math.radians(w)); t_(d, (x, y), '0', 30, art='SemiBold') if z == '0' else SY.male(im, SY.lampe(0, True, z == 'nebelschluss'), x, y, 42, HELL) if z.startswith('nebel') else SY.zeichen(im, z, x, y, k, HELL)
+    for w, z, k in ((118, '0', 26), (90, 'A', 26), (62, 'standlicht', 40), (34, 'abblendlicht', 40), (212, 'nebel', 44), (-118, 'nebelschluss', 0)):
+        x, y = mx + 92 * math.cos(math.radians(w)), my - 92 * math.sin(math.radians(w)); t_(d, (x, y), z, 30, art='SemiBold') if z in '0A' else SY.male(im, SY.lampe(0, True, z == 'nebelschluss'), x, y, 42, HELL) if z.startswith('nebel') else SY.zeichen(im, z, x, y, k, HELL)
     # Türtaster, leuchtend rot, mit zwei Türflügeln
     for n, t in (('tuer1', '1'), ('tuer2', '2'), ('tuerzu', '')):
         a, b, c, e = LAGE[n]; k = c - a; y, x = np.mgrid[0:k, 0:k]; r = np.hypot(x - k / 2, y - k / 2) / (k / 2); g = A([205, 16, 18]) * (1.12 - .42 * np.clip(r, 0, 1)[..., None] ** 2); im.paste(Image.fromarray(np.clip(g, 0, 255).astype(np.uint8)), (a, b)); m = ((a + c) / 2, (b + e) / 2); SY.male(im, u(SY.rahmenform(rrecht(-.26, -.30, -.03, .30, .02), .028), SY.rahmenform(rrecht(.03, -.30, .26, .30, .02), .028)), m[0], m[1], 78, (70, 6, 8)); t and t_(d, (m[0], m[1]), t, 30, (255, 236, 232), 'Bold')

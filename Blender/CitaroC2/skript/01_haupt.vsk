@@ -1,0 +1,69 @@
+"""Hauptprogramm: ruft alle Baugruppen in fester Reihenfolge auf."""
+
+
+def init():
+    werte_anfang()
+    antrieb_anfang()
+    klima_anfang()
+    fahrt_anfang()
+
+
+def frame():
+    Dt = min(S.Timegap, .1)
+    """Takt = 1 etwa fünfmal je Sekunde: Texte und langsame Werte"""
+    Takt = 0
+    Takt_Zeit = Takt_Zeit + Dt
+    if Takt_Zeit > .19:
+        Takt_Zeit = 0
+        Takt = 1
+        Takt_Nr = (Takt_Nr + 1) % 5
+    Sekunde_Voll = 0
+    if Takt and Takt_Nr == 0: Sekunde_Voll = 1
+    v_Rad = abs(Velocity)
+    v_Fzg = abs(Velocity_Ground)
+    if AI: ki_bedienung()
+    elektrik_frame()
+    luft_frame()
+    antrieb_frame()
+    bremse_frame()
+    licht_frame()
+    tueren_frame()
+    wischer_frame()
+    klima_frame()
+    meldung_frame()
+    tacho_frame()
+    fahrt_frame()
+    kasse_frame()
+    ziel_frame()
+
+
+def frame_ai():
+    ki_frame()
+
+
+def werte_anfang():
+    """Zustand beim Einsteigen: alles aus, Getriebe neutral, Feststellbremse angezogen."""
+    Motor_Nr = C.motor_nr
+    Wahl = 2
+    Parkbremse = 1
+    Park_Kraft = 1
+    Park_Knopf = 1
+    Lichtschalter = 1
+    Wischer_Stufe = 0
+    Ansage_An = 1
+    GivenTicket = -1
+    Spot_Select = -1
+    Tank = 120 + zufall(130)
+    AdBlue = 55 + zufall(40)
+    tank_percent = Tank / 260
+    Luft = 9.2
+    Kompressor_An = 1
+    Fluegel_Frei = 1
+    Ziel_Text = ""
+    Linie_Text = ""
+    Meldung = 0
+    Kunde_Art = -1
+    Axle_Springfactor_0_L = 1
+    Axle_Springfactor_0_R = 1
+    Axle_Springfactor_1_L = 1
+    Axle_Springfactor_1_R = 1

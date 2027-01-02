@@ -1,0 +1,48 @@
+"""Heizung, Klimaanlage auf dem Dach, Gebläse am Fahrerplatz, Dachlüfter, Scheibenheizung."""
+
+
+def klima_anfang():
+    Cabinair_Temp = S.Weather_Temperature
+    Cabinair_absHum = S.Weather_AbsHum
+    Geblaese = 2
+
+
+def klima_frame():
+    if Sekunde_Voll:
+        """Einmal je Sekunde rechnen reicht"""
+        Offen = Tuer1_Lauf + Tuer2_Lauf + Luke_Auf * .6 + Fenster * .3
+        Klima_Diff = 20 - Cabinair_Temp
+        Luefter = begrenze(1.2 + abs(Klima_Diff) * .5, 1, 5) * Motor_an
+        """Heizen nur mit warmem Motor, Kühlen nur mit Klimaanlage"""
+        Heizung = begrenze(Klima_Diff, 0, 6) * begrenze((Wasser - 40) / 35, 0, 1)
+        Kuehlung = begrenze(-Klima_Diff, 0, 6) * Klima_AC
+        Cabinair_Temp = Cabinair_Temp + (Heizung - Kuehlung) * Luefter * .0016 + (S.Weather_Temperature - Cabinair_Temp) * (.0006 + Offen * .004 + Dachluefter * .002) + Envir_Brightness * .0030 + humans_count * .0004
+        Cabinair_absHum = Cabinair_absHum + (S.Weather_AbsHum - Cabinair_absHum) * (.002 + Luefter * .002 * (1 - Klima_Umluft * .8) + Offen * .01) + humans_count * .0015 - Kuehlung * Luefter * .002
+        if Scheibe_Zeit > 0: Scheibe_Zeit = Scheibe_Zeit - 1
+        if Scheibe_Zeit == 0 or not Motor_an: Scheibe_An = 0
+        if not Motor_an: Spiegelheizung = 0
+    Geblaese_An = 1 if Geblaese > 0 and Zuendung == 2 else 0
+    Luefter_Klang = glatt(Luefter_Klang, max(Geblaese / 3 * Geblaese_An, Dachluefter * .5, Klima_AC * Motor_an * .7), .6)
+
+
+def Taste_geblaese():
+    """Vier Stufen: aus, 1, 2, 3"""
+    Geblaese = (Geblaese + 1) % 4
+
+
+def Taste_klima():
+    if Zuendung == 2: Klima_AC = not Klima_AC
+
+
+def Taste_umluft():
+    if Zuendung == 2: Klima_Umluft = not Klima_Umluft
+
+
+def Taste_luefter():
+    if Zuendung == 2: Dachluefter = not Dachluefter
+
+
+def Taste_scheibenheizung():
+    if Motor_an:
+        Scheibe_An = not Scheibe_An
+        Scheibe_Zeit = 600

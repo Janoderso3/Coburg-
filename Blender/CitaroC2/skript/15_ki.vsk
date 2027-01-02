@@ -1,0 +1,71 @@
+"""Fahrzeug im KI-Verkehr: einfache Rechnung für Türen, Licht und Motorklang. Dazu die Übergabe des eigenen Wagens an die KI."""
+
+
+def ki_frame():
+    Dt = min(S.Timegap, .1)
+    Takt = 0
+    Takt_Zeit = Takt_Zeit + Dt
+    if Takt_Zeit > .5:
+        Takt_Zeit = 0
+        Takt = 1
+    v_Fzg = abs(Velocity_Ground)
+    v_Rad = abs(Velocity)
+    Motor_an = 1 if AI_Engine >= 0 else 0
+    Zuendung = 2
+    Schirme = 1
+    Luft = 9
+    Blitz = (Blitz + Dt * 2.6) % 1
+    """Motorklang folgt der Fahrt durch die Gänge"""
+    Gang = begrenze(F.ki_gang(v_Fzg) + .001, 1, 4)
+    Ki_n = max(v_Fzg / C.rad_kmh * C.achse_i * F.gang_i(int(Gang)), 640) * Motor_an
+    Motor_n = glatt(Motor_n, Ki_n, .25)
+    Motor_Last = glatt(Motor_Last, begrenze(.25 + (v_Fzg - Ki_v) / max(Dt, .01) * .07, 0, 1), .4)
+    Ki_v = v_Fzg
+    ki_licht()
+    ki_tueren()
+    ziel_frame()
+
+
+def ki_licht():
+    Licht_Schluss = AI_Light > .2
+    Licht_Abblend = AI_Light > .7
+    Licht_Fern = AI_Light > 1.5
+    Licht_Tag_L = not Licht_Abblend
+    Licht_Tag_R = not Licht_Abblend
+    Licht_Brems = AI_Brakelight
+    Blink_Zeit = Blink_Zeit + Dt
+    if Blink_Zeit > .70: Blink_Zeit = Blink_Zeit - .70
+    Licht_Blink_L = AI_Blinker_L and Blink_Zeit < .35
+    Licht_Blink_R = AI_Blinker_R and Blink_Zeit < .35
+    Innen_Hinten = AI_Interiorlight
+    Leuchte_Innen = Innen_Hinten > .3
+    Lenkrad = (Axle_Steering_0_L + Axle_Steering_0_R) * 28.648 * C.lenk_i
+
+
+def ki_tueren():
+    """1 = Haltestelle erreicht, Türen auf; -1 = Abfahrt, Türen zu, danach 0"""
+    ki_halt()
+    tuer1_frame()
+    tuer2_frame()
+    PAX_Entry0_Open = Tuer1_Lauf > .9
+    PAX_Exit0_Open = Tuer2_Lauf > .9
+
+
+def ki_halt():
+    if AI_Scheduled_AtStation == 1:
+        Tuer1_Soll = 1
+        Tuer2_Soll = 1
+    if AI_Scheduled_AtStation == -1:
+        Tuer1_Soll = 0
+        Tuer2_Soll = 0
+        if Tuer1_Lauf == 0: AI_Scheduled_AtStation = 0
+
+
+def ki_bedienung():
+    """Eigener Wagen fährt von selbst: KI-Wünsche auf die Bedienung legen"""
+    if not Motor_an and not Anlasser and AI_Engine >= 0: anlassen()
+    if Motor_an and Wahl != 3: Wahl = 3
+    Parkbremse = 0
+    Blinker = AI_Blinker_R - AI_Blinker_L
+    if AI_Light > .7: Lichtschalter = 3
+    ki_halt()

@@ -1,0 +1,254 @@
+"""Zwei Doppeltüren mit Druckluft, Absenken und Anheben, Klapprampe, Haltewunsch, Dachluke, Rollo, Spiegel.
+Schiebetuer_Weg und Schiebe_Soll fassen beide Türen zusammen (Namen wie in den anderen Fahrzeugen von Bus Drive)."""
+
+
+def tueren_frame():
+    tuer1_frame()
+    tuer2_frame()
+    rampe_frame()
+    knie_frame()
+    Schiebetuer_Weg = max(Tuer1_Lauf, Tuer2_Lauf)
+    Schiebe_Soll = max(Tuer1_Soll, Tuer2_Soll)
+    """Einsteigen vorn, aussteigen in der Mitte; mit Kinderwagen oder Rollstuhl auch dort hinein"""
+    PAX_Entry0_Open = 1 if Tuer1_Lauf > .9 and v_Fzg < 2 else 0
+    PAX_Exit0_Open = 1 if Tuer2_Lauf > .9 and v_Fzg < 2 else 0
+    PAX_Entry1_Open = PAX_Exit0_Open
+    PAX_Exit1_Open = PAX_Entry0_Open
+    Snd_OutsideVol = min(.13 + Tuer1_Lauf * .45 + Tuer2_Lauf * .30 + Fenster * .25 + Luke_Auf * .10, 1)
+    """Fahrgast will aussteigen"""
+    if (PAX_Exit0_Req or PAX_Exit1_Req) and not Haltewunsch and v_Fzg > 3 and Schiebetuer_Weg < .1: haltewunsch_setzen()
+    Leuchte_Halt = 1 if Haltewunsch and Schirme else 0
+    Schirm_Stop = Leuchte_Halt
+    """Spiegel, Rollo"""
+    Rollo = rampe(Rollo, Rollo_Soll, Dt / 2.4)
+    Rollo_Laeuft = 1 if Rollo != Rollo_Soll else 0
+
+
+def tuer1_frame():
+    """Öffnen in zwei Sekunden; vor dem Schließen warnen Leuchte und Summer"""
+    if Tuer1_Soll:
+        Tuer1_Warn = 0
+        if Tuer1_Lauf < 1:
+            if Tuer1_Lauf == 0: klang('ev_tuer1_auf')
+            Tuer1_Lauf = min(Tuer1_Lauf + Dt / 2.0, 1)
+            Luft = Luft - Dt * .04
+            if Tuer1_Lauf == 1: klang('ev_tuer1_offen')
+    elif Tuer1_Lauf > 0:
+        if Tuer1_Lauf == 1 and Tuer1_Warn < .7:
+            if Tuer1_Warn == 0: klang('ev_tuer1_warn')
+            Tuer1_Warn = Tuer1_Warn + Dt
+            if Tuer1_Warn >= .7: klang('ev_tuer1_zu')
+        else:
+            """Einklemmschutz: steht jemand in der Tür, geht sie wieder auf"""
+            if PAX_Entry0_Busy and Tuer1_Lauf > .2 and Tuer1_Lauf < .95: Tuer1_Soll = 1
+            Tuer1_Lauf = max(Tuer1_Lauf - Dt / 2.3, 0)
+            Luft = Luft - Dt * .04
+            if Tuer1_Lauf == 0:
+                klang('ev_tuer1_dicht')
+                if AI_Scheduled_AtStation == -1: AI_Scheduled_AtStation = 0
+    Tuer1_Laeuft = 1 if Tuer1_Lauf != Tuer1_Soll else 0
+    Tuertaste_1 = 1 if Schirme and (Tuer1_Lauf == 1 or (Tuer1_Laeuft and Blitz < .5)) else 0
+    Leuchte_Tuer1 = 1 if Tuer1_Laeuft and not Tuer1_Soll and Blitz < .5 else 0
+    """Der vordere Flügel eilt etwas voraus; mit der Flügelsperre bleibt der hintere zu"""
+    if Tuer1_Lauf == 0: Fluegel_Frei = not Fluegel_Sperre
+    Hilf = begrenze(Tuer1_Lauf * 1.08, 0, 1)
+    Tuer_1V = Hilf * Hilf * (3 - 2 * Hilf)
+    Hilf = begrenze(Tuer1_Lauf * 1.08 - .08, 0, 1)
+    Tuer_1H = Hilf * Hilf * (3 - 2 * Hilf) * Fluegel_Frei
+
+
+def tuer2_frame():
+    if Tuer2_Soll:
+        Tuer2_Warn = 0
+        if Tuer2_Lauf < 1:
+            if Tuer2_Lauf == 0: klang('ev_tuer2_auf')
+            Tuer2_Lauf = min(Tuer2_Lauf + Dt / 2.1, 1)
+            Luft = Luft - Dt * .04
+            if Tuer2_Lauf == 1: klang('ev_tuer2_offen')
+    elif Tuer2_Lauf > 0:
+        if Tuer2_Lauf == 1 and Tuer2_Warn < .7:
+            if Tuer2_Warn == 0: klang('ev_tuer2_warn')
+            Tuer2_Warn = Tuer2_Warn + Dt
+            if Tuer2_Warn >= .7: klang('ev_tuer2_zu')
+        else:
+            if PAX_Exit0_Busy and Tuer2_Lauf > .2 and Tuer2_Lauf < .95: Tuer2_Soll = 1
+            Tuer2_Lauf = max(Tuer2_Lauf - Dt / 2.3, 0)
+            Luft = Luft - Dt * .04
+            if Tuer2_Lauf == 0: klang('ev_tuer2_dicht')
+    Tuer2_Laeuft = 1 if Tuer2_Lauf != Tuer2_Soll else 0
+    Tuertaste_2 = 1 if Schirme and (Tuer2_Lauf == 1 or (Tuer2_Laeuft and Blitz < .5)) else 0
+    Leuchte_Tuer2 = 1 if Tuer2_Laeuft and not Tuer2_Soll and Blitz < .5 else 0
+    Hilf = begrenze(Tuer2_Lauf * 1.08, 0, 1)
+    Tuer_2V = Hilf * Hilf * (3 - 2 * Hilf)
+    Hilf = begrenze(Tuer2_Lauf * 1.08 - .08, 0, 1)
+    Tuer_2H = Hilf * Hilf * (3 - 2 * Hilf)
+
+
+def tuer1_oeffnen():
+    if v_Fzg > 3: melde_fahrt()
+    elif Luft < 4: melde_luft()
+    else:
+        Tuer1_Soll = 1
+        Haltewunsch = 0
+
+
+def tuer2_oeffnen():
+    if v_Fzg > 3: melde_fahrt()
+    elif Luft < 4: melde_luft()
+    else:
+        Tuer2_Soll = 1
+        Haltewunsch = 0
+
+
+def tuer2_schliessen():
+    """Mit ausgeklappter Rampe bleibt die Tür offen"""
+    if Rampe_Soll or Rampe_Lauf > 0:
+        Meldung = 12
+        Meldung_Zeit = 4
+        klang('ev_fehler')
+    else:
+        Tuer2_Soll = 0
+        Kinderwagen = 0
+
+
+def melde_luft():
+    Meldung = 14
+    Meldung_Zeit = 4
+
+
+def tuer1_umschalten():
+    if Tuer1_Soll: Tuer1_Soll = 0
+    else: tuer1_oeffnen()
+
+
+def tuer2_umschalten():
+    if Tuer2_Soll: tuer2_schliessen()
+    else: tuer2_oeffnen()
+
+
+def Taste_tuer1():
+    tuer1_umschalten()
+
+
+def Taste_tuer2():
+    tuer2_umschalten()
+
+
+def schiebetuer_umschalten():
+    """Beide Türen mit einer Taste"""
+    if Tuer1_Soll or Tuer2_Soll:
+        Tuer1_Soll = 0
+        if Tuer2_Soll: tuer2_schliessen()
+    else:
+        tuer1_oeffnen()
+        if v_Fzg <= 3: tuer2_oeffnen()
+
+
+def trigger_cp_schiebetuer():
+    klang('ev_taste')
+    schiebetuer_umschalten()
+
+
+def trigger_door_aussenoeffner():
+    if Leuchte_Tuertaster and not Tuer2_Soll: tuer2_oeffnen()
+
+
+def Taste_fluegel():
+    Fluegel_Sperre = not Fluegel_Sperre
+
+
+def Taste_kinderwagen():
+    Kinderwagen = not Kinderwagen
+
+
+def trigger_int_kinderwagen():
+    """Kinderwagentaste an Tür 2: Haltewunsch, der Fahrer sieht die grüne Leuchte"""
+    Kinderwagen = 1
+    haltewunsch_setzen()
+
+
+def rampe_frame():
+    """Klapprampe an Tür 2: von Hand in gut zwei Sekunden"""
+    if Rampe_Lauf != Rampe_Soll:
+        if Rampe_Lauf == 0: klang('ev_rampe_heben')
+        Rampe_Lauf = rampe(Rampe_Lauf, Rampe_Soll, Dt / 2.2)
+        if Rampe_Lauf == 1: klang('ev_rampe_unten')
+        if Rampe_Lauf == 0: klang('ev_rampe_oben')
+    Rampe = Rampe_Lauf * Rampe_Lauf * (3 - 2 * Rampe_Lauf)
+    Rampe_Zu = 1 if Rampe_Lauf == 0 else 0
+
+
+def trigger_cp_rampe():
+    if Rampe_Soll:
+        Rampe_Soll = 0
+    elif Tuer2_Lauf < .98 or v_Fzg > .5:
+        Meldung = 13
+        Meldung_Zeit = 3
+        klang('ev_fehler')
+    else:
+        Rampe_Soll = 1
+
+
+def knie_frame():
+    """Luftfederung: hält den Wagen gleich hoch, senkt ihn zur Türseite ab oder hebt ihn an. Vor dem Anfahren geht er von selbst wieder hoch"""
+    if Knie_Soll and (v_Fzg > 4 or (Throttle > .05 and not Tuersperre)):
+        Knie_Soll = 0
+        klang('ev_heben')
+    if Heben_Soll and v_Fzg > 25: Heben_Soll = 0
+    Knie = rampe(Knie, Knie_Soll, Dt / (2.2 if Knie_Soll else 2.6))
+    Heben = rampe(Heben, Heben_Soll, Dt / 4)
+    Knie_Laeuft = 1 if Knie != Knie_Soll else 0
+    Kneeling_LED = 1 if Schirme and ((Knie_Laeuft and Blitz < .5) or Knie == 1) else 0
+    Heben_LED = 1 if Schirme and ((Heben != Heben_Soll and Blitz < .5) or Heben == 1) else 0
+    Niveau = Masse_Ist / C.masse * C.federweg
+    Axle_Springfactor_0_R = Niveau / (C.federweg + Knie * .075 - Heben * .05)
+    Axle_Springfactor_0_L = Niveau / (C.federweg + Knie * .010 - Heben * .05)
+    Axle_Springfactor_1_R = Axle_Springfactor_0_R
+    Axle_Springfactor_1_L = Axle_Springfactor_0_L
+
+
+def Taste_kneeling():
+    if Knie_Soll:
+        Knie_Soll = 0
+        klang('ev_heben')
+    elif v_Fzg > 2:
+        melde_fahrt()
+    else:
+        Knie_Soll = 1
+        klang('ev_senken')
+
+
+def Taste_heben():
+    if Heben_Soll:
+        Heben_Soll = 0
+        klang('ev_senken')
+    elif v_Fzg < 20:
+        Heben_Soll = 1
+        klang('ev_heben')
+
+
+def haltewunsch_setzen():
+    if not Haltewunsch: klang('ev_haltewunsch')
+    Haltewunsch = 1
+
+
+def trigger_int_haltewunsch():
+    if Schiebetuer_Weg < .1: haltewunsch_setzen()
+
+
+def Taste_rollo():
+    Rollo_Soll = not Rollo_Soll
+
+
+def Taste_luke():
+    Luke_Auf = not Luke_Auf
+    klang('ev_luke')
+
+
+def Taste_fenster():
+    Fenster = not Fenster
+    klang('ev_fenster')
+
+
+def Taste_spiegelheizung():
+    if Motor_an or Spiegelheizung: Spiegelheizung = not Spiegelheizung

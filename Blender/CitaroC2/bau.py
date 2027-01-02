@@ -218,8 +218,6 @@ def baue_cockpit(s, t):
         elif name == 'drucker':
             sch = n.kopie().auswahl(_nur(n, 'schriftweiss')); dazu('drucker', n.ohne('schriftweiss'), m, gruppe=4); dazu('fahrschein', sch, m, sicht=2, sichtbar=('Schein_Da', 1), anim=[dict(art='trans', achse=(0, 0, 1), var='Schein_Weg', faktor=-.046)])
         else: dazu(name, n, m, gruppe=4)
-    q = Netz()
-    for name in 'DNR': pass
     dazu('tasten_nacht', nacht, sicht=2, sichtbar=('Licht_Instrumente', 1))
     # Kontrollleuchten im Kombiinstrument
     KL = ('Licht_Blink_L', 'Licht_Fern', 'Kontr_Nebel', 'Kontr_Tuer', 'Kontr_Park', 'Kontr_Halte', 'Kontr_Knie', 'Kontr_Wunsch', 'Kontr_Warnung', 'Licht_Blink_R')

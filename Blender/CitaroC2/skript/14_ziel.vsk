@@ -1,0 +1,40 @@
+"""Zielanzeigen mit bernsteinfarbenen Leuchtpunkten: vorn Nummer und Ziel, rechts ebenso, links und hinten die Nummer. Lange Ziele stehen in schmaler Schrift."""
+
+
+def ziel_setzen():
+    """Ziel_Nr aus der Hofdatei in Text für Anzeigen und Fahrgäste übersetzen"""
+    if Ziel_Nr >= 0:
+        Ziel_Text = trimm(V.GetTerminusString(Ziel_Nr, C.hof_ziel))
+        if Ziel_Text == "": Ziel_Text = trimm(V.GetTerminusString(Ziel_Nr, 0))
+        target_index_int = Ziel_Nr
+    ziel_schreiben()
+
+
+def ziel_schreiben():
+    """Breite messen: passt die normale Schrift nicht, kommt die schmale"""
+    Ziel_Neu = Linie_Text + "  " + Ziel_Text if Linie_Text != "" else Ziel_Text
+    if Zuendung == 0 and not AI: Ziel_Neu = ""
+    Ziel_Lang = 1 if V.TextLength(V.GetFontIndex("C2_LED_18"), Ziel_Neu) > C.ziel_punkte else 0
+    zeige(Ziel_Anzeige, "" if Ziel_Lang else Ziel_Neu)
+    zeige(Ziel_Anzeige_S, Ziel_Neu if Ziel_Lang else "")
+    Ziel_Lang = 1 if V.TextLength(V.GetFontIndex("C2_LED_14"), Ziel_Neu) > C.seite_punkte else 0
+    zeige(Ziel_Seite, "" if Ziel_Lang else Ziel_Neu)
+    zeige(Ziel_Seite_S, Ziel_Neu if Ziel_Lang else "")
+    zeige(Ziel_Nummer, "" if Zuendung == 0 and not AI else Linie_Text)
+    zeige(PI_Ziel, Ziel_Text)
+
+
+def ziel_frame():
+    if Takt and Zuend_Alt != (Zuendung > 0):
+        Zuend_Alt = Zuendung > 0
+        ziel_schreiben()
+
+
+def trigger_ai_scheduled_settarget():
+    Linie_Text = trimm(SetLineTo)
+    Ziel_Nr = AI_target_index
+    ziel_setzen()
+
+
+def trigger_ai_scheduled_setbusstop():
+    Halt_Naechst = trimm(act_busstop)

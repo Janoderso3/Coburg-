@@ -1,0 +1,77 @@
+"""Kombiinstrument: Zeiger, Kontrollleuchten, Farbbildschirm mit Gang, nächstem Halt und Türzustand, Meldungen."""
+
+
+def meldung_frame():
+    """Meldung: kurze Hinweise laufen ab, Dauerhinweise richten sich nach dem Zustand des Wagens"""
+    if Meldung_Zeit > 0: Meldung_Zeit = Meldung_Zeit - Dt
+    else: Meldung = 0
+    if Takt:
+        Meldung_Dauer = Meldung
+        if Meldung == 0:
+            if Parkbremse: Meldung_Dauer = 44
+            if Haltewunsch: Meldung_Dauer = 47
+            if Tuer1_Lauf > 0: Meldung_Dauer = 40
+            if Tuer2_Lauf > 0: Meldung_Dauer = 41
+            if Tuer1_Lauf > 0 and Tuer2_Lauf > 0: Meldung_Dauer = 42
+            if Rampe_Lauf > 0: Meldung_Dauer = 43
+            if Tank < 20 and v_Fzg > 1: Meldung_Dauer = 46
+        meldung_text()
+
+
+def meldung_text():
+    Text_M = "Türen geschlossen"
+    if Meldung_Dauer > 0 and Meldung_Dauer < 20:
+        if Meldung_Dauer == 1: Text_M = "Bremse treten, starten"
+        if Meldung_Dauer == 2: Text_M = "Erst anhalten"
+        if Meldung_Dauer == 3: Text_M = "Bremse treten"
+        if Meldung_Dauer == 10: Text_M = "Motor zuerst starten"
+        if Meldung_Dauer == 12: Text_M = "Erst Rampe einklappen"
+        if Meldung_Dauer == 13: Text_M = "Erst Tür 2 öffnen"
+        if Meldung_Dauer == 14: Text_M = "Zu wenig Druckluft"
+    elif Meldung_Dauer >= 20 and Meldung_Dauer < 40:
+        if Meldung_Dauer == 20: Text_M = "Wischer aus"
+        if Meldung_Dauer == 21: Text_M = "Wischer Regensensor"
+        if Meldung_Dauer == 22: Text_M = "Wischer Intervall"
+        if Meldung_Dauer == 23: Text_M = "Wischer Stufe 1"
+        if Meldung_Dauer == 24: Text_M = "Wischer Stufe 2"
+    elif Meldung_Dauer >= 40:
+        if Meldung_Dauer == 40: Text_M = "Tür 1 offen"
+        if Meldung_Dauer == 41: Text_M = "Tür 2 offen"
+        if Meldung_Dauer == 42: Text_M = "Beide Türen offen"
+        if Meldung_Dauer == 43: Text_M = "Rampe ausgeklappt"
+        if Meldung_Dauer == 44: Text_M = "Feststellbremse an"
+        if Meldung_Dauer == 46: Text_M = "Bitte tanken"
+        if Meldung_Dauer == 47: Text_M = "Wagen hält"
+        if Meldung_Dauer == 50: Text_M = "Retarder aus"
+        if Meldung_Dauer == 51: Text_M = "Retarder Stufe 1"
+        if Meldung_Dauer == 52: Text_M = "Retarder Stufe 2"
+        if Meldung_Dauer == 53: Text_M = "Retarder Stufe 3"
+    zeige(TFT_Meldung, Text_M)
+
+
+def tacho_frame():
+    An = 1 if Zuendung == 2 else 0
+    Anz_Tempo = glatt(Anz_Tempo, min(v_Rad * 1.01, 124) * An, .10)
+    Anz_Drehzahl = glatt(Anz_Drehzahl, min(Motor_n, 3000) * An, .07)
+    Blitz = (Blitz + Dt * 2.6) % 1
+    """Kontrollleuchten"""
+    Kontr_Nebel = 1 if Licht_Nebel_Vorn and An or Lampentest else 0
+    Kontr_Tuer = 1 if An and Schiebetuer_Weg > .002 or Lampentest else 0
+    Kontr_Park = 1 if Parkbremse and Schirme or Lampentest else 0
+    Kontr_Halte = 1 if Hold and Schirme or Lampentest else 0
+    Kontr_Knie = 1 if Kneeling_LED or Lampentest else 0
+    Kontr_Wunsch = 1 if Haltewunsch and Schirme or Lampentest else 0
+    Kontr_Warnung = 1 if An and (not Motor_an or Luft < 6 or Tank < 20) or Lampentest else 0
+    if Takt and Schirme: tacho_texte()
+
+
+def tacho_texte():
+    zeige(Uhr_Text, text(int(S.Time / 3600) % 24, "02") + ":" + text(int(S.Time / 60) % 60, "02"))
+    zeige(TFT_Aussen, text(rund(S.Weather_Temperature)) + " °C")
+    if Wahl == 1: Text_G = "R"
+    elif Wahl == 3: Text_G = "D"
+    else: Text_G = "N"
+    zeige(TFT_Gang, Text_G)
+    zeige(TFT_Km, text(kmcounter_km + C.km_anfang) + " km")
+    zeige(TFT_Luft, text(int(Luft)) + "," + text(int(Luft * 10) % 10) + " bar")
+    zeige(TFT_Halt, kurz(Halt_Naechst if Halt_Naechst != "" else "Kein Fahrplan", 22))

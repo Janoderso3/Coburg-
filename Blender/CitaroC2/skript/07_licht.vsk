@@ -1,0 +1,170 @@
+"""Außen- und Innenlicht. Lichtschalter: 0 aus, 1 automatisch, 2 Standlicht, 3 Abblendlicht."""
+
+
+def licht_frame():
+    """Dämmerungssensor mit Schaltabstand, auch bei Dauerwischen"""
+    if Envir_Brightness < .32: Dunkel = 1
+    if Envir_Brightness > .42 and Wischer_Stufe < 3: Dunkel = 0
+    if Wischer_Stufe >= 3 and Zuendung == 2: Dunkel = 1
+    An = 1 if Zuendung == 2 else 0
+    Lichtschalter_Dreh = rampe(Lichtschalter_Dreh, (Lichtschalter - 1) * 28, Dt * 260)
+    Licht_Abblend = 1 if An and not Anlasser and (Lichtschalter == 3 or (Lichtschalter == 1 and Dunkel)) else 0
+    Licht_Schluss = 1 if Licht_Abblend or Lichtschalter == 2 or Lichtschalter == 3 else 0
+    if Zuendung == 0 and Lichtschalter == 3 and Nachlauf == 0: Licht_Schluss = 0
+    if not Licht_Abblend: Fern_An = 0
+    Licht_Fern = 1 if (Fern_An and Licht_Abblend) or (Lichthupe and Zuendung) else 0
+    Licht_Tagfahr = 1 if An and not Licht_Abblend and Lichtschalter != 2 and Motor_an else 0
+    """Nebelscheinwerfer: erster Druck vorn, zweiter Druck auch hinten"""
+    if not Licht_Schluss: Nebel_An = 0
+    Licht_Nebel_Vorn = 1 if Nebel_An > 0 else 0
+    Licht_Nebel = 1 if Nebel_An > 1 else 0
+    Nebel_LED = Licht_Nebel_Vorn
+    Licht_Brems = 1 if (Brake > .02 or Ret_Ist > .25 or Hold) and (An or Brake > .02) else 0
+    Licht_Rueckfahr = 1 if Wahl == 1 and An else 0
+    blinker_frame()
+    innenlicht_frame()
+    """Lichtkegel auf der Straße: nur einer kann an sein"""
+    Spot_Select = -1
+    if Licht_Abblend: Spot_Select = 0
+    if Licht_Fern: Spot_Select = 1
+    Licht_Instrumente = 1 if Schirme and (Licht_Schluss or Dunkel) else 0
+    """Hinweise an die anderen Verkehrsteilnehmer"""
+    if not AI:
+        AI_Light = 2 if Licht_Fern else 1 if Licht_Abblend else .5 if Licht_Schluss else 0
+        AI_Blinker_L = 1 if Blinker == -1 or Licht_Warn_An else 0
+        AI_Blinker_R = 1 if Blinker == 1 or Licht_Warn_An else 0
+        AI_Interiorlight = 1 if Innen_Hinten > .3 else 0
+
+
+def blinker_frame():
+    """Lenkung in Grad (rechts positiv); nach der Kurve springt der Hebel zurück"""
+    Lenkwinkel = (Axle_Steering_0_L + Axle_Steering_0_R) * 28.648
+    Lenkrad = glatt(Lenkrad, Lenkwinkel * C.lenk_i, .04)
+    if Blinker != 0 and Lenkwinkel * Blinker > 9: Blink_Kurve = 1
+    if Blinker != 0 and Blink_Kurve and Lenkwinkel * Blinker < 3:
+        Blinker = 0
+        klang('ev_hebel')
+    if Blinker == 0: Blink_Kurve = 0
+    Blinkt = 1 if Licht_Warn_An or (Blinker != 0 and Zuendung == 2) else 0
+    if Blinkt:
+        Blink_Zeit = Blink_Zeit + Dt
+        if Blink_Zeit > .70: Blink_Zeit = Blink_Zeit - .70
+        Blink_Neu = 1 if Blink_Zeit < .35 else 0
+    else:
+        Blink_Zeit = .001
+        Blink_Neu = 0
+    if Blink_Neu != Blink_Takt:
+        if Blink_Neu: klang('ev_blink_an')
+        else: klang('ev_blink_aus')
+    Blink_Takt = Blink_Neu
+    Licht_Blink_L = 1 if Blink_Takt and (Blinker == -1 or Licht_Warn_An) else 0
+    Licht_Blink_R = 1 if Blink_Takt and (Blinker == 1 or Licht_Warn_An) else 0
+    Licht_Warn = 1 if Licht_Warn_An and Blink_Takt else 0
+    Licht_Tag_L = Licht_Tagfahr
+    Licht_Tag_R = Licht_Tagfahr
+    """Hebel links: hoch rechts, runter links"""
+    Hebel_L_Hoch = rampe(Hebel_L_Hoch, Blinker, Dt * 9)
+
+
+def innenlicht_frame():
+    """Fahrgastraum: Taste am Pult; der Fahrerplatz bleibt beim Fahren dunkel und wird an der Haltestelle hell"""
+    Innen_Hinten = rampe(Innen_Hinten, Innenlicht_An * (Schirme or Licht_Schluss), Dt * 2.5)
+    Vorn_Soll = max(Fahrerlicht_An, Innenlicht_An * (Tuer1_Lauf > .05) * .85)
+    Innen_Vorn = rampe(Innen_Vorn, max(Vorn_Soll, Licht_Instrumente * .05), Dt * 2)
+    Leuchte_Innen = 1 if Innen_Hinten > .15 else 0
+    Leuchte_Fahrer = 1 if Innen_Vorn > .30 else 0
+    """Türtaster leuchten, sobald der Wagen an der Haltestelle steht"""
+    Leuchte_Tuertaster = 1 if Hold and Zuendung == 2 and v_Fzg < 1 else 0
+
+
+def Taste_licht():
+    """Drehschalter: jeder Klick eine Stellung weiter, nach dem Abblendlicht wieder aus"""
+    Lichtschalter = (Lichtschalter + 1) % 4
+    klang('ev_drehschalter')
+
+
+def licht_taste():
+    """Tastatur L: Abblendlicht an und wieder auf Automatik"""
+    Lichtschalter = 1 if Lichtschalter == 3 else 3
+    klang('ev_drehschalter')
+
+
+def standlicht_taste():
+    Lichtschalter = 0 if Lichtschalter == 2 else 2
+    klang('ev_drehschalter')
+
+
+def Taste_nebel():
+    if Licht_Schluss: Nebel_An = (Nebel_An + 1) % 3
+
+
+def Taste_nebel_h():
+    Taste_nebel()
+
+
+def fernlicht_taste():
+    if Licht_Abblend: Fern_An = not Fern_An
+    klang('ev_hebel')
+
+
+def trigger_cp_fernlicht():
+    fernlicht_taste()
+
+
+def lichthupe_an():
+    Lichthupe = 1
+    klang('ev_hebel')
+
+
+def lichthupe_los():
+    Lichthupe = 0
+
+
+def blinker_links():
+    Blinker = 0 if Blinker == -1 else -1
+    Blink_Kurve = 0
+    klang('ev_hebel')
+
+
+def blinker_rechts():
+    Blinker = 0 if Blinker == 1 else 1
+    Blink_Kurve = 0
+    klang('ev_hebel')
+
+
+def blinker_links_setzen():
+    if Blinker != -1: blinker_links()
+
+
+def blinker_rechts_setzen():
+    if Blinker != 1: blinker_rechts()
+
+
+def blinker_aus():
+    if Blinker != 0: klang('ev_hebel')
+    Blinker = 0
+
+
+def trigger_cp_blinker_l():
+    blinker_links()
+
+
+def trigger_cp_blinker_r():
+    blinker_rechts()
+
+
+def Taste_warnblink():
+    Licht_Warn_An = not Licht_Warn_An
+    Blink_Zeit = 0
+
+
+def Taste_innenlicht():
+    Innenlicht_An = not Innenlicht_An
+
+
+def Taste_fahrerlicht():
+    Fahrerlicht_An = not Fahrerlicht_An
+
+
+def Taste_licht_fahrer():
+    Taste_fahrerlicht()
