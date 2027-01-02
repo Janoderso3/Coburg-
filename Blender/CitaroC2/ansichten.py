@@ -8,7 +8,7 @@ from stoffe import S, grund
 A = np.asarray
 # Name: (Kameraort, Blickpunkt, Brennweite mm bei 36 mm Sensorbreite)
 SICHT = dict(vorn_links=((-7.0, 13.6, 1.75), (-.10, .95, 1.42), 50), vorn_rechts=((7.2, 13.6, 1.70), (.10, .95, 1.42), 50), hinten_links=((-7.0, -13.6, 2.3), (-.1, -.95, 1.42), 50), hinten_rechts=((7.0, -13.6, 2.3), (.1, -.95, 1.42), 50), rechts=((26, 0, 1.6), (0, 0, 1.5), 68), links=((-26, 0, 1.6), (0, 0, 1.5), 68), vorn=((0, 18, 1.6), (0, 6, 1.5), 78), hinten=((0, -18, 1.7), (0, -6, 1.5), 78), oben=((5.5, 11, 8.5), (0, 1.0, 1.8), 38), front_nah=((-1.9, 9.0, 1.5), (-.45, 5.9, .95), 42), heck_nah=((-2.2, -9.2, 1.9), (-.35, -5.9, 1.4), 38),
-             lampe=((-1.75, 7.3, .95), (-1.0, 5.95, .58), 60), ecke_oben=((-3.2, 8.6, 2.6), (-1.05, 5.7, 2.35), 60), radlauf=((3.4, 5.6, 1.1), (1.25, 3.0, .7), 40), tuer1=((3.6, 6.2, 1.7), (.6, 4.85, 1.3), 30))
+             lampe=((-1.75, 7.3, .95), (-1.0, 5.95, .58), 60), ecke_oben=((-3.2, 8.6, 2.6), (-1.05, 5.7, 2.35), 60), radlauf=((3.4, 5.6, 1.1), (1.25, 3.0, .7), 40), tuer1=((3.6, 6.2, 1.7), (.6, 4.85, 1.3), 30), gang=((-.1, 3.6, 1.95), (.1, -2.0, 1.15), 18), zurueck=((.15, -4.3, 2.15), (-.1, 2.0, 1.25), 18), stehplatz=((.05, 1.2, 1.85), (-.35, -2.6, .95), 18), tuer2=((-.95, -.1, 1.75), (1.0, -1.4, .9), 18), einstieg=((.35, 3.2, 1.8), (.75, 5.3, .85), 18))
 INNEN = set()
 
 
@@ -32,7 +32,7 @@ def material(name, bilder, an):
         im = bpy.data.images.new(q['bild'], b.width, b.height, alpha=True); im.pixels.foreach_set((A(b.convert('RGBA'), np.float32)[::-1] / 255).ravel()); im.pack(); t = nt.nodes.new('ShaderNodeTexImage'); t.image = im; nt.links.new(t.outputs['Color'], p.inputs['Base Color'])
         if q['durch']: nt.links.new(t.outputs['Alpha'], p.inputs['Alpha'])
         if q['leucht'] or name in an: nt.links.new(t.outputs['Color'], p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = max(q['leucht'], .8)
-    elif q['leucht'] or name in an: f = {'linse': (1, .96, .88), 'led_aus': (1, .97, .92), 'blink_aus': (1, .36, .02), 'rueck_orange': (1, .36, .02), 'orange': (1, .36, .02), 'rueck_weiss': (1, .96, .88), 'taster_gruen': (.1, 1, .2)}.get(grund(name), q['farbe'] if q['leucht'] else (1, .02, .012)); p.inputs['Emission Color'].default_value = (*f, 1); p.inputs['Emission Strength'].default_value = an.get(name, 1.) if isinstance(an, dict) else 1.
+    elif q['leucht'] or name in an: f = {'linse': (1, .96, .88), 'led_aus': (1, .97, .92), 'blink_aus': (1, .36, .02), 'rueck_orange': (1, .36, .02), 'orange': (1, .36, .02), 'rueck_weiss': (1, .96, .88), 'taster_gruen': (.1, 1, .2), 'leuchte_aus': (1, .97, .92)}.get(grund(name), q['farbe'] if q['leucht'] else (1, .02, .012)); p.inputs['Emission Color'].default_value = (*f, 1); p.inputs['Emission Strength'].default_value = an.get(name, 1.) if isinstance(an, dict) else 1.
     if q['durch'] == 2 and q['glanz'] >= .8 and not q['metall']:
         tr = nt.nodes.new('ShaderNodeBsdfTransparent'); d = 1 - q['alpha']; tr.inputs[0].default_value = (d, d * 1.02, d * 1.01, 1); gl = nt.nodes.new('ShaderNodeBsdfGlossy'); gl.inputs['Roughness'].default_value = .01; fr = nt.nodes.new('ShaderNodeFresnel'); fr.inputs[0].default_value = 1.45; mx = nt.nodes.new('ShaderNodeMixShader'); nt.links.new(fr.outputs[0], mx.inputs[0]); nt.links.new(tr.outputs[0], mx.inputs[1]); nt.links.new(gl.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], aus.inputs[0])
     return m

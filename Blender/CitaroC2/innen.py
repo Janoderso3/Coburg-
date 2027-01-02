@@ -125,10 +125,10 @@ def _hohl(x, y, b=.2): return .012 * (1 - np.cos(np.clip(x / b, -1, 1) * math.pi
 def sitz(griff=True):
     """Ein Sitz, Blick nach +y: Oberseite des Polsters bei z = 0, Mitte im Ursprung."""
     n = Netz(); m = verschiebe(0, -.198, .028) @ drehe('x', 12); mr = m @ rahmen((0, 0, 0), (-1, 0, 0), (0, 0, 1))
-    f = rundeck([(-.190, -.185), (.190, -.185), (.196, .190), (-.196, .190)], [.03, .03, .06, .06]); n += kissen('sitzstoff', f, lambda x, y: _hohl(x, y) - .026 * np.clip((y - .10) / .09, 0, 1) ** 2, 0, -.040, .018, .065, 3); g = f.buffer(.016); n.prisma('sitzschale', g, -.078, -.016, .012)
-    lf = rundeck([(-.190, .020), (.190, .020), (.182, .580), (.120, .628), (-.120, .628), (-.182, .580)], [.02, .02, .07, .05, .05, .07]); n.anhang(kissen('sitzstoff', lf, lambda x, y: _hohl(x, y) * 1.1 - .008 * np.cos((y - .24) * 6), .034, .002, .016, .07, 3), mr); n.prisma('sitzschale', lf.buffer(.016), -.026, .012, .010, mr)
-    if griff: w = [(-.168, .002, .56), (-.150, .000, .690), (-.085, -.004, .742), (.085, -.004, .742), (.150, .000, .690), (.168, .002, .56)]; n.zug('sitzschale', [(.0175 * math.cos(a), .0115 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 9)[:-1]], rundweg(w, [0, .05, .05, .05, .05, 0], 3), oben=(0, 1, 0), mx=m)
-    n.quader('sitzschale', (.32, .09, .11), (0, -.190, -.022), .02); n.prisma('fahrerschwarz', rrecht(-.145, .09, .145, .47, .03), -.030, -.024, .002, mr @ streck(1, 1, 1)) if False else None
+    f = rundeck([(-.190, -.185), (.190, -.185), (.196, .190), (-.196, .190)], [.03, .03, .06, .06], 3); n += kissen('sitzstoff', f, lambda x, y: _hohl(x, y) - .026 * np.clip((y - .10) / .09, 0, 1) ** 2, 0, -.040, .018, .095, 2); g = f.buffer(.016, quad_segs=3); n.prisma('sitzschale', g, -.078, -.016, .010, stufen=1)
+    lf = rundeck([(-.190, .020), (.190, .020), (.182, .580), (.120, .628), (-.120, .628), (-.182, .580)], [.02, .02, .07, .05, .05, .07], 2); n.anhang(kissen('sitzstoff', lf, lambda x, y: _hohl(x, y) * 1.1 - .008 * np.cos((y - .24) * 6), .034, .002, .016, .105, 2), mr); n.prisma('sitzschale', lf.buffer(.016, quad_segs=3), -.026, .012, .010, mr, stufen=1)
+    if griff: w = [(-.168, .002, .56), (-.150, .000, .690), (-.085, -.004, .742), (.085, -.004, .742), (.150, .000, .690), (.168, .002, .56)]; n.zug('sitzschale', [(.0175 * math.cos(a), .0115 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 7)[:-1]], rundweg(w, [0, .05, .05, .05, .05, 0], 2), oben=(0, 1, 0), mx=m)
+    n.quader('sitzschale', (.32, .09, .11), (0, -.190, -.022), .02); 
     return n.uv(lambda P, N: np.where(np.abs(N[:, 2:3]) > .6, P[:, :2], P[:, [0, 2]]) / .62 + [.31, .17], ['sitzstoff'])
 
 
